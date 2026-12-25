@@ -27,7 +27,7 @@
     <ProjectReference Include="../GatewayApp/GatewayApp.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../ListApp/ListApp.csproj" ReferenceOutputAssembly="false" />
     <Compile Include="../SixSeven.Host.Tests/TestApps.cs" />
-    <Compile Include="../SixSeven.Sdk.Tests/Sample.cs" />
+    <Compile Include="../SixSeven.Sdk.Tests/Sample.cs;../SixSeven.Sdk.Tests/TestFolder.cs" />
     <Compile Include="../SixSeven.Sdk.Tests/GatewaySample.cs;../SixSeven.Sdk.Tests/VirtualGateway.cs" />
     <Compile Include="../SixSeven.Bus.Tests/VirtualBus.cs;../SixSeven.Bus.Tests/VirtualCoupler.cs" />
     <Using Include="Xunit" />

@@ -53,7 +53,7 @@ public sealed class ScriptsApp : IDisposable
         Trace.Listeners.Clear();
         Trace.Listeners.AddRange(_listeners);
         _terminal.Screen.Resize(Terminal.Columns, Terminal.Rows);
-        Directory.Delete(_folder, true);
+        TestFolder.Delete(_folder);
     }
 
     private string InProject => _terminal.Get(() => string.Join(", ", ProjectScripts.In(_frame.Current.Model!.File).Select(s => $"{s.Name}: {s.Code}")));

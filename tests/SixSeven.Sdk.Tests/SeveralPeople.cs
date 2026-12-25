@@ -155,7 +155,7 @@ public abstract class SeveralPeople : IDisposable
     public void Dispose()
     {
         foreach (var o in Enumerable.Reverse(_open)) o.Dispose();
-        Directory.Delete(_folder, true);
+        TestFolder.Delete(_folder);
     }
 
     protected T Keep<T>(T o) where T : IDisposable { lock (_open) _open.Add(o); return o; }

@@ -4,6 +4,7 @@ using Knx.Ets.Sdk;
 using SixSeven.Core;
 using SixSeven.Core.Sessions;
 using SixSeven.Host;
+using SixSeven.Sdk.Tests;
 
 namespace SixSeven.Terminal.Tests;
 
@@ -46,7 +47,7 @@ public abstract class InSession : IDisposable
         // Something may still begin while others end.
         lock (_servers) foreach (var s in _servers) s.Dispose();
         _terminal.Screen.Resize(Terminal.Columns, Terminal.Rows);
-        Directory.Delete(_folder, true);
+        TestFolder.Delete(_folder);
     }
 
     private sealed class NoPasswords : IPasswordVault

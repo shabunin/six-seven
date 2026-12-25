@@ -14,7 +14,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/App/SixSeven.Scripts/SixSeven.Scripts.csproj" />
-    <Compile Include="../SixSeven.Sdk.Tests/Sample.cs;../SixSeven.Sdk.Tests/PipeRoad.cs;../SixSeven.Sdk.Tests/SessionDisk.cs" />
+    <Compile Include="../SixSeven.Sdk.Tests/Sample.cs;../SixSeven.Sdk.Tests/PipeRoad.cs;../SixSeven.Sdk.Tests/SessionDisk.cs;../SixSeven.Sdk.Tests/TestFolder.cs" />
     <Compile Include="../SixSeven.Scripting.Tests/Desk.cs" />
     <Compile Include="../SixSeven.Bus.Tests/VirtualBus.cs;../SixSeven.Bus.Tests/VirtualCoupler.cs" />
     <Using Include="Xunit" />

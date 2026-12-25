@@ -16,7 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Sdk/Knx.Ets.Sdk/Knx.Ets.Sdk.csproj" />
     <ProjectReference Include="../../src/App/SixSeven/SixSeven.csproj" ReferenceOutputAssembly="false" OutputItemType="BuiltProgram" Private="false" />
-    <Compile Include="../SixSeven.Sdk.Tests/Sample.cs;../SixSeven.Sdk.Tests/SeveralPeople.cs;../SixSeven.Sdk.Tests/Whims.cs" />
+    <Compile Include="../SixSeven.Sdk.Tests/Sample.cs;../SixSeven.Sdk.Tests/SeveralPeople.cs;../SixSeven.Sdk.Tests/TestFolder.cs;../SixSeven.Sdk.Tests/Whims.cs" />
     <Using Include="Xunit" />
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

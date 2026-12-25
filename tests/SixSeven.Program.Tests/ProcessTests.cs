@@ -90,6 +90,9 @@ public sealed class ProcessTests : SeveralPeople
         a.Wait(() => a.Client.Drafts is [{ State: DraftState.Ready }]);
         using var proposal = SessionClient.Look(_store, a.Client.Drafts[0], "Anna", "window", cancel: TestContext.Current.CancellationToken);
         Assert.Equal(3, new Someone(a.Client, new(proposal.Now)).Groups.Count(g => g.StartsWith("Script 5", StringComparison.Ordinal)));
+        // The script has started the process of the proposal. It ends with the session.
+        a.Client.End();
+        a.Wait(() => !_store.IsRunning("house+1"));
     }
 
     // ------------------------------------------------------------ an agent

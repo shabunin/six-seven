@@ -5,6 +5,7 @@ using SixSeven.Bus.Tests;
 using SixSeven.Core;
 using SixSeven.Core.Sessions;
 using SixSeven.Scripting.Tests;
+using SixSeven.Sdk.Tests;
 
 namespace SixSeven.Scripts.Tests;
 
@@ -14,7 +15,7 @@ internal sealed class Workshop : IDisposable
     private readonly List<SessionServer> _servers = [];
     public string Folder { get; } = Directory.CreateTempSubdirectory("six-scripts-").FullName;
     public string Project => PathOf("house.knxproj");
-    public string PathOf(string name) => Path.Combine(Folder, name);
+    public string PathOf(string name) => Path.GetFullPath(name, Folder);
 
     /// <param name="isEmpty">There is no project in the folder yet.</param>
     public Workshop(string? password = null, bool isEmpty = false)
@@ -34,7 +35,7 @@ internal sealed class Workshop : IDisposable
     public void Dispose()
     {
         lock (_servers) foreach (var s in _servers) s.Dispose();
-        Directory.Delete(Folder, true);
+        TestFolder.Delete(Folder);
     }
 
     // ------------------------------------------------------------ sessions
