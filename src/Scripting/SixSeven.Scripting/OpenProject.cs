@@ -123,13 +123,13 @@ public sealed partial class OpenProject : IDisposable
     private static string LevelOf(AgentLevel may) => $"Your level is “{may.Name}”: {may.Text}";
 
     /// <summary>The proposals that were withdrawn here, so that is no news. And what was told of others.</summary>
-    private readonly HashSet<string> _withdrawn = [];
+    private readonly ConcurrentDictionary<string, bool> _withdrawn = new(StringComparer.Ordinal);
     private readonly HashSet<(string Draft, DateTime Since)> _decided = [];
 
     /// <summary>Notes what becomes of the proposals that were made here. Somebody may also decide on a part of one, and then it goes on.</summary>
     private void HearOfDrafts(SessionClient s) => s.DraftsChanged += changed =>
     {
-        foreach (var d in changed.Where(d => IsOwn(d) && (d.IsOver || d is { State: DraftState.Open, Words.Length: > 0 }) && !_withdrawn.Contains(d.Name) && _decided.Add((d.Name, d.Since)))) Note(() => $"Your proposal “{d.About}” ({d.Name}): {d.Words}");
+        foreach (var d in changed.Where(d => IsOwn(d) && (d.IsOver || d is { State: DraftState.Open, Words.Length: > 0 }) && !_withdrawn.ContainsKey(d.Name) && _decided.Add((d.Name, d.Since)))) Note(() => $"Your proposal “{d.About}” ({d.Name}): {d.Words}");
     };
 
     /// <summary>What somebody has done, with the first of what it has changed.</summary>
@@ -174,8 +174,8 @@ public sealed partial class OpenProject : IDisposable
 
     /// <summary>What this is a draft of, and how far it is. Null when it is the project itself.</summary>
     public Draft? Draft => _session?.Draft;
-    /// <summary>The drafts of this project that are not over.</summary>
-    public IReadOnlyList<Draft> Drafts => _session?.Drafts ?? [];
+    /// <summary>The drafts of this project that are not over. One that was withdrawn here is over, also when the session does not know it yet.</summary>
+    public IReadOnlyList<Draft> Drafts => _session?.Drafts is not { } all ? [] : _withdrawn.IsEmpty ? all : [.. all.Where(d => !_withdrawn.ContainsKey(d.Name))];
     private bool IsOwn(Draft d) => d.IsOfAgent && (d.Person == _session?.Number || d.By == Me);
     /// <summary>What this one proposes, and nobody has decided on yet. It has no more than one of them.</summary>
     public Draft? Proposal => Drafts.FirstOrDefault(IsOwn);
@@ -396,9 +396,8 @@ public sealed partial class OpenProject : IDisposable
     private void Withdraw(SessionClient s)
     {
         _isWithdrawn = true;
-        // The project itself hears of it a moment later.
-        var name = s.Name;
-        _of?.Post(() => _of._withdrawn.Add(name));
+        // The project itself hears of it a moment later, and the agent may go on before that.
+        _of?._withdrawn.TryAdd(s.Name, true);
         s.End();
     }
 
