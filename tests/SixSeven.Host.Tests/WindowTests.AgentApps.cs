@@ -33,8 +33,8 @@ public sealed partial class WindowTests
 
     private void WithAgents(Action test, VirtualBus? bus = null, bool hasHelp = false) => With(() =>
     {
-        var usual = (PanelHand.Way, StagedApp.Calm, StagedApp.CalmOnBus, StagedApp.MostSilence);
-        (PanelHand.Way, StagedApp.Calm, StagedApp.CalmOnBus, StagedApp.MostSilence) = (TimeSpan.Zero, TimeSpan.FromMilliseconds(80), TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(1.5));
+        var usual = (PanelHand.Way, StagedApp.Calm, StagedApp.CalmOnBus);
+        (PanelHand.Way, StagedApp.Calm, StagedApp.CalmOnBus) = (TimeSpan.Zero, TimeSpan.FromMilliseconds(80), TimeSpan.FromMilliseconds(250));
         using var at = bus == null ? null : new VirtualInterface(bus);
         try
         {
@@ -58,7 +58,7 @@ public sealed partial class WindowTests
             // Something may still begin while others end.
             lock (_serverLock) foreach (var s in _draftServers) s.Dispose();
             _server?.Dispose();
-            (PanelHand.Way, StagedApp.Calm, StagedApp.CalmOnBus, StagedApp.MostSilence) = usual;
+            (PanelHand.Way, StagedApp.Calm, StagedApp.CalmOnBus) = usual;
         }
     });
 
@@ -401,14 +401,18 @@ public sealed partial class WindowTests
         var app = OpenApp(agent);
         Assert.StartsWith("The app has made a mistake: System.InvalidOperationException: The app has made a mistake.", Use(agent, app.Number, "press \"Service\"", "press \"Make a mistake\""));
         var clock = Stopwatch.StartNew();
-        Assert.Equal("Nothing was done. press \"Hang\": The app does not answer since 2 seconds. It is busy, or it hangs. Look again later, or give it back.", Use(agent, app.Number, "press \"Hang\"", "press \"General\""));
+        // Only this one gets so little time. On a busy computer an app that works can need as long for its first mistake.
+        var usual = StagedApp.MostSilence;
+        StagedApp.MostSilence = TimeSpan.FromSeconds(1.5);
+        try { Assert.Equal("Nothing was done. press \"Hang\": The app does not answer since 2 seconds. It is busy, or it hangs. Look again later, or give it back.", Use(agent, app.Number, "press \"Hang\"", "press \"General\"")); }
+        finally { StagedApp.MostSilence = usual; }
         // The user goes on meanwhile.
         Select("1.1.1");
         Write(BoxOf("Name"), "Kitchen");
         Press(Enter);
         Assert.Contains("1.1.1  Kitchen", Text);
-        Assert.True(clock.ElapsedMilliseconds < 3900, clock.Elapsed.ToString());
-        Until(() => panelIsAwake(), 600);
+        Assert.True(clock.ElapsedMilliseconds < 5900, clock.Elapsed.ToString());
+        Until(() => panelIsAwake(), 2000);
         Assert.Contains("- Awake again", Read(agent, app.Number));
         // One that makes mistakes at the end is closed all the same.
         Use(agent, app.Number, "press \"Fail at the end\"");
@@ -426,7 +430,7 @@ public sealed partial class WindowTests
         Thread.Sleep(100);
         Click(ItsPanel.Page.StopButton);
         Assert.Equal("Anna has closed the app Gateway.", Refused(agent, doing));
-        Until(() => AgentPanels.Length == 0 && _window.Session!.Apps.Count == 0, 1500);
+        Until(() => AgentPanels.Length == 0 && _window.Session!.Apps.Count == 0, 3000);
     });
 
     /// <summary>The project is closed in the middle of it. What was done until then is in the session.</summary>

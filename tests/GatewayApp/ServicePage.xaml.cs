@@ -47,6 +47,6 @@ public partial class ServicePage : UserControl
 
     private async void AskOther(object sender, RoutedEventArgs e) => Said.Text = await _line.AskOther();
     private void MakeMistake(object sender, RoutedEventArgs e) => throw new InvalidOperationException("The app has made a mistake.");
-    private void Hang(object sender, RoutedEventArgs e) { Thread.Sleep(4000); Said.Text = "Awake again"; }
+    private void Hang(object sender, RoutedEventArgs e) { Thread.Sleep(6000); Said.Text = "Awake again"; }
     private void SetFails(object sender, RoutedEventArgs e) => _app.FailsAtEnd = Fails.IsChecked == true;
 }
