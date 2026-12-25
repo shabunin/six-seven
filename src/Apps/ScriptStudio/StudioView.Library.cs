@@ -306,7 +306,8 @@ public partial class StudioView
 
     private static object? RowAt(object what)
     {
-        for (var at = what as DependencyObject; at is Visual; at = VisualTreeHelper.GetParent(at)) if (at is ListBoxItem row) return row.Content;
+        // The mouse may be over letters, and these are no visual.
+        for (var at = what as DependencyObject; at != null; at = at is Visual ? VisualTreeHelper.GetParent(at) : LogicalTreeHelper.GetParent(at)) if (at is ListBoxItem row) return row.Content;
         return null;
     }
 

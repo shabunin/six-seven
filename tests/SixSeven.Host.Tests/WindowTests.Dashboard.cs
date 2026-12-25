@@ -199,6 +199,13 @@ public sealed partial class WindowTests
         Assert.False(model.File.IsChanged);
         Click(_window.SearchQuick);
         Search.Scope.SelectedIndex = 1;
+        // A double click goes there too, also one on the letters. Once somebody has read a text, they are a thing of their own there.
+        Search.Query.Text = "SW2";
+        Settle();
+        Assert.Contains("1.1.2", Text);
+        ClickAt(Below(Search.Results).OfType<TextBlock>().First(t => t.Text == "1.1.2").PointToScreen(new Point(6, 6)), 2);
+        Assert.Same(Second, Assert.Single(_window.Selection));
+        Click(_window.SearchQuick);
         Search.Query.Text = "Renamed";
         Assert.Empty(Search.Results.Items);
         Second.Name = "Renamed";

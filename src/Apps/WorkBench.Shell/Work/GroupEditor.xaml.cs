@@ -295,12 +295,7 @@ public partial class GroupEditor : UserControl
 
     private void WatchSelected(object sender, RoutedEventArgs e) { if (Selected != null) Watch?.Invoke(Selected); }
 
-    private static object? Item(object source)
-    {
-        for (var v = source as DependencyObject; v is Visual; v = VisualTreeHelper.GetParent(v))
-            if (v is DataGridRow row) return row.Item;
-        return null;
-    }
+    private static object? Item(object source) => TableGrid.Around<DataGridRow>(source)?.Item;
 
     private void Go(object sender, MouseButtonEventArgs e)
     {

@@ -193,10 +193,5 @@ public partial class ProjectPane : UserControl
         _visit(row.Of);
     }
 
-    private static Row? RowAt(object source)
-    {
-        for (var v = source as DependencyObject; v is Visual; v = VisualTreeHelper.GetParent(v))
-            if (v is DataGridRow { Item: Row row }) return row;
-        return null;
-    }
+    private static Row? RowAt(object source) => TableGrid.Around<DataGridRow>(source)?.Item as Row;
 }

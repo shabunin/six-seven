@@ -311,11 +311,7 @@ public sealed partial class SessionView : UserControl
         }
     }
 
-    private static TLine? LineAt<TItem, TLine>(object? what) where TItem : FrameworkElement where TLine : class
-    {
-        for (var v = what as DependencyObject; v is Visual; v = VisualTreeHelper.GetParent(v)) if (v is TItem { DataContext: TLine line }) return line;
-        return null;
-    }
+    private static TLine? LineAt<TItem, TLine>(object? what) where TItem : FrameworkElement where TLine : class => TableGrid.Around<TItem>(what)?.DataContext as TLine;
 
     // ------------------------------------------------------------ drafts
 

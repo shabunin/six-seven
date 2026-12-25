@@ -196,16 +196,12 @@ internal static class GridColumns
     /// <summary>The right button on a heading opens the list of the columns, and not the menu of the rows.</summary>
     internal static void ChooseColumnsAtHeadings(DataGrid grid, Func<ColumnSet?> table, Action changed) => grid.ContextMenuOpening += (_, e) =>
     {
-        if (!IsHeading(e.OriginalSource as DependencyObject) || table() is not { } t) return;
+        if (!IsHeading(e.OriginalSource) || table() is not { } t) return;
         e.Handled = true;
         var menu = new ContextMenu { PlacementTarget = grid, Placement = PlacementMode.MousePoint };
         FillChooser(menu.Items, t, changed);
         menu.IsOpen = true;
     };
 
-    private static bool IsHeading(DependencyObject? d)
-    {
-        while (d is Visual and not DataGrid) { if (d is DataGridColumnHeader or DataGridColumnHeadersPresenter) return true; d = VisualTreeHelper.GetParent(d); }
-        return false;
-    }
+    private static bool IsHeading(object what) => TableGrid.Around<DataGridColumnHeader>(what) != null || TableGrid.Around<DataGridColumnHeadersPresenter>(what) != null;
 }

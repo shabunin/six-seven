@@ -76,6 +76,7 @@ public class TableGrid : DataGrid
     private int _row = -1, _column;
     private bool _isLost;
 
+    /// <summary>The nearest one of this kind around a thing. The mouse may also be over letters, and these are no visual.</summary>
     internal static T? Around<T>(object? what) where T : DependencyObject
     {
         var d = what as DependencyObject;

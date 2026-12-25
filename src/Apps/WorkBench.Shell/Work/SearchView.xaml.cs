@@ -98,11 +98,7 @@ public sealed partial class SearchView : UserControl
         }
     }
 
-    private void VisitRow(object sender, MouseButtonEventArgs e)
-    {
-        for (var v = e.OriginalSource as DependencyObject; v is Visual; v = VisualTreeHelper.GetParent(v))
-            if (v is DataGridRow { Item: SearchHit hit }) { Visit?.Invoke(hit); return; }
-    }
+    private void VisitRow(object sender, MouseButtonEventArgs e) { if (TableGrid.Around<DataGridRow>(e.OriginalSource)?.Item is SearchHit hit) Visit?.Invoke(hit); }
 
     private void VisitClick(object sender, RoutedEventArgs e) { if (Results.SelectedItem is SearchHit hit) Visit?.Invoke(hit); }
 }

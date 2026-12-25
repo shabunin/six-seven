@@ -171,7 +171,10 @@ public sealed partial class WindowTests
         other.Dispose();
         Until(() => Folk(view) is ["Everyone, ", "Anna, you", "Boris, has left"]);
         Assert.Equal(4, view.Steps.Items.Count);
-        Click(FolkItem(view, "Boris"), button: 1);
+        // The mouse is over the letters. Once somebody has read a text, they are a thing of their own there.
+        Assert.Contains("has left", Text);
+        void Ask() => Click(Below(FolkItem(view, "Boris")).OfType<TextBlock>().First(t => t.Text == "Boris"), button: 1);
+        Ask();
         // To ask for the menu chooses nobody.
         Assert.Equal(4, view.Steps.Items.Count);
         Click("Take back all 3 steps of theirs");
@@ -182,7 +185,7 @@ public sealed partial class WindowTests
         Assert.All(Lines(view).Where(l => l.By == "Boris"), l => Assert.True(l.IsPale));
         Assert.Contains("3 steps are taken back. Undo brings them back.", Text);
         // There is nothing left of theirs.
-        Click(FolkItem(view, "Boris"), button: 1);
+        Ask();
         var menu = view.Folk.ContextMenu!;
         Assert.Equal(["_Go there: False", "Show _only what they have done: True", "_Take back all 0 steps of theirs: False"], menu.Items.Cast<MenuItem>().Select(i => $"{i.Header}: {i.IsEnabled}"));
         menu.IsOpen = false;
