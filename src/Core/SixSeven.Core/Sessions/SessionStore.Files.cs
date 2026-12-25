@@ -22,13 +22,21 @@ public sealed partial class SessionStore
         path = Path.GetFullPath(path);
         for (var n = 0; n < 20; n++)
         {
+            string? to = null;
             var link = path;
-            FileSystemInfo? to = null;
-            for (; link != null && to == null; link = to == null ? Path.GetDirectoryName(link) : link) if (File.Exists(link) || Directory.Exists(link)) to = File.ResolveLinkTarget(link, true);
+            // Up to the root, which is never a link: Windows says of C:\ that there is no such file.
+            for (; Path.GetDirectoryName(link) is { } above; link = above) if ((to = TargetOf(link)) != null) break;
             if (to == null) return path;
-            path = Path.GetFullPath(to.FullName + path[link!.Length..]);
+            path = Path.GetFullPath(to + path[link.Length..]);
         }
         return path;
+    }
+
+    /// <summary>Where a link leads in the end. Null for what is no link, and for what the system does not tell about.</summary>
+    private static string? TargetOf(string path)
+    {
+        try { return File.Exists(path) || Directory.Exists(path) ? File.ResolveLinkTarget(path, true)?.FullName : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>The session that has a project file, also when it was interrupted. Null when there is none.</summary>
