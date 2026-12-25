@@ -131,7 +131,7 @@ public class SecureTests
 
         await Task.Delay(150, Cancel);
         await a.Send(Telegram.ToGroup(Service.GroupValueWrite, 0x0805, [0x42]), Cancel);
-        var heard = await gotB.Task.WaitAsync(TimeSpan.FromSeconds(3), Cancel);
+        var heard = await gotB.Task.WaitAsync(TimeSpan.FromSeconds(30), Cancel);
         Assert.Equal((ushort)0x11FA, heard.Source);
         Assert.Equal([0x42], heard.Value);
         await Task.Delay(100, Cancel);

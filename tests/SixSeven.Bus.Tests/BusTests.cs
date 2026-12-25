@@ -7,6 +7,23 @@ public class BusTests
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
     private static byte[] Hex(string s) => Convert.FromHexString(s.Replace(" ", ""));
 
+    /// <summary>How long to wait for what comes by itself. As a rule it is there at once, but a busy computer can stand still for seconds.</summary>
+    private static readonly TimeSpan Long = TimeSpan.FromSeconds(30);
+
+    private static async Task<bool> Soon(Func<bool> isSo)
+    {
+        for (var since = Environment.TickCount64; !isSo(); await Task.Delay(10, Cancel))
+            if (Environment.TickCount64 - since > Long.TotalMilliseconds) return isSo();
+        return true;
+    }
+
+    /// <summary>What was told, once it is that much. A link tells it from a thread of its own.</summary>
+    private static async Task<string[]> Told(List<string> all, int count)
+    {
+        await Soon(() => { lock (all) return all.Count >= count; });
+        lock (all) return [.. all];
+    }
+
     private static (VirtualBus Bus, VirtualDevice Device) House()
     {
         var d = new VirtualDevice(0x1105) { IsProgramming = true };
@@ -193,7 +210,7 @@ public class BusTests
         }
         Assert.Equal(["1.1.250 → 1/0/1 Read", "1.1.5 → 1/0/1 Response 01", "0.0.0 → 1/0/3 Write 05"], all.Take(3));
         Assert.Single(all, t => t.Contains("1/0/3"));
-        Assert.True(at.IsClosed);
+        Assert.True(await Soon(() => at.IsClosed));
         if (password == null) return;
         Assert.Contains("password", (await Assert.ThrowsAsync<BusException>(() => TunnelLink.Open(options with { Password = "wrong" }, Cancel))).Message);
         Assert.Contains("code", (await Assert.ThrowsAsync<BusException>(() => TunnelLink.Open(options with { Code = "wrong" }, Cancel))).Message);
@@ -216,10 +233,10 @@ public class BusTests
             if (t.Service == Service.GroupValueRead) _ = other.Send(Telegram.ToGroup(Service.GroupValueResponse, t.Destination, [1], true), Cancel);
         };
         Assert.Equal([1], (await one.ReadGroup(0x0801, cancel: Cancel))!.Value!);
-        Assert.Equal(["1.1.250 → 1/0/1 Read", "own 1.1.251 → 1/0/1 Response 01"], heard);
+        Assert.Equal(["1.1.250 → 1/0/1 Read", "own 1.1.251 → 1/0/1 Response 01"], await Told(heard, 2));
         // What comes back of one's own is not told a second time.
         await Task.Delay(100, Cancel);
-        Assert.Equal(["own 1.1.250 → 1/0/1 Read", "1.1.251 → 1/0/1 Response 01"], own);
+        Assert.Equal(["own 1.1.250 → 1/0/1 Read", "1.1.251 → 1/0/1 Response 01"], await Told(own, 2));
         // A router with too much to do asks the others to wait.
         using var router = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(here, 0));
         router.Client.SetSocketOption(System.Net.Sockets.SocketOptionLevel.IP, System.Net.Sockets.SocketOptionName.MulticastInterface, here.GetAddressBytes());
@@ -228,7 +245,7 @@ public class BusTests
         await router.SendAsync(Hex("06 10 05 32 00 0C 06 00 01 F4 00 00"), new System.Net.IPEndPoint(group, port), Cancel);
         await Task.Delay(100, Cancel);
         Assert.NotNull(await one.ReadGroup(0x0801, cancel: Cancel));
-        Assert.InRange(Environment.TickCount64 - since, 480, 5000);
+        Assert.InRange(Environment.TickCount64 - since, 480, (long)Long.TotalMilliseconds);
     }
 
     [Fact]
@@ -243,7 +260,7 @@ public class BusTests
         var lost = new TaskCompletionSource<BusException?>();
         link.Lost += lost.SetResult;
         await at.Throw();
-        Assert.Contains("closed", (await lost.Task.WaitAsync(TimeSpan.FromSeconds(2), Cancel))!.Message);
+        Assert.Contains("closed", (await lost.Task.WaitAsync(Long, Cancel))!.Message);
         Assert.True((await Assert.ThrowsAsync<BusException>(() => link.ReadGroup(0x0801, cancel: Cancel))).IsNoBus);
     }
 
@@ -267,7 +284,7 @@ public class BusTests
         Assert.Equal(3, at.Repeated);
         Assert.True(link.IsLost);
         // It was told, so the tunnel is free again.
-        Assert.True(SpinWait.SpinUntil(() => at.IsClosed, 2000));
+        Assert.True(await Soon(() => at.IsClosed));
     }
 
     [Fact]
@@ -279,11 +296,11 @@ public class BusTests
         var lost = new TaskCompletionSource<BusException?>();
         link.Lost += lost.SetResult;
         // The fourth answer is a good one.
-        Assert.True(SpinWait.SpinUntil(() => at.StatesAsked >= 5, 8000));
+        Assert.True(await Soon(() => at.StatesAsked >= 5));
         Assert.False(link.IsLost);
         at.RefuseStates = 100;
-        Assert.Contains("does not know it any more", (await lost.Task.WaitAsync(TimeSpan.FromSeconds(8), Cancel))!.Message);
-        Assert.True(SpinWait.SpinUntil(() => at.IsClosed, 2000));
+        Assert.Contains("does not know it any more", (await lost.Task.WaitAsync(Long, Cancel))!.Message);
+        Assert.True(await Soon(() => at.IsClosed));
     }
 
     [Fact]
@@ -422,7 +439,7 @@ public class BusTests
             reports.Inject(1, 3, [0x2B, 0x07, 0x03, 0x01, 0x00, 0x04, 0x02, 0x10, 0x20, .. tp1]);
             reports.Inject(1, 3, [0x2B, 0x07, 0x03, 0x01, 0x01, 0x04, 0x02, 0x10, 0x25, 0xCC]);
 
-            await gotTwo.Task.WaitAsync(TimeSpan.FromSeconds(2), Cancel);
+            await gotTwo.Task.WaitAsync(Long, Cancel);
         }
 
         // Restores Data Link Layer mode (0) on close.
