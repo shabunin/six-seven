@@ -1,6 +1,6 @@
 name: Tests
 
-# Started by hand only (Actions, Tests, Run workflow). In a private repository each run takes from the minutes of the account.
+# Started by hand only (Actions, Tests, Run workflow).
 on: workflow_dispatch
 
 permissions:
@@ -8,9 +8,9 @@ permissions:
 
 jobs:
   tests:
-    name: ${{ matrix.os }}
+    name: ${{ matrix.os }}, ${{ matrix.part }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 60
     env:
       # Each program and each suite has all libraries beside it, 12 GB in all, and the disk has no room for that. As links to
       # one and the same file it is less than 1 GB.
@@ -22,6 +22,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        # The window tests take much longer than all the others together. Each part of them has a computer of its own.
+        part: [window tests 1, window tests 2, window tests 3, window tests 4, window tests 5, others]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -37,12 +39,26 @@ jobs:
           git -C upstream/wpf checkout -q FETCH_HEAD
       - name: Build
         run: dotnet build
-      - name: Test
-        run: dotnet test --no-build --logger trx --results-directory results
+      # One suite after the other: some tests measure times, and the computer has only four cores.
+      - name: Test all but the windows of the program
+        if: ${{ matrix.part == 'others' }}
+        run: dotnet test --no-build -m:1 --filter "FullyQualifiedName!~SixSeven.Host.Tests." --logger trx --results-directory results
+      # Every fifth of the cases, from the first, the second and so on. In the order of their names, which is the same on each computer.
+      - name: Test the windows of the program
+        if: ${{ matrix.part != 'others' }}
+        shell: pwsh
+        run: |
+          $part, $parts = [int]'${{ matrix.part }}'.Split(' ')[-1], 5
+          cd artifacts/bin/SixSeven.Host.Tests/debug
+          $all = @(dotnet SixSeven.Host.Tests.dll -preEnumerateTheories -list full/json | ConvertFrom-Json | Sort-Object DisplayName, ID)
+          $mine = @(for ($i = $part - 1; $i -lt $all.Count; $i += $parts) { $all[$i].ID })
+          if (!$mine) { throw 'There are no cases.' }
+          "$($mine.Count) of $($all.Count) cases"
+          dotnet SixSeven.Host.Tests.dll -noColor -preEnumerateTheories -result-trx "${{ github.workspace }}/results/$part.trx" @($mine | ForEach-Object { '-id', $_ })
       - name: Keep the results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: results-${{ matrix.os }}
+          name: results-${{ matrix.os }}-${{ matrix.part }}
           path: results
           retention-days: 7
