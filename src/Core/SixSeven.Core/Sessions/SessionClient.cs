@@ -1176,7 +1176,7 @@ public sealed partial class SessionClient : IDisposable
             if (left == 0 || !Arrive())
             {
                 File.Archive.Password = _password;
-                throw new IOException($"{Gone} The password can be changed when it is there again.");
+                throw new IOException(Trouble is { } trouble ? $"The password stays as it was. {trouble}" : $"{Gone} The password can be changed when it is there again.");
             }
             // Somebody else may have changed it at the same moment.
             File.Archive.Password = password;
@@ -1193,7 +1193,13 @@ public sealed partial class SessionClient : IDisposable
                 w.WriteData(_seal == null ? secret : _seal.Close(secret));
             }));
             TakeInUntil(() => !_isOnWay);
-            if (_isLocking) { _isLocking = false; continue; }
+            if (_isLocking)
+            {
+                // Somebody else was faster. Their steps are told when they are on the disk, and some disks take their time.
+                _isLocking = false;
+                TakeInUntil(() => _done >= _until);
+                continue;
+            }
             _password = password;
             _seal?.Dispose();
             _seal = SessionSeal.For(password, salt);

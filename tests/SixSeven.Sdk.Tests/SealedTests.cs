@@ -43,6 +43,24 @@ public sealed class SealedTests : SeveralPeople
         if (password != null) Assert.Empty(Files(password));
     }
 
+    /// <summary>The others hear of a step when it is on the disk. Whoever changes the password has to wait for that too.</summary>
+    [Fact]
+    public void The_password_can_be_changed_while_a_slow_disk_writes()
+    {
+        Serve();
+        var (a, b) = (Begin(model: Project(Password)), Attach("Boris", Password));
+        Same(a, b);
+        using var begun = new ManualResetEventSlim();
+        var calls = 0;
+        // The first time the session takes the step, and the second time it writes it out.
+        _store.Writing = () => { if (Interlocked.Increment(ref calls) == 2) { begun.Set(); Thread.Sleep(1000); } };
+        b.Device(1).Name = Mark;
+        Assert.True(begun.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        a.File.Password = null;
+        Same(a, b);
+        Assert.Equal((null, null, Mark), (a.File.Password, b.File.Password, a.Device(1).Name));
+    }
+
     [Theory, InlineData(null, "new"), InlineData(Password, "new"), InlineData(Password, null)]
     public void Another_password_is_for_all(string? before, string? after)
     {
