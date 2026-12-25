@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <!-- xunit.v3 without Microsoft.Testing.Platform, which "dotnet test" only runs if global.json says so. -->
+    <PackageReference Include="xunit.v3.mtp-off" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <Import Project="../../src/Presentation/Port.props" />
+  <ItemGroup>
+    <ProjectReference Include="@(PortLayer->'$(PortRoot)%(Identity)/%(Filename)%(Extension).csproj')" />
+    <Using Include="Xunit" />
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The documents of the probe, and what the real WPF makes of them: "WpfProbe.Real <folder> numbers" writes the file. -->
+    <Compile Include="../../tools/WpfProbe/Documents.cs" Link="Documents.Probe.cs" />
+    <Compile Include="../../tools/WpfProbe/Changes.cs" Link="Changes.Probe.cs" />
+    <Compile Include="../../tools/WpfProbe/Ribbon.cs" Link="Ribbon.Probe.cs" />
+    <Content Include="Documents.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

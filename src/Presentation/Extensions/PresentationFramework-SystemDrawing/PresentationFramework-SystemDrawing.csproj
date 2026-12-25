@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <WpfProject>Extensions/PresentationFramework-SystemDrawing/PresentationFramework-SystemDrawing.csproj</WpfProject>
+    <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)../../keys/Ecma.snk</AssemblyOriginatorKeyFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../System.Xaml/System.Xaml.csproj" />
+    <ProjectReference Include="../../WindowsBase/WindowsBase.csproj" />
+    <ProjectReference Include="../../PresentationCore/PresentationCore.csproj" />
+    <ProjectReference Include="../../PresentationFramework/PresentationFramework.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Drawing.Common" />
+    <ProjectReference Include="../../../Compat/Drawing/Drawing.csproj" />
+  </ItemGroup>
+</Project>

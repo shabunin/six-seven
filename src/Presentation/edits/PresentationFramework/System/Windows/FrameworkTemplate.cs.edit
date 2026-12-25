@@ -1,0 +1,6 @@
+<<<<<<< a template is filled when nobody of its app is on the way any more
+            LoadTemplateXaml(templateReader, objectWriter);
+=======
+            if (Portable.Copies.AreNone) LoadTemplateXaml(templateReader, objectWriter);
+            else Portable.Pages.Read(templateReader.SchemaContext, () => { LoadTemplateXaml(templateReader, objectWriter); return true; });
+>>>>>>>

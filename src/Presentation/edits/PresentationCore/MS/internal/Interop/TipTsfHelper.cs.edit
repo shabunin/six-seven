@@ -1,0 +1,5 @@
+<<<<<<< only Windows has this keyboard, and only windows of its own can ask for it
+        private static bool s_PlatformSupported = true;
+=======
+        private static bool s_PlatformSupported = global::System.OperatingSystem.IsWindows() && global::Portable.Windows.Host.Current.ShowsOthers;
+>>>>>>>

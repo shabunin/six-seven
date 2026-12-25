@@ -1,0 +1,6 @@
+<<<<<<< the page belongs to the app that has the frame, or that wants to go there
+            _postedOp = Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Normal, new DispatcherOperationCallback(this.Dispatch), null);
+=======
+            _postedOp = Portable.Copies.Later(Portable.Pages.Around(_nc.INavigatorHost as DependencyObject),
+                () => Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Normal, new DispatcherOperationCallback(this.Dispatch), null));
+>>>>>>>

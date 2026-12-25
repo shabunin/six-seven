@@ -1,0 +1,63 @@
+<Project>
+  <!--
+    For projects with markup. Takes the place of what UseWPF does: to be imported at the end of a project.
+    Page, ApplicationDefinition and Resource mean what they do there, and the markup is compiled as it is there: so a
+    project made with this runs on the port and on the WPF of Windows.
+  -->
+  <Import Project="Uses.targets" />
+  <PropertyGroup>
+    <EnableDefaultXamlItems Condition="'$(EnableDefaultXamlItems)' == ''">true</EnableDefaultXamlItems>
+    <WpfMarkup>true</WpfMarkup>
+    <!-- The compiler of markup reads the names of WPF from assemblies without a body: for it only, the reference assemblies of WPF. -->
+    <WpfNamesVersion>$(BundledNETCoreAppPackageVersion)</WpfNamesVersion>
+    <WpfNames>$(NetCoreTargetingPackRoot)/Microsoft.WindowsDesktop.App.Ref/$(WpfNamesVersion)/ref/net10.0/</WpfNames>
+  </PropertyGroup>
+
+  <!-- Windows has them with .NET; elsewhere they come as a package (MIT), as they do for any program with UseWPF there. -->
+  <PropertyGroup Condition="!Exists('$(WpfNames)')">
+    <WpfNames>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))microsoft.windowsdesktop.app.ref/$(WpfNamesVersion)/ref/net10.0/</WpfNames>
+    <WpfNamesFromPackage>true</WpfNamesFromPackage>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(WpfNamesFromPackage)' == 'true'">
+    <PackageDownload Include="Microsoft.WindowsDesktop.App.Ref" Version="[$(WpfNamesVersion)]" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Page Include="**/*.xaml" Exclude="$(DefaultItemExcludes);@(ApplicationDefinition);@(Page)" Condition="'$(EnableDefaultXamlItems)' == 'true'" />
+  </ItemGroup>
+
+  <!-- A target runs once, and markup is compiled in two passes: so there are two of each. -->
+  <Target Name="LendNames1" BeforeTargets="MarkupCompilePass1" DependsOnTargets="FindNames">
+    <ItemGroup>
+      <ReferencePath Remove="@(_OwnWpf)" />
+      <ReferencePath Include="@(_WpfNames)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="ReturnNames1" AfterTargets="MarkupCompilePass1">
+    <ItemGroup>
+      <ReferencePath Remove="@(_WpfNames)" />
+      <ReferencePath Include="@(_OwnWpf)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="LendNames2" BeforeTargets="MarkupCompilePass2" DependsOnTargets="FindNames">
+    <ItemGroup>
+      <ReferencePath Remove="@(_OwnWpf)" />
+      <ReferencePath Include="@(_WpfNames)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="ReturnNames2" AfterTargets="MarkupCompilePass2">
+    <ItemGroup>
+      <ReferencePath Remove="@(_WpfNames)" />
+      <ReferencePath Include="@(_OwnWpf)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="FindNames" DependsOnTargets="ResolveReferences">
+    <Error Condition="!Exists('$(WpfNames)WindowsBase.dll')" Text="The reference assemblies of WPF are missing: $(WpfNames)" />
+    <ItemGroup>
+      <_OwnWpf Include="@(ReferencePath)" Condition="'%(ReferencePath.FrameworkReferenceName)' == '' and Exists('$(WpfNames)%(Filename)%(Extension)')" />
+      <_WpfNames Include="@(_OwnWpf->'$(WpfNames)%(Filename)%(Extension)')" />
+      <!-- The names of Windows Forms lean on these. -->
+      <_WpfNames Include="$(WpfNames)System.Windows.Forms.Primitives.dll" Condition="'%(_OwnWpf.Filename)' == 'System.Windows.Forms'" />
+    </ItemGroup>
+  </Target>
+</Project>

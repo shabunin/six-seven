@@ -1,0 +1,18 @@
+<<<<<<< letters of a terminal are wider than those the programs reckon with: a column that takes what is left would get next to nothing
+            var column = d as DataGridColumn;
+            return DataGridHelper.GetCoercedTransferPropertyValue(
+                column,
+                baseValue,
+                MinWidthProperty,
+                column.DataGridOwner,
+                DataGrid.MinColumnWidthProperty);
+=======
+            var column = d as DataGridColumn;
+            var least = DataGridHelper.GetCoercedTransferPropertyValue(
+                column,
+                baseValue,
+                MinWidthProperty,
+                column.DataGridOwner,
+                DataGrid.MinColumnWidthProperty);
+            return Portable.Windows.Cells.On && column.Width.IsStar && least is 20d ? Math.Min(10d * Portable.Windows.Cells.Width, column.MaxWidth) : least;
+>>>>>>>

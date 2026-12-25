@@ -1,0 +1,5 @@
+<<<<<<< of two libraries with one name it has to be the one of whoever asks
+                    return assemblies[i];
+=======
+                    return Portable.Copies.Mine(assemblies[i]);
+>>>>>>>

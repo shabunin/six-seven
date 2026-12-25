@@ -1,0 +1,27 @@
+<UserControl x:Class="SixSeven.Host.MessagesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SixSeven.Host"
+             xmlns:e="clr-namespace:WorkBench.Extended;assembly=WorkBench.Extended">
+  <UserControl.Resources><ResourceDictionary Source="/WorkBench.Shell;component/Work/Lists.xaml" /></UserControl.Resources>
+  <DockPanel Background="{DynamicResource Theme.FormPage}">
+    <!-- All of a message that has more than one line. It can be copied from here. -->
+    <TextBox DockPanel.Dock="Bottom" x:Name="Whole" Text="{Binding SelectedItem.Text, ElementName=List, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" MaxHeight="220"
+             BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Theme.Line}" Padding="8,6" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+      <TextBox.Style>
+        <Style TargetType="TextBox">
+          <Setter Property="Visibility" Value="Collapsed" />
+          <Style.Triggers><DataTrigger Binding="{Binding SelectedItem.HasMore, ElementName=List}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+        </Style>
+      </TextBox.Style>
+    </TextBox>
+    <ListView x:Name="List" ScrollViewer.ScrollChanged="Scrolled">
+      <ListView.View><GridView>
+        <GridViewColumn Header="Time" DisplayMemberBinding="{Binding Clock}" Width="{e:Size 80}" />
+        <GridViewColumn Header="From" DisplayMemberBinding="{Binding Source}" Width="{e:Size 130}" />
+        <GridViewColumn Header="" DisplayMemberBinding="{Binding Level}" Width="{e:Size 60}" />
+        <GridViewColumn Header="Text" DisplayMemberBinding="{Binding Short}" Width="{e:Size 720}" />
+      </GridView></ListView.View>
+    </ListView>
+  </DockPanel>
+</UserControl>

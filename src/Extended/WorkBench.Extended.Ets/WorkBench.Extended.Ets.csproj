@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The same library for apps that also run in ETS: the same sources, built for .NET Framework 4.8 and the WPF of Windows. An app
+    puts WorkBench.Extended.dll into its package. ETS then loads that one, with its plain light looks. This program has the library
+    itself and gives the app its own one, so there the app has the looks of the theme.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>WorkBench.Extended</AssemblyName>
+    <RootNamespace>WorkBench.Extended</RootNamespace>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <!-- ETS takes only apps whose assemblies are signed with the key of their author. -->
+    <SignAssembly Condition="'$(WorkbenchKey)' != ''">true</SignAssembly>
+    <AssemblyOriginatorKeyFile Condition="'$(WorkbenchKey)' != ''">$(WorkbenchKey)</AssemblyOriginatorKeyFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../WorkBench.Extended/**/*.cs" Exclude="../WorkBench.Extended/bin/**;../WorkBench.Extended/obj/**" LinkBase="." />
+    <Page Include="../WorkBench.Extended/Themes/generic.xaml" Link="Themes/generic.xaml" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

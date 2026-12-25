@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Opens apps of ETS one after the other, each in a process of its own, and writes down what went wrong in them. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>SixSeven.TryApps</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/App/SixSeven.Host/SixSeven.Host.csproj" />
+    <ProjectReference Include="../../src/Apps/WorkBench.Shell/WorkBench.Shell.csproj" Private="false" />
+    <Compile Include="../../tests/SixSeven.Sdk.Tests/Sample.cs" />
+    <Compile Include="../../tests/SixSeven.Bus.Tests/VirtualBus.cs" />
+    <Compile Include="../../tests/SixSeven.Bus.Tests/VirtualCoupler.cs" />
+  </ItemGroup>
+  <Import Project="../../src/Apps/WorkBench.Local/Package.targets" />
+  <Import Project="../../src/Presentation/Uses.targets" />
+</Project>

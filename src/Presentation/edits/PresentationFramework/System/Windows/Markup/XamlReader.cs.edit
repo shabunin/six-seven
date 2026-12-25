@@ -1,0 +1,41 @@
+<<<<<<< it remembers types by their names, and the types of each app are its own
+        public static XamlSchemaContext GetWpfSchemaContext()
+        {
+            return _xamlSharedContext.Value;
+        }
+=======
+        // WPF itself asks it only by types, and there one does for all.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static XamlSchemaContext GetWpfSchemaContext() => SchemaContextFor(Portable.Copies.Of(System.Reflection.Assembly.GetCallingAssembly()));
+
+        internal static XamlSchemaContext SchemaContextFor(Portable.LibrariesOfApp app) =>
+            Portable.Copies.Each<XamlSchemaContext>(app, _xamlSharedContext.Value, static () => CreateXamlSchemaContext(false));
+
+        internal static WpfSharedBamlSchemaContext BamlSchemaContextFor(Portable.LibrariesOfApp app) =>
+            Portable.Copies.Each(app, BamlSharedSchemaContext, static () => CreateBamlSchemaContext());
+>>>>>>>
+<<<<<<< the same for a page that comes as text
+                    parserContext.XamlTypeMapper.SchemaContext : GetWpfSchemaContext();
+=======
+                    parserContext.XamlTypeMapper.SchemaContext : SchemaContextFor(Portable.Copies.Asking());
+>>>>>>>
+<<<<<<< the same for one that comes in parts
+                parserContext.XamlTypeMapper.SchemaContext : GetWpfSchemaContext();
+=======
+                parserContext.XamlTypeMapper.SchemaContext : SchemaContextFor(Portable.Copies.Asking());
+>>>>>>>
+<<<<<<< the shared ones are not made for the app that is the first to need them
+            new Lazy<WpfSharedBamlSchemaContext>(() => CreateBamlSchemaContext());
+=======
+            new Lazy<WpfSharedBamlSchemaContext>(() => Portable.Copies.For(null, static () => CreateBamlSchemaContext()));
+>>>>>>>
+<<<<<<< the same
+            new Lazy<WpfSharedXamlSchemaContext>(() => CreateXamlSchemaContext(false));
+=======
+            new Lazy<WpfSharedXamlSchemaContext>(() => Portable.Copies.For(null, static () => CreateXamlSchemaContext(false)));
+>>>>>>>
+<<<<<<< the same
+            new Lazy<WpfSharedXamlSchemaContext>(() => CreateXamlSchemaContext(true));
+=======
+            new Lazy<WpfSharedXamlSchemaContext>(() => Portable.Copies.For(null, static () => CreateXamlSchemaContext(true)));
+>>>>>>>

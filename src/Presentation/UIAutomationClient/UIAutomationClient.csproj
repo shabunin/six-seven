@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <WpfProject>UIAutomation/UIAutomationClient/UIAutomationClient.csproj</WpfProject>
+    <WpfStrings>Resources/Strings.resx</WpfStrings>
+    <WpfStringsClass>System.SR</WpfStringsClass>
+    <DefineConstants>$(DefineConstants);UIAUTOMATIONCLIENT</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Platform/Platform.csproj" />
+    <ProjectReference Include="../Accessibility/Accessibility.csproj" />
+    <ProjectReference Include="../System.Xaml/System.Xaml.csproj" />
+    <ProjectReference Include="../WindowsBase/WindowsBase.csproj" />
+    <ProjectReference Include="../UIAutomationTypes/UIAutomationTypes.csproj" />
+    <ProjectReference Include="../UIAutomationProvider/UIAutomationProvider.csproj" />
+    <ProjectReference Include="../PresentationCore/PresentationCore.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,5 @@
+<<<<<<< all of it: the second half is used too, and what stays there keeps the window of another grid alive
+                    Array.Clear(extData.TempDefinitions, 0, Math.Max(DefinitionsU.Length, DefinitionsV.Length));
+=======
+                    Array.Clear(extData.TempDefinitions);
+>>>>>>>

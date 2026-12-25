@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A window in the markup of WPF with a bit of everything, to see how it looks. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Gallery</RootNamespace>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/App/SixSeven.Host/Desktop.cs" />
+    <Compile Include="../../tools/WpfProbe/Ribbon.cs" Link="RibbonScene.cs" />
+    <ProjectReference Include="../../src/Presentation/Host.Avalonia/Host.Avalonia.csproj" />
+    <ProjectReference Include="../../src/Presentation/Host.Terminal/Host.Terminal.csproj" />
+    <ProjectReference Include="../../src/Compat/WindowsFormsIntegration/WindowsFormsIntegration.csproj" />
+  </ItemGroup>
+  <Import Project="../../src/Presentation/Wpf.targets" />
+</Project>

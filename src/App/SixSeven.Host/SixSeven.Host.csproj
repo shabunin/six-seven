@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runtime and ETS add-in services. Windows are supplied by the selected shell package. -->
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Core/SixSeven.Core/SixSeven.Core.csproj" />
+    <ProjectReference Include="../../Sdk/Knx.Ets.Sdk.AddIns.AddInViews/Knx.Ets.Sdk.AddIns.AddInViews.csproj" />
+    <ProjectReference Include="../../Sdk/Knx.Ets.UI.ParameterDialog/Knx.Ets.UI.ParameterDialog.csproj" />
+    <ProjectReference Include="../../Compat/System.AddIn/System.AddIn.csproj" />
+    <ProjectReference Include="../../Compat/System.Windows.Forms/System.Windows.Forms.csproj" />
+    <ProjectReference Include="../../Compat/WindowsFormsIntegration/WindowsFormsIntegration.csproj" />
+    <ProjectReference Include="../../Compat/WebView2/WebView2.csproj" Condition="$([MSBuild]::IsOSPlatform('Windows')) Or $([MSBuild]::IsOSPlatform('Linux'))" />
+    <ProjectReference Include="../../Presentation/Platform/Platform.csproj" />
+    <!-- Parts of .NET Framework that apps count on and that .NET has in packages. -->
+    <PackageReference Include="System.Drawing.Common" />
+    <PackageReference Include="System.Configuration.ConfigurationManager" />
+    <PackageReference Include="System.CodeDom" />
+    <PackageReference Include="System.Data.OleDb" />
+    <PackageReference Include="System.Diagnostics.PerformanceCounter" />
+    <PackageReference Include="System.Management" />
+    <PackageReference Include="System.Runtime.Caching" />
+    <PackageReference Include="System.Runtime.Serialization.Formatters" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
+    <PackageReference Include="System.Security.Permissions" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" />
+    <PackageReference Include="System.ServiceModel.Http" />
+    <PackageReference Include="System.ServiceModel.NetTcp" />
+    <PackageReference Include="System.ServiceModel.NetNamedPipe" />
+    <ProjectReference Include="../../Compat/System.Windows.Extensions/System.Windows.Extensions.csproj" />
+    <ProjectReference Include="../../Compat/System.Web.Extensions/System.Web.Extensions.csproj" />
+    <PackageReference Include="Microsoft.Win32.SystemEvents" />
+    <PackageReference Include="System.IO.Ports" />
+    <!-- Changes a few calls in the unpacked apps. -->
+    <PackageReference Include="Mono.Cecil" />
+    <PackageReference Include="Autofac" />
+    <PackageReference Include="Microsoft.Bcl.HashCode" />
+    <PackageReference Include="System.ComponentModel.Composition" />
+    <!-- For apps that compile code while they run. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <!-- Stand in for assemblies of .NET Framework that .NET has only a shadow of. They have the same names, so they go
+         into a folder of their own, where only the loader of the apps looks. -->
+    <StandIn Include="../../Compat/mscorlib/mscorlib.csproj;../../Compat/System/System.csproj;../../Compat/System.Drawing/System.Drawing.csproj;../../Compat/System.Web/System.Web.csproj;../../Compat/System.ServiceModel/System.ServiceModel.csproj;../../Compat/Microsoft.Win32.Registry/Microsoft.Win32.Registry.csproj" />
+    <ProjectReference Include="@(StandIn)" ReferenceOutputAssembly="false" OutputItemType="StandInFile" />
+    <InternalsVisibleTo Include="SixSeven.Host.Tests" />
+    <InternalsVisibleTo Include="SixSeven" />
+    <InternalsVisibleTo Include="SixSeven.Terminal.Tests" />
+    <InternalsVisibleTo Include="SixSeven.Toolkits.Tests" />
+    <InternalsVisibleTo Include="TryApps" />
+  </ItemGroup>
+  <Target Name="TakeStandIns" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolveProjectReferences">
+    <ItemGroup>
+      <Content Include="@(StandInFile)" Link="compat/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+  <Import Project="../../Presentation/Uses.targets" />
+</Project>

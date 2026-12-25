@@ -1,0 +1,22 @@
+<<<<<<< all letters of a terminal have one size
+            ValidateFontSize(emSize);
+            _pixelsPerDip = pixelsPerDip;
+
+            _textFormattingMode = textFormattingMode;
+=======
+            ValidateFontSize(emSize);
+            if (Portable.Windows.Cells.On) (emSize, textFormattingMode) = (Portable.Windows.Cells.FontSize, TextFormattingMode.Ideal);
+            _pixelsPerDip = pixelsPerDip;
+
+            _textFormattingMode = textFormattingMode;
+>>>>>>>
+<<<<<<<
+            ValidateFontSize(emSize);
+
+            int limit = ValidateRange(startIndex, count);
+=======
+            ValidateFontSize(emSize);
+            if (Portable.Windows.Cells.On) emSize = Portable.Windows.Cells.FontSize;
+
+            int limit = ValidateRange(startIndex, count);
+>>>>>>>

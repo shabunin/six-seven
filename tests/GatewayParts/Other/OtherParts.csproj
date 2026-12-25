@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Another edition of the same library, with the same name and another picture: as in the app of another manufacturer. -->
+  <PropertyGroup>
+    <AssemblyName>GatewayParts</AssemblyName>
+    <RootNamespace>GatewayParts</RootNamespace>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <EnableDefaultXamlItems>false</EnableDefaultXamlItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../*.cs" />
+    <Page Include="../About.xaml" Link="About.xaml" />
+    <Page Include="../Looks.xaml" Link="Looks.xaml" />
+    <Page Include="../Themes/Generic.xaml" Link="Themes/Generic.xaml" />
+    <Resource Include="Images/*.png" />
+  </ItemGroup>
+  <Import Project="../../../src/Presentation/Wpf.targets" />
+</Project>

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Some apps take the signs for "open" and "closed" out of a library of ETS, by its name. Without it a part of their pages stays empty.
+       Here is a library of that name with two signs of our own. It has no code. -->
+  <PropertyGroup>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <EnableDefaultXamlItems>false</EnableDefaultXamlItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets/*.png" />
+  </ItemGroup>
+  <Import Project="../../Presentation/Wpf.targets" />
+</Project>

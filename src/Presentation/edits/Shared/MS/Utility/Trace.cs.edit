@@ -1,0 +1,5 @@
+<<<<<<< the registry is there on Windows only
+            return int.Equals(1, Microsoft.Win32.Registry.GetValue(regKey, "ClassicETW", 0));
+=======
+            return int.Equals(1, global::Portable.Registry.GetValue(regKey, "ClassicETW", 0));
+>>>>>>>

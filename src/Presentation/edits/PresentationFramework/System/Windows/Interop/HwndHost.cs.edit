@@ -1,0 +1,10 @@
+<<<<<<< a WebBrowser may have none
+        private void BuildOrReparentWindow()
+        {
+=======
+        private protected virtual bool HasWindow => true;
+
+        private void BuildOrReparentWindow()
+        {
+            if (!HasWindow) return;
+>>>>>>>

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Knx.Ets.Common.Types</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Presentation/System.Xaml/System.Xaml.csproj" />
+    <ProjectReference Include="../../Presentation/WindowsBase/WindowsBase.csproj" />
+    <ProjectReference Include="../../Presentation/PresentationCore/PresentationCore.csproj" />
+    <ProjectReference Include="../../Presentation/PresentationFramework/PresentationFramework.csproj" />
+  </ItemGroup>
+</Project>

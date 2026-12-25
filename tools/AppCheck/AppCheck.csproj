@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>SixSeven.AppCheck</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Compat/System.AddIn/System.AddIn.csproj" />
+    <ProjectReference Include="../../src/Sdk/Knx.Ets.Sdk.AddIns.AddInViews/Knx.Ets.Sdk.AddIns.AddInViews.csproj" />
+  </ItemGroup>
+  <!-- The markup is checked against the types that the apps will have. -->
+  <Import Project="../../src/Presentation/Uses.targets" />
+</Project>

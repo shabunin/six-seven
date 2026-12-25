@@ -1,0 +1,63 @@
+<<<<<<< windows on two threads ask the resources of the program at the same time, and both write down here what they were promised
+            this._weakDeferredResourceReferencesMap ??= new();
+
+            if (!this._weakDeferredResourceReferencesMap.TryGetValue(resourceKey, out var weakDeferredResourceReferences))
+            {
+                weakDeferredResourceReferences = new WeakReferenceList();
+                this._weakDeferredResourceReferencesMap[resourceKey] = weakDeferredResourceReferences;
+            }
+
+            return weakDeferredResourceReferences;
+        }
+=======
+            lock (_baseDictionary)
+            {
+                this._weakDeferredResourceReferencesMap ??= new();
+
+                if (!this._weakDeferredResourceReferencesMap.TryGetValue(resourceKey, out var weakDeferredResourceReferences))
+                {
+                    weakDeferredResourceReferences = new WeakReferenceList();
+                    this._weakDeferredResourceReferencesMap[resourceKey] = weakDeferredResourceReferences;
+                }
+
+                return weakDeferredResourceReferences;
+            }
+        }
+
+        private WeakReferenceList[] PromisedFor(object resourceKey)
+        {
+            lock (_baseDictionary)
+                return _weakDeferredResourceReferencesMap is not { } all ? [] : resourceKey is null ? [.. all.Values] : all.TryGetValue(resourceKey, out var its) ? [its] : [];
+        }
+>>>>>>>
+<<<<<<<
+            if (this._weakDeferredResourceReferencesMap?.TryGetValue(deferredResourceReference.Key, out var weakDeferredResourceReferences) is true)
+            {
+                weakDeferredResourceReferences.Remove(deferredResourceReference);
+            }
+=======
+            if (deferredResourceReference.Key is { } key)
+                foreach (var its in PromisedFor(key)) its.Remove(deferredResourceReference);
+>>>>>>>
+<<<<<<<
+                foreach (var weakDeferredResourceReferences in _weakDeferredResourceReferencesMap.Values)
+                {
+                    foreach (var weakResourceReference in weakDeferredResourceReferences)
+                    {
+                        DeferredResourceReference deferredResourceReference = weakResourceReference as DeferredResourceReference;
+=======
+                foreach (var weakDeferredResourceReferences in PromisedFor(null))
+                {
+                    foreach (var weakResourceReference in weakDeferredResourceReferences)
+                    {
+                        DeferredResourceReference deferredResourceReference = weakResourceReference as DeferredResourceReference;
+>>>>>>>
+<<<<<<<
+                if (_weakDeferredResourceReferencesMap.TryGetValue(resourceKey, out var weakDeferredResourceReferences))
+                {
+                    foreach (var weakResourceReference in weakDeferredResourceReferences)
+=======
+                if (PromisedFor(resourceKey) is [var weakDeferredResourceReferences])
+                {
+                    foreach (var weakResourceReference in weakDeferredResourceReferences)
+>>>>>>>

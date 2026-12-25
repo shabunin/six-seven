@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- WPFToolkit.Extended, as the assembly was called then: five of the ready apps have this one. -->
+  <ItemGroup>
+    <Compile Include="../Model.cs" />
+    <PackageReference Include="Extended.Wpf.Toolkit" VersionOverride="1.6.0" />
+  </ItemGroup>
+</Project>

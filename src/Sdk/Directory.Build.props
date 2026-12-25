@@ -1,0 +1,29 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+  <!--
+    Assemblies with the names and the public types of the ETS SDK. Apps ask them for the version of ETS.
+    The types are written by tools/SdkGen from ets-sdk-api.json; what is in the other files is ours.
+  -->
+  <PropertyGroup>
+    <AssemblyVersion>6.3.0.0</AssemblyVersion>
+    <FileVersion>6.3.0.0</FileVersion>
+    <Product>SixSeven</Product>
+    <Description>An open implementation of the public types of the ETS SDK. Not made or endorsed by KNX Association.</Description>
+    <NoWarn>$(NoWarn);CS1701;CS1702;CS0672</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Knx.Ets.Sdk" />
+    <InternalsVisibleTo Include="Knx.Ets.Sdk.AddIns.AddInViews" />
+    <InternalsVisibleTo Include="SixSeven.Host" />
+    <InternalsVisibleTo Include="SixSeven.Host.Tests" />
+    <InternalsVisibleTo Include="SixSeven.Sdk.Tests" />
+    <InternalsVisibleTo Include="SixSeven.Program.Tests" />
+    <InternalsVisibleTo Include="SixSeven.Scripting" />
+    <InternalsVisibleTo Include="SixSeven.Scripting.Tests" />
+    <InternalsVisibleTo Include="SixSeven.Scripts.Tests" />
+    <InternalsVisibleTo Include="SixSeven.ScriptStudio.Tests" />
+    <InternalsVisibleTo Include="SixSeven.Terminal.Tests" />
+    <InternalsVisibleTo Include="Look" />
+    <InternalsVisibleTo Include="TryApps" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Outside Windows the one of .NET has no keys at all, and an app falls over the first that it asks for. On Windows nobody gets this one. -->
+  <PropertyGroup>
+    <AssemblyVersion>10.0.0.0</AssemblyVersion>
+  </PropertyGroup>
+  <Import Project="../Facade.targets" />
+</Project>

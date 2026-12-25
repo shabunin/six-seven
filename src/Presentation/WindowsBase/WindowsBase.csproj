@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <WpfProject>WindowsBase/WindowsBase.csproj</WpfProject>
+    <WpfStrings>Resources/Strings.resx</WpfStrings>
+    <WpfStringsClass>MS.Internal.WindowsBase.SR</WpfStringsClass>
+    <DefineConstants>$(DefineConstants);BASE_NATIVEMETHODS;WINDOWS_BASE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Platform/Platform.csproj" />
+    <ProjectReference Include="../Accessibility/Accessibility.csproj" />
+    <ProjectReference Include="../System.Xaml/System.Xaml.csproj" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="System.Diagnostics.EventLog" />
+    <ProjectReference Include="../../Compat/System.Windows.Extensions/System.Windows.Extensions.csproj" />
+    <PackageReference Include="System.Security.Cryptography.Xml" />
+    <PackageReference Include="System.Configuration.ConfigurationManager" />
+    <PackageReference Include="System.IO.Packaging" />
+    <PackageReference Include="System.Security.Permissions" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/Registry.cs" />
+  </ItemGroup>
+</Project>

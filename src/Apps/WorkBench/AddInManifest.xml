@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Knxapp AppId="LOCAL-WorkBench" Icon="Workbench.png" AddInAssembly="WorkBench.dll">
+  <Configuration IsSingleInstanceAddIn="true" AddToContentSwitcher="true" AddToMainToolbar="false"
+                 HasConfigurationDialog="false" Is64BitCompatible="true"
+                 SubscribeToProjectClosingEvent="false" SubscribeToProjectOpenedEvent="false" />
+  <DisplayNames>
+    <DisplayName LanguageId="en-US" Name="WorkBench" />
+  </DisplayNames>
+  <HelpFiles>
+    <HelpFile LanguageId="en-US" Path="Help" Name="Workbench.chm" />
+  </HelpFiles>
+</Knxapp>

@@ -1,0 +1,31 @@
+<!-- One of each thing that WPF looks for by the name of a library. Each says which copy of the app it comes from. -->
+<UserControl x:Class="GatewayApp.PartsPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:a="clr-namespace:GatewayApp" xmlns:p="http://gateway.example/parts">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/GatewayParts;component/Looks.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <a:InnerConverter x:Key="Inner" />
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel x:Name="All">
+    <TextBlock Tag="a class of the app" Text="{x:Static a:PartsPage.Copy}" />
+    <TextBlock Tag="a class of the second library" Text="{x:Static p:Mark.Copy}" />
+    <TextBlock Tag="an inner class of the app" Text="{Binding Source=1, Converter={StaticResource Inner}}" />
+    <TextBlock Tag="a value of an inner class" Text="{x:Static a:InnerMark.Copy}" />
+    <TextBlock Tag="a converter from a dictionary" Text="{Binding Source=1, Converter={StaticResource MarkOf}}" />
+    <TextBlock Tag="a style from a dictionary" Style="{StaticResource Marked}" />
+    <TextBlock Tag="a property in the path of a binding" Text="{Binding (p:Hint.Copy), RelativeSource={RelativeSource Self}}" />
+    <p:Level Value="40" />
+    <p:SignText Tag="a value that is written as text" Sign="on" />
+    <p:SignText Tag="a text that a binding turns into a value" Sign="{Binding Tag, RelativeSource={RelativeSource Self}}" />
+    <Frame Source="/GatewayParts;component/About.xaml" />
+    <ItemsControl x:Name="Things" />
+    <ContentControl x:Name="Text" />
+    <ContentControl x:Name="Address" />
+    <ContentControl x:Name="Sign" />
+    <ContentControl x:Name="Plain" />
+    <ContentControl x:Name="Page" />
+  </StackPanel>
+</UserControl>

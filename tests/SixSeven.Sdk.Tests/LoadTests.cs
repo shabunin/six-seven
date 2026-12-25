@@ -1,0 +1,226 @@
+using System.Xml.Linq;
+using SixSeven.Bus;
+using SixSeven.Bus.Tests;
+using SixSeven.Core;
+
+namespace SixSeven.Sdk.Tests;
+
+/// <summary>What a device of a project is loaded with, and how it gets there.</summary>
+public sealed class LoadTests : IDisposable
+{
+    private static readonly byte[] Serial = [0, 0xFA, 1, 2, 3, 4];
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    private readonly KnxProject _file = KnxProject.Open(Sample.Zip());
+    private readonly VirtualBus _bus = new();
+    private readonly VirtualDevice _device = new VirtualDevice(0x1102).Empty(Serial);
+    private readonly VirtualLink _link;
+    private readonly List<string> _told = [];
+
+    public LoadTests()
+    {
+        _bus.Devices.Add(_device);
+        _link = new(_bus);
+    }
+
+    public void Dispose() => _file.Dispose();
+
+    /// <summary>The second one, with two channels: its second object has the group address 0/0/2.</summary>
+    private XElement Two => _file.Data.Descendants(_file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2");
+    private string Flags => string.Concat(new[] { ("IndividualAddressLoaded", 'A'), ("ApplicationProgramLoaded", 'P'), ("ParametersLoaded", 'p'), ("CommunicationPartLoaded", 'g') }.Select(f => (string?)Two.Attribute(f.Item1) == "true" ? f.Item2 : '-'));
+    private void SetDelay(string value) => _file.Configuration(Two)!.Set([new("M-00FA_A-0001-10-ABCD_P-2_R-2", value)]);
+
+    private sealed class Telling(List<string> to) : IProgress<LoadProgress> { public void Report(LoadProgress p) { lock (to) if (to.Count == 0 || to[^1] != p.Text) to.Add(p.Text); } }
+
+    private async Task<string> Do(DeviceTask task, ushort? from = null, CancellationToken? cancel = null)
+    {
+        _told.Clear();
+        var job = new DeviceJob(_file, Two, task, from);
+        try { return await job.Run(_link, new Telling(_told), cancel ?? Cancel); }
+        finally { job.Note(); }
+    }
+
+    private static string Hex(ReadOnlySpan<byte> bytes) => Convert.ToHexString(bytes);
+
+    [Fact]
+    public void A_device_with_a_download_plugin_is_not_loaded()
+    {
+        // No bytes are better than wrong ones: what the plug-in would do is not known.
+        var body = Sample.Program.Replace("</Static>", "<Extension EtsDownloadPlugin=\"{5B3A0D0E-9B52-4B38-8F0E-0D8F3A1C2B11}\" EtsUiPlugin=\"\" /></Static>", StringComparison.Ordinal);
+        using var file = KnxProject.Open(Sample.Zip(body: body));
+        var device = file.Data.Descendants(file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2");
+        foreach (var kind in Enum.GetValues<DownloadKind>()) Assert.Contains("Only ETS", Assert.Throws<DownloadException>(() => DownloadPlan.Of(file, device, kind)).Message, StringComparison.Ordinal);
+        Assert.True(file.ProgramOf(device)!.HasDownloadPlugin);
+        Assert.False(file.ProgramOf(device)!.HasOwnWindow);
+        Assert.False(_file.ProgramOf(Two)!.HasDownloadPlugin);
+    }
+
+    [Fact]
+    public void Raw_data_preserves_the_full_length_in_the_device_image()
+    {
+        var body = Sample.Program
+            .Replace("Offset=\"0\" Size=\"8\"", "Offset=\"0\" Size=\"65541\"", StringComparison.Ordinal)
+            .Replace("<TypeNumber SizeInBit=\"8\" Type=\"unsignedInt\" minInclusive=\"0\" maxInclusive=\"60\" />",
+                "<TypeRawData MaxSize=\"65536\" />", StringComparison.Ordinal)
+            .Replace("SuffixText=\"s\" Value=\"5\"", "Value=\"\"", StringComparison.Ordinal);
+        using var file = KnxProject.Open(Sample.Zip(body: body));
+        var device = file.Data.Descendants(file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2");
+        var bytes = new byte[65536];
+        bytes[^1] = 123;
+        file.Configuration(device)!.Set([new("P-2_R-2", Convert.ToBase64String(bytes))]);
+        var part = Assert.Single(new DeviceImage(file, device).Parts);
+        Assert.Equal("0200010000", Hex(part.Data.AsSpan(0, 5)));
+        Assert.Equal(bytes, part.Data[5..]);
+    }
+
+    [Fact]
+    public void The_image_has_what_the_device_needs()
+    {
+        var image = new DeviceImage(_file, Two);
+        Assert.Equal((0x07B0, "00FA000110"), (image.Mask, Hex(image.Version)));
+        Assert.Equal("00010002", Hex(image.Table(1)));
+        Assert.Equal("000100010002", Hex(image.Table(2)));
+        // The first object has no group address, so it does not communicate.
+        Assert.Equal([false, true], image.Objects.Select(o => o.Groups.Count > 0));
+        var part = Assert.Single(image.Parts);
+        Assert.Equal(("0205", 2, 4), (Hex(part.Data.AsSpan(0, 2)), part.ParameterEnd, part.Machine));
+        Assert.Equal([true, true, false, false, false, false, false, false], part.Known);
+        // With one channel there is no delay, and a program that does not say that it wants such values gets what the manufacturer has there.
+        Assert.Equal("0100", Hex(new DeviceImage(_file, Two.Parent!.Elements().First()).Parts.Single().Data.AsSpan(0, 2)));
+    }
+
+    [Fact]
+    public async Task A_device_is_loaded_completely()
+    {
+        Assert.Equal("The device is 1.1.2 now", await Do(DeviceTask.Address, cancel: await Press()));
+        Assert.Equal(("A---", Convert.ToBase64String(Serial)), (Flags, (string?)Two.Attribute("SerialNumber")));
+        _file.History.Quietly(() => Two.SetAttributeValue("LoadedImage", "old"));
+
+        Assert.Equal("Loaded", await Do(DeviceTask.All));
+        Assert.Equal(["Look for the device with the serial number 00FA:01020304", "Connect", "Unload the program"], _told[..3]);
+        Assert.Equal("Done", _told[^1]);
+        Assert.Equal(("00010002", "000100010002", "0205FFFFFFFFFFFF"), (Hex(_device.Loaded(1, 4)), Hex(_device.Loaded(2, 6)), Hex(_device.Loaded(4, 8))));
+        Assert.Equal("00FA000110", Hex(_device.Properties[(4, 13)].Data));
+        Assert.All(Enumerable.Range(1, 4), i => Assert.Equal(1, _device.Properties[((byte)i, 5)].Data[0]));
+        Assert.Equal(2, _device.Restarts);
+        // It answered to each telegram with what it has, so nothing had to be read again.
+        Assert.DoesNotContain(_bus.All, t => t.Service == Service.MemoryRead);
+        Assert.Equal("APpg", Flags);
+        Assert.Null(Two.Attribute("LoadedImage"));
+        Assert.StartsWith($"{DateTime.UtcNow:yyyy}", (string)Two.Attribute("LastDownload")!, StringComparison.Ordinal);
+        // That is no edit, and nothing to take back.
+        Assert.Empty(_file.History.Undoable);
+        Assert.Equal("It has what the project has", await Do(DeviceTask.Compare));
+    }
+
+    /// <summary>Somebody has pressed the button.</summary>
+    private Task<CancellationToken> Press() { _device.IsProgramming = true; return Task.FromResult(Cancel); }
+
+    [Fact]
+    public async Task Only_what_has_changed_is_loaded()
+    {
+        await Do(DeviceTask.Program);
+        SetDelay("7");
+        Assert.Equal("AP-g", Flags);
+
+        _bus.All.Clear();
+        var job = new DeviceJob(_file, Two, DeviceTask.Compare);
+        Assert.Equal("1 bytes are different: the parameters", await job.Run(_link, cancel: Cancel));
+        Assert.Equal([("M-00FA_A-0001-10-ABCD_P-2_R-2", "7", "5")], job.Plan!.Explain(job.Differences.Single()));
+        Assert.NotEmpty(_bus.All);
+        Assert.Empty(_bus.Changes);
+
+        Assert.Equal("The parameters and the group addresses are loaded", await Do(DeviceTask.Partial));
+        Assert.Equal(("0207FFFFFFFFFFFF", "APpg"), (Hex(_device.Loaded(4, 8)), Flags));
+
+        var link = Two.Descendants(_file.Ns + "ComObjectInstanceRef").Single();
+        _file.History.Do("Link", () => { link.SetAttributeValue("Links", "GA-2 GA-1"); KnxProject.Changed(Two, "CommunicationPartLoaded"); });
+        _bus.All.Clear();
+        Assert.Equal("The group addresses are loaded", await Do(DeviceTask.Partial));
+        // The one that it sends to comes first.
+        Assert.Equal(("000200010002", "0002000200010002", "APpg"), (Hex(_device.Loaded(1, 6)), Hex(_device.Loaded(2, 10)[2..]), Flags));
+        Assert.DoesNotContain(_bus.All, t => t.Service == Service.PropertyValueWrite && t.Data[0] == 4);
+    }
+
+    [Fact]
+    public async Task All_is_loaded_where_a_part_is_not_enough()
+    {
+        // There is nothing in it yet.
+        Assert.Equal("Loaded completely: a part of it was not possible", await Do(DeviceTask.Parameters));
+        Assert.Equal("APpg", Flags);
+        SetDelay("8");
+        _device.IsMoving = true;
+        Assert.Equal("Loaded completely: a part of it was not possible", await Do(DeviceTask.Parameters));
+        Assert.Equal(("0208FFFFFFFFFFFF", "APpg"), (Hex(_device.Loaded(4, 8)), Flags));
+    }
+
+    [Fact]
+    public async Task What_stops_halfway_is_not_loaded()
+    {
+        await Do(DeviceTask.Program);
+        _device.IsBroken = true;
+        Assert.Contains("should be unloaded now, and is in error", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Program))).Message, StringComparison.Ordinal);
+        // The address stays.
+        Assert.Equal("A---", Flags);
+        await Do(DeviceTask.Program);
+        Assert.Equal("APpg", Flags);
+
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+        _link.Received += t => { if (t.Service == Service.MemoryWrite) stop.Cancel(); };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Do(DeviceTask.Parameters, cancel: stop.Token));
+        Assert.Equal("AP-g", Flags);
+    }
+
+    [Fact]
+    public async Task Another_device_is_left_alone()
+    {
+        Two.SetAttributeValue("SerialNumber", Convert.ToBase64String([0, 0xFA, 9, 9, 9, 9]));
+        var e = await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Program));
+        Assert.Equal("1.1.2 has the serial number 00FA:01020304, and the one in the project 00FA:09090909. If it was replaced by another, give it its address first.", e.Message);
+        Two.SetAttributeValue("SerialNumber", null);
+
+        _bus.Devices[0] = new VirtualDevice(0x1102) { Mask = 0x0705 }.Empty(Serial);
+        Assert.Contains("it is another device", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Program))).Message, StringComparison.Ordinal);
+        Assert.Equal("----", Flags);
+        Assert.DoesNotContain(_bus.All, t => t.Service is Service.MemoryWrite or Service.PropertyValueWrite);
+    }
+
+    [Fact]
+    public async Task Addresses_are_given_without_anybody_at_the_device()
+    {
+        var other = new VirtualDevice(0x1105).Empty(0, 0xFA, 7, 7, 7, 7);
+        _bus.Devices[0] = other;
+        Assert.Equal("The device is 1.1.2 now", await Do(DeviceTask.Overwrite, 0x1105));
+        Assert.Equal((0x1102, false, "A---"), (other.Address, other.IsProgramming, Flags));
+
+        // Nobody else may have the address, and nothing is left in programming mode.
+        var third = new VirtualDevice(0x1106).Empty(0, 0xFA, 8, 8, 8, 8);
+        _bus.Devices.Add(third);
+        Assert.Equal("There is another device already that has the address 1.1.2.", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Overwrite, 0x1106))).Message);
+        Assert.Equal((0x1106, false), (third.Address, third.IsProgramming));
+        _bus.Devices.Remove(third);
+
+        // It is known by its serial number from now on.
+        await using (var d = new BusDevice(_link, 0x1102)) await d.WriteProperty(0, 54, 1, 1, [1], Cancel);
+        await _link.GiveAddress(0x1107, tell: null, cancel: Cancel);
+        Assert.Equal((0x1107, true), (other.Address, other.IsProgramming));
+        Assert.Equal("The device is 1.1.2 now", await Do(DeviceTask.AddressBySerial));
+        Assert.Equal((0x1102, false), (other.Address, other.IsProgramming));
+        other.Set(0, 11, 22, 6, 1, 1, 1, 1, 1, 1);
+        Assert.Equal("No device has answered to the serial number 00FA:07070707.", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.AddressBySerial))).Message);
+    }
+
+    [Fact]
+    public async Task A_device_can_be_unloaded()
+    {
+        await Do(DeviceTask.Program);
+        Assert.Equal("Its program is gone", await Do(DeviceTask.Unload));
+        Assert.All(Enumerable.Range(1, 4), i => Assert.Equal(0, _device.Properties[((byte)i, 5)].Data[0]));
+        Assert.Equal(("A---", 0x1102), (Flags, _device.Address));
+        Assert.Equal("Its program and its address are gone", await Do(DeviceTask.UnloadAll));
+        Assert.Equal(("----", 0xFFFF), (Flags, _device.Address));
+        // And it comes back by its serial number.
+        Assert.Equal("Loaded", await Do(DeviceTask.All));
+        Assert.Equal(("APpg", 0x1102), (Flags, _device.Address));
+    }
+}

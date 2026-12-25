@@ -1,0 +1,5 @@
+<<<<<<< the one that is remembered may belong to another app
+            Assembly retassem = (Assembly)_loadedAssembliesHash[assemblyShortName];
+=======
+            Assembly retassem = Portable.Copies.Mine((Assembly)_loadedAssembliesHash[assemblyShortName]);
+>>>>>>>

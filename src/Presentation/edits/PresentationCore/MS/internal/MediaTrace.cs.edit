@@ -1,0 +1,4 @@
+<<<<<<< a debug build must not write what it finds odd into the terminal of the user; the program has a log for that
+            System.Diagnostics.Trace.Listeners.Add(new TextWriterTraceListener(Console.Out));
+=======
+>>>>>>>

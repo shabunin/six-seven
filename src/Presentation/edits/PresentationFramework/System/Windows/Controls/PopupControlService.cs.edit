@@ -1,0 +1,16 @@
+<<<<<<< what a tooltip belongs to may be in another window by now, and the one it was in may be closed. A window that is gone cannot tell where the mouse is
+            if (presentationSource == null)
+                return true;
+=======
+            if (presentationSource == null || !SafeArea.IsIn(presentationSource))
+                return true;
+>>>>>>>
+<<<<<<<
+            internal ConvexHull(PresentationSource source, List<NativeMethods.RECT> rects)
+            {
+=======
+            internal bool IsIn(PresentationSource source) => _source == source;
+
+            internal ConvexHull(PresentationSource source, List<NativeMethods.RECT> rects)
+            {
+>>>>>>>

@@ -1,0 +1,21 @@
+<<<<<<< The last plan may lie a little ahead of now. The clocks cannot bear a step back: with one that has a frame rate of its own, as the caret has, a program ends here
+                    else
+                    {
+                        _estimatedNextPresentationTime = TimeSpan.FromTicks(countsTicks);
+                    }
+                }
+                else
+                {
+                    _estimatedNextPresentationTime = TimeSpan.FromTicks(countsTicks);
+                }
+=======
+                    else
+                    {
+                        _estimatedNextPresentationTime = TimeSpan.FromTicks(Math.Max(countsTicks, _estimatedNextPresentationTime.Ticks));
+                    }
+                }
+                else
+                {
+                    _estimatedNextPresentationTime = TimeSpan.FromTicks(Math.Max(countsTicks, _estimatedNextPresentationTime.Ticks));
+                }
+>>>>>>>

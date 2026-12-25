@@ -1,0 +1,27 @@
+<UserControl x:Class="GatewayApp.ServicePage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:l="clr-namespace:GatewayApp">
+  <UserControl.Resources>
+    <Style TargetType="Button">
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="Margin" Value="0,2,6,2" />
+    </Style>
+  </UserControl.Resources>
+  <StackPanel Margin="8" MaxWidth="460" HorizontalAlignment="Left">
+    <Label Content="Password of the gateway" Target="{Binding ElementName=PasswordField}" />
+    <DockPanel>
+      <Button DockPanel.Dock="Right" Content="Set password" Click="SetPassword" />
+      <PasswordBox x:Name="PasswordField" Margin="0,0,6,0" />
+    </DockPanel>
+    <TextBlock x:Name="Said" Margin="0,6" TextWrapping="Wrap" Text="No password is set" />
+    <l:LineChart x:Name="Chart" Height="60" />
+    <TextBlock Margin="0,6"><Hyperlink Click="ShowManual">Manual</Hyperlink></TextBlock>
+    <WrapPanel>
+      <Button Content="Count slowly" Click="CountSlowly" />
+      <Button Content="Change later" Click="ChangeLater" />
+      <Button Content="Say it later" Click="SayLater" />
+      <Button Content="Ask the other gateway" Click="AskOther" />
+      <Button Content="Make a mistake" Click="MakeMistake" />
+      <Button Content="Hang" Click="Hang" />
+      <CheckBox x:Name="Fails" Content="Fail at the end" VerticalAlignment="Center" Click="SetFails" />
+    </WrapPanel>
+  </StackPanel>
+</UserControl>

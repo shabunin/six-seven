@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- The password stores of Windows and macOS are called directly. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- The data of projects and products, without any user interface. -->
+  <ItemGroup>
+    <!-- Programs of devices have calculations written in JavaScript. BSD-2-Clause. -->
+    <PackageReference Include="Jint" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SixSeven.Sdk.Tests" />
+    <InternalsVisibleTo Include="SixSeven.Host.Tests" />
+    <InternalsVisibleTo Include="SixSeven.Scripts.Tests" />
+    <InternalsVisibleTo Include="SixSeven.Program.Tests" />
+    <InternalsVisibleTo Include="SixSeven.Terminal.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\SixSeven.Bus\SixSeven.Bus.csproj" />
+  </ItemGroup>
+</Project>

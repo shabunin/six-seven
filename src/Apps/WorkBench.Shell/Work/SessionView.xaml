@@ -1,0 +1,129 @@
+<UserControl x:Class="SixSeven.Host.SessionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SixSeven.Host"
+             xmlns:e="clr-namespace:WorkBench.Extended;assembly=WorkBench.Extended">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="/WorkBench.Shell;component/Work/Lists.xaml" /></ResourceDictionary.MergedDictionaries>
+      <BooleanToVisibilityConverter x:Key="Seen" />
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <Grid Background="{DynamicResource Theme.FormPage}">
+    <!-- There is no session yet: what it is good for, and how one gets into one -->
+    <ScrollViewer x:Name="Alone" VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel Margin="16,14" MaxWidth="{e:Size 560}" HorizontalAlignment="Left">
+        <TextBlock Text="Work together in this project" Style="{DynamicResource Theme.Heading}" TextWrapping="Wrap" />
+        <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource Theme.TextSoft}" Text="In a session several people work in one project at once, each in a window or a terminal of their own, and AI agents too. Everybody sees what the others do, and can take it back. The session goes on when this window is closed." />
+        <WrapPanel Margin="0,14,0,0">
+          <e:PushButton x:Name="BeginButton" Content="_Begin a session…" Click="BeginClick" Margin="0,0,8,6" />
+          <e:PushButton x:Name="AttachButton" Content="_Attach to a session…" Click="AttachClick" Margin="0,0,8,6" />
+          <e:PushButton x:Name="InviteFirst" Content="_Invite an AI agent…" Click="InviteClick" Margin="0,0,8,6" />
+        </WrapPanel>
+      </StackPanel>
+    </ScrollViewer>
+
+    <DockPanel x:Name="Together" Visibility="Collapsed">
+      <e:Band Kind="Tools" DockPanel.Dock="Top" Padding="4,2">
+        <e:ToolRow>
+          <e:ToolButton x:Name="EndButton" DockPanel.Dock="Right" Icon="{x:Static e:Icons.Stop}" Content="End…" Click="EndClick" ToolTip="Ends the session for all. The project stays open with everyone." />
+          <e:ToolButton x:Name="DetachButton" DockPanel.Dock="Right" Icon="{x:Static e:Icons.Detach}" Content="Detach" Click="DetachClick" ToolTip="Closes the project here. The session goes on, and you can attach to it again." />
+          <e:ToolButton x:Name="InviteButton" DockPanel.Dock="Right" Icon="{x:Static e:Icons.Agent}" Content="Invite an Agent…" Click="InviteClick" ToolTip="Lets an AI agent into the session. You say what it may do." />
+          <TextBlock x:Name="Title" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0,10,0" TextTrimming="CharacterEllipsis" />
+          <TextBlock x:Name="State" VerticalAlignment="Center" Margin="0,0,10,0" TextTrimming="CharacterEllipsis" />
+        </e:ToolRow>
+      </e:Band>
+      <e:Band Kind="Status" DockPanel.Dock="Bottom" Padding="8,5"><DockPanel>
+        <e:PushButton x:Name="TakeButton" DockPanel.Dock="Right" Content="_Take back" Click="TakeClick" Margin="8,0,0,0" ToolTip="Takes back what is chosen, whoever has done it. What was changed since then stays." />
+        <e:PushButton x:Name="VisitButton" DockPanel.Dock="Right" Content="_Go to" Click="VisitClick" Margin="8,0,0,0" ToolTip="Goes to what was changed" />
+        <TextBlock x:Name="About" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      </DockPanel></e:Band>
+
+      <!-- The people stand beside what they have done, or above it where there is no room -->
+      <Grid x:Name="Body" SizeChanged="BodySized">
+        <Grid.ColumnDefinitions><ColumnDefinition x:Name="Side" Width="{e:Size 230}" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+        <DockPanel x:Name="Who" Grid.RowSpan="2">
+        <!-- Copies of the project that somebody works on while the project stays as it is -->
+        <DockPanel x:Name="DraftsPart" DockPanel.Dock="Bottom" Background="{DynamicResource Theme.Side}">
+          <e:Band Kind="Strap" DockPanel.Dock="Top" Padding="8,2,3,2">
+            <DockPanel>
+              <e:ToolButton x:Name="NewDraft" DockPanel.Dock="Right" Icon="{x:Static e:Icons.Add}" Padding="5,3" Click="NewDraftClick" AutomationProperties.Name="Begin a draft" ToolTip="Begin a draft: a copy of the project to try something in. The project stays as it is." />
+              <TextBlock Text="Drafts and proposals" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </DockPanel>
+          </e:Band>
+          <TextBlock x:Name="NoDrafts" DockPanel.Dock="Top" Margin="8,5" TextWrapping="Wrap" Style="{DynamicResource Theme.Caption}" Foreground="{DynamicResource Theme.TextSoft}" />
+          <WrapPanel x:Name="DraftButtons" DockPanel.Dock="Bottom" Margin="6,5,0,1">
+            <e:PushButton x:Name="LookButton" Content="_Look at Changes…" Click="LookClick" Margin="0,0,6,4" ToolTip="Shows what is different in the draft, and takes over what you want" />
+            <e:PushButton x:Name="OpenButton" Content="Ope_n" Click="OpenDraftClick" Margin="0,0,6,4" ToolTip="Shows the draft in a tab of its own" />
+          </WrapPanel>
+          <ListBox x:Name="Drafts" BorderThickness="0" Background="Transparent" HorizontalContentAlignment="Stretch" MaxHeight="{e:Size 190}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                   SelectionChanged="DraftChosen" MouseDoubleClick="VisitDraft" KeyDown="DraftKey" ContextMenuOpening="DraftMenu" AutomationProperties.Name="The drafts of the project">
+            <ListBox.ContextMenu><ContextMenu /></ListBox.ContextMenu>
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <DockPanel Margin="0,1" ToolTip="{Binding Whole}">
+                  <local:PeopleMarks DockPanel.Dock="Left" People="{Binding Marks}" Margin="0,0,3,0" />
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="State" Text="{Binding About}" Style="{DynamicResource Theme.Caption}" Foreground="{DynamicResource Theme.TextSoft}" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+        <ListBox x:Name="Folk" BorderThickness="{DynamicResource Theme.WellEdges}" BorderBrush="{DynamicResource Theme.ListEdge}" Background="{DynamicResource Theme.Side}" HorizontalContentAlignment="Stretch"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="FolkChosen" MouseDoubleClick="VisitFolk" PreviewMouseRightButtonDown="KeepChoice" KeyDown="FolkKey" ContextMenuOpening="FolkMenu" AutomationProperties.Name="Who is in the session">
+          <ListBox.ContextMenu><ContextMenu /></ListBox.ContextMenu>
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <DockPanel Margin="0,1">
+                <e:ToolButton DockPanel.Dock="Right" Icon="{x:Static e:Icons.Forward}" Padding="4,2" Click="GoThere" Visibility="{Binding CanGo, Converter={StaticResource Seen}}" ToolTip="Go there" Focusable="False" />
+                <local:PeopleMarks DockPanel.Dock="Left" People="{Binding Marks}" Margin="0,0,3,0" />
+                <StackPanel VerticalAlignment="Center">
+                  <DockPanel>
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding About}" Foreground="{DynamicResource Theme.TextSoft}" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" />
+                  </DockPanel>
+                  <TextBlock Text="{Binding Where}" ToolTip="{Binding Where}" Style="{DynamicResource Theme.Caption}" Foreground="{DynamicResource Theme.TextSoft}" TextTrimming="CharacterEllipsis" Visibility="{Binding IsSomewhere, Converter={StaticResource Seen}}" />
+                </StackPanel>
+              </DockPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        </DockPanel>
+        <e:Splitter x:Name="Bar" Grid.Column="1" Grid.RowSpan="2" />
+        <DockPanel x:Name="Done" Grid.Column="2" Grid.RowSpan="2">
+          <e:Band Kind="Strap" DockPanel.Dock="Top" Padding="8,5">
+            <e:SearchBox x:Name="Query" Hint="Search the steps" MinHeight="{e:Size 28}" TextChanged="Filter" ToolTip="Several words find what has all of them" />
+          </e:Band>
+          <!-- All that a step has done. It can be copied from here. -->
+          <TextBox x:Name="Whole" DockPanel.Dock="Bottom" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="{e:Size 150}" Visibility="Collapsed"
+                   BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Theme.Line}" Padding="8,6" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="What the step has changed" />
+          <Grid>
+            <e:TableGrid x:Name="Steps" SelectionMode="Extended" SelectionChanged="StepChosen" MouseDoubleClick="VisitStep" PreviewKeyDown="StepKey" ContextMenuOpening="StepMenu" AutomationProperties.Name="What was done in the session">
+              <e:TableGrid.ContextMenu><ContextMenu /></e:TableGrid.ContextMenu>
+              <e:TableGrid.RowStyle>
+                <Style TargetType="DataGridRow" BasedOn="{StaticResource {ComponentResourceKey {x:Type e:Looks}, TableRow}}">
+                  <Style.Triggers><DataTrigger Binding="{Binding IsPale}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Theme.Faint}" /></DataTrigger></Style.Triggers>
+                </Style>
+              </e:TableGrid.RowStyle>
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Time" Binding="{Binding Time, Mode=OneWay}" Width="{e:Size 92}" />
+                <DataGridTemplateColumn Header="Who" Width="{e:Size 172}" SortMemberPath="By">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate><DockPanel><local:PeopleMarks People="{Binding Marks}" /><TextBlock Text="{Binding By}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" /></DockPanel></DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="What" Binding="{Binding What, Mode=OneWay}" Width="1.1*" />
+                <DataGridTextColumn Header="Changes" Binding="{Binding Changes, Mode=OneWay}" Width="1.4*" />
+              </DataGrid.Columns>
+            </e:TableGrid>
+            <TextBlock x:Name="None" Margin="12,40,12,0" TextWrapping="Wrap" Foreground="{DynamicResource Theme.Dim}" IsHitTestVisible="False" VerticalAlignment="Top" />
+          </Grid>
+        </DockPanel>
+      </Grid>
+    </DockPanel>
+  </Grid>
+</UserControl>

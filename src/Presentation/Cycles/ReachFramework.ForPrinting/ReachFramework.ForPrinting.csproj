@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Only the names, for the assemblies that know each other in a circle. It is compiled against and never shipped. -->
+  <PropertyGroup>
+    <AssemblyName>ReachFramework</AssemblyName>
+    <PackageId>ReachFramework.ForPrinting</PackageId>
+    <NoWarn>$(NoWarn);CS0067;CS0169;CS0649</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(WpfSources)../cycle-breakers/ReachFramework/System.Printing.PrintTicket.cs" />
+    <Compile Include="$(WpfSources)../cycle-breakers/ReachFramework/System.Printing.PrintTicketScope.cs" />
+    <Compile Include="$(WpfSources)../cycle-breakers/ReachFramework/System.Printing.PrintCapabilities.cs" />
+    <Compile Include="$(WpfSources)../cycle-breakers/ReachFramework/System.Printing.ValidationResult.cs" />
+    <Compile Include="$(WpfSources)../cycle-breakers/ReachFramework/System.Windows.Xps.Packaging.PackagingProgressEventArgs.cs" />
+    <Compile Include="$(WpfSources)../cycle-breakers/ReachFramework/System.Windows.Xps.Packaging.XpsDocument.cs" />
+    <Compile Include="$(WpfSources)Shared/RefAssemblyAttrs.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../System.Xaml/System.Xaml.csproj" Private="false" />
+    <ProjectReference Include="../../WindowsBase/WindowsBase.csproj" Private="false" />
+    <ProjectReference Include="../../UIAutomationTypes/UIAutomationTypes.csproj" Private="false" />
+    <ProjectReference Include="../../UIAutomationProvider/UIAutomationProvider.csproj" Private="false" />
+    <ProjectReference Include="../../PresentationCore/PresentationCore.csproj" Private="false" />
+  </ItemGroup>
+</Project>

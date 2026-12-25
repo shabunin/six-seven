@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <WpfProject>System.Windows.Input.Manipulations/System.Windows.Input.Manipulations.csproj</WpfProject>
+    <WpfStrings>Resources/Strings.resx</WpfStrings>
+    <WpfStringsClass>System.SR</WpfStringsClass>
+    <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)../keys/Ecma.snk</AssemblyOriginatorKeyFile>
+  </PropertyGroup>
+</Project>

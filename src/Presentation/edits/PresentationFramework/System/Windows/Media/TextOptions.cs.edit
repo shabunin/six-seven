@@ -1,0 +1,9 @@
+<<<<<<< a letter of a terminal is one point wide, and needs no rounding of its own
+                                TextFormattingMode.Ideal,
+                                FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.Inherits),
+=======
+                                TextFormattingMode.Ideal,
+                                FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.Inherits,
+                                null,
+                                Portable.Windows.Cells.On ? static (_, _) => TextFormattingMode.Ideal : null),
+>>>>>>>

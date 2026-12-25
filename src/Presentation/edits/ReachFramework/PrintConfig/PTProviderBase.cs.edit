@@ -1,0 +1,15 @@
+<<<<<<< no driver here knows print tickets itself; they are made from its settings
+            try
+            {
+                if (!TestHook._isFallbackPrintingEnabled)
+                {
+                    result = new PTProvider(deviceName, maxVersion, clientVersion);
+                }
+            }
+            catch (PrintingNotSupportedException)
+            {
+                result = null;
+            }
+
+=======
+>>>>>>>

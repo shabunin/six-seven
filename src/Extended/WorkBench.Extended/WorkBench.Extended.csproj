@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Elements for WPF beside the usual ones: for the windows of the program and for the apps. In the program they have the looks of its
+    theme. Everywhere else, as in ETS, they are plain and light. So nothing but WPF itself may be used here, and the code has to
+    compile for .NET Framework 4.8 too: see ../WorkBench.Extended.Ets.
+  -->
+  <PropertyGroup>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- The theme for the usual elements draws with this library, so the library does not know it. -->
+    <UsesPortWithoutTheme>true</UsesPortWithoutTheme>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="WorkBench.Shell" />
+    <InternalsVisibleTo Include="SixSeven.Host.Tests" />
+    <InternalsVisibleTo Include="SixSeven.Terminal.Tests" />
+  </ItemGroup>
+  <Import Project="../../Presentation/Wpf.targets" />
+</Project>

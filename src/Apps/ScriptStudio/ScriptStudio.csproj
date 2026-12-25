@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An app for scripts: an editor with a library, and the results beside it. It is packed into an .etsapp file like any other app. -->
+  <PropertyGroup>
+    <!-- CA1416: the library says that it is for Windows only. That is its package, not its code. -->
+    <NoWarn>$(NoWarn);NU1701;CA1416</NoWarn>
+    <!-- Libraries out of packages have to lie beside the app, to be packed with it. -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Sdk/Knx.Ets.Sdk.AddIns.AddInViews/Knx.Ets.Sdk.AddIns.AddInViews.csproj" />
+    <ProjectReference Include="../../Compat/System.AddIn/System.AddIn.csproj" />
+    <ProjectReference Include="../../Scripting/SixSeven.Scripting/SixSeven.Scripting.csproj" />
+    <!-- The package is made for the WPF of Windows. Its library runs on the port as it is, so it is taken by its file. -->
+    <PackageReference Include="AvalonEdit" GeneratePathProperty="true" ExcludeAssets="all" />
+    <Reference Include="ICSharpCode.AvalonEdit" HintPath="$(PkgAvalonEdit)/lib/net8.0-windows7.0/ICSharpCode.AvalonEdit.dll" />
+    <ProjectReference Include="../../Extended/WorkBench.Extended/WorkBench.Extended.csproj" />
+    <Using Include="WorkBench.Extended" />
+    <EmbeddedResource Include="JavaScript.xshd" LogicalName="JavaScript.xshd" />
+    <AssemblyMetadata Include="AppId" Value="LOCAL-ScriptStudio" />
+    <None Include="AddInManifest.xml;Scripts.png;index.htm" />
+  </ItemGroup>
+  <Import Project="../../Presentation/Wpf.targets" />
+  <Target Name="MakePackage" AfterTargets="Build"
+          Inputs="$(TargetPath);@(ReferencePath);AddInManifest.xml;Scripts.png;index.htm;$(MSBuildProjectFullPath)"
+          Outputs="$(TargetDir)ScriptStudio.etsapp">
+    <PropertyGroup>
+      <Stage>$(IntermediateOutputPath)package</Stage>
+    </PropertyGroup>
+    <Copy SourceFiles="$(TargetPath);$(TargetDir)SixSeven.Scripting.dll;$(TargetDir)Jint.dll;$(TargetDir)Acornima.dll;$(TargetDir)ICSharpCode.AvalonEdit.dll;AddInManifest.xml;Scripts.png" DestinationFolder="$(Stage)" />
+    <Copy SourceFiles="index.htm" DestinationFolder="$(Stage)/Help" />
+    <ZipDirectory SourceDirectory="$(Stage)" DestinationFile="$(TargetDir)ScriptStudio.etsapp" Overwrite="true" />
+  </Target>
+</Project>

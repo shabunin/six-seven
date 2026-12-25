@@ -1,0 +1,8 @@
+<<<<<<< the zones of Windows: what is on this machine, what is on one nearby, and the rest of the world
+              int targetZone = NativeMethods.URLZONE_LOCAL_MACHINE ; // fail securely this is the most priveleged zone
+              int hr = NativeMethods.S_OK ;
+=======
+              if (uri.IsAbsoluteUri) return !uri.IsFile ? 3 : uri.IsUnc ? 1 : 0;
+              int targetZone = NativeMethods.URLZONE_LOCAL_MACHINE ; // fail securely this is the most priveleged zone
+              int hr = NativeMethods.S_OK ;
+>>>>>>>

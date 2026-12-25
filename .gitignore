@@ -1,0 +1,13 @@
+# Build output
+/artifacts/
+bin/
+obj/
+.vs/
+.idea/
+*.user
+
+# Documentation and demos of KNX Association: copyrighted, never publish them
+/input/
+
+# The sources of WPF by Microsoft (MIT), as cloned: only what is adapted goes into src/
+/upstream/

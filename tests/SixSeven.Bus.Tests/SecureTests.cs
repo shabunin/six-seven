@@ -1,0 +1,462 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace SixSeven.Bus.Tests;
+
+public class SecureTests
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+    private static byte[] Key(byte seed) => [.. Enumerable.Range(0, 16).Select(i => (byte)(seed + i))];
+
+    // ------------------------------------------------------------ .knxkeys keyring
+
+    [Fact]
+    public void A_keyring_is_written_and_read_back_with_all_secrets()
+    {
+        var backboneKey = Key(0x10);
+        var groupKey1 = Key(0x20);
+        var groupKey2 = Key(0x30);
+        var toolKey = Key(0x40);
+        var fdsk = Key(0x50);
+
+        var original = new Keyring
+        {
+            Project = "Smart House",
+            Created = "2026-12-18T10:30:00",
+            CreatedBy = "SixSeven",
+            Backbone = new(IPAddress.Parse("224.0.23.12"), backboneKey, 1500),
+            Interfaces =
+            [
+                new("Tunneling", 0x1100, 0x11FA, 2, "tunnel-secret!", "auth-code-123",
+                    new Dictionary<ushort, IReadOnlyList<ushort>> { [0x0801] = [0x1105, 0x1106] }),
+            ],
+            GroupAddresses = new Dictionary<ushort, byte[]>
+            {
+                [0x0801] = groupKey1,
+                [0x0802] = groupKey2,
+            },
+            Devices =
+            [
+                new(0x1105, toolKey, fdsk, "mgmt-pass", "dev-auth", 42),
+            ],
+        };
+
+        using var ms = new MemoryStream();
+        original.Save(ms, "super-secret-password");
+        var xml = Encoding.UTF8.GetString(ms.ToArray());
+        // Secrets must never appear in plaintext inside .knxkeys.
+        Assert.DoesNotContain("tunnel-secret!", xml);
+        Assert.DoesNotContain("auth-code-123", xml);
+        Assert.DoesNotContain("mgmt-pass", xml);
+        Assert.DoesNotContain(Convert.ToBase64String(backboneKey), xml);
+
+        ms.Position = 0;
+        var loaded = Keyring.Load(ms, "super-secret-password");
+        Assert.Equal(("Smart House", "2026-12-18T10:30:00"), (loaded.Project, loaded.Created));
+        Assert.NotNull(loaded.Backbone);
+        Assert.Equal((IPAddress.Parse("224.0.23.12"), 1500), (loaded.Backbone!.Multicast, loaded.Backbone.Latency));
+        Assert.Equal(backboneKey, loaded.Backbone.Key);
+        var iface = Assert.Single(loaded.Interfaces);
+        Assert.Equal(("Tunneling", (ushort)0x1100, (ushort)0x11FA, (byte)2, "tunnel-secret!", "auth-code-123"),
+            (iface.Type, iface.Host, iface.Address, iface.User, iface.Password, iface.Authentication));
+        Assert.Equal([(ushort)0x1105, 0x1106], iface.Groups[0x0801]);
+        Assert.Equal(groupKey1, loaded.GroupAddresses[0x0801]);
+        Assert.Equal(groupKey2, loaded.GroupAddresses[0x0802]);
+        var dev = Assert.Single(loaded.Devices);
+        Assert.Equal(((ushort)0x1105, "mgmt-pass", "dev-auth", 42UL), (dev.Address, dev.ManagementPassword, dev.Authentication, dev.SequenceNumber));
+        Assert.Equal(toolKey, dev.ToolKey);
+        Assert.Equal(fdsk, dev.Fdsk);
+
+        // Wrong password is rejected.
+        ms.Position = 0;
+        Assert.Throws<KeyringException>(() => Keyring.Load(ms, "wrong-password"));
+
+        // Tampering with XML invalidates the signature.
+        var tampered = xml.Replace("Smart House", "Other House");
+        Assert.Throws<KeyringException>(() => Keyring.Load(new MemoryStream(Encoding.UTF8.GetBytes(tampered)), "super-secret-password"));
+    }
+
+    // ------------------------------------------------------------ KNX IP Secure Routing
+
+    [Fact]
+    public void Secure_routing_packets_and_timer_notify_verify_and_reject_tampering()
+    {
+        var key = Key(0xA0);
+        var nonce = new IpSecure.Nonce(123_456_789UL, [1, 2, 3, 4, 5, 6], 0x1234);
+        var inner = Packet.Make(IpService.RoutingIndication, Telegram.ToGroup(Service.GroupValueWrite, 0x0801, [1], true).AsSent(0x1105, false).ToFrame(Telegram.Indication));
+
+        var wrapped = IpSecure.WrapRouting(key, nonce, inner);
+        var packet = Packet.Read(wrapped);
+        Assert.NotNull(packet);
+        Assert.Equal(IpService.SecureWrapper, packet!.Value.Service);
+
+        var opened = IpSecure.UnwrapRouting(key, packet.Value.Body);
+        Assert.NotNull(opened);
+        Assert.Equal(inner, opened!.Value.Packet);
+        Assert.Equal((123_456_789UL, (ushort)0x1234), (opened.Value.Nonce.Number, opened.Value.Nonce.Tag));
+
+        // Wrong key or flipped byte fails MAC check.
+        Assert.Null(IpSecure.UnwrapRouting(Key(0xB0), packet.Value.Body));
+        var bad = (byte[])packet.Value.Body.Clone();
+        bad[^1] ^= 1;
+        Assert.Null(IpSecure.UnwrapRouting(key, bad));
+
+        // TIMER_NOTIFY (0x0955) round-trip.
+        var tn = IpSecure.MakeTimerNotify(key, nonce);
+        var tnPacket = Packet.Read(tn);
+        Assert.NotNull(tnPacket);
+        Assert.Equal(IpService.TimerNotify, tnPacket!.Value.Service);
+        var verified = IpSecure.VerifyTimerNotify(key, tnPacket.Value.Body);
+        Assert.NotNull(verified);
+        Assert.Equal(nonce.Number, verified!.Value.Number);
+        Assert.Null(IpSecure.VerifyTimerNotify(Key(0xB0), tnPacket.Value.Body));
+    }
+
+    [Fact]
+    public async Task Two_secure_routing_links_exchange_encrypted_telegrams()
+    {
+        var key = Key(0x70);
+        var port = 43671 + RandomNumberGenerator.GetInt32(0, 1000);
+        var local = IPAddress.Loopback;
+        await using var a = RoutingLink.Open(0x11FA, Packet.Group, local, "Router A", port, backboneKey: key, latencyToleranceMs: 2000);
+        await using var b = RoutingLink.Open(0x11FB, Packet.Group, local, "Router B", port, backboneKey: key, latencyToleranceMs: 2000);
+        await using var wrong = RoutingLink.Open(0x11FC, Packet.Group, local, "Wrong", port, backboneKey: Key(0x99), latencyToleranceMs: 2000);
+        Assert.True(a.IsSecure);
+
+        var gotB = new TaskCompletionSource<Telegram>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gotWrong = false;
+        b.Received += t => { if (!t.IsOwn && t.Destination == 0x0805) gotB.TrySetResult(t); };
+        wrong.Received += t => { if (!t.IsOwn && t.Destination == 0x0805) gotWrong = true; };
+
+        await Task.Delay(150, Cancel);
+        await a.Send(Telegram.ToGroup(Service.GroupValueWrite, 0x0805, [0x42]), Cancel);
+        var heard = await gotB.Task.WaitAsync(TimeSpan.FromSeconds(3), Cancel);
+        Assert.Equal((ushort)0x11FA, heard.Source);
+        Assert.Equal([0x42], heard.Value);
+        await Task.Delay(100, Cancel);
+        Assert.False(gotWrong);
+    }
+
+    // ------------------------------------------------------------ KNX Data Secure (AN158)
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void Data_secure_seals_opens_and_detects_tampering(bool isGroup, bool isConfidential)
+    {
+        var key = Key(0x22);
+        var plain = isGroup
+            ? new Telegram { Source = 0x1105, Destination = 0x0801, IsGroup = true, Content = Telegram.ToGroup(Service.GroupValueWrite, 0x0801, [0x0C, 0x1A]).Content }
+            : new Telegram { Source = 0x11FA, Destination = 0x1105, IsGroup = false, Content = Telegram.To(0x1105, Service.MemoryRead, 4, [0x40, 0x00]).Numbered(3).Content };
+
+        var sealedFrame = DataSecure.Seal(key, plain, 0x0000_0001_2345UL, isTool: !isGroup, isConfidential: isConfidential);
+        Assert.Equal(Service.Secure, sealedFrame.Service);
+        Assert.Equal(plain.Kind, sealedFrame.Kind);
+        if (!isGroup) Assert.Equal(3, sealedFrame.Sequence);
+        // When confidential, the plaintext APDU must not sit unencrypted in the frame.
+        if (isConfidential) Assert.NotEqual(plain.Content[1], sealedFrame.Content[10]);
+
+        var opened = DataSecure.Open(key, sealedFrame, out var scf, out var seq);
+        Assert.NotNull(opened);
+        Assert.True(opened!.IsSecure);
+        Assert.Equal((!isGroup, isConfidential, SecureService.Data, 0x0000_0001_2345UL), (scf.IsTool, scf.IsConfidential, scf.Service, seq));
+        Assert.Equal(plain.Content, opened.Content);
+
+        // Wrong key fails.
+        Assert.Null(DataSecure.Open(Key(0x33), sealedFrame, out _, out _));
+
+        // Tampering with source address, destination, seqno, ciphertext, or MAC fails.
+        Assert.Null(DataSecure.Open(key, new Telegram { Source = 0x1109, Destination = sealedFrame.Destination, IsGroup = sealedFrame.IsGroup, Content = sealedFrame.Content }, out _, out _));
+        Assert.Null(DataSecure.Open(key, new Telegram { Source = sealedFrame.Source, Destination = 0x0999, IsGroup = sealedFrame.IsGroup, Content = sealedFrame.Content }, out _, out _));
+        var badSeq = (byte[])sealedFrame.Content.Clone(); badSeq[8] ^= 1;
+        Assert.Null(DataSecure.Open(key, new Telegram { Source = sealedFrame.Source, Destination = sealedFrame.Destination, IsGroup = sealedFrame.IsGroup, Content = badSeq }, out _, out _));
+        var badMac = (byte[])sealedFrame.Content.Clone(); badMac[^1] ^= 0x80;
+        Assert.Null(DataSecure.Open(key, new Telegram { Source = sealedFrame.Source, Destination = sealedFrame.Destination, IsGroup = sealedFrame.IsGroup, Content = badMac }, out _, out _));
+    }
+
+    // ------------------------------------------------------------ the worked examples of the Application Layer, annex C.1
+
+    private const string Example = "000102030405060708090A0B0C0D0E0F";
+    private static byte[] Hex(string text) => Convert.FromHexString(text);
+
+    /// <summary>Only these tell whether real devices understand it: everything else here talks to itself.</summary>
+    [Theory]
+    [InlineData(0xFF67, 0xFF00, 4UL, "03D705351001202122232425262728292A2B2C2D2E2F", "03F1900000000000046767242A2308CA76A11774214EE4CF5D94909F743D050D8FC168")]
+    [InlineData(0xFF00, 0xFF67, 3UL, "03D605351001202122232425262728292A2B2C2D2E2F", "03F190000000000003706F533105503557CB2B24F1DD341B60B7E017ECD6B06849A72B")]
+    public void Data_is_secured_as_in_the_examples_of_the_specification(int from, int to, ulong number, string plain, string secured)
+    {
+        var sent = DataSecure.Seal(Hex(Example), new Telegram { Source = (ushort)from, Destination = (ushort)to, Content = Hex(plain) }, number, isTool: true);
+        Assert.Equal(secured, Convert.ToHexString(sent.Content));
+        Assert.Equal(DataSecure.Overhead, sent.Content.Length - plain.Length / 2);
+        var opened = DataSecure.Open(Hex(Example), new Telegram { Source = (ushort)from, Destination = (ushort)to, Content = Hex(secured) }, out var scf, out var seq);
+        Assert.Equal((plain, number, true, true), (Convert.ToHexString(opened!.Content), seq, scf.IsTool, scf.IsConfidential));
+    }
+
+    [Fact]
+    public void Sync_is_secured_as_in_the_examples_of_the_specification()
+    {
+        const string request = "43F192000000000001000000000000C1CF4506F09BD79FAB55", response = "43F193AAAAAAAAAAA99C023AD25E146470693E638D5B70CAC4";
+        var challenge = Hex("000000000003");
+        Assert.Equal(request, Convert.ToHexString(DataSecure.MakeSyncRequest(Hex(Example), 0xFF67, 0xFF00, false, 1, challenge, numberedSequence: 0).Content));
+        Assert.Equal(response, Convert.ToHexString(DataSecure.MakeSyncResponse(Hex(Example), 0xFF00, 0xFF67, false, 3, 4, challenge, Hex("AAAAAAAAAAAA"), numberedSequence: 0).Content));
+        Assert.True(DataSecure.TryOpenSyncResponse(Hex(Example), new Telegram { Source = 0xFF00, Destination = 0xFF67, Content = Hex(response) }, challenge, out var device, out var own));
+        Assert.Equal((3UL, 4UL), (device, own));
+    }
+
+    [Fact]
+    public void The_own_sequence_number_goes_on_and_never_begins_again()
+    {
+        var ring = new SecurityRing();
+        // The next run of the program begins higher by itself.
+        Assert.InRange(ring.OwnSequence, 1UL, SecurityRing.Now);
+        Assert.True(ring.OwnSequence > 280_000_000_000UL);
+        var next = ring.OwnSequence;
+        Assert.Equal((next, next + 1), (ring.NextSequence(), ring.OwnSequence));
+        ring.AdvanceOwnSequence(5);
+        Assert.Equal(next + 1, ring.OwnSequence);
+        ring.AdvanceOwnSequence(0xFFFF_FFFF_FFFF);
+        Assert.Throws<BusException>(() => ring.NextSequence());
+    }
+
+    [Fact]
+    public void An_old_telegram_is_refused_whatever_group_it_is_for()
+    {
+        var (ring, key) = (new SecurityRing(), Key(1));
+        ring.SetGroupKey(1, key);
+        ring.SetGroupKey(2, key);
+        Telegram Of(ushort group, ulong number) => DataSecure.Seal(key, new Telegram { Source = 0x1105, Destination = group, IsGroup = true, Content = Telegram.ToGroup(Service.GroupValueWrite, group, [1], true).Content }, number);
+        Assert.True(ring.TryUnwrap(Of(1, 20), out _));
+        Assert.False(ring.TryUnwrap(Of(2, 20), out _));
+        Assert.False(ring.TryUnwrap(Of(2, 19), out _));
+        Assert.True(ring.TryUnwrap(Of(2, 21), out _));
+    }
+
+    [Fact]
+    public async Task A_lost_telegram_is_repeated_as_it_was()
+    {
+        var device = new VirtualDevice(0x1105) { ToolKey = Key(0x88) };
+        var bus = new VirtualBus { Devices = { device } };
+        await using var link = new VirtualLink(bus, 220);
+        await using var d = new BusDevice(link, 0x1105, patience: Patience.Short, toolKey: Key(0x88));
+        await d.Sync(Cancel);
+        bus.All.Clear();
+        device.Deaf = 1;
+        Assert.Equal(0x07B0, await d.Descriptor(Cancel));
+        var sent = bus.All.Where(t => t.Source == 0x11FA && t.Kind == TransportKind.NumberedData).ToList();
+        Assert.Equal(2, sent.Count);
+        Assert.Equal(sent[0].Content, sent[1].Content);
+    }
+
+    [Fact]
+    public void Sync_request_and_response_verify_challenge_and_sequence()
+    {
+        var key = Key(0x55);
+        byte[] challenge = [0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF];
+        var req = DataSecure.MakeSyncRequest(key, 0x11FA, 0x1105, false, 7, challenge, isTool: true, numberedSequence: 2);
+        Assert.True(DataSecure.TryOpenSyncRequest(key, req, out var senderSeq, out var serial, out var gotChallenge, out var scf));
+        Assert.Equal(new byte[6], serial);
+        Assert.Equal((7UL, true, SecureService.SyncRequest), (senderSeq, scf.IsTool, scf.Service));
+        Assert.Equal(challenge, gotChallenge);
+
+        var res = DataSecure.MakeSyncResponse(key, 0x1105, 0x11FA, false, 99, 10, challenge, [9, 8, 7, 6, 5, 4], isTool: true, numberedSequence: 0);
+        Assert.True(DataSecure.TryOpenSyncResponse(key, res, challenge, out var responderSeq, out var expectedOwn));
+        Assert.Equal((99UL, 10UL), (responderSeq, expectedOwn));
+
+        // Wrong challenge is rejected.
+        Assert.False(DataSecure.TryOpenSyncResponse(key, res, [1, 2, 3, 4, 5, 6], out _, out _));
+    }
+
+    [Fact]
+    public async Task Data_secure_group_communication_is_transparent()
+    {
+        var groupKey = Key(0x61);
+        var device = new VirtualDevice(0x1105);
+        device.Groups[0x0801] = [0x12, 0x34];
+        device.GroupKeys[0x0801] = groupKey;
+
+        var bus = new VirtualBus { Devices = { device } };
+        await using var link = new VirtualLink(bus, 220);
+        var ring = new SecurityRing();
+        ring.SetGroupKey(0x0801, groupKey);
+        link.Security = ring;
+
+        // It travels encrypted on the wire.
+        var answer = await link.ReadGroup(0x0801, cancel: Cancel);
+        Assert.NotNull(answer);
+        Assert.True(answer!.IsSecure);
+        Assert.Equal([0x12, 0x34], answer.Value);
+        Assert.All(bus.All, t => Assert.Equal(Service.Secure, t.Service));
+
+        await link.Send(Telegram.ToGroup(Service.GroupValueWrite, 0x0801, [0x56, 0x78]), Cancel);
+        Assert.Equal([0x56, 0x78], device.Groups[0x0801]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BusDevice_talks_to_a_data_secure_device_with_tool_key(bool connectionless)
+    {
+        var toolKey = Key(0x88);
+        var device = new VirtualDevice(0x1105) { ToolKey = toolKey };
+        for (var i = 0; i < 64; i++) device.Memory[0x4000 + i] = (byte)(i * 3);
+        device.Set(0, 11, 22, 6, 0, 1, 2, 3, 4, 5);
+        device.Set(0, 56, 4, 2, 0, 55);
+
+        var bus = new VirtualBus { Devices = { device } };
+        await using var link = new VirtualLink(bus, 220);
+        await using var d = new BusDevice(link, 0x1105, isConnectionless: connectionless, toolKey: toolKey);
+
+        Assert.Equal(0x07B0, await d.Descriptor(Cancel));
+        Assert.Equal([0, 1, 2, 3, 4, 5], await d.Property(0, 11, 1, 1, null, Cancel));
+        Assert.Equal(Enumerable.Range(0, 40).Select(i => (byte)(i * 3)), await d.Memory(0x4000, 40, null, Cancel));
+        await d.WriteMemory(0x4010, [0xDE, 0xAD, 0xBE, 0xEF], false, cancel: Cancel);
+        Assert.Equal([0xDE, 0xAD, 0xBE, 0xEF], device.Memory[0x4010..0x4014]);
+        // Every data frame on the wire was Service.Secure (0x3F1).
+        Assert.All(bus.All.Where(t => t.Kind is TransportKind.Data or TransportKind.NumberedData), t => Assert.Equal(Service.Secure, t.Service));
+    }
+
+    [Fact]
+    public async Task Data_secure_device_rejects_wrong_tool_key()
+    {
+        var device = new VirtualDevice(0x1105) { ToolKey = Key(0x88) };
+        var bus = new VirtualBus { Devices = { device } };
+        await using var link = new VirtualLink(bus, 220);
+        await using var d = new BusDevice(link, 0x1105, patience: Patience.Short, toolKey: Key(0x99));
+        await Assert.ThrowsAsync<BusException>(() => d.Descriptor(Cancel));
+    }
+
+    // ------------------------------------------------------------ router memory & L_Busmon
+
+    [Fact]
+    public async Task Coupler_filter_table_and_slave_memory_are_written_and_compared()
+    {
+        var coupler = new VirtualDevice(0x1100) { Mask = 0x0912 };
+        var bus = new VirtualBus { Devices = { coupler } };
+        await using var link = new VirtualLink(bus, 55);
+        await using var d = new BusDevice(link, 0x1100);
+
+        byte[] filter = [0x01, 0x04, 0xFF, 0x80, 0x12, 0x34, 0x56, 0x78];
+        await d.WriteRouterMemory(true, 0, filter, isChecked: true, cancel: Cancel);
+        Assert.True(coupler.FilterTableOpened);
+        Assert.Equal(filter, coupler.FilterMemory[..filter.Length]);
+
+        byte[] slave = [0xAA, 0xBB, 0xCC, 0xDD];
+        await d.WriteRouterMemory(false, 0x10, slave, isChecked: true, cancel: Cancel);
+        Assert.Equal(slave, coupler.SlaveMemory[0x10..0x14]);
+
+        // Loader supports RouterMemoryStep and compares filter tables.
+        var loader = new Loader(d, new(0x0912));
+        byte[] filter2 = [0x10, 0x20, 0x30, 0x40];
+        await loader.Run([new ConnectStep(), new RouterMemoryStep(true, 0, filter2, true, "the filter table"), new DisconnectStep()], cancel: Cancel);
+        Assert.Empty(await loader.Compare([new LoadPart("the filter table", null, 0, 0, filter2) { IsRouterFilter = true }], cancel: Cancel));
+        coupler.FilterMemory[2] = 0x99;
+        var diff = Assert.Single(await loader.Compare([new LoadPart("the filter table", null, 0, 0, filter2) { IsRouterFilter = true }], cancel: Cancel));
+        Assert.Equal(2, Assert.Single(diff.Places));
+    }
+
+    [Fact]
+    public void Raw_busmon_frames_decode_acks_and_tp1_telegrams()
+    {
+        // 1-byte TP1 ACK with status (seq=3) and 2-byte timestamp 0x1234.
+        byte[] ackCemi = [0x2B, 0x07, 0x03, 0x01, 0x03, 0x04, 0x02, 0x12, 0x34, 0xCC];
+        Assert.True(BusmonFrame.TryRead(ackCemi, out var ack));
+        Assert.Equal((BusmonAck.Ack, 3, 0x1234u, true), (ack!.Ack, ack.SequenceNumber, ack.Timestamp, ack.IsChecksumValid));
+
+        // Standard TP1 GroupValueWrite 1.1.5 -> 1/0/2 [0x0C, 0x1A].
+        byte[] tp1 = [0xBC, 0x11, 0x05, 0x08, 0x02, 0xE3, 0x00, 0x80, 0x0C, 0x1A, 0x00];
+        byte xor = 0;
+        for (var i = 0; i < tp1.Length - 1; i++) xor ^= tp1[i];
+        tp1[^1] = (byte)~xor;
+        byte[] frameCemi = [0x2B, 0x00, .. tp1];
+        Assert.True(BusmonFrame.TryRead(frameCemi, out var parsed));
+        Assert.True(parsed!.IsChecksumValid);
+        Assert.NotNull(parsed.Telegram);
+        Assert.Equal(((ushort)0x1105, (ushort)0x0802, Service.GroupValueWrite), (parsed.Telegram!.Source, parsed.Telegram.Destination, parsed.Telegram.Service!.Value));
+        Assert.Equal([0x0C, 0x1A], parsed.Telegram.Value);
+
+        // Corrupt checksum is detected.
+        frameCemi[^1] ^= 1;
+        Assert.True(BusmonFrame.TryRead(frameCemi, out var bad));
+        Assert.False(bad!.IsChecksumValid);
+    }
+
+    [Fact]
+    public async Task An_acknowledgement_that_all_addresses_get_is_no_device()
+    {
+        var bus = new VirtualBus { AcknowledgesAll = true, Devices = { new VirtualDevice(0x1109) { Mask = 0x07B0 } } };
+        await using var link = new VirtualLink(bus, 55);
+        Assert.Null(await link.Ping(0x110A, Cancel));
+        Assert.Equal((ushort)0x07B0, (await link.Ping(0x1109, Cancel))!.Mask);
+        // It is known of this line now, and nobody else is asked.
+        var asked = bus.All.Count;
+        Assert.Null(await link.Ping(0x110B, Cancel));
+        Assert.All(bus.All.Skip(asked), t => Assert.Equal(0x110B, t.Destination));
+    }
+
+    [Fact]
+    public async Task A_device_that_has_just_talked_to_another_tool_gets_its_address_too()
+    {
+        var (key, serial) = (Key(0x40), new byte[] { 0, 0xFA, 1, 2, 3, 4 });
+        var device = new VirtualDevice(0x1109) { ToolKey = key, Properties = { [(0, 11)] = (0x11, 6, serial) } };
+        var bus = new VirtualBus { Devices = { device } };
+        await using (var other = new VirtualLink(bus, 55))
+        await using (var d = new BusDevice(other, 0x1109, toolKey: key)) await d.Sync(Cancel);
+
+        await using var link = new VirtualLink(bus, 55);
+        var (isThere, used) = await link.GiveAddress(0x110A, serial, [key], Cancel);
+        Assert.True(isThere);
+        Assert.Equal(key, used);
+        Assert.Equal(0x110A, device.Address);
+    }
+
+    [Fact]
+    public async Task Ping_detects_data_secure_device_with_and_without_tool_key()
+    {
+        var toolKey = Key(0x40);
+        var bus = new VirtualBus { Devices = { new VirtualDevice(0x1109) { Mask = 0x07B0, ToolKey = toolKey } } };
+        await using var link = new VirtualLink(bus, 55);
+
+        // Without tool key, the device still ACKs T_Connect on Layer 2: Ping must report it as present (mask unknown), not absent.
+        var withoutKey = await link.Ping(0x1109, Cancel);
+        Assert.NotNull(withoutKey);
+        Assert.Equal(0x1109, withoutKey!.Address);
+        Assert.Null(withoutKey.Mask);
+
+        // Absent address must still return null.
+        Assert.Null(await link.Ping(0x110A, Cancel));
+
+        // With tool key in SecurityRing, Ping reads the mask version over Data Secure.
+        var ring = new SecurityRing();
+        ring.SetToolKey(0x1109, toolKey);
+        link.Security = ring;
+        var withKey = await link.Ping(0x1109, Cancel);
+        Assert.NotNull(withKey);
+        Assert.Equal((ushort)0x07B0, withKey!.Mask);
+    }
+
+    [Fact]
+    public async Task Domain_address_scan_finds_pl110_and_rf_devices_in_range()
+    {
+        var rfDom = new byte[] { 0x00, 0xFA, 0x11, 0x22, 0x33, 0x44 };
+        var bus = new VirtualBus
+        {
+            Devices =
+            {
+                new VirtualDevice(0x1102) { DomainAddress = [0x12, 0x34] },
+                new VirtualDevice(0x1109) { DomainAddress = [0x12, 0x34] },
+                new VirtualDevice(0x110A) { DomainAddress = [0x99, 0x99] }, // other PL domain
+                new VirtualDevice(0x1205) { DomainAddress = rfDom },
+            },
+        };
+        await using var link = new VirtualLink(bus, 55);
+
+        var plFound = await link.DomainAddressScan(0x1234, isRf: false, startAddress: 0x1100, endAddress: 0x11FF, window: TimeSpan.FromMilliseconds(150), cancel: Cancel);
+        Assert.Equal([0x1102, 0x1109], plFound);
+
+        var rfFound = await link.DomainAddressScan(0x00FA11223344UL, isRf: true, startAddress: 0x1200, endAddress: 0x12FF, window: TimeSpan.FromMilliseconds(150), cancel: Cancel);
+        Assert.Equal([0x1205], rfFound);
+    }
+}

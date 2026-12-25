@@ -1,0 +1,13 @@
+<<<<<<< there is no DirectWrite to load, and no process whose scaling is to be told to Windows
+        IsProcessDpiAware();
+
+        DWriteLoader.LoadDWrite();
+
+        AppDomain.CurrentDomain.ProcessExit += static (object sender, EventArgs e) =>
+        {
+            DWriteLoader.UnloadDWrite();
+        };
+
+        MS.Internal.NativeWPFDLLLoader.LoadDwrite();
+=======
+>>>>>>>

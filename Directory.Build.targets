@@ -1,0 +1,35 @@
+<Project>
+  <!--
+    The build package of Avalonia sends the name of the project and more to its makers. Nobody has agreed
+    to that here, so this empty target takes the place of the one that does it.
+  -->
+  <Target Name="AvaloniaStats" />
+
+  <!-- XAML becomes BAML with the tasks of the SDK, which run on every system. -->
+  <PropertyGroup Condition="'$(WpfMarkup)' == 'true'">
+    <PresentationSdk>$(NetCoreRoot)/sdk/$(NETCoreSdkVersion)/Sdks/Microsoft.NET.Sdk.WindowsDesktop/</PresentationSdk>
+  </PropertyGroup>
+  <Import Project="$(PresentationSdk)targets/Microsoft.WinFX.targets" Condition="'$(WpfMarkup)' == 'true'" />
+
+  <!--
+    System.Drawing as the program ships it goes to our library where there is no Windows: see tools/DrawingPatch. It is compiled against
+    as it comes, and the changed files only take its place beside the program.
+  -->
+  <Target Name="TakeOwnDrawing" AfterTargets="ResolvePackageAssets" Condition="'$(MSBuildProjectName)' != 'Drawing'">
+    <ItemGroup>
+      <_OwnDrawing Include="@(RuntimeCopyLocalItems)" Condition="'%(RuntimeCopyLocalItems.NuGetPackageId)' == 'System.Drawing.Common'" />
+      <RuntimeCopyLocalItems Remove="@(_OwnDrawing)" />
+      <RuntimeCopyLocalItems Include="@(_OwnDrawing->'$(ArtifactsPath)/drawing/%(Filename)%(Extension)')" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    .NET brings an empty WindowsBase.dll that only forwards a few types. Where our own one is referenced
+    the empty one must go, or the compiler sees two assemblies of the same name.
+  -->
+  <Target Name="DropEmptyWindowsBase" AfterTargets="ResolveTargetingPackAssets">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'WindowsBase' and '%(Reference.FrameworkReferenceName)' == 'Microsoft.NETCore.App'" />
+    </ItemGroup>
+  </Target>
+</Project>

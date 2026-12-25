@@ -1,0 +1,40 @@
+<<<<<<< spell checking without WinRT, also outside Windows
+            SpellerInteropBase spellerInterop = null;
+
+            bool winRTSupport = false;
+            
+            try
+            {
+                spellerInterop = new WinRTSpellerInterop();
+                winRTSupport = true;
+            }
+            catch (PlatformNotSupportedException)
+            {
+                winRTSupport = false;
+            }
+            catch (NotSupportedException)
+            {
+                // Any other exception besides PlatformNotSupportedException
+                // indicates that WinRT API's are supportable on this OS 
+                // platform, but failed to initialize for some reason.
+                winRTSupport = true;
+            }
+
+            if (!winRTSupport)
+            {
+                try
+                {
+                    spellerInterop = new NLGSpellerInterop();
+                }
+                catch (Exception ex) when 
+                    (ex is DllNotFoundException || ex is EntryPointNotFoundException)
+                {
+                    return null;
+                }
+            }
+
+            return spellerInterop;
+=======
+            // WinRT is not on this layer. The spell checker of Windows is asked without it, and elsewhere the dictionaries of the system.
+            return PortableSpellerInterop.Create();
+>>>>>>>

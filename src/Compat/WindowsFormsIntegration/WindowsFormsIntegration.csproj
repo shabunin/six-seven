@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Windows Forms in WPF and the other way round. Written here, with the names of the real one: our controls are made
+       of elements of WPF, so there are no windows to bring together. -->
+  <PropertyGroup>
+    <AssemblyVersion>10.0.0.0</AssemblyVersion>
+    <RootNamespace>System.Windows.Forms.Integration</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../System.Windows.Forms/System.Windows.Forms.csproj" />
+  </ItemGroup>
+</Project>

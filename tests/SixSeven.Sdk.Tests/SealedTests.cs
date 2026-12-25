@@ -1,0 +1,163 @@
+using System.Text;
+using System.Text.Json;
+using Knx.Ets.Sdk;
+using Knx.Ets.Sdk.Project;
+using SixSeven.Core;
+using SixSeven.Core.Sessions;
+
+namespace SixSeven.Sdk.Tests;
+
+/// <summary>What a session keeps of a project with a password can only be read with it.</summary>
+public sealed class SealedTests : SeveralPeople
+{
+    private const string Password = "one two three", Mark = "Quicksilver";
+
+    private static Model Project(string? password)
+    {
+        var model = Sample.Open();
+        model.File.Password = password;
+        return model;
+    }
+
+    private Someone Attach(string name, string? password) => new(Keep(SessionClient.Attach(_store, "house", name, "window", _ => { }, password)));
+
+    /// <summary>The files in the folder of the sessions in which something can be read.</summary>
+    private IEnumerable<string> Files(string text) => Directory.GetFiles(_store.Folder)
+        .Where(f => !f.EndsWith(".sock", StringComparison.Ordinal) && !f.EndsWith(".lock", StringComparison.Ordinal))
+        .Where(f => { using var s = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); var m = new MemoryStream(); s.CopyTo(m); return m.ToArray().AsSpan().IndexOf(Encoding.UTF8.GetBytes(text)) >= 0; })
+        .Select(f => Path.GetExtension(f));
+
+    [Theory, InlineData(null), InlineData(Password)]
+    public void Nothing_can_be_read_in_the_log(string? password)
+    {
+        var server = Serve();
+        var (a, b) = (Begin(model: Project(password)), Attach("Boris", password));
+        a.Device(0).Name = Mark;
+        Same(a, b);
+        Assert.Equal(password == null ? [".log"] : [], Files(Mark));
+        server.Dispose();
+        using var next = Serve();
+        a.Device(1).Name = Mark + " too";
+        Same(a, b, Attach("Clara", password));
+        Assert.Equal(password == null ? [".log"] : [], Files(Mark));
+        if (password != null) Assert.Empty(Files(password));
+    }
+
+    [Theory, InlineData(null, "new"), InlineData(Password, "new"), InlineData(Password, null)]
+    public void Another_password_is_for_all(string? before, string? after)
+    {
+        var server = Serve();
+        var (a, b) = (Begin(model: Project(before)), Attach("Boris", before));
+        a.Device(0).Name = Mark;
+        Same(a, b);
+        // Both work while it is changed.
+        b.Device(1).Name = Mark + " of Boris";
+        a.File.Password = after;
+        b.Device(1).Description = Mark + " once more";
+        Same(a, b);
+        Assert.Equal((after, after), (a.File.Password, b.File.Password));
+        Assert.Equal((Mark + " of Boris", Mark + " once more"), (a.Device(1).Name, a.Device(1).Description));
+        if (after != null)
+        {
+            // Nothing is left of what could be read before.
+            Assert.Empty(Files(Mark));
+            Assert.True(Assert.Throws<PasswordException>(() => Attach("Clara", "another")).IsWrong);
+        }
+        Same(a, b, Attach("Clara", after));
+        // It holds after the process has gone, too.
+        server.Dispose();
+        using var next = Serve();
+        b.File.History.Undo();
+        Same(a, b, Attach("Daria", after));
+        Assert.Equal("", a.Device(1).Description);
+        Assert.Equal(after == null ? [".log"] : [], Files(Mark));
+        // What is saved has it.
+        var path = Path.Combine(_folder, "house.knxproj");
+        b.Client.Save(path);
+        if (after != null) Assert.Throws<PasswordException>(() => KnxProject.Open(path));
+        KnxProject.Open(path, after).Dispose();
+    }
+
+    /// <summary>Somebody was away when the password was changed, and knows only the old one.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void Who_was_away_hears_of_the_other_password(bool isLate)
+    {
+        using var server = Serve();
+        var (a, b) = (Begin(model: Project(Password)), Attach("Boris", Password));
+        Same(a, b);
+        b.Client.Cut();
+        b.Device(1).Name = "From Boris";
+        if (isLate) { a.Device(0).Name = Mark; a.Client.Arrive(); }
+        a.File.Password = "new";
+        a.Device(0).Description = "After it";
+        if (!isLate)
+        {
+            Same(a, b);
+            Assert.Equal(("new", "From Boris", "After it"), (b.File.Password, a.Device(1).Name, b.Device(0).Description));
+            return;
+        }
+        // What was done before it is not there any more, and nobody else shall read it.
+        b.Wait(() => !b.Client.IsOpen);
+        Assert.Equal("The session house does not have the steps any more that were done meanwhile.", b.Heard[^1]);
+        Same(a, Attach("Boris", "new"));
+    }
+
+    [Fact]
+    public void The_password_stays_when_the_session_cannot_be_reached()
+    {
+        var server = Serve();
+        var a = Begin(model: Project(Password));
+        server.Dispose();
+        a.Wait(() => a.Client.Away < DateTime.Now.AddSeconds(-2));
+        Assert.Contains("cannot be reached now", Assert.Throws<IOException>(() => a.File.Password = "new").Message, StringComparison.Ordinal);
+        Assert.Equal(Password, a.File.Password);
+        using var next = Serve();
+        Same(a, Attach("Boris", Password));
+        a.File.Password = "new";
+        Same(a, Attach("Clara", "new"));
+    }
+
+    /// <summary>Two choose another one at the same moment. The last one counts, for both.</summary>
+    [Fact]
+    public void Two_change_it_at_once()
+    {
+        using var server = Serve();
+        var (a, b) = (Begin(model: Project(Password)), Attach("Boris", Password));
+        Same(a, b);
+        a.File.Password = "from Anna";
+        b.File.Password = "from Boris";
+        Same(a, b);
+        Assert.Equal(("from Boris", "from Boris"), (a.File.Password, b.File.Password));
+        a.Device(0).Name = "After it";
+        Same(a, b, Attach("Clara", "from Boris"));
+    }
+
+    /// <summary>An older version of the program did not seal anything. The first who knows the password does it.</summary>
+    [Fact]
+    public void An_older_log_is_sealed()
+    {
+        var model = Project(Password);
+        Directory.CreateDirectory(_store.Folder);
+        string Old(string kind) => Path.Combine(_store.Folder, "house." + kind);
+        using (var project = File.Create(Old("1.project"))) model.File.Archive.Save(project, System.IO.Compression.CompressionLevel.Fastest);
+        using (var log = new BinaryWriter(File.Create(Old("1.log"))))
+        {
+            var feed = new ChangeFeed(model.File);
+            feed.Changed += (batch, _) => { var data = batch.ToBytes(); log.Write("Anna"); log.Write(data.Length); log.Write(data); };
+            model.Project.DefaultInstallation.AllDevices.OfType<Device>().First().Name = Mark;
+            feed.Stop();
+        }
+        File.WriteAllText(Old("json"), JsonSerializer.Serialize(new { Project = "My house", Path = (string?)null, IsChanged = true, Started = DateTime.Now, Part = 1 }));
+        Assert.Equal([".log"], Files(Mark));
+
+        using var server = Serve();
+        var later = new Queue<Action>();
+        var a = new Someone(Keep(SessionClient.Attach(_store, "house", "Anna", "window", later.Enqueue, Password)));
+        Assert.Equal(Mark, a.Device(0).Name);
+        while (later.TryDequeue(out var next)) next();
+        Assert.Empty(Files(Mark));
+        a.Device(1).Name = Mark;
+        Same(a, Attach("Boris", Password));
+        Assert.Empty(Files(Mark));
+    }
+}

@@ -1,0 +1,46 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:e="clr-namespace:WorkBench.Extended;assembly=WorkBench.Extended">
+  <!-- Lists with columns that look like the tables of a project -->
+  <Style TargetType="ListView">
+    <Setter Property="Typography.NumeralAlignment" Value="{DynamicResource Theme.Numerals}" />
+    <Setter Property="Typography.Kerning" Value="{DynamicResource Theme.NumeralKerning}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Theme.ListEdge}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource Theme.WellEdges}" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto" />
+  </Style>
+  <Style TargetType="ListViewItem" BasedOn="{StaticResource {ComponentResourceKey {x:Type e:Looks}, LineRow}}" />
+  <Style TargetType="GridViewColumnHeader" BasedOn="{StaticResource {ComponentResourceKey {x:Type e:Looks}, LineHead}}" />
+
+  <!-- A field with a little room around its text, so that it is as high as the boxes beside it -->
+  <Style TargetType="TextBox"><Setter Property="Padding" Value="3,2" /></Style>
+  <Style TargetType="PasswordBox"><Setter Property="Padding" Value="3,2" /></Style>
+
+  <!-- A picture with its name below it. Many of them fill a list from left to right. -->
+  <Style x:Key="Tile" TargetType="ListBoxItem" BasedOn="{StaticResource {ComponentResourceKey {x:Type e:Looks}, ListRow}}">
+    <Setter Property="Padding" Value="6" />
+    <Setter Property="Margin" Value="0,0,4,4" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ListBoxItem">
+          <Border x:Name="Frame" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Padding="{TemplateBinding Padding}" CornerRadius="{DynamicResource Theme.RadiusCard}">
+            <ContentPresenter />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="{DynamicResource Theme.Strip}" /></Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Theme.Mark}" />
+              <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Theme.MarkEdge}" />
+              <Setter TargetName="Frame" Property="e:Marked.IsOn" Value="True" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- The names of pages beside them -->
+  <Style x:Key="PageName" TargetType="ListBoxItem" BasedOn="{StaticResource {ComponentResourceKey {x:Type e:Looks}, ListRow}}">
+    <Setter Property="Padding" Value="12,7" />
+  </Style>
+</ResourceDictionary>

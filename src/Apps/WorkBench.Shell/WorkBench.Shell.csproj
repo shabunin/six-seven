@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>SixSeven.Host</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../App/ProjectOutline.cs" Link="ProjectOutline.cs" />
+    <ProjectReference Include="../../App/SixSeven.Host/SixSeven.Host.csproj" />
+    <ProjectReference Include="../../Extended/WorkBench.Extended/WorkBench.Extended.csproj" />
+    <Using Include="WorkBench.Extended" />
+    <InternalsVisibleTo Include="SixSeven.Host.Tests" />
+    <InternalsVisibleTo Include="SixSeven.Terminal.Tests" />
+    <InternalsVisibleTo Include="SixSeven.Toolkits.Tests" />
+    <InternalsVisibleTo Include="TryApps" />
+  </ItemGroup>
+  <Import Project="../../Presentation/Wpf.targets" />
+</Project>

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <!-- xunit.v3 without Microsoft.Testing.Platform, which "dotnet test" only runs if global.json says so. -->
+    <PackageReference Include="xunit.v3.mtp-off" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Sdk\Knx.Ets.Sdk\Knx.Ets.Sdk.csproj" />
+    <Compile Include="..\SixSeven.Bus.Tests\VirtualBus.cs" />
+    <Compile Include="..\SixSeven.Bus.Tests\VirtualCoupler.cs" />
+    <!-- What AppCheck reads assemblies with. -->
+    <Compile Include="../../tools/AppCheck/Library.cs" Link="AppCheck/Library.cs" />
+    <Compile Include="../../tools/AppCheck/Bodies.cs" Link="AppCheck/Bodies.cs" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

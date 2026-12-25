@@ -1,0 +1,50 @@
+<UserControl x:Class="GatewayApp.GeneralPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <UserControl.Resources>
+    <!-- The signs come out of a library of ETS, as in some apps that we have seen. -->
+    <Style x:Key="Fold" TargetType="ToggleButton">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <StackPanel Orientation="Horizontal" Background="Transparent">
+              <Border x:Name="Sign" Width="16" Height="16" Margin="0,0,4,0">
+                <Border.Background><ImageBrush ImageSource="pack://application:,,,/Knx.Ets.UI.ParameterDialog;component/Assets/plus.png" /></Border.Background>
+              </Border>
+              <ContentPresenter VerticalAlignment="Center" />
+            </StackPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Sign" Property="Background">
+                  <Setter.Value><ImageBrush ImageSource="pack://application:,,,/Knx.Ets.UI.ParameterDialog;component/Assets/minus.png" /></Setter.Value>
+                </Setter>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <BooleanToVisibilityConverter x:Key="WhenOpen" />
+  </UserControl.Resources>
+  <StackPanel Margin="8" MaxWidth="400" HorizontalAlignment="Left">
+    <Label Content="Name" Target="{Binding ElementName=NameBox}" />
+    <TextBox x:Name="NameBox" Text="{Binding Value}" />
+    <Label Content="Operation" Target="{Binding ElementName=OperationBox}" />
+    <ComboBox x:Name="OperationBox" SelectedValue="{Binding Value}" SelectedValuePath="Value" DisplayMemberPath="Text" />
+    <Label Content="Status light" />
+    <StackPanel x:Name="Lights" Orientation="Horizontal" ToggleButton.Checked="SetLight">
+      <RadioButton Content="Green" Tag="#00CC66" />
+      <RadioButton Content="Orange" Tag="#FF9900" Margin="8,0" />
+      <RadioButton Content="Blue" Tag="#3366FF" />
+    </StackPanel>
+    <ToggleButton x:Name="More" Style="{StaticResource Fold}" Content="More" Margin="0,8" />
+    <StackPanel Visibility="{Binding IsChecked, ElementName=More, Converter={StaticResource WhenOpen}}">
+      <CheckBox x:Name="Emergency" Content="Emergency lamps" Click="SetEmergency" />
+      <Label Content="Fade time of group 1" Target="{Binding ElementName=Fade}" />
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Right" Text="{Binding Value, ElementName=Fade, StringFormat={}{0} s}" Width="40" />
+        <Slider x:Name="Fade" Maximum="90" SmallChange="1" LargeChange="10" IsSnapToTickEnabled="True" Value="{Binding Value}" />
+      </DockPanel>
+      <Button Content="Groups…" HorizontalAlignment="Left" Padding="8,2" Margin="0,8" Click="ShowGroups" />
+      <Button Content="Restore defaults" HorizontalAlignment="Left" Padding="8,2" Click="Restore" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

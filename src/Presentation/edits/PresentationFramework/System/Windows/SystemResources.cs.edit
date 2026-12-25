@@ -1,0 +1,33 @@
+<<<<<<< a terminal has a theme of its own over that of the system, and a program may bring one too
+                            if ((dictionary == null) && !external)
+=======
+                            if (Portable.Windows.Cells.On && external && _assemblyName == PresentationFrameworkName && Assembly.Load(ReflectionUtils.GetFullAssemblyNameFromPartialName(_assembly, "PresentationFramework.Terminal")) is { } terminal)
+                            {
+                                _themedDictionaryAssembly = terminal;
+                                dictionary = LoadDictionary(terminal, "PresentationFramework.Terminal", "themes/terminal.normalcolor", isTraceEnabled, out _themedDictionarySourceUri);
+                            }
+                            else if (Portable.Look.Now.Own is var (own, inIt) && external && _assemblyName == PresentationFrameworkName && Assembly.Load(ReflectionUtils.GetFullAssemblyNameFromPartialName(_assembly, own)) is { } brought)
+                            {
+                                _themedDictionaryAssembly = brought;
+                                dictionary = LoadDictionary(brought, own, inIt, isTraceEnabled, out _themedDictionarySourceUri);
+                            }
+                            if ((dictionary == null) && !external)
+>>>>>>>
+<<<<<<< the application of a stage lends the resources of the program, and those have one lock for all threads
+            lock (((ICollection)Application.Current.Resources).SyncRoot)
+            {
+                return base.GetValue(valueSource);
+=======
+            lock (Application.ResourcesLock)
+            {
+                return base.GetValue(valueSource);
+>>>>>>>
+<<<<<<<
+            lock (((ICollection)Application.Current.Resources).SyncRoot)
+            {
+                return base.GetValueType();
+=======
+            lock (Application.ResourcesLock)
+            {
+                return base.GetValueType();
+>>>>>>>

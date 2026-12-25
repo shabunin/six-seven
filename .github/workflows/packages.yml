@@ -1,0 +1,67 @@
+name: Packages
+
+# Makes the packages for a release: for each tag of a version, or by hand (Actions, Packages, Run workflow). Each is made on its
+# own system, as the parts for web pages differ, and is started there once. The release itself is made by hand from what lies here.
+on:
+  workflow_dispatch:
+    inputs:
+      rid:
+        description: "Only this one: linux-x64, win-x64, osx-arm64 or osx-x64. Empty for all"
+        default: ""
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.rid }}
+    runs-on: ${{ matrix.rid == 'linux-x64' && 'ubuntu-latest' || matrix.rid == 'win-x64' && 'windows-latest' || matrix.rid == 'osx-x64' && 'macos-15-intel' || 'macos-latest' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: ${{ fromJSON(inputs.rid && format('["{0}"]', inputs.rid) || '["linux-x64", "win-x64", "osx-arm64", "osx-x64"]') }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Less to write and to keep, see tests.yml.
+      CreateHardLinksForCopyFilesToOutputDirectoryIfPossible: true
+      CreateHardLinksForCopyAdditionalFilesIfPossible: true
+      CreateHardLinksForCopyLocalIfPossible: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      # The commit that the notices name, see tests.yml. The notices go into the package too.
+      - name: Get the sources of WPF
+        run: |
+          commit=$(sed -n '/dotnet\/wpf$/,/commit/s/.*commit //p' THIRD-PARTY-NOTICES.txt)
+          git init -q upstream/wpf
+          git -C upstream/wpf fetch -q --depth 1 https://github.com/dotnet/wpf "${commit:?The notices name no commit of WPF}"
+          git -C upstream/wpf checkout -q FETCH_HEAD
+      - name: Name the package
+        run: echo "NAME=SixSeven-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)-${{ matrix.rid }}" >> "$GITHUB_ENV"
+      # .NET goes with it, so nothing has to be installed.
+      - name: Build
+        run: dotnet publish src/App/SixSeven -c Release -r ${{ matrix.rid }} --self-contained -o "out/$NAME"
+      - name: Start it once
+        run: |
+          "out/$NAME/SixSeven" --headless
+          "out/$NAME/SixSeven.Scripts" list
+          # The server for AI agents has libraries that nothing else needs.
+          (echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}'; sleep 5) | "out/$NAME/SixSeven.Scripts" mcp > answer.txt
+          grep -o '"serverInfo":{[^}]*}' answer.txt
+      - name: Pack
+        run: |
+          mkdir packed
+          if [ "$RUNNER_OS" = Windows ]; then (cd out && 7z a -bso0 "../packed/$NAME.zip" "$NAME"); else tar -czf "packed/$NAME.tar.gz" -C out "$NAME"; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.NAME }}
+          path: packed
+          compression-level: 0
+          retention-days: 7

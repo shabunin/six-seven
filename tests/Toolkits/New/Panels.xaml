@@ -1,0 +1,13 @@
+<UserControl x:Class="NewToolkits.Panels" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:xt="http://schemas.xceed.com/wpf/xaml/toolkit">
+    <DockPanel Margin="8" Width="460" Height="420">
+        <TextBlock Text="Panels" FontWeight="Bold" DockPanel.Dock="Top" />
+        <xt:BusyIndicator x:Name="Busy" IsBusy="{Binding IsBusy}" BusyContent="One moment" DisplayAfter="0" DockPanel.Dock="Top" Margin="0,4">
+            <Button Content="Under the indicator" Height="60" />
+        </xt:BusyIndicator>
+        <xt:RichTextBox x:Name="Rich" Height="60" DockPanel.Dock="Top" Text="plain words">
+            <xt:RichTextBox.TextFormatter><xt:PlainTextFormatter /></xt:RichTextBox.TextFormatter>
+        </xt:RichTextBox>
+        <xt:MultiLineTextEditor x:Name="Lines" Text="several lines" DockPanel.Dock="Top" Margin="0,4" />
+        <xt:PropertyGrid x:Name="Grid" SelectedObject="{Binding Thing}" />
+    </DockPanel>
+</UserControl>

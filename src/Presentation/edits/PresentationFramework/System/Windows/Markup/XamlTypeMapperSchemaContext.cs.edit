@@ -1,0 +1,5 @@
+<<<<<<< the types of each app are its own
+                _sharedSchemaContext = (WpfSharedXamlSchemaContext)XamlReader.GetWpfSchemaContext();
+=======
+                _sharedSchemaContext = (WpfSharedXamlSchemaContext)XamlReader.SchemaContextFor(Portable.Copies.Asking());
+>>>>>>>

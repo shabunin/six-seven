@@ -1,0 +1,49 @@
+<?xml version="1.0"?>
+<!-- What the parts of a script look like. The colours come from Theme.cs, and the names of the globals from the API. -->
+<SyntaxDefinition name="Script" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
+  <Color name="Comment" foreground="$Comment" fontStyle="italic" />
+  <Color name="Tag" foreground="$Ours" />
+  <Color name="String" foreground="$String" />
+  <Color name="Code" foreground="$Code" />
+  <Color name="Digits" foreground="$Digits" />
+  <Color name="Keyword" foreground="$Keyword" />
+  <Color name="Ours" foreground="$Ours" fontWeight="bold" />
+  <Color name="Call" foreground="$Call" />
+  <RuleSet name="Header">
+    <Rule color="Tag">@\w+</Rule>
+    <Rule color="Digits">\{[^}]*\}</Rule>
+  </RuleSet>
+  <RuleSet name="Escapes"><Span begin="\\" end="." /></RuleSet>
+  <RuleSet>
+    <Import ruleSet="Words" />
+    <Import ruleSet="Texts" />
+  </RuleSet>
+  <!-- Within ${ }: code again, with its own texts and brackets -->
+  <RuleSet name="Inside">
+    <Import ruleSet="Words" />
+    <Import ruleSet="Texts" />
+    <Span multiline="true" begin="\{" end="\}" ruleSet="Inside" />
+  </RuleSet>
+  <RuleSet name="Template">
+    <Span begin="\\" end="." />
+    <Span color="Code" multiline="true" begin="\$\{" end="\}" ruleSet="Inside" />
+  </RuleSet>
+  <RuleSet name="Texts">
+    <Span color="Comment" begin="//" />
+    <Span color="Comment" multiline="true" begin="/\*" end="\*/" ruleSet="Header" />
+    <Span color="String" begin="&quot;" end="&quot;" ruleSet="Escapes" />
+    <Span color="String" begin="'" end="'" ruleSet="Escapes" />
+    <Span color="String" multiline="true" begin="`" end="`" ruleSet="Template" />
+  </RuleSet>
+  <RuleSet name="Words">
+    <Keywords color="Keyword">
+      <Word>const</Word><Word>let</Word><Word>var</Word><Word>function</Word><Word>return</Word><Word>if</Word><Word>else</Word><Word>for</Word><Word>of</Word><Word>in</Word>
+      <Word>while</Word><Word>do</Word><Word>break</Word><Word>continue</Word><Word>switch</Word><Word>case</Word><Word>default</Word><Word>try</Word><Word>catch</Word><Word>finally</Word>
+      <Word>throw</Word><Word>new</Word><Word>class</Word><Word>extends</Word><Word>import</Word><Word>export</Word><Word>from</Word><Word>typeof</Word><Word>instanceof</Word><Word>async</Word><Word>await</Word><Word>this</Word>
+    </Keywords>
+    <Keywords color="Digits"><Word>true</Word><Word>false</Word><Word>null</Word><Word>undefined</Word></Keywords>
+    <Rule color="Ours">(?&lt;![\w.$])($Globals)\b</Rule>
+    <Rule color="Call">[A-Za-z_$][\w$]*(?=\s*\()</Rule>
+    <Rule color="Digits">\b(0[xX][0-9a-fA-F]+|\d+(\.\d+)?([eE][+-]?\d+)?)\b</Rule>
+  </RuleSet>
+</SyntaxDefinition>

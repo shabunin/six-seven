@@ -1,0 +1,16 @@
+<Project>
+  <!-- All assemblies of the port that a program gets. Where they are needed is said by the one who imports this. -->
+  <PropertyGroup>
+    <PortRoot>$(MSBuildThisFileDirectory)</PortRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <PortLayer Include="System.Xaml;WindowsBase;PresentationCore;UIAutomationTypes;UIAutomationProvider;PresentationFramework" />
+    <PortLayer Include="DirectWriteForwarder;PresentationUI;ReachFramework;System.Printing;System.Windows.Input.Manipulations" />
+    <PortLayer Include="System.Windows.Controls.Ribbon;System.Windows.Presentation;UIAutomationClient" />
+    <PortLayer Include="Extensions/PresentationFramework-SystemCore;Extensions/PresentationFramework-SystemData;Extensions/PresentationFramework-SystemDrawing" />
+    <PortLayer Include="Extensions/PresentationFramework-SystemXml;Extensions/PresentationFramework-SystemXmlLinq" />
+    <PortLayer Include="Themes/PresentationFramework.Aero;Themes/PresentationFramework.Aero2;Themes/PresentationFramework.AeroLite;Themes/PresentationFramework.Classic" />
+    <PortLayer Include="Themes/PresentationFramework.Fluent;Themes/PresentationFramework.Luna;Themes/PresentationFramework.Royale;Themes/PresentationFramework.Terminal" />
+    <PortLayer Include="Themes/PresentationFramework.Workbench" Condition="'$(UsesPortWithoutTheme)' != 'true'" />
+  </ItemGroup>
+</Project>

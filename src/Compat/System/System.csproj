@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="System.CodeDom" />
+    <PackageReference Include="System.Security.Permissions" />
+    <PackageReference Include="System.Configuration.ConfigurationManager" />
+    <PackageReference Include="System.Diagnostics.PerformanceCounter" />
+    <ProjectReference Include="../System.Windows.Extensions/System.Windows.Extensions.csproj" />
+    <ProjectReference Include="../../Presentation/Platform/Platform.csproj" />
+    <PackageReference Include="Microsoft.Win32.SystemEvents" />
+    <PackageReference Include="System.IO.Ports" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+  <Import Project="../Facade.targets" />
+</Project>

@@ -1,0 +1,88 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:SixSeven.Host"
+                    xmlns:e="clr-namespace:WorkBench.Extended;assembly=WorkBench.Extended">
+  <Style x:Key="Writable" TargetType="TextBox">
+    <Setter Property="Background" Value="{DynamicResource Theme.Field}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Theme.FieldEdge}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="3,2" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="TextBox">
+          <e:Relief x:Name="Frame" IsSunken="True" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource Theme.RadiusField}">
+            <ScrollViewer x:Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
+          </e:Relief>
+          <ControlTemplate.Triggers>
+            <MultiTrigger>
+              <MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True" /><Condition Property="IsReadOnly" Value="False" /></MultiTrigger.Conditions>
+              <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Theme.EdgeOver}" />
+            </MultiTrigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions><Condition Property="IsKeyboardFocused" Value="True" /><Condition Property="IsReadOnly" Value="False" /></MultiTrigger.Conditions>
+              <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Theme.AccentLine}" /><Setter TargetName="Frame" Property="IsLit" Value="True" />
+            </MultiTrigger>
+            <Trigger Property="IsReadOnly" Value="True"><Setter TargetName="Frame" Property="IsPlain" Value="True" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value="0.6" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <!-- What can only be read does not look like a place to write. -->
+      <Trigger Property="IsReadOnly" Value="True"><Setter Property="BorderBrush" Value="{x:Null}" /><Setter Property="Background" Value="Transparent" /></Trigger>
+    </Style.Triggers>
+  </Style>
+  <DataTemplate DataType="{x:Type local:TextLine}">
+    <StackPanel Margin="{Binding Margin}" local:Named.Back="{Binding RowBackground}">
+      <Grid MinHeight="24">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding LabelWidth}" /><ColumnDefinition Width="5*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <TextBlock Grid.ColumnSpan="{Binding ValueSpan}" Text="{Binding Label}" Visibility="{Binding LabelVisibility}" FontWeight="{Binding LabelWeight}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="{Binding LabelMargin}" ToolTip="{Binding Hint}" />
+        <TextBox Grid.Row="{Binding ValueRow}" Grid.Column="{Binding ValueColumn}" Grid.ColumnSpan="{Binding ValueSpan}" Style="{StaticResource Writable}" Text="{Binding Text}" IsReadOnly="{Binding IsReadOnly}" AcceptsReturn="{Binding IsLong}" TextWrapping="{Binding Wrapping}" FontWeight="{Binding Weight}" VerticalAlignment="Center" ToolTip="{Binding Hint}" />
+        <TextBlock Grid.Row="{Binding ValueRow}" Grid.Column="2" Text="{Binding Unit}" VerticalAlignment="Center" Margin="8,0,0,0" />
+      </Grid>
+      <TextBlock Text="{Binding Error}" Visibility="{Binding ErrorVisibility}" Foreground="{DynamicResource Theme.Error}" TextWrapping="Wrap" />
+    </StackPanel>
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type local:SecretLine}">
+    <Grid MinHeight="24" Margin="{Binding Margin}">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding LabelWidth}" /><ColumnDefinition Width="5*" /></Grid.ColumnDefinitions>
+      <TextBlock Text="{Binding Label}" Visibility="{Binding LabelVisibility}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="2,0,8,0" ToolTip="{Binding Hint}" />
+      <PasswordBox Grid.Column="1" VerticalAlignment="Center" ToolTip="{Binding Hint}" />
+    </Grid>
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type local:ChoiceLine}">
+    <StackPanel Margin="{Binding Margin}" local:Named.Back="{Binding RowBackground}">
+      <Grid MinHeight="24">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding LabelWidth}" /><ColumnDefinition Width="5*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <TextBlock Grid.ColumnSpan="{Binding ValueSpan}" Text="{Binding Label}" Visibility="{Binding LabelVisibility}" FontWeight="{Binding LabelWeight}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="{Binding LabelMargin}" ToolTip="{Binding Hint}" />
+        <ComboBox Grid.Row="{Binding ValueRow}" Grid.Column="{Binding ValueColumn}" Grid.ColumnSpan="{Binding ValueSpan}" ItemsSource="{Binding Choices}" SelectedItem="{Binding Chosen}" DisplayMemberPath="Text" Visibility="{Binding EditVisibility}" FontWeight="{Binding Weight}" VerticalAlignment="Center" ToolTip="{Binding Hint}" />
+        <!-- What can only be read is just a text. Many programs have their labels so. -->
+        <TextBlock Grid.Row="{Binding ValueRow}" Grid.Column="{Binding ValueColumn}" Grid.ColumnSpan="{Binding ValueSpan}" Text="{Binding Chosen.Text}" Visibility="{Binding ReadVisibility}" FontWeight="{Binding Weight}" TextWrapping="Wrap" VerticalAlignment="Center" ToolTip="{Binding Hint}" />
+        <TextBlock Grid.Row="{Binding ValueRow}" Grid.Column="2" Text="{Binding Unit}" VerticalAlignment="Center" Margin="8,0,0,0" />
+      </Grid>
+      <TextBlock Text="{Binding Error}" Visibility="{Binding ErrorVisibility}" Foreground="{DynamicResource Theme.Error}" TextWrapping="Wrap" />
+    </StackPanel>
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type local:CheckLine}">
+    <StackPanel Margin="{Binding Margin}" local:Named.Back="{Binding RowBackground}">
+      <Grid MinHeight="24">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding LabelWidth}" /><ColumnDefinition Width="5*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <TextBlock Grid.ColumnSpan="{Binding ValueSpan}" Text="{Binding Label}" Visibility="{Binding LabelVisibility}" FontWeight="{Binding LabelWeight}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="{Binding LabelMargin}" ToolTip="{Binding Hint}" />
+        <CheckBox Grid.Row="{Binding ValueRow}" Grid.Column="{Binding ValueColumn}" Grid.ColumnSpan="{Binding ValueSpan}" IsChecked="{Binding IsChecked}" IsEnabled="{Binding CanEdit}" VerticalAlignment="Center" ToolTip="{Binding Hint}" />
+        <TextBlock Grid.Row="{Binding ValueRow}" Grid.Column="2" Text="{Binding Unit}" VerticalAlignment="Center" Margin="8,0,0,0" />
+      </Grid>
+      <TextBlock Text="{Binding Error}" Visibility="{Binding ErrorVisibility}" Foreground="{DynamicResource Theme.Error}" TextWrapping="Wrap" />
+    </StackPanel>
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type local:NoteLine}">
+    <TextBlock Text="{Binding Label}" FontWeight="{Binding Weight}" local:Named.Text="{Binding Ink}" TextWrapping="Wrap" Margin="{Binding Margin}" />
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type local:RulerLine}"><Separator /></DataTemplate>
+  <DataTemplate DataType="{x:Type local:ButtonLine}"><e:PushButton Content="{Binding Label}" IsEnabled="{Binding CanPress}" HorizontalAlignment="Left" Margin="{Binding Margin}" /></DataTemplate>
+  <DataTemplate DataType="{x:Type local:PictureLine}"><Image Source="{Binding Picture}" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="{Binding Margin}" /></DataTemplate>
+  <DataTemplate DataType="{x:Type local:TableLine}"><local:TableView Table="{Binding}" Margin="{Binding Margin}" /></DataTemplate>
+</ResourceDictionary>

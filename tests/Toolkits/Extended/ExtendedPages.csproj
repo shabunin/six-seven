@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Our own library in an app for .NET Framework that has a copy of it in its package, as an app for ETS does. Unlike the other pages
+    here it needs no package of others, so it is built on every system.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Extended/WorkBench.Extended.Ets/WorkBench.Extended.Ets.csproj" />
+  </ItemGroup>
+</Project>

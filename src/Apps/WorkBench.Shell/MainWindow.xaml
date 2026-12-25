@@ -1,0 +1,464 @@
+<UserControl x:Class="SixSeven.Host.ProjectView"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:SixSeven.Host"
+        xmlns:e="clr-namespace:WorkBench.Extended;assembly=WorkBench.Extended"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Focusable="False">
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="Seen" />
+
+    <!-- The rows of the project tree. Several can be marked there, and the tree itself knows only one. -->
+    <Style x:Key="TreeRow" TargetType="TreeViewItem" BasedOn="{StaticResource {ComponentResourceKey {x:Type e:Looks}, TreeRow}}">
+      <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+      <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+      <Setter Property="e:Marked.IsChosen" Value="{Binding IsMarked}" />
+    </Style>
+
+    <!-- The buttons in the title of the window. What is no button there moves the window. -->
+    <Style x:Key="TopButton" TargetType="e:ToolButton" BasedOn="{StaticResource {ComponentResourceKey {x:Type e:Looks}, TopButton}}">
+      <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+    </Style>
+
+    <!-- The sidebar while it is folded up -->
+    <Style x:Key="FoldedButton" TargetType="e:ToolButton" BasedOn="{StaticResource {x:Type e:ToolButton}}">
+      <Setter Property="Width" Value="{e:Size 30}" />
+      <Setter Property="Height" Value="{e:Size 30}" />
+      <Setter Property="Margin" Value="2" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+  </UserControl.Resources>
+
+  <DockPanel Background="{DynamicResource Theme.Back}">
+    <!-- ROW 1: Top Title & Project Tab Bar (Workbench Orange Accent). It is the title of the window: its empty places move it.
+         It ends with a whole pixel. With a part of one, its colour shows as a thin line below the current tab -->
+    <e:Band x:Name="TabBar" Kind="Top" DockPanel.Dock="Top" UseLayoutRounding="True" MinHeight="{DynamicResource Theme.TopHeight}">
+      <Grid>
+      <!-- The line at its end. The current tab lies over it. -->
+      <Border Height="1" VerticalAlignment="Bottom" Background="{DynamicResource Theme.TopLine}" />
+      <DockPanel>
+        <local:WindowButtons x:Name="WindowButtons" />
+
+        <!-- Top-left Brand / Overview button -->
+        <e:ToolButton x:Name="BrandButton" Style="{StaticResource TopButton}" DockPanel.Dock="Left" Padding="12,0,16,0" Click="ToggleOverview" ToolTip="Overview / Dashboard">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <e:Glyph Source="{x:Static e:Icons.Brand}" Width="19" Height="19" Margin="0,0,8,0" />
+            <TextBlock Foreground="{DynamicResource Theme.OnTop}" VerticalAlignment="Center" Style="{DynamicResource Theme.Heading}" x:Name="BrandTitle" Text="WorkBench" />
+          </StackPanel>
+        </e:ToolButton>
+
+        <!-- Right-side utility strip -->
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Stretch">
+          <e:ToolButton Style="{StaticResource TopButton}" x:Name="BusQuick" Icon="{x:Static e:Icons.BusLight}" Content="Bus offline" Click="ShowBus" ToolTip="Open the diagnostics (Ctrl+B)" />
+          <e:ToolButton Style="{StaticResource TopButton}" x:Name="Quick" Icon="{x:Static e:Icons.CommandLight}" Content="Quick" Click="ShowQuick" ToolTip="Quick menu (Ctrl+Space)" />
+          <e:ToolButton Style="{StaticResource TopButton}" x:Name="SettingsQuick" Icon="{x:Static e:Icons.SettingsLight}" Padding="10,0" Click="ShowSettings" ToolTip="Settings" />
+          <e:ToolButton Style="{StaticResource TopButton}" x:Name="MenuButton" Icon="{x:Static e:Icons.MenuLight}" Padding="10,0" Click="ToggleMenuBar" ToolTip="Show or hide the menu bar (Alt shows it)" />
+        </StackPanel>
+
+        <!-- Center Project & View Tabs -->
+        <DockPanel x:Name="TabsRoom" DockPanel.Dock="Left">
+          <e:ToolButton Style="{StaticResource TopButton}" x:Name="NewTabButton" DockPanel.Dock="Right" Click="NewTabClick" Icon="{x:Static e:Icons.AddLight}" Padding="10,0" Margin="3,0,0,0" ToolTip="New view (Ctrl+T) or open project (Ctrl+O)" />
+          <ScrollViewer x:Name="TabScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" PreviewMouseWheel="ScrollTabs">
+            <StackPanel x:Name="ProjectBar" Orientation="Horizontal" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
+          </ScrollViewer>
+        </DockPanel>
+
+        <!-- What the tabs leave -->
+        <Border x:Name="StateRoom" SizeChanged="FitState">
+          <TextBlock x:Name="ProjectState" MaxWidth="{e:Size 240}" HorizontalAlignment="Right" Foreground="{DynamicResource Theme.OnTopSoft}" Style="{DynamicResource Theme.Caption}" Margin="8,0,6,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </Border>
+      </DockPanel>
+      </Grid>
+    </e:Band>
+
+    <!-- ROW 1b: Collapsible Menu Bar (opened via ☰ or Alt) -->
+    <e:Band x:Name="MenuRibbon" Kind="Menu" DockPanel.Dock="Top" Padding="4,1" Visibility="Collapsed">
+      <DockPanel>
+        <e:ToolButton DockPanel.Dock="Right" Icon="{x:Static e:Icons.Close}" Padding="6,1" Click="CloseMenuBar" ToolTip="Hide the menu bar (Esc in the menu)" />
+        <Menu DockPanel.Dock="Left" Background="Transparent" VerticalAlignment="Center" x:Name="Bar">
+          <MenuItem Header="_File">
+            <MenuItem Header="_New project…" Click="NewProject" InputGestureText="Ctrl+N" />
+            <MenuItem Header="_Open project…" Click="OpenProject" InputGestureText="Ctrl+O" />
+            <MenuItem Header="Open a _working copy…" Click="OpenProjectCopy" />
+            <MenuItem Header="_Close project" x:Name="CloseItem" Click="CloseCurrent" InputGestureText="Ctrl+W" IsEnabled="False" />
+            <Separator />
+            <MenuItem Header="_Save" x:Name="SaveItem" Click="SaveProject" InputGestureText="Ctrl+S" IsEnabled="False" />
+            <MenuItem Header="Save _as…" x:Name="SaveAsItem" Click="SaveProjectAs" InputGestureText="Ctrl+Shift+S" IsEnabled="False" />
+            <MenuItem Header="_Back up to archive…" x:Name="BackUpItem" Click="BackUpProject" IsEnabled="False" />
+            <MenuItem Header="_Import group addresses…" x:Name="ImportGroupsItem" Click="ImportGroups" IsEnabled="False" />
+            <MenuItem Header="Export _group addresses…" x:Name="ExportGroupsItem" Click="ExportGroups" IsEnabled="False" />
+            <MenuItem Header="_Merge split project…" x:Name="MergeItem" Click="MergeProject" IsEnabled="False" ToolTip="Brings the work back that was done in a split project" />
+            <MenuItem Header="P_rint…" x:Name="PrintItem" Click="PrintProject" InputGestureText="Ctrl+P" IsEnabled="False" />
+            <MenuItem Header="_Password…" x:Name="PasswordItem" Click="ChangePassword" IsEnabled="False" />
+            <MenuItem Header="O_ther projects" x:Name="BesideMenu" ToolTip="Projects whose products apps can bring into this one" />
+            <Separator />
+            <MenuItem Header="Se_ttings…" Click="ShowSettings" />
+            <MenuItem Header="E_xit" Click="Exit" />
+          </MenuItem>
+          <MenuItem Header="_Edit" x:Name="EditMenu">
+            <MenuItem Header="_Undo" x:Name="UndoItem" Click="Undo" InputGestureText="Ctrl+Z" IsEnabled="False" />
+            <MenuItem Header="_Redo" x:Name="RedoItem" Click="Redo" InputGestureText="Ctrl+Y" IsEnabled="False" />
+            <Separator />
+          </MenuItem>
+          <MenuItem Header="_Add" x:Name="AddMenu" />
+          <!-- What only opens a panel has its name as the tag: the quick menu has a line for the panel itself. -->
+          <MenuItem Header="_View">
+            <MenuItem Header="_Find in project" Tag="Project Search" x:Name="SearchItem" Click="FindProject" InputGestureText="Ctrl+Shift+F" IsEnabled="False" />
+            <MenuItem Header="_Properties panel" x:Name="PropertiesItem" IsCheckable="True" IsChecked="True" Click="ToggleProperties" InputGestureText="F4" />
+            <MenuItem Header="Table C_olumns" x:Name="ColumnsMenu"><MenuItem Header="(none)" IsEnabled="False" /></MenuItem>
+            <MenuItem Header="Group Editor" Tag="Group Editor" Click="ShowGroupEditor" IsEnabled="{Binding ElementName=CloseItem, Path=IsEnabled}" />
+            <MenuItem Header="Line Scan" Tag="Line Scan" Click="ShowLineScan" IsEnabled="{Binding ElementName=CloseItem, Path=IsEnabled}" />
+            <MenuItem Header="Group Values" Tag="Group Values" Click="ShowGroupValues" IsEnabled="{Binding ElementName=CloseItem, Path=IsEnabled}" />
+            <Separator />
+            <MenuItem Header="_Catalog" Tag="Catalog" Click="ShowCatalog" InputGestureText="Ctrl+K" />
+            <MenuItem Header="_Bus" Tag="Diagnostics" Click="ShowBus" InputGestureText="Ctrl+B" />
+            <MenuItem Header="Pending O_perations" Tag="Pending Operations" Click="ShowJobs" IsEnabled="{Binding ElementName=CloseItem, Path=IsEnabled}" />
+            <MenuItem Header="_Session" Tag="Session" Click="ShowSessionPanel" IsEnabled="{Binding ElementName=CloseItem, Path=IsEnabled}" />
+            <MenuItem Header="_Messages" Tag="Messages" Click="ShowMessages" />
+          </MenuItem>
+          <MenuItem Header="_Bus" x:Name="BusMenu" />
+          <MenuItem Header="_Download" x:Name="LoadMenu" />
+          <MenuItem Header="_Session" x:Name="SessionMenu" />
+          <MenuItem Header="A_pps" x:Name="AppsMenu">
+            <MenuItem Header="_Add app…" Click="AddApp" />
+          </MenuItem>
+          <MenuItem Header="_Help">
+            <MenuItem Header="_About…" Click="ShowAbout" />
+          </MenuItem>
+        </Menu>
+      </DockPanel>
+    </e:Band>
+
+    <!-- ROW 2: Workplace Toolbar (Back/Forward + Breadcrumbs + Contextual Actions) -->
+    <e:Band x:Name="WorkplaceBar" DockPanel.Dock="Top" Padding="8,5" Visibility="Collapsed">
+      <DockPanel>
+        <!-- Right contextual actions -->
+        <StackPanel x:Name="Actions" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <ComboBox x:Name="Site" DisplayMemberPath="Name" Width="{e:Size 124}" Margin="0,0,4,0" VerticalAlignment="Center" Visibility="Collapsed" ToolTip="Installation" SelectionChanged="SiteChanged" />
+          <!-- Two buttons side by side: the first does the usual thing here, the arrow opens the whole list. -->
+          <e:ToolButton x:Name="AddQuick" Joins="Right" Icon="{x:Static e:Icons.Add}" Padding="8,4,5,4" Content="Add" Click="AddUsual" ToolTip="Add what is usual here (Ctrl+Shift+A)" />
+          <e:ToolButton x:Name="AddList" Joins="Left" Icon="{x:Static e:Icons.ChevronDown}" Padding="2,4" Margin="0,0,3,0" Click="ShowAddMenu" ToolTip="All that can be added (Ctrl+Alt+A)" />
+          <e:ToolButton x:Name="DeleteQuick" Icon="{x:Static e:Icons.Delete}" Padding="7,4" Content="Delete" Click="DeleteSelected" ToolTip="Delete selected item (Del)" />
+          <e:ToolButton x:Name="DownloadQuick" Joins="Right" Icon="{x:Static e:Icons.Download}" Padding="8,4,5,4" Content="Download" Click="DownloadUsual" ToolTip="Download what the selected devices need (Ctrl+D)" />
+          <e:ToolButton x:Name="DownloadList" Joins="Left" Icon="{x:Static e:Icons.ChevronDown}" Padding="2,4" Margin="0,0,3,0" Click="ShowDownloadMenu" ToolTip="All downloads, unloading and device info" />
+          <e:ToolButton x:Name="CheckQuick" Icon="{x:Static e:Icons.Check}" Padding="8,4" Content="Check" Click="ShowReview" ToolTip="Review selected devices before download" />
+          <e:ToolButton x:Name="SaveQuick" Icon="{x:Static e:Icons.Save}" Padding="8,4" Content="Save" Click="SaveProject" ToolTip="Save project (Ctrl+S)" />
+          <Separator Style="{DynamicResource {x:Static ToolBar.SeparatorStyleKey}}" />
+          <e:ToolButton x:Name="UndoQuick" Icon="{x:Static e:Icons.Undo}" Padding="6,4" Click="Undo" ToolTip="Undo (Ctrl+Z)" IsEnabled="False" />
+          <e:ToolButton x:Name="RedoQuick" Icon="{x:Static e:Icons.Redo}" Padding="6,4" Click="Redo" ToolTip="Redo (Ctrl+Y)" IsEnabled="False" />
+          <Separator Style="{DynamicResource {x:Static ToolBar.SeparatorStyleKey}}" />
+          <e:ToolButton x:Name="DiagnosticsQuick" Icon="{x:Static e:Icons.Monitor}" Padding="8,4" Content="Diagnostics" HasList="True" Click="ShowDiagnosticsMenu" ToolTip="Bus monitor, group values and line scan" />
+          <e:ToolButton x:Name="Panels" Icon="{x:Static e:Icons.Panels}" Padding="8,4" Content="Panels" HasList="True" Click="PanelMenu" ToolTip="Add, split or float a panel" />
+          <e:ToolButton x:Name="SearchQuick" Icon="{x:Static e:Icons.Search}" Padding="7,4" Click="FindProject" ToolTip="Find in project (Ctrl+Shift+F)" />
+        </StackPanel>
+
+        <!-- Left Back/Forward + Clickable Breadcrumb Trail -->
+        <DockPanel VerticalAlignment="Center">
+          <e:ToolButton x:Name="BackButton" DockPanel.Dock="Left" Icon="{x:Static e:Icons.Back}" Padding="5,4" Click="NavigateBack" ToolTip="Back (Alt+Left)" IsEnabled="False" />
+          <e:ToolButton x:Name="ForwardButton" DockPanel.Dock="Left" Icon="{x:Static e:Icons.Forward}" Padding="5,4" Click="NavigateForward" ToolTip="Forward (Alt+Right)" IsEnabled="False" />
+          <Separator DockPanel.Dock="Left" Style="{DynamicResource {x:Static ToolBar.SeparatorStyleKey}}" />
+          <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="BreadcrumbTrail" Orientation="Horizontal" VerticalAlignment="Center" />
+          </ScrollViewer>
+          <TextBlock x:Name="Breadcrumb" Visibility="Collapsed" />
+        </DockPanel>
+      </DockPanel>
+    </e:Band>
+
+    <!-- In a draft of a session: what this is, and how it ends -->
+    <Border x:Name="DraftBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource Theme.Note}" BorderBrush="{DynamicResource Theme.NoteEdge}" BorderThickness="0,0,0,1" Padding="10,4">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <e:PushButton x:Name="TakeDraftButton" Content="Take Over…" Click="TakeDraftClick" Margin="8,0,0,0" ToolTip="Shows what is different from the project, and takes over what you want" />
+          <e:PushButton x:Name="ReadyButton" Click="ReadyClick" Margin="8,0,0,0" />
+          <e:PushButton x:Name="ThrowDraftButton" Content="Throw Away…" Click="ThrowDraftClick" Margin="8,0,0,0" ToolTip="Ends the draft. The project stays as it is." />
+        </StackPanel>
+        <TextBlock x:Name="DraftWords" Foreground="{DynamicResource Theme.NoteText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
+
+    <!-- Bottom Status Bar -->
+    <StatusBar DockPanel.Dock="Bottom" Background="{DynamicResource Theme.Status}" BorderBrush="{DynamicResource Theme.StatusLine}" BorderThickness="0,1,0,0" MinHeight="24">
+      <TextBlock x:Name="Status" Text="No project" Foreground="{DynamicResource Theme.TextSoft}" Style="{DynamicResource Theme.Caption}" Margin="4,0,16,0" />
+      <e:ToolButton x:Name="PeopleButton" Click="ShowSessionPanel" Visibility="Collapsed" Padding="6,1" Margin="0,0,10,0" ToolTip="Who is in the session, and what was done">
+        <StackPanel Orientation="Horizontal">
+          <local:PeopleMarks x:Name="PeopleThere" VerticalAlignment="Center" />
+          <TextBlock x:Name="People" Foreground="{DynamicResource Theme.AccentText}" Style="{DynamicResource Theme.Caption}" VerticalAlignment="Center" />
+        </StackPanel>
+      </e:ToolButton>
+      <TextBlock x:Name="BusWord" Foreground="{DynamicResource Theme.Text}" Style="{DynamicResource Theme.Caption}" Margin="0,0,16,0" Visibility="Collapsed" />
+      <TextBlock x:Name="Word" Foreground="{DynamicResource Theme.TextSoft}" Style="{DynamicResource Theme.Caption}" />
+    </StatusBar>
+    <!-- What the user should know. Nothing above it moves away from the mouse when a notice comes. -->
+    <e:NoticeBar x:Name="NoticeBar" DockPanel.Dock="Bottom" />
+
+    <!-- MAIN BODY: Dockable Workspace + Right Accordion Sidebar + Collapsed Icon Rail. In some themes the panels are sheets that lie apart. -->
+    <Grid Margin="{DynamicResource Theme.PanelRoom}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MinWidth="{e:Size 130}" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition x:Name="PropertiesColumn" Width="{e:Size 304}" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+
+      <Grid>
+        <!-- When the last panel is closed -->
+        <Border x:Name="NoPanels" Background="{DynamicResource Theme.PanelBack}" Visibility="Collapsed" IsEnabled="{Binding IsEnabled, ElementName=DockRoot}">
+          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
+            <TextBlock Text="No panel is open here" Style="{DynamicResource Theme.Title}" Foreground="{DynamicResource Theme.Text}" HorizontalAlignment="Center" />
+            <TextBlock Text="Open one of these. All others are under Panels in the toolbar." Foreground="{DynamicResource Theme.Dim}" Margin="0,6,0,14" TextWrapping="Wrap" HorizontalAlignment="Center" />
+            <WrapPanel HorizontalAlignment="Center">
+              <e:ToolButton x:Name="NoPanelProject" Icon="{x:Static e:Icons.Project}" Content="Project" Padding="9,5" Click="OpenKind" />
+              <e:ToolButton Icon="{x:Static e:Icons.Topology}" Content="Topology" Padding="9,5" Click="OpenKind" />
+              <e:ToolButton Icon="{x:Static e:Icons.Catalog}" Content="Catalog" Padding="9,5" Click="OpenKind" />
+              <e:ToolButton Icon="{x:Static e:Icons.Home}" Content="Buildings" Padding="9,5" Click="OpenKind" />
+              <e:ToolButton Icon="{x:Static e:Icons.Groups}" Content="Group Addresses" Padding="9,5" Click="OpenKind" />
+              <e:ToolButton Icon="{x:Static e:Icons.Monitor}" Content="Diagnostics" Padding="9,5" Click="OpenKind" />
+              <e:ToolButton x:Name="NoPanelApps" Icon="{x:Static e:Icons.Cards}" Content="Apps…" Padding="9,5" Click="ShowApps" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+        <Grid x:Name="DockRoot">
+          <Grid x:Name="Primary" Background="{DynamicResource Theme.PanelBack}">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition x:Name="TreeColumn" Width="{e:Size 256}" MinWidth="{e:Size 80}" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" MinWidth="{e:Size 80}" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left Tree Panel with Panel Type Switcher + Search Folders -->
+            <e:Sheet x:Name="Explorer">
+              <e:Band x:Name="ProjectHead" Kind="Head" DockPanel.Dock="Top" MinHeight="{DynamicResource Theme.BarHeight}">
+                <DockPanel>
+                  <StackPanel x:Name="ProjectControls" DockPanel.Dock="Right" Orientation="Horizontal" />
+                  <!-- Some of it is left to take it by, however narrow the panel is. -->
+                  <Grid x:Name="ProjectGrip" DockPanel.Dock="Right" Width="14" Background="Transparent" />
+                  <e:ToolButton x:Name="PanelSwitchButton" DockPanel.Dock="Left" Icon="{x:Static e:Icons.Project}" HasList="True" HorizontalContentAlignment="Left" Padding="8,4" Click="ShowProjectMenu" ToolTip="Switch panel type or move panel">
+                    <TextBlock x:Name="TreeTitle" Text="Project" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  </e:ToolButton>
+                  <Grid x:Name="ProjectRest" Background="Transparent" />
+                </DockPanel>
+              </e:Band>
+
+              <!-- No rows are made beyond those in sight: a page before and after them, as is usual, cost more than the rows that are seen. -->
+              <TreeView x:Name="Tree" BorderThickness="{DynamicResource Theme.WellEdges}" BorderBrush="{DynamicResource Theme.ListEdge}" Background="{DynamicResource Theme.Side}" Padding="0,4" ItemContainerStyle="{StaticResource TreeRow}" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.CacheLength="0" SelectedItemChanged="Selected" GotKeyboardFocus="TreeUsed">
+                <TreeView.ItemTemplate>
+                  <HierarchicalDataTemplate ItemsSource="{Binding Children}">
+                    <StackPanel Orientation="Horizontal">
+                      <e:Glyph Source="{Binding Icon}" Width="15" Height="15" Margin="0,0,7,0" VerticalAlignment="Center" />
+                      <local:PeopleMarks People="{Binding People}" />
+                      <TextBlock Text="{Binding Text}" />
+                      <e:RowNote IsNumber="True" Text="{Binding Count}" />
+                    </StackPanel>
+                  </HierarchicalDataTemplate>
+                </TreeView.ItemTemplate>
+              </TreeView>
+            </e:Sheet>
+
+            <e:Splitter x:Name="TreeSplitter" Grid.Column="1" />
+
+            <!-- Center Content TabControl -->
+            <e:Sheet Grid.Column="2">
+            <e:PageTabs x:Name="Pages" SelectionChanged="PageChanged">
+              <e:PageTabs.Tools>
+                <!-- The search of the table stands at the end of the row of tabs, where people look for it who know other KNX tools. -->
+                <StackPanel x:Name="TableTools" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,2,2,2" Visibility="Collapsed">
+                  <Label Target="{Binding ElementName=FindRows}" Content="_Find" Visibility="Collapsed" />
+                  <e:SearchBox x:Name="FindRows" Hint="Search" Width="{e:Size 200}" TextChanged="FilterChanged" ToolTip="Show only the rows that have this text (Ctrl+F)" />
+                  <e:ToolButton x:Name="ClearRows" Icon="{x:Static e:Icons.Close}" Click="ClearFilter" Padding="4,3" Margin="2,0,0,0" Visibility="Collapsed" ToolTip="Show all rows again" />
+                </StackPanel>
+              </e:PageTabs.Tools>
+              <!-- Overview / Dashboard (when no project is open) -->
+              <e:PageTab x:Name="StartPage" Icon="{x:Static e:Icons.Project}" Header="Overview" Visibility="Collapsed">
+                <local:ProjectsView x:Name="StartProjects" />
+              </e:PageTab>
+
+              <!-- Primary List / Group Objects View -->
+              <e:PageTab x:Name="TablePage" Icon="{x:Static e:Icons.Objects}" Visibility="Collapsed">
+                <DockPanel Background="{DynamicResource Theme.Page}">
+                  <e:TableGrid x:Name="Table" IsReadOnly="False" SelectionMode="Extended" MouseDoubleClick="VisitRow" SelectionChanged="RowsSelected" GotKeyboardFocus="TableUsed">
+                    <e:TableGrid.GroupStyle>
+                      <!-- The objects of several devices stand under the names of their devices. -->
+                      <GroupStyle>
+                        <GroupStyle.ContainerStyle>
+                          <Style TargetType="GroupItem">
+                            <Setter Property="Template">
+                              <Setter.Value>
+                                <ControlTemplate TargetType="GroupItem">
+                                  <StackPanel>
+                                    <e:Band Kind="Strap" MinHeight="{DynamicResource Theme.HeadHeight}">
+                                      <StackPanel Orientation="Horizontal">
+                                        <e:Fold x:Name="Fold" IsChecked="True" Margin="4,0,2,0" />
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <Border Background="{DynamicResource Theme.Track}" CornerRadius="{DynamicResource Theme.RadiusBadge}" Padding="6,0" Margin="7,0,0,0" VerticalAlignment="Center">
+                                          <TextBlock Text="{Binding ItemCount}" Style="{DynamicResource Theme.Caption}" Foreground="{DynamicResource Theme.TextSoft}" />
+                                        </Border>
+                                      </StackPanel>
+                                    </e:Band>
+                                    <ItemsPresenter Visibility="{Binding IsChecked, ElementName=Fold, Converter={StaticResource Seen}}" />
+                                  </StackPanel>
+                                </ControlTemplate>
+                              </Setter.Value>
+                            </Setter>
+                          </Style>
+                        </GroupStyle.ContainerStyle>
+                      </GroupStyle>
+                    </e:TableGrid.GroupStyle>
+                  </e:TableGrid>
+                </DockPanel>
+              </e:PageTab>
+
+              <e:PageTab Header="Pa_rameters" x:Name="ParametersPage" Icon="{x:Static e:Icons.Parameters}" Visibility="Collapsed"><local:ParameterView x:Name="Parameters" /></e:PageTab>
+              <!-- Without a project there are no panels, and these have the window. In a project each of them is a panel. -->
+              <e:PageTab Header="_Catalog" x:Name="CatalogPage" Icon="{x:Static e:Icons.Catalog}" Visibility="Collapsed"><local:CatalogView x:Name="Catalog" /></e:PageTab>
+              <e:PageTab Header="_Bus" x:Name="BusPage" Icon="{x:Static e:Icons.Bus}" Visibility="Collapsed"><local:DiagnosticsView x:Name="Diagnosis" /></e:PageTab>
+              <e:PageTab Header="_Messages" x:Name="MessagesPage" Icon="{x:Static e:Icons.Messages}" Visibility="Collapsed"><local:MessagesView x:Name="MessageList" /></e:PageTab>
+            </e:PageTabs>
+            </e:Sheet>
+          </Grid>
+        </Grid>
+
+        <!-- Persistent Overview Overlay (when projects are open and user clicks Brand/Overview) -->
+        <e:Sheet Visibility="{Binding Visibility, ElementName=OverviewHost}"><local:ProjectsView x:Name="OverviewHost" Visibility="Collapsed" /></e:Sheet>
+
+        <Canvas x:Name="DockHints" Visibility="Collapsed" ClipToBounds="True" IsHitTestVisible="False" />
+      </Grid>
+
+      <!-- Right Accordion Sidebar -->
+      <e:Splitter x:Name="PropertiesSplitter" Grid.Column="1" />
+      <e:Sheet x:Name="PropertiesPanel" Grid.Column="2">
+      <Grid Background="{DynamicResource Theme.Rail}">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition x:Name="RowPropBody" Height="*" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition x:Name="RowGroupsDrawer" Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition x:Name="RowFindDrawer" Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition x:Name="RowWorkspacesDrawer" Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition x:Name="RowTodoDrawer" Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition x:Name="RowOpsDrawer" Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition x:Name="RowHistoryDrawer" Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Section 0: Properties Header & Body -->
+        <e:Band Kind="Head" Grid.Row="0" MinHeight="{DynamicResource Theme.BarHeight}">
+          <DockPanel>
+            <e:ToolButton DockPanel.Dock="Right" Icon="{x:Static e:Icons.Collapse}" Padding="6,4" Click="HideProperties" ToolTip="Collapse sidebar (F4)" />
+            <e:ToolButton HorizontalContentAlignment="Left" Padding="10,4" Click="SelectSidebarProperties" Icon="{x:Static e:Icons.Properties}" Content="Properties" FontWeight="SemiBold" />
+          </DockPanel>
+        </e:Band>
+        <DockPanel x:Name="PropertiesBody" Grid.Row="1" Background="{DynamicResource Theme.FormPage}">
+          <!-- One view under all three: it shows what the chosen one asks for. -->
+          <e:PageTabs x:Name="PropTabs" DockPanel.Dock="Top" SelectionChanged="PropTabChosen">
+            <e:PageTab x:Name="PropSettingsTab" Icon="{x:Static e:Icons.Settings}" Header="Settings" />
+            <e:PageTab x:Name="PropCommentsTab" Icon="{x:Static e:Icons.Comments}" Header="Comments" />
+            <e:PageTab x:Name="PropInfoTab" Icon="{x:Static e:Icons.Info}" Header="Info" />
+          </e:PageTabs>
+          <e:Band Kind="Strap" DockPanel.Dock="Top" Padding="10,6">
+            <TextBlock x:Name="PropertiesTitle" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Theme.Text}" Style="{DynamicResource Theme.Strong}" />
+          </e:Band>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="10,2,10,10">
+            <local:LinesView x:Name="Properties" />
+          </ScrollViewer>
+        </DockPanel>
+
+        <!-- Section 1: Groups -->
+        <e:RailButton x:Name="SidebarGroupsBtn" Grid.Row="2" Click="ToggleSidebarGroups" Icon="{x:Static e:Icons.Groups}" Content="Groups" />
+        <Border x:Name="GroupsDrawer" Grid.Row="3" Background="{DynamicResource Theme.FormPage}" BorderBrush="{DynamicResource Theme.RailLine}" BorderThickness="0,1,0,0" Visibility="Collapsed" Padding="8">
+          <DockPanel>
+            <WrapPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+              <e:PushButton x:Name="SidebarLinkBtn" Content="Link in Order" Icon="{x:Static e:Icons.Link}" Click="LinkSidebarInOrder" Margin="0,0,6,4"
+                      ToolTip="Links the chosen groups with the chosen group objects: the first with the first, the second with the second (Ctrl+Alt+L)" />
+              <e:PushButton Content="Group Editor" Click="ShowGroupEditor" Margin="0,0,6,4" />
+              <e:PushButton Content="Dock Panel" Click="OpenGroups" Margin="0,0,0,4" />
+            </WrapPanel>
+            <local:GroupsList x:Name="SidebarGroups" />
+          </DockPanel>
+        </Border>
+
+        <!-- Section 2: Find and Replace -->
+        <e:RailButton x:Name="SidebarFindBtn" Grid.Row="4" Click="ToggleSidebarFind" Icon="{x:Static e:Icons.Search}" Content="Find and Replace" />
+        <Border x:Name="FindDrawer" Grid.Row="5" Background="{DynamicResource Theme.FormPage}" BorderBrush="{DynamicResource Theme.RailLine}" BorderThickness="0,1,0,0" Visibility="Collapsed" Padding="10">
+          <StackPanel>
+            <TextBlock Text="Quick search across project" Style="{DynamicResource Theme.Caption}" Foreground="{DynamicResource Theme.Dim}" Margin="0,0,0,6" />
+            <TextBox x:Name="SidebarFindBox" Padding="5,4" KeyDown="SidebarFindKey" ToolTip="Press Enter to search" />
+            <WrapPanel Margin="0,8,0,0">
+              <e:PushButton Content="Search All" Click="SidebarFindRun" Margin="0,0,6,4" />
+              <e:PushButton Content="Pending" Click="SearchFolderPending" Margin="0,0,6,4" />
+              <e:PushButton Content="Needs review" Click="SearchFolderReview" Margin="0,0,0,4" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- Section 3: Workspaces -->
+        <e:RailButton x:Name="SidebarWorkspacesBtn" Grid.Row="6" Click="ToggleSidebarWorkspaces" Icon="{x:Static e:Icons.Panels}" Content="Workspaces" />
+        <Border x:Name="WorkspacesDrawer" Grid.Row="7" Background="{DynamicResource Theme.FormPage}" BorderBrush="{DynamicResource Theme.RailLine}" BorderThickness="0,1,0,0" Visibility="Collapsed" Padding="8">
+          <StackPanel>
+            <e:ToolButton HorizontalContentAlignment="Left" Content="Default (Project only)" Click="WorkspacePresetDefault" Padding="8,5" />
+            <e:ToolButton HorizontalContentAlignment="Left" Content="Group Addresses + Topology" Click="WorkspacePresetGroups" Padding="8,5" />
+            <e:ToolButton HorizontalContentAlignment="Left" Content="Diagnostics + Groups + Topology" Click="WorkspacePresetDiagnostics" Padding="8,5" />
+            <Separator Margin="0,4" />
+            <StackPanel Orientation="Horizontal">
+              <e:PushButton Content="Save" Click="WorkspaceSaveClick" Margin="0,0,6,0" />
+              <e:PushButton Content="Restore" Click="WorkspaceRestoreClick" Margin="0,0,6,0" />
+              <e:ToolButton Content="More…" Click="PanelMenu" Padding="8,4" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- Section 4: Todo Items -->
+        <e:RailButton x:Name="SidebarTodoBtn" Grid.Row="8" Click="ToggleSidebarTodo" Icon="{x:Static e:Icons.Todo}" Content="Todo Items" />
+        <Border x:Name="TodoDrawer" Grid.Row="9" Background="{DynamicResource Theme.FormPage}" BorderBrush="{DynamicResource Theme.RailLine}" BorderThickness="0,1,0,0" Visibility="Collapsed" Padding="8">
+          <local:TodoList x:Name="SidebarTodo" />
+        </Border>
+
+        <!-- Section 5: Pending Operations -->
+        <e:RailButton x:Name="SidebarOpsBtn" Grid.Row="10" Click="ToggleSidebarOperations" Icon="{x:Static e:Icons.Jobs}" Content="Pending Operations" />
+        <Border x:Name="OperationsDrawer" Grid.Row="11" Background="{DynamicResource Theme.FormPage}" BorderBrush="{DynamicResource Theme.RailLine}" BorderThickness="0,1,0,0" Visibility="Collapsed" Padding="8">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
+              <e:PushButton Content="Dock Panel" Click="OpenOperations" Margin="0,0,6,0" />
+              <e:PushButton Content="Check devices" Click="ShowReview" />
+            </StackPanel>
+            <local:OperationsList x:Name="SidebarOperations" />
+          </DockPanel>
+        </Border>
+
+        <!-- Section 6: Undo History -->
+        <e:RailButton x:Name="SidebarHistoryBtn" Grid.Row="12" Click="ToggleSidebarHistory" Icon="{x:Static e:Icons.History}" Content="Undo History" />
+        <Border x:Name="HistoryDrawer" Grid.Row="13" Background="{DynamicResource Theme.FormPage}" BorderBrush="{DynamicResource Theme.RailLine}" BorderThickness="0,1,0,0" Visibility="Collapsed" Padding="8">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
+              <e:PushButton x:Name="HistoryUndoBtn" Icon="{x:Static e:Icons.Undo}" Content="Undo" Click="Undo" Margin="0,0,6,0" />
+              <e:PushButton x:Name="HistoryRedoBtn" Icon="{x:Static e:Icons.Redo}" Content="Redo" Click="Redo" />
+            </StackPanel>
+            <ListBox x:Name="SidebarHistoryList" />
+          </DockPanel>
+        </Border>
+      </Grid>
+      </e:Sheet>
+
+      <!-- Collapsed Right Icon Rail (visible when sidebar collapsed while a project is open) -->
+      <e:Sheet x:Name="CollapsedRail" Grid.Column="3" Width="{e:Size 34}" Margin="{DynamicResource Theme.RailRoom}" Visibility="Collapsed">
+      <Border Background="{DynamicResource Theme.Rail}" BorderBrush="{DynamicResource Theme.RailLine}" BorderThickness="{DynamicResource Theme.RailEdges}">
+        <StackPanel Margin="0,4">
+          <e:ToolButton Style="{StaticResource FoldedButton}" Icon="{x:Static e:Icons.Expand}" Click="HideProperties" ToolTip="Expand sidebar (F4)" />
+          <Separator Margin="4,4" />
+          <e:ToolButton Style="{StaticResource FoldedButton}" Icon="{x:Static e:Icons.Properties}" Click="ExpandSidebarProperties" ToolTip="Properties" />
+          <e:ToolButton Style="{StaticResource FoldedButton}" Icon="{x:Static e:Icons.Groups}" Click="ExpandSidebarGroups" ToolTip="Groups" />
+          <e:ToolButton Style="{StaticResource FoldedButton}" Icon="{x:Static e:Icons.Search}" Click="ExpandSidebarFind" ToolTip="Find and Replace" />
+          <e:ToolButton Style="{StaticResource FoldedButton}" Icon="{x:Static e:Icons.Panels}" Click="ExpandSidebarWorkspaces" ToolTip="Workspaces" />
+          <e:ToolButton Style="{StaticResource FoldedButton}" Icon="{x:Static e:Icons.Todo}" Click="ExpandSidebarTodo" ToolTip="Todo Items" />
+          <e:ToolButton Style="{StaticResource FoldedButton}" Icon="{x:Static e:Icons.Jobs}" Click="ExpandSidebarOperations" ToolTip="Pending Operations" />
+          <e:ToolButton Style="{StaticResource FoldedButton}" Icon="{x:Static e:Icons.History}" Click="ExpandSidebarHistory" ToolTip="Undo History" />
+        </StackPanel>
+      </Border>
+      </e:Sheet>
+    </Grid>
+  </DockPanel>
+</UserControl>

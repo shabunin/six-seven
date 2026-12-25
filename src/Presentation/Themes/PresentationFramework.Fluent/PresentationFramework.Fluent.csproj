@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <WpfMarkup>true</WpfMarkup>
+    <DefineConstants>$(DefineConstants);THEME_Fluent</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(WpfSources)Themes/PresentationFramework.Fluent/Controls/AnimationFactorToValueConverter.cs" />
+    <Compile Include="$(WpfSources)Themes/PresentationFramework.Fluent/Controls/FallbackBrushConverter.cs" />
+    <Compile Include="$(WpfSources)Themes/PresentationFramework.Fluent/Controls/ViewIsGridViewConverter.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Page Include="$(WpfSources)Themes/PresentationFramework.Fluent/**/*.xaml" Link="%(RecursiveDir)%(Filename)%(Extension)" Generator="MSBuild:Compile" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../System.Xaml/System.Xaml.csproj" />
+    <ProjectReference Include="../../WindowsBase/WindowsBase.csproj" />
+    <ProjectReference Include="../../UIAutomationTypes/UIAutomationTypes.csproj" />
+    <ProjectReference Include="../../UIAutomationProvider/UIAutomationProvider.csproj" />
+    <ProjectReference Include="../../PresentationCore/PresentationCore.csproj" />
+    <ProjectReference Include="../../PresentationFramework/PresentationFramework.csproj" />
+    <ProjectReference Include="../../PresentationUI/PresentationUI.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>SixSeven</RootNamespace>
+    <!-- Most of what a click runs is run for the first time or the second. Watching it to optimize it better later costs more
+         than it ever brings. -->
+    <TieredPGO>false</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Without this, .NET waits with the better code until nothing new has run for a while. While a project is opened that never comes. -->
+    <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountingDelayMs" Value="0" />
+  </ItemGroup>
+  <!-- The licences go wherever the program goes. -->
+  <ItemGroup>
+    <Content Include="../../../LICENSE;../../../THIRD-PARTY-NOTICES.txt" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="licenses/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="ShellSdk.targets" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <ProjectReference Include="../SixSeven.Host/SixSeven.Host.csproj" />
+    <!-- What the windows of WPF are drawn in: a desktop or a terminal. -->
+    <ProjectReference Include="../../Presentation/Host.Avalonia/Host.Avalonia.csproj" />
+    <ProjectReference Include="../../Presentation/Host.Terminal/Host.Terminal.csproj" />
+  </ItemGroup>
+  <!-- The program for scripts lies in the same folder and needs this one newer than .NET has it. In a package that brings .NET along
+       the older one would take its place. -->
+  <ItemGroup>
+    <PackageReference Include="System.Diagnostics.DiagnosticSource" />
+  </ItemGroup>
+  <Import Project="../../Apps/WorkBench.Local/Package.targets" />
+  <Import Project="../SixSeven.Scripts/Beside.targets" />
+  <Import Project="../../Presentation/Uses.targets" />
+</Project>

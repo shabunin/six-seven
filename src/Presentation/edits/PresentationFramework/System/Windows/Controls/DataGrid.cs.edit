@@ -1,0 +1,8 @@
+<<<<<<< a table of an app shows the columns that it names, and not one more for each property of its rows
+        private void AddAutoColumns()
+        {
+=======
+        private void AddAutoColumns()
+        {
+            if (Portable.Pages.HasAllColumns(this)) return;
+>>>>>>>

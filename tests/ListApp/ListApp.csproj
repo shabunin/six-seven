@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An ordinary app, as one would write it for ETS: no device belongs to it. It works with the group addresses of the project. The tests pack it into an .etsapp file. -->
+  <ItemGroup>
+    <ProjectReference Include="../../src/Sdk/Knx.Ets.Sdk.AddIns.AddInViews/Knx.Ets.Sdk.AddIns.AddInViews.csproj" />
+    <ProjectReference Include="../../src/Compat/System.AddIn/System.AddIn.csproj" />
+  </ItemGroup>
+  <Import Project="../../src/Presentation/Wpf.targets" />
+</Project>

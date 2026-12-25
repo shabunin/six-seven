@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <WpfProject>Extensions/PresentationFramework-SystemData/PresentationFramework-SystemData.csproj</WpfProject>
+    <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)../../keys/Ecma.snk</AssemblyOriginatorKeyFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../System.Xaml/System.Xaml.csproj" />
+    <ProjectReference Include="../../WindowsBase/WindowsBase.csproj" />
+    <ProjectReference Include="../../PresentationCore/PresentationCore.csproj" />
+    <ProjectReference Include="../../PresentationFramework/PresentationFramework.csproj" />
+  </ItemGroup>
+</Project>

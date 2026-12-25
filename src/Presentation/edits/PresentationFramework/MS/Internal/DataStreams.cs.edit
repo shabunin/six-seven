@@ -1,0 +1,101 @@
+<<<<<<< a page that is gone back to gets its values back as they are: they never leave the process
+using System.Formats.Nrbf;
+=======
+>>>>>>>
+<<<<<<< 
+using System.Private.Windows.BinaryFormat;
+using System.Runtime.Serialization.Formatters.Binary;
+=======
+>>>>>>>
+<<<<<<< 
+        internal SubStream(string propertyName, byte[] dataBytes)
+=======
+        internal SubStream(string propertyName, object dataBytes)
+>>>>>>>
+<<<<<<< 
+        internal byte[] _data;
+=======
+        internal object _data;
+>>>>>>>
+<<<<<<< 
+                        byte[] bytes = null;
+=======
+                        object bytes = null;
+>>>>>>>
+<<<<<<< 
+                            // Convert the value of the DP into a byte array
+                            MemoryStream byteStream = new MemoryStream();
+
+                            bool success = false;
+                            try
+                            {
+                                success = BinaryFormatWriter.TryWriteFrameworkObject(byteStream, currentValue);
+                            }
+                            catch (Exception ex) when (!ex.IsCriticalException())
+                            {
+                                // Being extra cautious here, but the Try method above should never throw in normal circumstances.
+                                Debug.Fail($"Unexpected exception writing binary formatted data. {ex.Message}");
+                            }
+
+                            if(!success)
+                            {
+                                #pragma warning disable SYSLIB0011 // BinaryFormatter is obsolete 
+                                this.Formatter.Serialize(byteStream, currentValue);
+                                #pragma warning restore SYSLIB0011 // BinaryFormatter is obsolete 
+                            }
+                            
+                            
+                            bytes = byteStream.ToArray();
+                            // Dispose the stream
+                            ((IDisposable)byteStream).Dispose( );
+=======
+                            bytes = currentValue;
+>>>>>>>
+<<<<<<< 
+                        using MemoryStream dataStream = new(subStream._data);
+
+                        try
+                        {
+                            NrbfDecoder.Decode(dataStream, leaveOpen: true).TryGetFrameworkObject(out object val);
+                            newValue = val;
+                        }
+                        catch (Exception ex) when (!ex.IsCriticalException())
+                        {
+                            // Being extra cautious here, but the Try method above should never throw in normal circumstances.
+                            Debug.Fail($"Unexpected exception reading binary formatted data. {ex.Message}");
+                        }
+
+                        //Using Binary formatter
+                        if(newValue == null)
+                        {
+                            dataStream.Position = 0;
+                            #pragma warning disable SYSLIB0011 // BinaryFormatter is obsolete 
+                            newValue = this.Formatter.Deserialize(dataStream);
+                            #pragma warning restore SYSLIB0011 // BinaryFormatter is obsolete 
+                        }
+                        
+=======
+                        newValue = subStream._data;
+>>>>>>>
+<<<<<<< 
+#pragma warning disable SYSLIB0011 // Type or member is obsolete
+        #region Private and internal fields and properties
+        private BinaryFormatter Formatter
+        {
+            get
+            {
+                if (_formatter == null)
+                {
+                    _formatter = new BinaryFormatter();
+                }
+
+                return _formatter;
+            }
+        }
+
+        [ThreadStatic]
+        private static BinaryFormatter _formatter;
+
+=======
+        #region Private and internal fields and properties
+>>>>>>>

@@ -1,0 +1,35 @@
+<<<<<<< what an app reads has its types in the libraries of this app, and not in those of another
+                _assemblyLoadHandler = new AssemblyLoadHandler(this);
+                _assemblyLoadHandler.Hook();
+=======
+                _app = Portable.Copies.Asking();
+                _assemblyLoadHandler = new AssemblyLoadHandler(this);
+                _assemblyLoadHandler.Hook();
+>>>>>>>
+<<<<<<< the same
+        private void InitializeAssemblyLoadHook()
+        {
+=======
+        private Portable.LibrariesOfApp _app;
+
+        private void InitializeAssemblyLoadHook()
+        {
+>>>>>>>
+<<<<<<< the same
+                        _unexaminedAssemblies.Add(assembly);
+                        if (assembly.IsDynamic)
+=======
+                        if (Portable.Copies.IsOfAnother(_app, assembly)) continue;
+                        _unexaminedAssemblies.Add(assembly);
+                        if (assembly.IsDynamic)
+>>>>>>>
+<<<<<<< the same for what is loaded later
+                if (!args.LoadedAssembly.ReflectionOnly && !_unexaminedAssemblies.Contains(args.LoadedAssembly))
+=======
+                if (!args.LoadedAssembly.ReflectionOnly && !Portable.Copies.IsOfAnother(_app, args.LoadedAssembly) && !_unexaminedAssemblies.Contains(args.LoadedAssembly))
+>>>>>>>
+<<<<<<< the same for a library that is named
+            Assembly result = SafeSecurityHelper.GetLoadedAssembly(parsedAsmName);
+=======
+            Assembly result = Portable.Copies.Own(_app, parsedAsmName.Name) ?? SafeSecurityHelper.GetLoadedAssembly(parsedAsmName);
+>>>>>>>

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <WpfMarkup>true</WpfMarkup>
+    <DefineConstants>$(DefineConstants);THEME_LUNA</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(WpfSources)Shared/RefAssemblyAttrs.cs" />
+    <Compile Include="$(WpfSources)Themes/Shared/Microsoft/Windows/Themes/DataGridHeaderBorder.cs" />
+    <Compile Include="$(WpfSources)Themes/Shared/Microsoft/Windows/Themes/KnownTypeHelper.cs" />
+    <Compile Include="$(WpfSources)Themes/Shared/Microsoft/Windows/Themes/PlatformCulture.cs" />
+    <Compile Include="$(WpfSources)Themes/Shared/Microsoft/Windows/Themes/SystemDropShadowChrome.cs" />
+    <Compile Include="$(WpfSources)Themes/Shared/Microsoft/Windows/Themes/ProgressBarBrushConverter.cs" />
+    <Compile Include="$(WpfSources)Themes/Shared/Microsoft/Windows/Themes/BulletChrome.cs" />
+    <Compile Include="$(WpfSources)Themes/PresentationFramework.Luna/Microsoft/Windows/Themes/ScrollChrome.cs" />
+    <Compile Include="$(WpfSources)Themes/PresentationFramework.Luna/Microsoft/Windows/Themes/ScrollGlyph.cs" />
+    <Compile Include="$(WpfSources)Themes/PresentationFramework.Luna/Microsoft/Windows/Themes/ButtonChrome.cs" />
+    <Compile Include="$(WpfSources)Themes/PresentationFramework.Luna/Microsoft/Windows/Themes/DataGridHeaderBorder.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Page Include="$(WpfSources)Themes/PresentationFramework.Luna/Themes/Luna.NormalColor.xaml" Link="Themes/Luna.NormalColor.xaml" Generator="MSBuild:Compile" />
+    <Page Include="$(WpfSources)Themes/PresentationFramework.Luna/Themes/Luna.HomeStead.xaml" Link="Themes/Luna.Homestead.xaml" Generator="MSBuild:Compile" />
+    <Page Include="$(WpfSources)Themes/PresentationFramework.Luna/Themes/Luna.Metallic.xaml" Link="Themes/Luna.Metallic.xaml" Generator="MSBuild:Compile" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../System.Xaml/System.Xaml.csproj" />
+    <ProjectReference Include="../../WindowsBase/WindowsBase.csproj" />
+    <ProjectReference Include="../../UIAutomationTypes/UIAutomationTypes.csproj" />
+    <ProjectReference Include="../../UIAutomationProvider/UIAutomationProvider.csproj" />
+    <ProjectReference Include="../../PresentationCore/PresentationCore.csproj" />
+    <ProjectReference Include="../../PresentationFramework/PresentationFramework.csproj" />
+    <ProjectReference Include="../../PresentationUI/PresentationUI.csproj" />
+  </ItemGroup>
+</Project>

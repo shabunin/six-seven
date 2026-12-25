@@ -1,0 +1,1187 @@
+<!-- How the elements of this library look. There are no colours and no shapes in here: both have names, and the theme of the program
+     gives them. Where no program has a theme the names have the plain values that are merged in below. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:e="clr-namespace:WorkBench.Extended">
+  <ResourceDictionary.MergedDictionaries>
+    <e:PlainLook />
+  </ResourceDictionary.MergedDictionaries>
+  <e:TreeIndent x:Key="Indent" />
+  <e:TabTitle x:Key="Title" />
+
+  <!-- Bars -->
+
+  <Style TargetType="{x:Type e:Band}">
+    <Setter Property="Background" Value="{e:Theme Bar}" />
+    <Setter Property="BorderBrush" Value="{e:Theme BarLine}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Bevel" Value="{e:Theme BevelThin}" />
+    <Style.Triggers>
+      <!-- The tabs on it go down to its edge, so nothing may be between them and what is below. -->
+      <Trigger Property="Kind" Value="Top">
+        <Setter Property="Background" Value="{e:Theme Top}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="TextElement.Foreground" Value="{e:Theme OnTop}" />
+      </Trigger>
+      <Trigger Property="Kind" Value="Menu"><Setter Property="Background" Value="{e:Theme MenuBar}" /></Trigger>
+      <Trigger Property="Kind" Value="Tools"><Setter Property="Background" Value="{e:Theme Tools}" /><Setter Property="BorderBrush" Value="{e:Theme ToolsLine}" /></Trigger>
+      <Trigger Property="Kind" Value="Head">
+        <Setter Property="Background" Value="{e:Theme PanelHead}" />
+        <Setter Property="BorderBrush" Value="{e:Theme PanelHeadLine}" />
+        <Setter Property="TextElement.Foreground" Value="{e:Theme OnPanelHead}" />
+      </Trigger>
+      <Trigger Property="Kind" Value="Title">
+        <Setter Property="Background" Value="{e:Theme Top}" />
+        <Setter Property="BorderBrush" Value="{e:Theme TopLine}" />
+        <Setter Property="TextElement.Foreground" Value="{e:Theme OnTop}" />
+      </Trigger>
+      <Trigger Property="Kind" Value="Strap"><Setter Property="Background" Value="{e:Theme Strap}" /><Setter Property="BorderBrush" Value="{e:Theme Line}" /><Setter Property="Bevel" Value="0" /></Trigger>
+      <Trigger Property="Kind" Value="Status"><Setter Property="Background" Value="{e:Theme Status}" /><Setter Property="BorderBrush" Value="{e:Theme StatusLine}" /><Setter Property="BorderThickness" Value="0,1,0,0" /></Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style TargetType="{x:Type e:Splitter}">
+    <Setter Property="Background" Value="{e:Theme Splitter}" />
+    <Setter Property="Panel.ZIndex" Value="1" />
+    <Setter Property="Width" Value="{e:Theme SplitterSize}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="PreviewStyle">
+      <Setter.Value>
+        <Style><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Fill="{e:Theme DropBack}" /></ControlTemplate></Setter.Value></Setter></Style>
+      </Setter.Value>
+    </Setter>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type e:Splitter}">
+          <Grid Background="{TemplateBinding Background}" UseLayoutRounding="True">
+            <!-- A thin line is caught from beside it too. -->
+            <Border x:Name="Reach" Background="Transparent" Margin="{e:Theme SplitterReach}" />
+            <Border x:Name="Line" Width="1" HorizontalAlignment="Center" />
+            <Ellipse x:Name="Dot" Width="4" Height="4" Fill="{e:Theme SplitterDot}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsAcross" Value="True">
+              <Setter TargetName="Reach" Property="Margin" Value="{e:Theme SplitterReachAcross}" />
+              <Setter TargetName="Line" Property="Width" Value="NaN" />
+              <Setter TargetName="Line" Property="Height" Value="1" />
+              <Setter TargetName="Line" Property="HorizontalAlignment" Value="Stretch" />
+              <Setter TargetName="Line" Property="VerticalAlignment" Value="Center" />
+            </Trigger>
+            <Trigger Property="IsWithin" Value="True">
+              <Setter TargetName="Line" Property="Background" Value="{e:Theme SplitterLine}" />
+              <Setter TargetName="Dot" Property="Fill" Value="{e:Theme SplitterLineDot}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="IsAcross" Value="True">
+        <Setter Property="Width" Value="NaN" />
+        <Setter Property="Height" Value="{e:Theme SplitterSize}" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style TargetType="{x:Type e:Flyout}">
+    <Setter Property="Background" Value="{e:Theme Popup}" />
+    <Setter Property="BorderBrush" Value="{e:Theme PopupEdge}" />
+    <Setter Property="CornerRadius" Value="{e:Theme RadiusPopup}" />
+    <Setter Property="Margin" Value="{e:Theme SheetRoom}" />
+    <Setter Property="IsFloating" Value="True" />
+    <Setter Property="TextElement.Foreground" Value="{e:Theme Text}" />
+  </Style>
+
+  <!-- Buttons -->
+
+  <Style TargetType="{x:Type e:ToolButton}">
+    <Setter Property="Background" Value="{e:Theme Tool}" />
+    <Setter Property="BorderBrush" Value="{e:Theme ToolEdge}" />
+    <Setter Property="Foreground" Value="{e:Theme Text}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="7,3" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource {x:Static SystemParameters.FocusVisualStyleKey}}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type e:ToolButton}">
+          <e:Relief x:Name="Frame" Bevel="{e:Theme BevelThin}" Cast="{e:Theme ToolCast}" CastSize="{e:Theme CastThin}" IsPlain="{e:Theme IsFlat}" CornerRadius="{e:Theme RadiusTool}" Padding="{TemplateBinding Padding}"
+                    Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+            <DockPanel HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+              <e:Glyph x:Name="Picture" DockPanel.Dock="Left" Source="{TemplateBinding Icon}" Width="15" Height="15" Margin="0,0,5,0" VerticalAlignment="Center" />
+              <e:Glyph x:Name="Arrow" DockPanel.Dock="Right" Source="{x:Static e:Icons.ChevronDown}" Width="8" Height="8" Margin="5,1,0,0" VerticalAlignment="Center" Visibility="Collapsed" />
+              <ContentPresenter x:Name="Word" VerticalAlignment="Center" RecognizesAccessKey="True" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+            </DockPanel>
+          </e:Relief>
+          <ControlTemplate.Triggers>
+            <!-- With bevels they would be louder than the name of the panel. -->
+            <Trigger Property="e:Band.Within" Value="Head"><Setter TargetName="Frame" Property="IsPlain" Value="True" /></Trigger>
+            <Trigger Property="Icon" Value="{x:Null}"><Setter TargetName="Picture" Property="Visibility" Value="Collapsed" /></Trigger>
+            <Trigger Property="HasContent" Value="False"><Setter TargetName="Picture" Property="Margin" Value="0" /></Trigger>
+            <Trigger Property="HasList" Value="True"><Setter TargetName="Arrow" Property="Visibility" Value="Visible" /></Trigger>
+            <Trigger Property="Joins" Value="Right"><Setter TargetName="Frame" Property="CornerRadius" Value="{e:Theme RadiusToolLeft}" /></Trigger>
+            <Trigger Property="Joins" Value="Left"><Setter TargetName="Frame" Property="CornerRadius" Value="{e:Theme RadiusToolRight}" /></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{e:Theme AccentLine}" /></Trigger>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Frame" Property="IsPlain" Value="False" />
+              <Setter TargetName="Frame" Property="Background" Value="{e:Theme ToolOver}" />
+              <Setter TargetName="Frame" Property="BorderBrush" Value="{e:Theme ToolOverEdge}" />
+            </Trigger>
+            <Trigger Property="IsOn" Value="True">
+              <Setter TargetName="Frame" Property="IsPlain" Value="False" />
+              <Setter TargetName="Frame" Property="IsSunken" Value="True" />
+              <Setter TargetName="Frame" Property="Background" Value="{e:Theme ToolDown}" />
+              <Setter TargetName="Frame" Property="BorderBrush" Value="{e:Theme ToolDownEdge}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter TargetName="Frame" Property="IsPlain" Value="False" />
+              <Setter TargetName="Frame" Property="IsSunken" Value="True" />
+              <Setter TargetName="Frame" Property="Background" Value="{e:Theme ToolDown}" />
+              <Setter TargetName="Frame" Property="BorderBrush" Value="{e:Theme ToolDownEdge}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Picture" Property="Opacity" Value="0.4" />
+              <Setter TargetName="Arrow" Property="Opacity" Value="0.4" />
+              <Setter TargetName="Word" Property="TextElement.Foreground" Value="{e:Theme Off}" />
+            </Trigger>
+            <!-- On a title they light up as the buttons of the main window do there. -->
+            <Trigger Property="e:Band.Within" Value="Title"><Setter TargetName="Frame" Property="IsPlain" Value="True" /></Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions><Condition Property="e:Band.Within" Value="Title" /><Condition Property="IsKeyboardFocused" Value="True" /></MultiTrigger.Conditions>
+              <Setter TargetName="Frame" Property="BorderBrush" Value="{e:Theme OnTop}" />
+            </MultiTrigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions><Condition Property="e:Band.Within" Value="Title" /><Condition Property="IsMouseOver" Value="True" /></MultiTrigger.Conditions>
+              <Setter TargetName="Frame" Property="Background" Value="{e:Theme TopOver}" />
+              <Setter TargetName="Frame" Property="BorderBrush" Value="Transparent" />
+            </MultiTrigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions><Condition Property="e:Band.Within" Value="Title" /><Condition Property="IsOn" Value="True" /></MultiTrigger.Conditions>
+              <Setter TargetName="Frame" Property="Background" Value="{e:Theme TopDown}" />
+              <Setter TargetName="Frame" Property="BorderBrush" Value="Transparent" />
+            </MultiTrigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions><Condition Property="e:Band.Within" Value="Title" /><Condition Property="IsPressed" Value="True" /></MultiTrigger.Conditions>
+              <Setter TargetName="Frame" Property="Background" Value="{e:Theme TopDown}" />
+              <Setter TargetName="Frame" Property="BorderBrush" Value="Transparent" />
+            </MultiTrigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions><Condition Property="e:Band.Within" Value="Title" /><Condition Property="IsEnabled" Value="False" /></MultiTrigger.Conditions>
+              <Setter TargetName="Word" Property="TextElement.Foreground" Value="{e:Theme OnTopSoft}" />
+            </MultiTrigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <!-- In the head of a panel all words have the colour of its name. -->
+      <Trigger Property="e:Band.Within" Value="Head">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{e:Theme OnPanelHead}" />
+      </Trigger>
+      <Trigger Property="e:Band.Within" Value="Title">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{e:Theme OnTop}" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="{ComponentResourceKey {x:Type e:Looks}, ToolButtonInCells}" TargetType="{x:Type e:ToolButton}" BasedOn="{StaticResource {x:Type e:ToolButton}}">
+    <Style.Triggers>
+      <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Background" Value="{DynamicResource {ComponentResourceKey {x:Type Control}, T.Accent}}" /></Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <!-- A button in the bar at the top of a window: as high as the bar, and with no edge -->
+  <Style x:Key="{ComponentResourceKey {x:Type e:Looks}, TopButton}" TargetType="{x:Type e:ToolButton}">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{e:Theme OnTop}" />
+    <Setter Property="Padding" Value="9,0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource {x:Static SystemParameters.FocusVisualStyleKey}}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type e:ToolButton}">
+          <!-- It is pressed over the whole height of the bar, also where only a part of it lights up. -->
+          <Border Background="Transparent">
+            <Border x:Name="Frame" Margin="{e:Theme TopRoom}" CornerRadius="{e:Theme RadiusTop}" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+              <DockPanel HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+                <e:Glyph x:Name="Picture" DockPanel.Dock="Left" Source="{TemplateBinding Icon}" Width="15" Height="15" Margin="0,0,5,0" VerticalAlignment="Center" />
+                <ContentPresenter x:Name="Word" VerticalAlignment="Center" RecognizesAccessKey="True" />
+              </DockPanel>
+            </Border>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="Icon" Value="{x:Null}"><Setter TargetName="Picture" Property="Visibility" Value="Collapsed" /></Trigger>
+            <Trigger Property="HasContent" Value="False"><Setter TargetName="Picture" Property="Margin" Value="0" /></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme TopOver}" /></Trigger>
+            <Trigger Property="IsOn" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme TopDown}" /></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme TopDown}" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value="0.5" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- The two parts of a tab with a cross. The tab lights up as a whole, so its parts do not do it themselves. The cross is pressed over the
+       whole height, and only a small mark tells that the mouse is on it. -->
+  <Style x:Key="{ComponentResourceKey {x:Type e:Looks}, TabName}" TargetType="{x:Type e:ToolButton}">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type e:ToolButton}">
+          <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+            <DockPanel>
+              <e:Glyph x:Name="Picture" Source="{TemplateBinding Icon}" Width="15" Height="15" Margin="0,0,5,0" VerticalAlignment="Center" />
+              <ContentPresenter VerticalAlignment="Center" />
+            </DockPanel>
+          </Border>
+          <ControlTemplate.Triggers><Trigger Property="Icon" Value="{x:Null}"><Setter TargetName="Picture" Property="Visibility" Value="Collapsed" /></Trigger></ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="{ComponentResourceKey {x:Type e:Looks}, TabCross}" TargetType="{x:Type e:ToolButton}">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type e:ToolButton}">
+          <Border Background="Transparent" Padding="2,0,4,0">
+            <Border Background="{TemplateBinding Background}" CornerRadius="{e:Theme RadiusSmall}" Padding="5,1" VerticalAlignment="Center"><ContentPresenter VerticalAlignment="Center" /></Border>
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- A small button within a tab or a row, such as a cross. Only the mouse makes it seen as a button. -->
+  <Style x:Key="{ComponentResourceKey {x:Type e:Looks}, SmallButton}" TargetType="{x:Type e:ToolButton}">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="3" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type e:ToolButton}">
+          <Border x:Name="Frame" CornerRadius="{e:Theme RadiusSmall}" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+            <e:Glyph x:Name="Picture" Source="{TemplateBinding Icon}" Width="9" Height="9" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme Track}" /></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme Edge}" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Picture" Property="Opacity" Value="0.4" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- One of the two arrows in the one button beside a number. That button is drawn below them. -->
+  <Style x:Key="{ComponentResourceKey {x:Type e:Looks}, StepButton}" TargetType="{x:Type RepeatButton}">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type RepeatButton}">
+          <Border x:Name="Frame" Background="Transparent">
+            <ContentPresenter x:Name="Arrow" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme ButtonOver}" /></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme ButtonDown}" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Arrow" Property="Opacity" Value="0.4" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- An entry of a list of pages at the side of a window -->
+  <Style x:Key="{ComponentResourceKey {x:Type e:Looks}, ListButton}" TargetType="{x:Type e:ToolButton}">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{e:Theme Text}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource {x:Static SystemParameters.FocusVisualStyleKey}}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type e:ToolButton}">
+          <Border x:Name="Frame" Margin="{e:Theme RowRoom}" CornerRadius="{e:Theme RadiusRow}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+            <DockPanel HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+              <e:Glyph x:Name="Picture" DockPanel.Dock="Left" Source="{TemplateBinding Icon}" Width="15" Height="15" Margin="0,0,7,0" VerticalAlignment="Center" />
+              <ContentPresenter x:Name="Word" VerticalAlignment="Center" RecognizesAccessKey="True" />
+            </DockPanel>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="Icon" Value="{x:Null}"><Setter TargetName="Picture" Property="Visibility" Value="Collapsed" /></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme Strip}" /></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{e:Theme AccentLine}" /></Trigger>
+            <Trigger Property="IsOn" Value="True">
+              <Setter TargetName="Frame" Property="Background" Value="{e:Theme Mark}" />
+              <Setter TargetName="Frame" Property="BorderBrush" Value="{e:Theme MarkEdge}" />
+              <Setter Property="Foreground" Value="{e:Theme OnMark}" />
+              <Setter TargetName="Frame" Property="e:Marked.IsOn" Value="True" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Picture" Property="Opacity" Value="0.4" /><Setter TargetName="Frame" Property="TextElement.Foreground" Value="{e:Theme Off}" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type e:RailButton}">
+    <Setter Property="Background" Value="{e:Theme Rail}" />
+    <Setter Property="BorderBrush" Value="{e:Theme RailLine}" />
+    <Setter Property="Foreground" Value="{e:Theme OnRail}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="12,9" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource {x:Static SystemParameters.FocusVisualStyleKey}}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type e:RailButton}">
+          <e:Relief x:Name="Frame" Bevel="{e:Theme BevelThin}" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+            <DockPanel HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+              <e:Glyph x:Name="Picture" DockPanel.Dock="Left" Source="{TemplateBinding Icon}" Width="15" Height="15" Margin="0,0,7,0" VerticalAlignment="Center" />
+              <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" />
+            </DockPanel>
+          </e:Relief>
+          <ControlTemplate.Triggers>
+            <Trigger Property="Icon" Value="{x:Null}"><Setter TargetName="Picture" Property="Visibility" Value="Collapsed" /></Trigger>
+            <Trigger Property="IsOpen" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme RailOver}" /></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme RailOver}" /></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="IsSunken" Value="True" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Picture" Property="Opacity" Value="0.4" /><Setter Property="Foreground" Value="{e:Theme Off}" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type e:Fold}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="ClickMode" Value="Press" />
+    <Setter Property="Width" Value="18" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type e:Fold}">
+          <e:FoldSign x:Name="Sign" />
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True"><Setter TargetName="Sign" Property="IsOpen" Value="True" /></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Sign" Property="IsLit" Value="True" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Fields and small things -->
+
+  <Style TargetType="{x:Type e:HintBox}">
+    <Setter Property="Background" Value="{e:Theme Field}" />
+    <Setter Property="BorderBrush" Value="{e:Theme FieldEdge}" />
+    <Setter Property="Foreground" Value="{e:Theme Text}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="4,0" />
+    <Setter Property="MinHeight" Value="{e:Theme RowHeight}" />
+    <Setter Property="AllowDrop" Value="True" />
+    <Setter Property="KeyboardNavigation.TabNavigation" Value="None" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="ScrollViewer.PanningMode" Value="VerticalFirst" />
+    <Setter Property="Stylus.IsFlicksEnabled" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type e:HintBox}">
+          <e:Relief x:Name="Frame" IsSunken="True" CornerRadius="{e:Theme RadiusField}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+            <Grid>
+              <TextBlock x:Name="Empty" Text="{TemplateBinding Hint}" Foreground="{e:Theme Faint}" Margin="10,0,6,0" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed" TextTrimming="CharacterEllipsis" />
+              <ScrollViewer x:Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" VerticalAlignment="Center" Margin="{TemplateBinding Padding}" />
+            </Grid>
+          </e:Relief>
+          <ControlTemplate.Triggers>
+            <Trigger Property="Text" Value=""><Setter TargetName="Empty" Property="Visibility" Value="Visible" /></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{e:Theme EdgeOver}" /></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{e:Theme AccentLine}" /><Setter TargetName="Frame" Property="IsLit" Value="True" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Background" Value="{e:Theme Panel}" /><Setter Property="Foreground" Value="{e:Theme Off}" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style TargetType="{x:Type e:SearchBox}">
+    <Setter Property="Background" Value="{e:Theme Field}" />
+    <Setter Property="BorderBrush" Value="{e:Theme FieldEdge}" />
+    <Setter Property="Foreground" Value="{e:Theme Text}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="4,0" />
+    <Setter Property="MinHeight" Value="{e:Theme RowHeight}" />
+    <Setter Property="AllowDrop" Value="True" />
+    <Setter Property="KeyboardNavigation.TabNavigation" Value="None" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="ScrollViewer.PanningMode" Value="VerticalFirst" />
+    <Setter Property="Stylus.IsFlicksEnabled" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type e:SearchBox}">
+          <e:Relief x:Name="Frame" IsSunken="True" CornerRadius="{e:Theme RadiusSearch}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+            <DockPanel>
+              <e:Glyph x:Name="PART_Lens" DockPanel.Dock="Left" Source="{x:Static e:Icons.Search}" Width="14" Height="14" Margin="{e:Theme LensRoom}" VerticalAlignment="Center" />
+              <Grid>
+                <!-- It begins where the text does, a little behind the caret. -->
+                <TextBlock x:Name="Empty" Text="{TemplateBinding Hint}" Foreground="{e:Theme Faint}" Margin="10,0,6,0" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed" TextTrimming="CharacterEllipsis" />
+                <ScrollViewer x:Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" VerticalAlignment="Center" Margin="{TemplateBinding Padding}" />
+              </Grid>
+            </DockPanel>
+          </e:Relief>
+          <ControlTemplate.Triggers>
+            <Trigger Property="Text" Value=""><Setter TargetName="Empty" Property="Visibility" Value="Visible" /></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{e:Theme EdgeOver}" /></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{e:Theme AccentLine}" /><Setter TargetName="Frame" Property="IsLit" Value="True" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Background" Value="{e:Theme Panel}" /><Setter Property="Foreground" Value="{e:Theme Off}" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type e:Chip}">
+    <Setter Property="Background" Value="{e:Theme Chip}" />
+    <Setter Property="BorderBrush" Value="{e:Theme ChipEdge}" />
+    <Setter Property="TextElement.Foreground" Value="{e:Theme OnChip}" />
+    <Setter Property="CornerRadius" Value="{e:Theme RadiusSmall}" />
+    <Setter Property="Bevel" Value="{e:Theme BevelThin}" />
+    <Setter Property="Padding" Value="5,0,5,1" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Style.Triggers>
+      <Trigger Property="IsFirst" Value="True"><Setter Property="Background" Value="{e:Theme Strip}" /><Setter Property="BorderBrush" Value="{e:Theme AccentEdge}" /></Trigger>
+      <Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="{e:Theme AccentLine}" /></Trigger>
+      <Trigger Property="IsOn" Value="True"><Setter Property="Background" Value="{e:Theme Chosen}" /><Setter Property="BorderBrush" Value="{e:Theme AccentLine}" /></Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <!-- Pages -->
+
+  <Style x:Key="PageArrow" TargetType="{x:Type e:ToolButton}" BasedOn="{StaticResource {x:Type e:ToolButton}}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Padding" Value="3,0" />
+    <Setter Property="Margin" Value="1,2,1,3" />
+    <Setter Property="Visibility" Value="Collapsed" />
+  </Style>
+  <Style TargetType="{x:Type e:PageTabs}">
+    <Setter Property="Background" Value="{e:Theme Page}" />
+    <Setter Property="Foreground" Value="{e:Theme Text}" />
+    <Setter Property="BorderBrush" Value="{e:Theme PageStripLine}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type e:PageTabs}">
+          <DockPanel KeyboardNavigation.TabNavigation="Local">
+            <Grid x:Name="Head" DockPanel.Dock="Top" Background="{e:Theme PageStrip}" KeyboardNavigation.TabIndex="1" UseLayoutRounding="True">
+              <!-- The tab of the page that is seen may lie over this line. -->
+              <Border x:Name="Line" Height="1" VerticalAlignment="Bottom" Background="{e:Theme PageStripLine}" />
+              <DockPanel>
+                <e:ToolButton x:Name="PART_Back" DockPanel.Dock="Left" Style="{StaticResource PageArrow}" Icon="{x:Static e:Icons.Expand}" ToolTip="Earlier pages" />
+                <ContentPresenter DockPanel.Dock="Right" Content="{TemplateBinding Tools}" Margin="0,0,4,0" VerticalAlignment="Center" />
+                <e:ToolButton x:Name="PART_On" DockPanel.Dock="Right" Style="{StaticResource PageArrow}" Icon="{x:Static e:Icons.ChevronRight}" ToolTip="More pages" />
+                <ScrollViewer x:Name="PART_Strip" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                  <e:Relief HorizontalAlignment="Left" Bevel="0" Cast="{e:Theme ToolCast}" CastSize="{e:Theme CastThin}" Margin="{e:Theme StripRoom}" Padding="{e:Theme TrackRoom}" Background="{e:Theme TabTrack}" BorderBrush="{e:Theme TabTrackEdge}" BorderThickness="{e:Theme TrackEdges}" CornerRadius="{e:Theme RadiusTrack}" CutsCorners="{e:Theme IsTrackCut}">
+                    <StackPanel x:Name="HeaderPanel" IsItemsHost="True" Orientation="Horizontal" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                  </e:Relief>
+                </ScrollViewer>
+              </DockPanel>
+            </Grid>
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                    KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.DirectionalNavigation="Contained" KeyboardNavigation.TabIndex="2">
+              <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="{TemplateBinding Padding}" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+            </Border>
+          </DockPanel>
+          <ControlTemplate.Triggers>
+            <Trigger Property="HasTabs" Value="False">
+              <Setter TargetName="PART_Strip" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="Line" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style TargetType="{x:Type e:PageTab}">
+    <Setter Property="Background" Value="{e:Theme PageTab}" />
+    <Setter Property="BorderBrush" Value="{e:Theme PageTabEdge}" />
+    <Setter Property="HeaderInk" Value="{e:Theme OnPageTab}" />
+    <Setter Property="BorderThickness" Value="{e:Theme TabEdges}" />
+    <Setter Property="Padding" Value="{e:Theme TabPadding}" />
+    <!-- These are for the page and not for the tab: WPF gives them to the place where the page is. -->
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource {x:Static SystemParameters.FocusVisualStyleKey}}" />
+    <!-- The page belongs to the tab too, and WPF would show the tip of the tab over all of it. So what is seen of the tab has the tip. -->
+    <Setter Property="ToolTipService.IsEnabled" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type e:PageTab}">
+          <Grid x:Name="Room" Margin="{e:Theme TabRoom}" ToolTip="{TemplateBinding ToolTip}">
+            <e:Relief x:Name="Frame" IsOpenBelow="{e:Theme IsTabOpen}" CastSize="{e:Theme CastTab}" CornerRadius="{e:Theme RadiusPage}" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+              <StackPanel Orientation="Horizontal" TextElement.Foreground="{TemplateBinding HeaderInk}" TextElement.FontWeight="{TemplateBinding HeaderWeight}">
+                <e:Glyph x:Name="Picture" Source="{TemplateBinding Icon}" Width="15" Height="15" Margin="0,0,6,0" VerticalAlignment="Center" />
+                <ContentPresenter x:Name="Word" Content="{Binding Header, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource Title}}" ContentTemplate="{TemplateBinding HeaderTemplate}" RecognizesAccessKey="True" VerticalAlignment="Center" />
+                <!-- The number that a name such as "Devices (12)" ends with -->
+                <Border Background="{e:Theme Track}" CornerRadius="{e:Theme RadiusBadge}" MinWidth="18" MinHeight="16" Padding="5,0" Margin="6,0,0,0" VerticalAlignment="Center"
+                        Visibility="{Binding Header, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource Title}, ConverterParameter=badge}">
+                  <TextBlock Text="{Binding Header, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource Title}, ConverterParameter=count}"
+                             Style="{e:Theme Caption}" FontWeight="Normal" Foreground="{e:Theme TextSoft}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+              </StackPanel>
+            </e:Relief>
+            <Border x:Name="Cap" Visibility="Collapsed" VerticalAlignment="Top" Height="{e:Theme TabCapSize}" Background="{e:Theme TabCap}" CornerRadius="{e:Theme RadiusPage}" />
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="Icon" Value="{x:Null}"><Setter TargetName="Picture" Property="Visibility" Value="Collapsed" /></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme PageTabOver}" /><Setter TargetName="Cap" Property="Visibility" Value="Visible" /></Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter Property="Panel.ZIndex" Value="1" />
+              <Setter Property="HeaderInk" Value="{e:Theme OnPageTabOn}" />
+              <Setter TargetName="Picture" Property="e:Marked.IsTabOn" Value="True" />
+              <Setter TargetName="Word" Property="e:Marked.IsTabOn" Value="True" />
+              <Setter TargetName="Frame" Property="Background" Value="{e:Theme PageTabOn}" />
+              <Setter TargetName="Frame" Property="BorderBrush" Value="{e:Theme PageTabOnEdge}" />
+              <Setter TargetName="Room" Property="Margin" Value="{e:Theme TabOnRoom}" />
+              <Setter TargetName="Cap" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <!-- A sheet that stands before the others is seen without bold letters too. -->
+            <MultiTrigger>
+              <MultiTrigger.Conditions><Condition Property="IsSelected" Value="True" /><Condition SourceName="Frame" Property="IsOpenBelow" Value="False" /></MultiTrigger.Conditions>
+              <Setter Property="HeaderWeight" Value="SemiBold" />
+            </MultiTrigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{e:Theme AccentDown}" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Picture" Property="Opacity" Value="0.4" /><Setter Property="HeaderInk" Value="{e:Theme Off}" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Tables -->
+
+  <Style x:Key="ColumnGripper" TargetType="{x:Type Thumb}">
+    <Setter Property="Width" Value="8" />
+    <Setter Property="Cursor" Value="SizeWE" />
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="{x:Type Thumb}"><Border Background="Transparent" /></ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="HeadInCells" TargetType="{x:Type DataGridColumnHeader}">
+    <Setter Property="Background" Value="{e:Theme Head}" />
+    <Setter Property="Foreground" Value="{e:Theme Text}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+  </Style>
+  <Style x:Key="{ComponentResourceKey {x:Type e:Looks}, TableHead}" TargetType="{x:Type DataGridColumnHeader}">
+    <Setter Property="Background" Value="{e:Theme Head}" />
+    <Setter Property="BorderBrush" Value="{e:Theme HeadLine}" />
+    <Setter Property="Foreground" Value="{e:Theme Text}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="{e:Theme Body.Size}" />
+    <Setter Property="BorderThickness" Value="0,0,1,1" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type DataGridColumnHeader}">
+          <Grid SnapsToDevicePixels="True">
+            <e:Relief x:Name="Frame" Bevel="{e:Theme BevelThin}" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+              <DockPanel>
+                <Path x:Name="Sign" DockPanel.Dock="Right" Visibility="Collapsed" Data="M 0,4 L 3.5,0 L 7,4 Z" Fill="{e:Theme Dim}" Margin="4,0,-3,0" VerticalAlignment="Center" />
+                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+              </DockPanel>
+            </e:Relief>
+            <Thumb x:Name="PART_LeftHeaderGripper" HorizontalAlignment="Left" Style="{StaticResource ColumnGripper}" />
+            <Thumb x:Name="PART_RightHeaderGripper" HorizontalAlignment="Right" Style="{StaticResource ColumnGripper}" />
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="SortDirection" Value="Ascending"><Setter TargetName="Sign" Property="Visibility" Value="Visible" /></Trigger>
+            <Trigger Property="SortDirection" Value="Descending"><Setter TargetName="Sign" Property="Visibility" Value="Visible" /><Setter TargetName="Sign" Property="Data" Value="M 0,0 L 3.5,4 L 7,0 Z" /></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme HeadOver}" /></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme HeadDown}" /><Setter TargetName="Frame" Property="IsSunken" Value="True" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="{ComponentResourceKey {x:Type e:Looks}, TableRow}" TargetType="{x:Type DataGridRow}">
+    <Setter Property="Background" Value="{e:Theme Page}" />
+    <Setter Property="Foreground" Value="{e:Theme Text}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type DataGridRow}">
+          <Grid x:Name="Frame" Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
+            <e:RowGround x:Name="Mark" Margin="{e:Theme RowRoom}" CornerRadius="{e:Theme RadiusRow}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" />
+            <SelectiveScrollingGrid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+              <DataGridCellsPresenter Grid.Column="1" ItemsPanel="{TemplateBinding ItemsPanel}" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+              <DataGridDetailsPresenter Grid.Column="1" Grid.Row="1" Visibility="{TemplateBinding DetailsVisibility}"
+                                        SelectiveScrollingGrid.SelectiveScrollingOrientation="{Binding AreRowDetailsFrozen, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}, Converter={x:Static DataGrid.RowDetailsScrollingConverter}, ConverterParameter={x:Static SelectiveScrollingOrientation.Vertical}}" />
+              <DataGridRowHeader Grid.RowSpan="2" SelectiveScrollingGrid.SelectiveScrollingOrientation="Vertical"
+                                 Visibility="{Binding HeadersVisibility, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}, Converter={x:Static DataGrid.HeadersVisibilityConverter}, ConverterParameter={x:Static DataGridHeadersVisibility.Row}}" />
+            </SelectiveScrollingGrid>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Mark" Property="Background" Value="{e:Theme Strip}" /></Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Mark" Property="Background" Value="{e:Theme Mark}" />
+              <Setter TargetName="Frame" Property="e:Marked.IsOn" Value="True" />
+            </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions><Condition Property="IsSelected" Value="True" /><Condition Property="Selector.IsSelectionActive" Value="False" /><Condition Property="e:Marked.IsLed" Value="False" /></MultiTrigger.Conditions>
+              <Setter TargetName="Mark" Property="Background" Value="{e:Theme MarkIdle}" />
+              <Setter TargetName="Frame" Property="e:Marked.IsOn" Value="False" />
+            </MultiTrigger>
+            <!-- What is written in has the colours of a field. -->
+            <Trigger Property="IsEditing" Value="True">
+              <Setter TargetName="Mark" Property="Background" Value="{e:Theme Chosen}" />
+              <Setter TargetName="Frame" Property="e:Marked.IsOn" Value="False" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="ItemsControl.AlternationIndex" Value="1"><Setter Property="Background" Value="{e:Theme RowOdd}" /></Trigger>
+      <Trigger Property="IsNewItem" Value="True"><Setter Property="Margin" Value="{Binding NewItemMargin, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}}" /></Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style x:Key="{ComponentResourceKey {x:Type e:Looks}, TableCell}" TargetType="{x:Type DataGridCell}">
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type DataGridCell}">
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+            <ContentPresenter VerticalAlignment="Center" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <!-- The row is marked as a whole. -->
+      <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="{e:Theme Text}" /></Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="CellAlone" TargetType="{x:Type DataGridCell}" BasedOn="{StaticResource {ComponentResourceKey {x:Type e:Looks}, TableCell}}">
+    <Style.Triggers>
+      <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{e:Theme Chosen}" /></Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style TargetType="{x:Type e:TableGrid}">
+    <Setter Property="Background" Value="{e:Theme Page}" />
+    <Setter Property="Foreground" Value="{e:Theme Text}" />
+    <Setter Property="BorderBrush" Value="{e:Theme ListEdge}" />
+    <Setter Property="BorderThickness" Value="{e:Theme WellEdges}" />
+    <Setter Property="HorizontalGridLinesBrush" Value="{e:Theme GridLine}" />
+    <Setter Property="VerticalGridLinesBrush" Value="{e:Theme GridLine}" />
+    <Setter Property="GridLinesVisibility" Value="Horizontal" />
+    <Setter Property="HeadersVisibility" Value="Column" />
+    <Setter Property="AutoGenerateColumns" Value="False" />
+    <Setter Property="CanUserAddRows" Value="False" />
+    <Setter Property="CanUserDeleteRows" Value="False" />
+    <Setter Property="IsReadOnly" Value="True" />
+    <Setter Property="SelectionMode" Value="Single" />
+    <Setter Property="AlternationCount" Value="2" />
+    <Setter Property="RowHeight" Value="{e:Theme RowHeight}" />
+    <Setter Property="ColumnHeaderHeight" Value="{e:Theme HeadHeight}" />
+    <Setter Property="ColumnHeaderStyle" Value="{StaticResource {ComponentResourceKey {x:Type e:Looks}, TableHead}}" />
+    <Setter Property="RowStyle" Value="{StaticResource {ComponentResourceKey {x:Type e:Looks}, TableRow}}" />
+    <Setter Property="CellStyle" Value="{StaticResource {ComponentResourceKey {x:Type e:Looks}, TableCell}}" />
+    <Setter Property="RowDetailsVisibilityMode" Value="VisibleWhenSelected" />
+    <!-- Only the rows in sight are made. -->
+    <Setter Property="VirtualizingPanel.CacheLength" Value="0" />
+    <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
+    <Setter Property="ScrollViewer.PanningMode" Value="Both" />
+    <Setter Property="Stylus.IsFlicksEnabled" Value="False" />
+    <!-- Numbers stand below each other. -->
+    <Setter Property="Typography.NumeralAlignment" Value="{e:Theme Numerals}" />
+    <Setter Property="Typography.Kerning" Value="{e:Theme NumeralKerning}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type e:TableGrid}">
+          <e:Relief IsSunken="True" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+            <ScrollViewer x:Name="DG_ScrollViewer" Focusable="False">
+              <ScrollViewer.Template>
+                <ControlTemplate TargetType="{x:Type ScrollViewer}">
+                  <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <Button Command="{x:Static DataGrid.SelectAllCommand}" Width="{Binding CellsPanelHorizontalOffset, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}}" Focusable="False"
+                            Visibility="{Binding HeadersVisibility, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}, Converter={x:Static DataGrid.HeadersVisibilityConverter}, ConverterParameter={x:Static DataGridHeadersVisibility.All}}" />
+                    <!-- The place over the scroll bar belongs to the headings too. -->
+                    <e:Relief Grid.Column="1" Grid.ColumnSpan="2" Bevel="{e:Theme BevelThin}" Background="{e:Theme Head}" BorderBrush="{e:Theme HeadLine}" BorderThickness="0,0,0,1"
+                              Visibility="{Binding Visibility, ElementName=PART_ColumnHeadersPresenter}" />
+                    <DataGridColumnHeadersPresenter x:Name="PART_ColumnHeadersPresenter" Grid.Column="1"
+                            Visibility="{Binding HeadersVisibility, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}, Converter={x:Static DataGrid.HeadersVisibilityConverter}, ConverterParameter={x:Static DataGridHeadersVisibility.Column}}" />
+                    <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" Grid.Row="1" Grid.ColumnSpan="2" CanContentScroll="{TemplateBinding CanContentScroll}" />
+                    <ScrollBar x:Name="PART_VerticalScrollBar" Grid.Row="1" Grid.Column="2" Orientation="Vertical" Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}"
+                               Value="{Binding VerticalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}" Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}" />
+                    <Grid Grid.Row="2" Grid.Column="1">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding NonFrozenColumnsViewportHorizontalOffset, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}}" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                      <ScrollBar x:Name="PART_HorizontalScrollBar" Grid.Column="1" Orientation="Horizontal" Maximum="{TemplateBinding ScrollableWidth}" ViewportSize="{TemplateBinding ViewportWidth}"
+                                 Value="{Binding HorizontalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}" Visibility="{TemplateBinding ComputedHorizontalScrollBarVisibility}" />
+                    </Grid>
+                  </Grid>
+                </ControlTemplate>
+              </ScrollViewer.Template>
+              <ItemsPresenter SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+            </ScrollViewer>
+          </e:Relief>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="SelectionUnit" Value="Cell"><Setter Property="CellStyle" Value="{StaticResource CellAlone}" /></Trigger>
+      <MultiTrigger>
+        <MultiTrigger.Conditions><Condition Property="IsGrouping" Value="True" /><Condition Property="VirtualizingPanel.IsVirtualizingWhenGrouping" Value="False" /></MultiTrigger.Conditions>
+        <Setter Property="ScrollViewer.CanContentScroll" Value="False" />
+      </MultiTrigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="{ComponentResourceKey {x:Type e:Looks}, TableInCells}" TargetType="{x:Type e:TableGrid}" BasedOn="{StaticResource {x:Type e:TableGrid}}">
+    <Setter Property="ColumnHeaderStyle" Value="{StaticResource HeadInCells}" />
+  </Style>
+
+  <!-- A ListView with columns looks like a table too. Its rows and its headings have styles of their own. -->
+  <Style x:Key="{ComponentResourceKey {x:Type e:Looks}, LineRow}" TargetType="{x:Type ListViewItem}">
+    <Setter Property="Foreground" Value="{e:Theme Text}" />
+    <Setter Property="Background" Value="{e:Theme Page}" />
+    <Setter Property="BorderBrush" Value="{e:Theme GridLine}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <!-- WPF gives each cell 6 more, and the row of the heads begins at 2. So the texts stand below their heads. -->
+    <Setter Property="Padding" Value="4,3,2,3" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ListViewItem}">
+          <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" SnapsToDevicePixels="True">
+            <Grid>
+              <e:RowGround x:Name="Mark" Margin="{e:Theme RowRoom}" CornerRadius="{e:Theme RadiusRow}" />
+              <GridViewRowPresenter x:Name="Cells" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+            </Grid>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Mark" Property="Background" Value="{e:Theme Strip}" /></Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Mark" Property="Background" Value="{e:Theme Mark}" />
+              <Setter TargetName="Frame" Property="e:Marked.IsOn" Value="True" />
+              <Setter TargetName="Cells" Property="TextElement.Foreground" Value="{e:Theme OnMark}" />
+            </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions><Condition Property="IsSelected" Value="True" /><Condition Property="Selector.IsSelectionActive" Value="False" /><Condition Property="e:Marked.IsLed" Value="False" /></MultiTrigger.Conditions>
+              <Setter TargetName="Mark" Property="Background" Value="{e:Theme MarkIdle}" />
+              <Setter TargetName="Frame" Property="e:Marked.IsOn" Value="False" />
+              <Setter TargetName="Cells" Property="TextElement.Foreground" Value="{e:Theme Text}" />
+            </MultiTrigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{e:Theme AccentOver}" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Cells" Property="TextElement.Foreground" Value="{e:Theme Off}" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="LineGripper" TargetType="{x:Type Thumb}">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Canvas.Right" Value="-7" />
+    <Setter Property="Cursor" Value="SizeWE" />
+    <Setter Property="Height" Value="{Binding ActualHeight, RelativeSource={RelativeSource TemplatedParent}}" />
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="{x:Type Thumb}"><Border Background="Transparent" /></ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="{ComponentResourceKey {x:Type e:Looks}, LineHead}" TargetType="{x:Type GridViewColumnHeader}">
+    <Setter Property="e:Headings.AreWhole" Value="True" />
+    <Setter Property="Background" Value="{e:Theme Head}" />
+    <Setter Property="BorderBrush" Value="{e:Theme HeadLine}" />
+    <Setter Property="Foreground" Value="{e:Theme Text}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="BorderThickness" Value="0,0,1,1" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type GridViewColumnHeader}">
+          <Grid SnapsToDevicePixels="True">
+            <e:Relief x:Name="Frame" Bevel="{e:Theme BevelThin}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter x:Name="Title" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True" />
+            </e:Relief>
+            <Canvas><Thumb x:Name="PART_HeaderGripper" Style="{StaticResource LineGripper}" /></Canvas>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme HeadOver}" /></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme HeadDown}" /><Setter TargetName="Frame" Property="IsSunken" Value="True" /></Trigger>
+            <!-- The space after the last column is a head too. -->
+            <Trigger Property="Role" Value="Padding">
+              <Setter TargetName="PART_HeaderGripper" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="Frame" Property="BorderThickness" Value="0,0,0,1" />
+              <Setter TargetName="Frame" Property="Background" Value="{e:Theme Head}" />
+              <Setter TargetName="Frame" Property="IsSunken" Value="False" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Trees and lists -->
+
+  <!-- A row of a tree: as wide as the tree, so that the whole row shows what is chosen -->
+  <Style x:Key="{ComponentResourceKey {x:Type e:Looks}, TreeRow}" TargetType="{x:Type TreeViewItem}">
+    <Setter Property="e:Kept.Ink" Value="Text" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type TreeViewItem}">
+          <StackPanel>
+            <e:RowGround x:Name="PART_Header" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" e:Kept.Height="RowHeight" e:Kept.Radius="RadiusRow" e:Kept.Room="RowRoom" SnapsToDevicePixels="True">
+              <DockPanel Margin="{Binding RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource Indent}}">
+                <e:Fold x:Name="Expander" DockPanel.Dock="Left" Margin="3,0,0,0" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}" />
+                <ContentPresenter ContentSource="Header" VerticalAlignment="Center" Margin="2,0,10,0" />
+              </DockPanel>
+            </e:RowGround>
+            <ItemsPresenter x:Name="ItemsHost" />
+          </StackPanel>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsExpanded" Value="False"><Setter TargetName="ItemsHost" Property="Visibility" Value="Collapsed" /></Trigger>
+            <Trigger Property="HasItems" Value="False"><Setter TargetName="Expander" Property="Visibility" Value="Hidden" /></Trigger>
+            <Trigger SourceName="PART_Header" Property="IsMouseOver" Value="True"><Setter TargetName="PART_Header" Property="e:Kept.Ground" Value="Soft" /></Trigger>
+            <Trigger Property="e:Marked.IsChosen" Value="True">
+              <Setter TargetName="PART_Header" Property="e:Kept.Ground" Value="Mark" />
+              <Setter TargetName="PART_Header" Property="e:Kept.Rim" Value="MarkEdge" />
+              <Setter TargetName="PART_Header" Property="e:Marked.IsOn" Value="True" />
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="PART_Header" Property="e:Kept.Ground" Value="Mark" />
+              <Setter TargetName="PART_Header" Property="e:Kept.Rim" Value="MarkEdge" />
+              <Setter TargetName="PART_Header" Property="e:Marked.IsOn" Value="True" />
+            </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions><Condition Property="IsSelected" Value="True" /><Condition Property="IsSelectionActive" Value="False" /></MultiTrigger.Conditions>
+              <Setter TargetName="PART_Header" Property="e:Kept.Ground" Value="MarkIdle" />
+              <Setter TargetName="PART_Header" Property="e:Kept.Rim" Value="None" />
+              <Setter TargetName="PART_Header" Property="e:Marked.IsOn" Value="False" />
+            </MultiTrigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="e:Kept.Ink" Value="Off" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- A document page by page, as it will be printed. The bar below it turns the pages and changes their size. -->
+  <Style x:Key="{ComponentResourceKey {x:Type e:Looks}, PageViewer}" TargetType="{x:Type FlowDocumentPageViewer}">
+    <Setter Property="Background" Value="{e:Theme Desk}" />
+    <Setter Property="Foreground" Value="{e:Theme Text}" />
+    <Setter Property="BorderBrush" Value="{e:Theme ListEdge}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="KeyboardNavigation.TabNavigation" Value="Local" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type FlowDocumentPageViewer}">
+          <e:Relief IsSunken="True" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+            <DockPanel>
+              <e:Band Kind="Status" DockPanel.Dock="Bottom" Padding="6,2">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                  <Border x:Name="PART_FindToolBarHost" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <e:ToolButton Icon="{x:Static e:Icons.Back}" Command="NavigationCommands.PreviousPage" IsEnabled="{TemplateBinding CanGoToPreviousPage}" ToolTip="The page before (Page Up)" Focusable="False" />
+                    <TextBlock VerticalAlignment="Center" Margin="8,0"><Run Text="{Binding MasterPageNumber, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}" /> of <Run Text="{Binding PageCount, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}" /></TextBlock>
+                    <e:ToolButton Icon="{x:Static e:Icons.Forward}" Command="NavigationCommands.NextPage" IsEnabled="{TemplateBinding CanGoToNextPage}" ToolTip="The page after (Page Down)" Focusable="False" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
+                    <e:ToolButton Icon="{x:Static e:Icons.ZoomOut}" Command="NavigationCommands.DecreaseZoom" IsEnabled="{TemplateBinding CanDecreaseZoom}" ToolTip="Smaller" Focusable="False" />
+                    <Slider Width="110" Margin="4,0" VerticalAlignment="Center" Focusable="False" ToolTip="The size of the pages"
+                            Value="{Binding Zoom, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" Minimum="{TemplateBinding MinZoom}" Maximum="{TemplateBinding MaxZoom}"
+                            SmallChange="{TemplateBinding ZoomIncrement}" LargeChange="{TemplateBinding ZoomIncrement}" />
+                    <e:ToolButton Icon="{x:Static e:Icons.ZoomIn}" Command="NavigationCommands.IncreaseZoom" IsEnabled="{TemplateBinding CanIncreaseZoom}" ToolTip="Larger" Focusable="False" />
+                  </StackPanel>
+                </Grid>
+              </e:Band>
+              <Border Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+                <AdornerDecorator ClipToBounds="True">
+                  <DocumentPageView PageNumber="0" DocumentViewerBase.IsMasterPage="True" KeyboardNavigation.TabIndex="1" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.IsTabStop="False" />
+                </AdornerDecorator>
+              </Border>
+            </DockPanel>
+          </e:Relief>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- A row of a list whose rows have more in them than one word -->
+  <Style x:Key="{ComponentResourceKey {x:Type e:Looks}, ListRow}" TargetType="{x:Type ListBoxItem}">
+    <Setter Property="e:Kept.Ink" Value="Text" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource {x:Static SystemParameters.FocusVisualStyleKey}}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ListBoxItem}">
+          <e:RowGround x:Name="Frame" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Padding="{TemplateBinding Padding}" e:Kept.Radius="RadiusRow" e:Kept.Room="RowRoom" SnapsToDevicePixels="True">
+            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+          </e:RowGround>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="e:Kept.Ground" Value="Strip" /></Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Frame" Property="e:Kept.Ground" Value="Mark" />
+              <Setter TargetName="Frame" Property="e:Kept.Rim" Value="MarkEdge" />
+              <Setter TargetName="Frame" Property="e:Marked.IsOn" Value="True" />
+            </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions><Condition Property="IsSelected" Value="True" /><Condition Property="Selector.IsSelectionActive" Value="False" /><Condition Property="e:Marked.IsLed" Value="False" /></MultiTrigger.Conditions>
+              <Setter TargetName="Frame" Property="e:Kept.Ground" Value="MarkIdle" />
+              <Setter TargetName="Frame" Property="e:Kept.Rim" Value="None" />
+              <Setter TargetName="Frame" Property="e:Marked.IsOn" Value="False" />
+            </MultiTrigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="e:Kept.Ink" Value="Off" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Notices: what the user should know and may answer, at the bottom of a window -->
+  <DataTemplate x:Key="Notice">
+    <e:Band x:Name="Ground" Kind="Status" Padding="10,5,8,5" Background="{e:Theme Note}" BorderBrush="{e:Theme NoteEdge}">
+      <e:NoticeRow>
+        <e:Glyph Source="{Binding Icon}" Width="16" Height="16" />
+        <TextBlock x:Name="Words" Text="{Binding Text}" Foreground="{e:Theme NoteText}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
+        <ItemsControl ItemsSource="{Binding Actions}" Focusable="False">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate><DataTemplate><e:PushButton Content="{Binding Name}" ToolTip="{Binding Details}" Margin="0,0,6,0" /></DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <e:ToolButton x:Name="Cross" Icon="{x:Static e:Icons.Close}" ToolTip="Close" AutomationProperties.Name="Close" Focusable="True" Style="{StaticResource {ComponentResourceKey {x:Type e:Looks}, SmallButton}}" />
+      </e:NoticeRow>
+    </e:Band>
+    <DataTemplate.Triggers>
+      <DataTrigger Binding="{Binding Kind}" Value="Good">
+        <Setter TargetName="Ground" Property="Background" Value="{e:Theme GoodBack}" />
+        <Setter TargetName="Ground" Property="BorderBrush" Value="{e:Theme GoodEdge}" />
+        <Setter TargetName="Words" Property="Foreground" Value="{e:Theme OnGoodBack}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding Kind}" Value="Error">
+        <Setter TargetName="Ground" Property="Background" Value="{e:Theme ErrorBack}" />
+        <Setter TargetName="Ground" Property="BorderBrush" Value="{e:Theme Error}" />
+        <Setter TargetName="Words" Property="Foreground" Value="{e:Theme Error}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding CanClose}" Value="False"><Setter TargetName="Cross" Property="Visibility" Value="Collapsed" /></DataTrigger>
+    </DataTemplate.Triggers>
+  </DataTemplate>
+  <Style TargetType="{x:Type e:NoticeBar}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type e:NoticeBar}">
+          <StackPanel UseLayoutRounding="True">
+            <ScrollViewer MaxHeight="{e:Size 260}" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <ItemsControl x:Name="PART_Lines" Focusable="False" ItemTemplate="{StaticResource Notice}" />
+            </ScrollViewer>
+            <e:Band Kind="Status" Padding="6,2" Visibility="{Binding Visibility, ElementName=PART_More}">
+              <StackPanel Orientation="Horizontal">
+                <e:ToolButton x:Name="PART_More" />
+                <e:ToolButton x:Name="PART_CloseAll" Content="Close All" />
+              </StackPanel>
+            </e:Band>
+          </StackPanel>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <!-- In a terminal each notice is a coloured row, for there are no thin lines between them. -->
+  <DataTemplate x:Key="NoticeInCells">
+    <e:Band x:Name="Ground" Kind="Status" Padding="8,0" Background="{e:Theme Note}" BorderBrush="{e:Theme NoteEdge}" BorderThickness="0">
+      <e:NoticeRow>
+        <e:Glyph Source="{Binding Icon}" Width="16" Height="16" />
+        <TextBlock x:Name="Words" Text="{Binding Text}" Foreground="{e:Theme NoteText}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
+        <ItemsControl ItemsSource="{Binding Actions}" Focusable="False">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate><DataTemplate><e:PushButton Content="{Binding Name}" ToolTip="{Binding Details}" Margin="0,0,8,0" /></DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <e:ToolButton x:Name="Cross" Icon="{x:Static e:Icons.Close}" ToolTip="Close" AutomationProperties.Name="Close" Focusable="True" Style="{StaticResource {ComponentResourceKey {x:Type e:Looks}, SmallButton}}" />
+      </e:NoticeRow>
+    </e:Band>
+    <DataTemplate.Triggers>
+      <DataTrigger Binding="{Binding Kind}" Value="Good">
+        <Setter TargetName="Ground" Property="Background" Value="{e:Theme GoodBack}" />
+        <Setter TargetName="Ground" Property="BorderBrush" Value="{e:Theme GoodEdge}" />
+        <Setter TargetName="Words" Property="Foreground" Value="{e:Theme OnGoodBack}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding Kind}" Value="Error">
+        <Setter TargetName="Ground" Property="Background" Value="{e:Theme ErrorBack}" />
+        <Setter TargetName="Ground" Property="BorderBrush" Value="{e:Theme Error}" />
+        <Setter TargetName="Words" Property="Foreground" Value="{e:Theme Error}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding CanClose}" Value="False"><Setter TargetName="Cross" Property="Visibility" Value="Collapsed" /></DataTrigger>
+    </DataTemplate.Triggers>
+  </DataTemplate>
+  <Style x:Key="{ComponentResourceKey {x:Type e:Looks}, NoticeBarInCells}" TargetType="{x:Type e:NoticeBar}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type e:NoticeBar}">
+          <StackPanel UseLayoutRounding="True">
+            <ScrollViewer MaxHeight="144" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <ItemsControl x:Name="PART_Lines" Focusable="False" ItemTemplate="{StaticResource NoticeInCells}" />
+            </ScrollViewer>
+            <e:Band Kind="Status" Padding="8,0" Visibility="{Binding Visibility, ElementName=PART_More}">
+              <StackPanel Orientation="Horizontal">
+                <e:ToolButton x:Name="PART_More" />
+                <e:ToolButton x:Name="PART_CloseAll" Content="Close All" />
+              </StackPanel>
+            </e:Band>
+          </StackPanel>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- The quick menu: a field over the window, and below it what was found -->
+  <Style x:Key="BareField" TargetType="{x:Type e:HintBox}">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{e:Theme Text}" />
+    <Setter Property="CaretBrush" Value="{e:Theme Text}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="FontSize" Value="{e:Theme Title.Size}" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type e:HintBox}">
+          <Grid Background="{TemplateBinding Background}">
+            <TextBlock x:Name="Empty" Text="{TemplateBinding Hint}" Foreground="{e:Theme Dim}" Margin="6,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed" TextTrimming="CharacterEllipsis" />
+            <ScrollViewer x:Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" VerticalAlignment="Center" />
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="Text" Value=""><Setter TargetName="Empty" Property="Visibility" Value="Visible" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="QuickRow" TargetType="{x:Type ListBoxItem}" BasedOn="{StaticResource {ComponentResourceKey {x:Type e:Looks}, ListRow}}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Padding" Value="12,5" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding IsHead}" Value="True"><Setter Property="Padding" Value="12,3" /></DataTrigger>
+      <DataTrigger Binding="{Binding CanChoose}" Value="False"><Setter Property="IsHitTestVisible" Value="False" /></DataTrigger>
+    </Style.Triggers>
+  </Style>
+  <Style TargetType="{x:Type e:QuickMenu}">
+    <Setter Property="Visibility" Value="Collapsed" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Panel.ZIndex" Value="1000" />
+    <Setter Property="KeyboardNavigation.TabNavigation" Value="Contained" />
+    <Setter Property="AutomationProperties.Name" Value="Quick menu" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type e:QuickMenu}">
+          <Grid UseLayoutRounding="True">
+            <Border x:Name="PART_Veil" Background="Black" Opacity="0.18" />
+            <e:Flyout MaxWidth="{e:Size 660}" VerticalAlignment="Top" Margin="12,50,12,16" BorderThickness="1">
+              <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="10,9,14,9">
+                  <Grid DockPanel.Dock="Left" Margin="0,0,7,0" VerticalAlignment="Center">
+                    <e:ToolButton x:Name="PART_Back" Focusable="False" Padding="3" ToolTip="Back"><e:Glyph Source="{x:Static e:Icons.Back}" Width="16" Height="16" /></e:ToolButton>
+                    <e:Glyph x:Name="Lens" Source="{x:Static e:Icons.Search}" Width="16" Height="16" Visibility="Collapsed" />
+                  </Grid>
+                  <StackPanel x:Name="PART_Steps" DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" />
+                  <e:HintBox x:Name="PART_Text" Style="{StaticResource BareField}" />
+                </DockPanel>
+                <Border DockPanel.Dock="Top" Height="1" Background="{e:Theme Line}" />
+                <e:Band DockPanel.Dock="Bottom" Kind="Status" Padding="14,5">
+                  <DockPanel>
+                    <TextBlock x:Name="PART_Count" DockPanel.Dock="Right" Foreground="{e:Theme Dim}" FontSize="{e:Theme Caption.Size}" Margin="16,0,0,0" />
+                    <TextBlock x:Name="PART_Keys" Foreground="{e:Theme Dim}" FontSize="{e:Theme Caption.Size}" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
+                  </DockPanel>
+                </e:Band>
+                <ListBox x:Name="PART_Lines" MaxHeight="{e:Size 520}" Padding="0,2,0,6" BorderThickness="0" Background="Transparent" Focusable="False" e:Marked.IsLed="True" ItemContainerStyle="{StaticResource QuickRow}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="What was found" />
+              </DockPanel>
+            </e:Flyout>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <!-- In the first step there is nothing to go back to. A lens stands there, and no button. -->
+            <Trigger SourceName="PART_Back" Property="IsEnabled" Value="False">
+              <Setter TargetName="PART_Back" Property="Visibility" Value="Hidden" />
+              <Setter TargetName="Lens" Property="Visibility" Value="Visible" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- In a terminal each line has one row, and what is below fades into the page. -->
+  <Style x:Key="QuickRowInCells" TargetType="{x:Type ListBoxItem}" BasedOn="{StaticResource {ComponentResourceKey {x:Type e:Looks}, ListRow}}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Padding" Value="8,0" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding CanChoose}" Value="False"><Setter Property="IsHitTestVisible" Value="False" /></DataTrigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="{ComponentResourceKey {x:Type e:Looks}, QuickMenuInCells}" TargetType="{x:Type e:QuickMenu}" BasedOn="{StaticResource {x:Type e:QuickMenu}}">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type e:QuickMenu}">
+          <Grid UseLayoutRounding="True">
+            <Border x:Name="PART_Veil" Background="{e:Theme Page}" Opacity="0.55" />
+            <e:Flyout MaxWidth="832" VerticalAlignment="Top" Margin="16,32,16,16" BorderThickness="0" Background="{DynamicResource {ComponentResourceKey {x:Type Control}, T.Popup}}">
+              <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="8,16,8,0">
+                  <Grid DockPanel.Dock="Left" Margin="0,0,8,0">
+                    <e:ToolButton x:Name="PART_Back" Focusable="False" Padding="0" ToolTip="Back"><e:Glyph Source="{x:Static e:Icons.Back}" Width="16" Height="16" /></e:ToolButton>
+                    <e:Glyph x:Name="Lens" Source="{x:Static e:Icons.Search}" Width="16" Height="16" Visibility="Collapsed" />
+                  </Grid>
+                  <StackPanel x:Name="PART_Steps" DockPanel.Dock="Left" Orientation="Horizontal" />
+                  <e:HintBox x:Name="PART_Text" Style="{StaticResource BareField}" />
+                </DockPanel>
+                <e:Band DockPanel.Dock="Bottom" Kind="Status" Padding="8,0">
+                  <DockPanel>
+                    <TextBlock x:Name="PART_Count" DockPanel.Dock="Right" Foreground="{e:Theme Dim}" Margin="16,0,0,0" />
+                    <TextBlock x:Name="PART_Keys" Foreground="{e:Theme Dim}" TextTrimming="CharacterEllipsis" />
+                  </DockPanel>
+                </e:Band>
+                <ListBox x:Name="PART_Lines" MaxHeight="512" Padding="0" Margin="0,0,0,16" BorderThickness="0" Background="Transparent" Focusable="False" e:Marked.IsLed="True" ItemContainerStyle="{StaticResource QuickRowInCells}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="What was found" />
+              </DockPanel>
+            </e:Flyout>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <!-- In the first step there is nothing to go back to. A lens stands there, and no button. -->
+            <Trigger SourceName="PART_Back" Property="IsEnabled" Value="False">
+              <Setter TargetName="PART_Back" Property="Visibility" Value="Hidden" />
+              <Setter TargetName="Lens" Property="Visibility" Value="Visible" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+</ResourceDictionary>

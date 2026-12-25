@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <WpfProject>PresentationCore/PresentationCore.csproj</WpfProject>
+    <WpfStrings>Resources/Strings.resx</WpfStrings>
+    <WpfStringsClass>MS.Internal.PresentationCore.SR</WpfStringsClass>
+    <WpfNatives>../WindowsBase/Native</WpfNatives>
+    <DefineConstants>$(DefineConstants);CORE_NATIVEMETHODS;PRESENTATION_CORE;COMMONDPS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Platform/Platform.csproj" />
+    <ProjectReference Include="../Accessibility/Accessibility.csproj" />
+    <ProjectReference Include="../System.Xaml/System.Xaml.csproj" />
+    <ProjectReference Include="../WindowsBase/WindowsBase.csproj" />
+    <ProjectReference Include="../DirectWriteForwarder/DirectWriteForwarder.csproj" />
+    <ProjectReference Include="../UIAutomationTypes/UIAutomationTypes.csproj" />
+    <ProjectReference Include="../UIAutomationProvider/UIAutomationProvider.csproj" />
+    <ProjectReference Include="../System.Windows.Input.Manipulations/System.Windows.Input.Manipulations.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(WpfSources)PresentationCore/System/Windows/Media/Resources/ColorProfiles/ColorProfiles.resx" ManifestResourceName="ColorProfiles" WithCulture="false" Type="Resx" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="System.Configuration.ConfigurationManager" />
+    <ProjectReference Include="../../Compat/System.Windows.Extensions/System.Windows.Extensions.csproj" />
+    <PackageReference Include="System.IO.Packaging" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/Registry.cs" />
+  </ItemGroup>
+</Project>

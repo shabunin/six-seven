@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The port of WPF in a terminal. Whether the points of the screen are cells is decided once for a process: so these tests have their own. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <!-- xunit.v3 without Microsoft.Testing.Platform, which "dotnet test" only runs if global.json says so. -->
+    <PackageReference Include="xunit.v3.mtp-off" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <Import Project="../../src/Presentation/Port.props" />
+  <ItemGroup>
+    <ProjectReference Include="@(PortLayer->'$(PortRoot)%(Identity)/%(Filename)%(Extension).csproj')" />
+    <ProjectReference Include="../../src/Presentation/Host.Terminal/Host.Terminal.csproj" />
+    <ProjectReference Include="../../src/Extended/WorkBench.Extended/WorkBench.Extended.csproj" />
+    <ProjectReference Include="../../src/Apps/WorkBench.Shell/WorkBench.Shell.csproj" />
+    <!-- The program finds it as an app, in its folder. -->
+    <ProjectReference Include="../../src/Apps/ScriptStudio/ScriptStudio.csproj" ReferenceOutputAssembly="false" />
+    <!-- An agent works here with its tools, as in its own program. -->
+    <ProjectReference Include="../../src/App/SixSeven.Scripts/SixSeven.Scripts.csproj" />
+    <Compile Include="../SixSeven.Scripts.Tests/Agent.cs" />
+    <ProjectReference Include="../GatewayApp/GatewayApp.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../ListApp/ListApp.csproj" ReferenceOutputAssembly="false" />
+    <Compile Include="../SixSeven.Host.Tests/TestApps.cs" />
+    <Compile Include="../SixSeven.Sdk.Tests/Sample.cs" />
+    <Compile Include="../SixSeven.Sdk.Tests/GatewaySample.cs;../SixSeven.Sdk.Tests/VirtualGateway.cs" />
+    <Compile Include="../SixSeven.Bus.Tests/VirtualBus.cs;../SixSeven.Bus.Tests/VirtualCoupler.cs" />
+    <Using Include="Xunit" />
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

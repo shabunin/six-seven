@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html><head><title>Scripts</title></head><body>
+<h1>Scripts</h1>
+<p>Write a script in JavaScript that reads and changes the project. <b>Try</b> shows what it would do and changes nothing. <b>Apply</b> does it, as one step that can be undone.</p>
+<h2>Where scripts are kept</h2>
+<ul>
+<li><b>Project Scripts</b> are in the project. Everybody who works on it has them, and Undo in the project takes a change of them back. They are in the file when the project is saved.</li>
+<li><b>Global Scripts</b> are your own, for all projects.</li>
+<li><b>Samples</b> come with the program. What you change in one is saved as a script of your own.</li>
+</ul>
+<p><b>+</b> at a heading makes a new script there. A right click on a script opens, copies, renames or deletes it. The button at the right end of the tabs says where the open script is kept, and puts a copy at the other place.</p>
+<p>Scripts can use each other: <code>export</code> in one, and <code>import { half } from "its-name"</code> in the other. When there is one with this name at both places, a script gets the one from its own place. <code>"project:its-name"</code> and <code>"global:its-name"</code> say which one is meant.</p>
+<h2>Keys</h2>
+<ul>
+<li>F5 tries, Ctrl+F5 applies, Shift+F5 stops.</li>
+<li>Ctrl+S saves the script, and Ctrl+Shift+S all that are open. Ctrl+N makes a new one, and Ctrl+F4 closes this one.</li>
+<li>Ctrl+O finds a script in the list. There Enter opens it, F2 renames it, and Del deletes it.</li>
+<li>F9 sets a breakpoint. F10 goes to the next line, F11 into a function, and Shift+F11 out of it.</li>
+<li>Ctrl+F finds a text. Ctrl+Space lists what can be written here.</li>
+</ul>
+</body></html>

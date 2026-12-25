@@ -1,0 +1,107 @@
+<<<<<<< where there is no Internet Explorer, the page is made of our own elements
+            _hostingAdaptor = new WebOCHostingAdaptor(this);
+        }
+=======
+            _hostingAdaptor = new WebOCHostingAdaptor(this);
+            if (!global::Portable.Html.Page.IsNeeded) return;
+            _page = new global::Portable.Html.Page();
+            _page.Navigating += OnNavigating;
+            _page.Navigated += OnNavigated;
+            _page.Loaded += OnLoadCompleted;
+            SetCurrentValue(FocusableProperty, false);
+            KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Continue);
+            AddLogicalChild(_page.Viewer);
+            AddVisualChild(_page.Viewer);
+        }
+
+        private readonly global::Portable.Html.Page _page;
+        private protected override bool HasWindow => _page == null;
+        protected override int VisualChildrenCount => _page == null ? base.VisualChildrenCount : 1;
+        protected override System.Windows.Media.Visual GetVisualChild(int index) => _page == null ? base.GetVisualChild(index) : index == 0 ? _page.Viewer : throw new ArgumentOutOfRangeException(nameof(index));
+        protected internal override System.Collections.IEnumerator LogicalChildren => _page == null ? base.LogicalChildren : new object[] { _page.Viewer }.GetEnumerator();
+
+        protected override Size MeasureOverride(Size constraint)
+        {
+            if (_page == null) return base.MeasureOverride(constraint);
+            var size = new Size(double.IsPositiveInfinity(constraint.Width) ? 150 : constraint.Width, double.IsPositiveInfinity(constraint.Height) ? 150 : constraint.Height);
+            _page.Viewer.Measure(size);
+            return size;
+        }
+
+        protected override Size ArrangeOverride(Size size)
+        {
+            if (_page == null) return base.ArrangeOverride(size);
+            _page.Viewer.Arrange(new Rect(size));
+            return size;
+        }
+>>>>>>>
+<<<<<<<
+            DocumentStream = stream;            
+=======
+            if (_page != null) { VerifyAccess(); _page.Go(stream); return; }
+            DocumentStream = stream;            
+>>>>>>>
+<<<<<<<
+            AxIWebBrowser2.GoBack();
+=======
+            if (_page != null) { _page.Go(-1); return; }
+            AxIWebBrowser2.GoBack();
+>>>>>>>
+<<<<<<<
+            AxIWebBrowser2.GoForward();            
+=======
+            if (_page != null) { _page.Go(1); return; }
+            AxIWebBrowser2.GoForward();            
+>>>>>>>
+<<<<<<<
+            AxIWebBrowser2.Refresh();
+=======
+            if (_page != null) { _page.Refresh(); return; }
+            AxIWebBrowser2.Refresh();
+>>>>>>>
+<<<<<<<
+            int refreshOption = noCache ? 3 : 0;
+=======
+            if (_page != null) { _page.Refresh(); return; }
+            int refreshOption = noCache ? 3 : 0;
+>>>>>>>
+<<<<<<<
+            UnsafeNativeMethods.IDispatchEx scriptObjectEx = null;
+=======
+            // As for a script that the page does not have.
+            if (_page != null) throw new COMException("Scripts are not run here.", unchecked((int)0x80020006));
+            UnsafeNativeMethods.IDispatchEx scriptObjectEx = null;
+>>>>>>>
+<<<<<<<
+                // Current url, return IWebBrowser2.LocationURL.
+=======
+                if (_page != null) return _page.Source;
+                // Current url, return IWebBrowser2.LocationURL.
+>>>>>>>
+<<<<<<<
+                return (!IsDisposed && _canGoBack);
+=======
+                return (!IsDisposed && (_page?.CanGoBack ?? _canGoBack));
+>>>>>>>
+<<<<<<<
+                return (!IsDisposed && _canGoForward);
+=======
+                return (!IsDisposed && (_page?.CanGoForward ?? _canGoForward));
+>>>>>>>
+<<<<<<<
+                return AxIWebBrowser2.Document;
+=======
+                return _page != null ? null : AxIWebBrowser2.Document;
+>>>>>>>
+<<<<<<<
+            NativeMethods.IOleCommandTarget cmdTarget = (NativeMethods.IOleCommandTarget)AxIWebBrowser2;
+=======
+            if (_page != null)
+            {
+                if (source is { IsAbsoluteUri: false }) throw new ArgumentException(SR.AbsoluteUriOnly, nameof(source));
+                if (source == null) _page.Go(new MemoryStream());
+                else _page.Go(PackUriHelper.IsPackUri(source) ? BaseUriHelper.ConvertPackUriToAbsoluteExternallyVisibleUri(source) : source);
+                return;
+            }
+            NativeMethods.IOleCommandTarget cmdTarget = (NativeMethods.IOleCommandTarget)AxIWebBrowser2;
+>>>>>>>

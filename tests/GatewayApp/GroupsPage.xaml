@@ -1,0 +1,6 @@
+<UserControl x:Class="GatewayApp.GroupsPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Margin="4" Text="Drag the lamps into their groups." />
+    <UniformGrid x:Name="Groups" Rows="1" />
+  </DockPanel>
+</UserControl>

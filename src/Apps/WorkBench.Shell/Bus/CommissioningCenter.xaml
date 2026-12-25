@@ -1,0 +1,53 @@
+<UserControl x:Class="SixSeven.Host.CommissioningCenter"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:SixSeven.Host" xmlns:e="clr-namespace:WorkBench.Extended;assembly=WorkBench.Extended">
+ <DockPanel Background="{DynamicResource Theme.FormPage}">
+  <e:Band Kind="Tools" DockPanel.Dock="Top" Padding="4,2">
+   <e:ToolRow>
+    <e:ToolButton DockPanel.Dock="Right" Icon="{x:Static e:Icons.Save}" Content="Export report…" Click="Export" />
+    <e:ToolButton x:Name="ConnectButton" Icon="{x:Static e:Icons.Bus}" Content="Connect…" Click="ConnectBus" />
+    <TextBlock Text="Line Scan" FontWeight="SemiBold" Margin="7,0,20,0" VerticalAlignment="Center" />
+    <TextBlock x:Name="State" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+   </e:ToolRow>
+  </e:Band>
+  <e:Band Kind="Status" DockPanel.Dock="Bottom"><WrapPanel>
+   <TextBlock Text="Project" Margin="9,4,5,4" /><TextBlock x:Name="Total" Margin="0,4,20,4" />
+   <TextBlock Text="Responded" Margin="0,4,5,4" /><TextBlock x:Name="Responded" Margin="0,4,20,4" />
+   <TextBlock Text="No response" Margin="0,4,5,4" /><TextBlock x:Name="Missing" Margin="0,4,20,4" />
+   <TextBlock Text="Outside project" Margin="0,4,5,4" /><TextBlock x:Name="Extra" Margin="0,4,20,4" />
+  </WrapPanel></e:Band>
+  <e:Band Kind="Strap" DockPanel.Dock="Top" Padding="6,4"><e:ToolRow>
+   <ComboBox x:Name="Scope" DockPanel.Dock="Right" SelectedIndex="0" MinWidth="{e:Size 155}" Margin="0,1" VerticalAlignment="Center" SelectionChanged="Filter">
+    <ComboBoxItem Content="All devices" /><ComboBoxItem Content="Scanned range" /><ComboBoxItem Content="Needs attention" />
+    <ComboBoxItem Content="Outside project" /><ComboBoxItem Content="No response" /><ComboBoxItem Content="Pending download" />
+   </ComboBox>
+   <TextBlock Text="Line or range" VerticalAlignment="Center" Margin="0,0,8,0" />
+   <TextBox x:Name="Range" Width="{e:Size 177}" Padding="4,2" VerticalAlignment="Center" ToolTip="Enter 1.1 or 1.1.1 - 1.1.20" />
+   <e:PushButton x:Name="ScanButton" Content="Scan line" Margin="6,0,14,0" VerticalAlignment="Center" Click="Scan" />
+   <e:SearchBox x:Name="Find" Hint="Search devices" MinWidth="{e:Size 120}" MaxWidth="{e:Size 420}" Margin="0,1,8,1" VerticalAlignment="Center" TextChanged="Filter" />
+  </e:ToolRow></e:Band>
+  <e:Band Kind="Strap" DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" Padding="8,5">
+   <StackPanel>
+    <DockPanel>
+     <e:PushButton x:Name="Download" Content="Review selected…" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0" Click="ReviewSelected" ToolTip="Recheck the selected devices before comparing or downloading" />
+     <e:PushButton x:Name="Inspect" Content="Read device info" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0" Click="ReadInfo" />
+     <e:PushButton x:Name="Go" Content="Go to device" DockPanel.Dock="Right" VerticalAlignment="Center" Click="GoToDevice" />
+     <TextBlock x:Name="Details" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{DynamicResource Theme.Text}" />
+    </DockPanel>
+    <TextBlock x:Name="Status" TextWrapping="Wrap" Foreground="{DynamicResource Theme.Dim}" Margin="0,2,0,0" />
+   </StackPanel>
+  </e:Band>
+  <e:TableGrid x:Name="Devices" SelectionMode="Extended" SelectionChanged="Selected">
+   <DataGrid.Columns>
+    <DataGridTextColumn Header="Address" Binding="{Binding Address}" Width="{e:Size 85}" />
+    <DataGridTextColumn Header="Project device" Binding="{Binding Name}" Width="1.5*" />
+    <DataGridTextColumn Header="Room" Binding="{Binding Room}" Width="*" />
+    <DataGridTextColumn Header="Bus check" Binding="{Binding Result}" Width="1.4*" />
+    <DataGridTextColumn Header="Expected" Binding="{Binding Expected}" Width="{e:Size 83}" />
+    <DataGridTextColumn Header="Observed" Binding="{Binding Mask}" Width="{e:Size 83}" />
+    <DataGridTextColumn Header="Serial number" Binding="{Binding Serial}" Width="1.15*" />
+    <DataGridTextColumn Header="Application on device" Binding="{Binding Application}" Width="1.4*" />
+    <DataGridTextColumn Header="Load flags" Binding="{Binding Flags}" Width="0.9*" />
+   </DataGrid.Columns>
+  </e:TableGrid>
+ </DockPanel>
+</UserControl>

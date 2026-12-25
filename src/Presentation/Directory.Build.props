@@ -1,0 +1,38 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+  <!--
+    WPF itself: the sources of Microsoft (github.com/dotnet/wpf, MIT) compiled for every system, with a layer of ours
+    where Windows was. The clone is in upstream/; what is changed on the way to the compiler is in edits/.
+  -->
+  <PropertyGroup>
+    <ArtifactsProjectName>Presentation.$(MSBuildProjectName)</ArtifactsProjectName>
+    <RepositoryRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../'))</RepositoryRoot>
+    <WpfSources>$(RepositoryRoot)upstream/wpf/src/Microsoft.DotNet.Wpf/src/</WpfSources>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoInternalTypeHelper>true</NoInternalTypeHelper>
+    <LangVersion>preview</LangVersion>
+    <AssemblyVersion>10.0.0.0</AssemblyVersion>
+    <RootNamespace />
+    <!-- The code is not ours, and neither are its warnings. -->
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <WarningLevel>0</WarningLevel>
+    <NoWarn>$(NoWarn);CS0436;CS0618;CS8981;CS3016;CS1058;CS1705;CS8002;SYSLIB5005;SYSLIB0003;SYSLIB0011;SYSLIB0050;SYSLIB0051;CA1416;CA1420;WPF0001;NU1701;MSB3277</NoWarn>
+    <!-- In the circles the names of one assembly come from two projects: each says for itself what it knows. -->
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+    <RunAnalyzers>false</RunAnalyzers>
+    <EnableNETAnalyzers>false</EnableNETAnalyzers>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <!-- The WPF of Windows is optimized whatever the program is built as, and without it the layout of a window takes half as long
+         again. So a debug build optimizes it here too. To step through the toolkit itself, build with -p:DebugPresentation=true. -->
+    <Optimize Condition="'$(DebugPresentation)' != 'true'">true</Optimize>
+    <ProduceReferenceAssembly>true</ProduceReferenceAssembly>
+    <!-- The names by which the apps ask for these assemblies include the public keys of Microsoft. -->
+    <SignAssembly>true</SignAssembly>
+    <PublicSign>true</PublicSign>
+    <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)keys/MicrosoftShared.snk</AssemblyOriginatorKeyFile>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+  </PropertyGroup>
+</Project>

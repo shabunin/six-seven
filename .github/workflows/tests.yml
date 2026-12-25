@@ -1,0 +1,48 @@
+name: Tests
+
+# Started by hand only (Actions, Tests, Run workflow). In a private repository each run takes from the minutes of the account.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      # Each program and each suite has all libraries beside it, 12 GB in all, and the disk has no room for that. As links to
+      # one and the same file it is less than 1 GB.
+      CreateHardLinksForCopyFilesToOutputDirectoryIfPossible: true
+      CreateHardLinksForCopyAdditionalFilesIfPossible: true
+      CreateHardLinksForCopyLocalIfPossible: true
+    strategy:
+      # What fails on one system says nothing about the other.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      # As the README says: the sources of WPF are not in this repository. The notices name the commit that our changes are made for.
+      - name: Get the sources of WPF
+        shell: bash
+        run: |
+          commit=$(sed -n '/dotnet\/wpf$/,/commit/s/.*commit //p' THIRD-PARTY-NOTICES.txt)
+          git init -q upstream/wpf
+          git -C upstream/wpf fetch -q --depth 1 https://github.com/dotnet/wpf "${commit:?The notices name no commit of WPF}"
+          git -C upstream/wpf checkout -q FETCH_HEAD
+      - name: Build
+        run: dotnet build
+      - name: Test
+        run: dotnet test --no-build --logger trx --results-directory results
+      - name: Keep the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: results-${{ matrix.os }}
+          path: results
+          retention-days: 7

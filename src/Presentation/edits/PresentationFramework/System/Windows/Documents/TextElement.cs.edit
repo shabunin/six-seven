@@ -1,0 +1,11 @@
+<<<<<<< all letters of a terminal have one size
+                                SystemFonts.ThemeMessageFontSize,
+                                FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.Inherits),
+                        new ValidateValueCallback(IsValidFontSize));
+=======
+                                SystemFonts.ThemeMessageFontSize,
+                                FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.Inherits,
+                                null,
+                                Portable.Windows.Cells.On ? static (_, _) => Portable.Windows.Cells.FontSize : null),
+                        new ValidateValueCallback(IsValidFontSize));
+>>>>>>>

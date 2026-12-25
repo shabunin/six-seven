@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The same panel as the ETS build, packaged with our own SDK on all platforms. -->
+  <PropertyGroup>
+    <AssemblyName>WorkBench</AssemblyName>
+    <RootNamespace>WorkBench</RootNamespace>
+    <DefineConstants>$(DefineConstants);WORKBENCH</DefineConstants>
+    <SourceDir>../WorkBench</SourceDir>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Sdk/Knx.Ets.Sdk.AddIns.AddInViews/Knx.Ets.Sdk.AddIns.AddInViews.csproj" />
+    <ProjectReference Include="../../Compat/System.AddIn/System.AddIn.csproj" />
+    <Compile Include="$(SourceDir)/*.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="../../App/ProjectOutline.cs" Link="ProjectOutline.cs" />
+    <ProjectReference Include="../../Extended/WorkBench.Extended/WorkBench.Extended.csproj" />
+    <Page Include="$(SourceDir)/WorkbenchView.xaml" Link="WorkbenchView.xaml" />
+    <ProjectReference Include="../WorkBench.Shell/WorkBench.Shell.csproj"
+                      ReferenceOutputAssembly="false" OutputItemType="ShellAssembly" />
+    <AssemblyMetadata Include="AppId" Value="LOCAL-WorkBench" />
+  </ItemGroup>
+  <Import Project="../../Presentation/Wpf.targets" />
+  <Target Name="MakeWorkbench" AfterTargets="Build"
+          Inputs="$(TargetPath);@(ShellAssembly);../WorkBench.Shell/Shell.xml;$(SourceDir)/Workbench.png;$(SourceDir)/AddInManifest.xml;$(SourceDir)/index.htm;$(MSBuildProjectFullPath)"
+          Outputs="$(TargetDir)WorkBench.etsapp">
+    <PropertyGroup>
+      <Stage>$(IntermediateOutputPath)package</Stage>
+    </PropertyGroup>
+    <Copy SourceFiles="@(ShellAssembly);../WorkBench.Shell/Shell.xml;$(TargetPath);$(SourceDir)/Workbench.png;$(SourceDir)/AddInManifest.xml" DestinationFolder="$(Stage)" />
+    <Copy SourceFiles="$(SourceDir)/index.htm" DestinationFolder="$(Stage)/Help" />
+    <XmlPoke XmlInputPath="$(Stage)/AddInManifest.xml" Query="/Knxapp/HelpFiles/HelpFile/@Name" Value="index.htm" />
+    <ZipDirectory SourceDirectory="$(Stage)" DestinationFile="$(TargetDir)WorkBench.etsapp" Overwrite="true" />
+  </Target>
+</Project>

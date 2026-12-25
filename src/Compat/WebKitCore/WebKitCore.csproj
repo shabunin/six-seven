@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Microsoft.Web.WebView2.Core</AssemblyName>
+    <AssemblyVersion>1.0.2903.40</AssemblyVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="preview.py" CopyToOutputDirectory="PreserveNewest" Link="webkit/preview.py" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,44 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.targets', '$(MSBuildThisFileDirectory)../'))" />
+
+  <ItemGroup Condition="'$(WpfProject)' != ''">
+    <ProjectReference Include="$(RepositoryRoot)tools/WpfSources/WpfSources.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+  </ItemGroup>
+
+  <!-- What is ours in the assembly lies beside the project. -->
+  <ItemGroup>
+    <Compile Include="**/*.cs" Exclude="obj/**;bin/**" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <WpfResourceName>FxResources.$(AssemblyName).SR</WpfResourceName>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(WpfStrings)' != ''">
+    <EmbeddedResource Include="$(WpfSources)$([System.IO.Path]::GetDirectoryName('$(WpfProject)'))/$(WpfStrings)" ManifestResourceName="$(WpfResourceName)" WithCulture="false" Type="Resx" />
+  </ItemGroup>
+
+  <!-- A helper for the private types of an app: these assemblies see each other's anyway, and it would not compile. -->
+  <Target Name="DropInternalTypeHelper" BeforeTargets="CoreCompile" Condition="'$(WpfMarkup)' == 'true'">
+    <ItemGroup>
+      <Compile Remove="@(Compile)" Condition="'%(Filename)' == 'GeneratedInternalTypeHelper.g'" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="PrepareWpfSources" BeforeTargets="CoreCompile" DependsOnTargets="ResolveProjectReferences" Condition="'$(WpfProject)' != ''">
+    <Error Condition="!Exists('$(WpfSources)')" Text="The sources of WPF are missing. The README has the commands that get them, under &quot;Start from the sources&quot;." />
+    <PropertyGroup>
+      <WpfPrepared>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)wpf</WpfPrepared>
+      <WpfPrepared Condition="$([System.IO.Path]::IsPathRooted('$(IntermediateOutputPath)'))">$(IntermediateOutputPath)wpf</WpfPrepared>
+      <WpfTool>$(ArtifactsPath)/bin/WpfSources/$(Configuration.ToLowerInvariant())/WpfSources.dll</WpfTool>
+      <WpfDefines>$(DefineConstants.Replace(';', ','))</WpfDefines>
+    </PropertyGroup>
+    <Exec Command="dotnet &quot;$(WpfTool)&quot; --root &quot;$(WpfSources.TrimEnd('/'))&quot; --project &quot;$(WpfProject)&quot; --name &quot;$(AssemblyName)&quot; --edits &quot;$(MSBuildThisFileDirectory)edits&quot; --natives &quot;$(MSBuildProjectDirectory);$(WpfNatives)&quot; --out &quot;$(WpfPrepared)&quot; --defines &quot;$(WpfDefines)&quot; --resx &quot;$(WpfStrings)&quot; --sr &quot;$(WpfStringsClass)&quot; --manifest &quot;$(WpfResourceName)&quot; --packed &quot;$(WpfPacked)&quot; --list &quot;$(WpfSourceList)&quot;" />
+    <ReadLinesFromFile File="$(WpfPrepared)/sources.txt">
+      <Output TaskParameter="Lines" ItemName="WpfSourceFile" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <Compile Include="@(WpfSourceFile)" />
+      <_CoreCompileResourceInputs Include="$(WpfPrepared)/$(AssemblyName).g.resources" LogicalName="$(AssemblyName).g.resources" WithCulture="false" Type="Non-Resx" Condition="Exists('$(WpfPrepared)/$(AssemblyName).g.resources')" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Projects for JavaScript: the engine, the objects that scripts work with, and the library of saved scripts. It takes
+    the public types of the ETS SDK. What they do not have, as the bus, is asked for in Inside.cs alone.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="../../Sdk/Knx.Ets.Sdk/Knx.Ets.Sdk.csproj" />
+    <PackageReference Include="Jint" />
+    <EmbeddedResource Include="Scripts/*.js" LogicalName="%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="SixSeven.Scripting.Tests" />
+    <InternalsVisibleTo Include="SixSeven.Scripts.Tests" />
+    <!-- It asks devices with the same code as scripts do. -->
+    <InternalsVisibleTo Include="SixSeven.Scripts" />
+  </ItemGroup>
+</Project>

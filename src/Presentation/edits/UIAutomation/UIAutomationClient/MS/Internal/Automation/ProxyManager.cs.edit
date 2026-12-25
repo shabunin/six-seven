@@ -1,0 +1,5 @@
+<<<<<<< UIAutomationClientsideProviders speaks for the controls of Windows itself, and there are none here.
+        private static bool _defaultProxiesNeeded = true;
+=======
+        private static bool _defaultProxiesNeeded = false;
+>>>>>>>

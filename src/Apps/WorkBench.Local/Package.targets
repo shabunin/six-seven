@@ -1,0 +1,15 @@
+<Project>
+  <!-- Load the same package at runtime in the editor and its integration tests. -->
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)WorkBench.Local.csproj"
+                      ReferenceOutputAssembly="false" OutputItemType="WorkbenchAssembly" Condition="'$(WorkbenchPackage)' == ''" />
+    <Content Include="$(WorkbenchPackage)" Link="WorkBench.etsapp" Condition="'$(WorkbenchPackage)' != ''"
+             CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+  </ItemGroup>
+  <Target Name="IncludeWorkbench" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolveProjectReferences" Condition="'$(WorkbenchPackage)' == ''">
+    <ItemGroup>
+      <Content Include="@(WorkbenchAssembly->'%(RootDir)%(Directory)WorkBench.etsapp')" Link="WorkBench.etsapp"
+               CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+    </ItemGroup>
+  </Target>
+</Project>

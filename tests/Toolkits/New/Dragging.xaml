@@ -1,0 +1,6 @@
+<UserControl x:Class="NewToolkits.Dragging" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:dd="clr-namespace:GongSolutions.Wpf.DragDrop;assembly=GongSolutions.Wpf.DragDrop">
+    <UniformGrid Columns="2" Width="420" Height="200">
+        <ListBox x:Name="From" ItemsSource="{Binding Left}" dd:DragDrop.IsDragSource="True" dd:DragDrop.IsDropTarget="True" dd:DragDrop.UseDefaultDragAdorner="True" />
+        <ListBox x:Name="To" ItemsSource="{Binding Right}" dd:DragDrop.IsDragSource="True" dd:DragDrop.IsDropTarget="True" dd:DragDrop.DropHandler="{Binding}" />
+    </UniformGrid>
+</UserControl>

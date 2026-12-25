@@ -1,0 +1,76 @@
+<UserControl x:Class="SixSeven.Host.CatalogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SixSeven.Host"
+             xmlns:e="clr-namespace:WorkBench.Extended;assembly=WorkBench.Extended">
+  <UserControl.Resources><ResourceDictionary Source="/WorkBench.Shell;component/Work/Lists.xaml" /></UserControl.Resources>
+  <DockPanel Background="{DynamicResource Theme.FormPage}">
+    <e:Band Kind="Strap" DockPanel.Dock="Top" Padding="8,5"><DockPanel>
+      <e:ToolButton x:Name="SourcesButton" DockPanel.Dock="Right" HasList="True" Icon="{x:Static e:Icons.Folder}" Content="_Sources" Margin="8,0,0,0" Click="ShowSources" ToolTip="The files and folders that the products come from">
+        <e:ToolButton.ContextMenu><ContextMenu>
+          <MenuItem Header="Add product _files…" Click="AddFiles" />
+          <MenuItem Header="Add _folder…" Click="AddFolder" />
+          <MenuItem Header="_Read again" Click="ReadAgain" />
+          <Separator />
+          <MenuItem Header="Forget _all" Click="Forget" />
+        </ContextMenu></e:ToolButton.ContextMenu>
+      </e:ToolButton>
+      <e:SearchBox x:Name="Search" Hint="Search products by name, order number, manufacturer or application" MinHeight="{e:Size 28}" TextChanged="Filter" ToolTip="Looks in the part of the catalog that is chosen on the left" />
+    </DockPanel></e:Band>
+    <e:Band Kind="Status" DockPanel.Dock="Bottom" Padding="8,5"><Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="{e:Size 48}" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+      <TextBlock x:Name="Found" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      <Label Grid.Column="1" Content="_Count:" Target="{Binding ElementName=Count}" Padding="8,0" VerticalAlignment="Center" />
+      <TextBox x:Name="Count" Grid.Column="2" Text="1" VerticalAlignment="Center" />
+      <e:PushButton x:Name="AddButton" Grid.Column="3" Content="_Add" Click="Add" Margin="8,0,0,0" MinWidth="{e:Size 80}" IsEnabled="False" />
+    </Grid></e:Band>
+    <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="{e:Size 230}" MinWidth="{e:Size 80}" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" MinWidth="{e:Size 120}" /></Grid.ColumnDefinitions>
+      <TreeView x:Name="Parts" BorderThickness="{DynamicResource Theme.WellEdges}" BorderBrush="{DynamicResource Theme.ListEdge}" Background="{DynamicResource Theme.Side}" Padding="0,4" SelectedItemChanged="PartChosen" ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+        <TreeView.ItemContainerStyle>
+          <Style TargetType="TreeViewItem" BasedOn="{StaticResource {ComponentResourceKey {x:Type e:Looks}, TreeRow}}">
+            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+            <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+          </Style>
+        </TreeView.ItemContainerStyle>
+        <TreeView.ItemTemplate>
+          <HierarchicalDataTemplate DataType="{x:Type local:CatalogPart}" ItemsSource="{Binding Parts}">
+            <StackPanel Orientation="Horizontal">
+              <e:Glyph Source="{Binding Icon}" Width="15" Height="15" Margin="0,0,6,0" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Products.Count}" Foreground="{DynamicResource Theme.Faint}" Style="{DynamicResource Theme.Caption}" Margin="7,0,0,0" VerticalAlignment="Center" />
+            </StackPanel>
+          </HierarchicalDataTemplate>
+        </TreeView.ItemTemplate>
+      </TreeView>
+      <e:Splitter Grid.Column="1" />
+      <ListView x:Name="Products" Grid.Column="2" SelectionMode="Single" SelectionChanged="Chosen" MouseDoubleClick="AddByMouse" ContextMenuOpening="AskTemplate">
+        <ListView.ContextMenu><ContextMenu>
+          <MenuItem Header="_Add" Click="Add" x:Name="AddItem" />
+          <Separator />
+          <MenuItem Header="_Rename…" Click="RenameTemplate" />
+          <MenuItem Header="_Delete" Click="DeleteTemplate" />
+        </ContextMenu></ListView.ContextMenu>
+        <ListView.View><GridView>
+          <GridViewColumn Header="Manufacturer" DisplayMemberBinding="{Binding Manufacturer}" Width="{e:Size 120}" />
+          <GridViewColumn Header="Name" DisplayMemberBinding="{Binding Name}" Width="{e:Size 250}" />
+          <GridViewColumn Header="Order number" DisplayMemberBinding="{Binding OrderNumber}" Width="{e:Size 125}" />
+          <GridViewColumn Header="Medium" DisplayMemberBinding="{Binding Medium}" Width="{e:Size 76}" />
+          <GridViewColumn Header="Application" DisplayMemberBinding="{Binding ProgramNumber}" Width="{e:Size 96}" />
+          <GridViewColumn Header="Version" DisplayMemberBinding="{Binding Version}" Width="{e:Size 72}" />
+          <GridViewColumn Header="Security" Width="{e:Size 76}">
+            <GridViewColumn.CellTemplate>
+              <DataTemplate>
+                <e:Glyph x:Name="Shield" Source="{x:Static e:Icons.Shield}" Width="15" Height="15" HorizontalAlignment="Left" ToolTip="The application can use KNX Data Secure" />
+                <DataTemplate.Triggers>
+                  <DataTrigger Binding="{Binding IsSecure}" Value="False"><Setter TargetName="Shield" Property="Visibility" Value="Hidden" /></DataTrigger>
+                </DataTemplate.Triggers>
+              </DataTemplate>
+            </GridViewColumn.CellTemplate>
+          </GridViewColumn>
+        </GridView></ListView.View>
+      </ListView>
+    </Grid>
+  </DockPanel>
+</UserControl>

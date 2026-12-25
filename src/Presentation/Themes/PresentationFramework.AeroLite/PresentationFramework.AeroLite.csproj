@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <WpfMarkup>true</WpfMarkup>
+    <DefineConstants>$(DefineConstants);THEME_AEROLITE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(WpfSources)Shared/RefAssemblyAttrs.cs" />
+    <Compile Include="$(WpfSources)Themes/Shared/Microsoft/Windows/Themes/DataGridHeaderBorder.cs" />
+    <Compile Include="$(WpfSources)Themes/Shared/Microsoft/Windows/Themes/PlatformCulture.cs" />
+    <Compile Include="$(WpfSources)Themes/Shared/Microsoft/Windows/Themes/SystemDropShadowChrome.cs" />
+    <Compile Include="$(WpfSources)Themes/Shared/Microsoft/Windows/Themes/KnownTypeHelper.cs" />
+    <Compile Include="$(WpfSources)Themes/Shared/Microsoft/Windows/Themes/ProgressBarBrushConverter.cs" />
+    <Compile Include="$(WpfSources)Themes/PresentationFramework.AeroLite/Microsoft/Windows/Themes/DataGridHeaderBorder.cs" />
+    <Compile Include="$(WpfSources)Themes/PresentationFramework.AeroLite/Microsoft/Windows/Themes/ScrollChrome.cs" />
+    <Compile Include="$(WpfSources)Themes/PresentationFramework.AeroLite/Microsoft/Windows/Themes/ScrollGlyph.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Page Include="$(WpfSources)Themes/PresentationFramework.AeroLite/Themes/AeroLite.NormalColor.xaml" Link="Themes/AeroLite.NormalColor.xaml" Generator="MSBuild:Compile" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../System.Xaml/System.Xaml.csproj" />
+    <ProjectReference Include="../../WindowsBase/WindowsBase.csproj" />
+    <ProjectReference Include="../../UIAutomationTypes/UIAutomationTypes.csproj" />
+    <ProjectReference Include="../../UIAutomationProvider/UIAutomationProvider.csproj" />
+    <ProjectReference Include="../../PresentationCore/PresentationCore.csproj" />
+    <ProjectReference Include="../../PresentationFramework/PresentationFramework.csproj" />
+    <ProjectReference Include="../../PresentationUI/PresentationUI.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,7 @@
+<Project>
+  <!-- For a project that uses WPF: all assemblies of the port, as references. They lie beside the program like any other. -->
+  <Import Project="Port.props" />
+  <ItemGroup>
+    <ProjectReference Include="@(PortLayer->'$(PortRoot)%(Identity)/%(Filename)%(Extension).csproj')" />
+  </ItemGroup>
+</Project>

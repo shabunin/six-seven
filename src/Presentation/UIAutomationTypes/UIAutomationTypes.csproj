@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <WpfProject>UIAutomation/UIAutomationTypes/UIAutomationTypes.csproj</WpfProject>
+    <WpfStrings>Resources/Strings.resx</WpfStrings>
+    <WpfStringsClass>System.SR</WpfStringsClass>
+    <DefineConstants>$(DefineConstants);UIAUTOMATIONTYPES</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Platform/Platform.csproj" />
+    <ProjectReference Include="../Accessibility/Accessibility.csproj" />
+    <ProjectReference Include="../WindowsBase/WindowsBase.csproj" />
+  </ItemGroup>
+</Project>

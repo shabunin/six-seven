@@ -1,0 +1,40 @@
+<e:DialogWindow x:Class="SixSeven.Host.ConnectWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:SixSeven.Host" xmlns:e="clr-namespace:WorkBench.Extended;assembly=WorkBench.Extended"
+        Title="Connect to the bus" Width="{e:Size 720}" Height="{e:Size 480}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Window.Resources><ResourceDictionary Source="/WorkBench.Shell;component/Work/Lists.xaml" /></Window.Resources>
+  <DockPanel Margin="8">
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+      <e:PushButton DockPanel.Dock="Right" Content="Cancel" IsCancel="True" MinWidth="{e:Size 90}" Margin="8,0,0,0" />
+      <e:PushButton DockPanel.Dock="Right" x:Name="Ok" Content="Connect" IsDefault="True" Click="Accept" MinWidth="{e:Size 90}" Margin="8,0,0,0" />
+      <e:PushButton DockPanel.Dock="Right" x:Name="KeyringButton" Content="_Keyring…" Click="LoadKeyring" MinWidth="{e:Size 90}" Margin="8,0,0,0" ToolTip="Load passwords and keys from a .knxkeys file" />
+      <e:PushButton DockPanel.Dock="Right" x:Name="Again" Content="_Search again" Click="SearchAgain" MinWidth="{e:Size 90}" />
+      <TextBlock x:Name="State" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </DockPanel>
+    <TextBlock x:Name="Error" DockPanel.Dock="Bottom" Foreground="{DynamicResource Theme.Error}" TextWrapping="Wrap" />
+    <Grid DockPanel.Dock="Bottom" Margin="0,8,0,0">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+      <Label Content="Or at this _address:" Target="{Binding ElementName=Host}" Padding="0,0,8,0" VerticalAlignment="Center" />
+      <TextBox x:Name="Host" Grid.Column="1" VerticalAlignment="Center" ToolTip="The name or the number of an interface in the network, with :port if it is another than 3671" />
+      <Label Grid.Column="2" Content="_Tunnel user:" Target="{Binding ElementName=User}" Padding="16,0,8,0" VerticalAlignment="Center" />
+      <TextBox x:Name="User" Grid.Column="3" Text="2" VerticalAlignment="Center" ToolTip="Only for a secure interface: 2 is the first of its tunnels" />
+      <Label Grid.Row="1" Margin="0,4,0,0" Content="_Password:" Target="{Binding ElementName=Password}" Padding="0,0,8,0" VerticalAlignment="Center" />
+      <PasswordBox x:Name="Password" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Margin="0,4,0,0" ToolTip="Only for a secure interface: the one of the tunnel" />
+      <Label Grid.Row="1" Margin="0,4,0,0" Content="A_uthentication code:" Grid.Column="2" Target="{Binding ElementName=Code}" Padding="16,0,8,0" VerticalAlignment="Center" />
+      <PasswordBox x:Name="Code" Grid.Row="1" Grid.Column="3" VerticalAlignment="Center" Margin="0,4,0,0" ToolTip="Only for a secure interface; without it the interface itself is not checked" />
+      <Label Grid.Row="2" Margin="0,4,0,0" Content="_Backbone key:" Target="{Binding ElementName=Backbone}" Padding="0,0,8,0" VerticalAlignment="Center" />
+      <PasswordBox x:Name="Backbone" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" VerticalAlignment="Center" Margin="0,4,0,0" ToolTip="Only for KNX IP Secure Routing: Base64-encoded 16-byte backbone key" />
+      <CheckBox x:Name="Listen" Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="4" Content="_Listen only: send nothing to the bus" Margin="0,6,0,0" ToolTip="Telegrams are shown, but nothing is read, written or loaded, not by apps and scripts either. It stays on until it is turned off." />
+      <CheckBox x:Name="BusMonitor" Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="4" Content="Bus _monitor mode (raw TP1 frames &amp; ACK/NACK, passive)" Margin="0,6,0,0" ToolTip="Captures raw TP1 frames and acknowledgements (L_Busmon.ind) over USB or IP tunnel; sending is disabled" />
+    </Grid>
+    <ListView x:Name="Found" BorderThickness="1" SelectionMode="Single" SelectionChanged="Chosen" MouseDoubleClick="AcceptByMouse">
+      <ListView.View><GridView>
+        <GridViewColumn Header="Interface" DisplayMemberBinding="{Binding Name}" Width="{e:Size 230}" />
+        <GridViewColumn Header="Where" DisplayMemberBinding="{Binding Where}" Width="{e:Size 170}" />
+        <GridViewColumn Header="Address" DisplayMemberBinding="{Binding Address}" Width="{e:Size 70}" />
+        <GridViewColumn Header="" DisplayMemberBinding="{Binding About}" Width="{e:Size 200}" />
+      </GridView></ListView.View>
+    </ListView>
+  </DockPanel>
+</e:DialogWindow>

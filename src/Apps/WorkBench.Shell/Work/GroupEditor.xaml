@@ -1,0 +1,78 @@
+<UserControl x:Class="SixSeven.Host.GroupEditor"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:SixSeven.Host" xmlns:e="clr-namespace:WorkBench.Extended;assembly=WorkBench.Extended">
+ <!-- In a low panel the tables keep the room for some rows, and all of it is scrolled. -->
+ <ScrollViewer x:Name="Around" VerticalScrollBarVisibility="Auto" Background="{DynamicResource Theme.FormPage}">
+ <DockPanel x:Name="All">
+  <e:Band Kind="Tools" DockPanel.Dock="Top" Padding="4,2">
+   <e:ToolRow>
+    <e:ToolButton DockPanel.Dock="Right" x:Name="Copy" Icon="{x:Static e:Icons.Copy}" Content="Copy room…" Click="CopySelected" Margin="4,0,0,0" />
+    <ComboBox DockPanel.Dock="Right" x:Name="Rooms" VerticalAlignment="Center" MinWidth="{e:Size 140}" MaxWidth="{e:Size 265}" DisplayMemberPath="Text" ToolTip="Room to duplicate with its devices and links" />
+    <TextBlock Text="Group Addresses    /    Group Objects" VerticalAlignment="Center" FontWeight="SemiBold" Margin="5,0" ToolTip="Drag an address to a group object or select rows and press Link." />
+   </e:ToolRow>
+  </e:Band>
+  <e:Band Kind="Status" DockPanel.Dock="Bottom" Padding="8,4">
+   <TextBlock x:Name="Feedback" TextWrapping="Wrap" Foreground="{DynamicResource Theme.Text}" />
+  </e:Band>
+  <e:Band Kind="Strap" DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" Padding="7,4">
+   <StackPanel>
+    <WrapPanel>
+     <StackPanel Margin="0,0,12,4"><TextBlock Text="Start at" Margin="0,0,0,2" /><TextBox x:Name="First" Padding="3,2" Width="{e:Size 92}" TextChanged="Inputs" /></StackPanel>
+     <StackPanel Margin="0,0,12,4"><TextBlock Text="Name or pattern" Margin="0,0,0,2" /><TextBox x:Name="Pattern" Text="Light {n}" Padding="3,2" Width="{e:Size 175}" TextChanged="Inputs" /></StackPanel>
+     <StackPanel Margin="0,0,12,4"><TextBlock Text="Count" Margin="0,0,0,2" /><TextBox x:Name="Amount" Text="1" Padding="3,2" Width="{e:Size 54}" TextChanged="Inputs" /></StackPanel>
+     <StackPanel Margin="0,0,12,4"><TextBlock Text="Datapoint type" Margin="0,0,0,2" /><ComboBox x:Name="Type" DisplayMemberPath="Text" Width="{e:Size 212}" IsTextSearchEnabled="True" TextSearch.TextPath="Text" SelectionChanged="Inputs" /></StackPanel>
+     <CheckBox x:Name="Pairs" VerticalAlignment="Bottom" Margin="0,0,16,9" Content="Command + status" Checked="Inputs" Unchecked="Inputs" />
+     <e:PushButton x:Name="Create" Content="Create addresses" VerticalAlignment="Bottom" Margin="0,0,0,4" Click="Make" />
+    </WrapPanel>
+    <TextBlock x:Name="Preview" Foreground="{DynamicResource Theme.Dim}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+   </StackPanel>
+  </e:Band>
+  <DockPanel DockPanel.Dock="Top" Margin="7,6,7,0">
+    <TextBlock Text="Show objects of" Foreground="{DynamicResource Theme.TextSoft}" Margin="0,0,9,0" VerticalAlignment="Center" />
+    <ComboBox x:Name="DeviceScope" Width="{e:Size 305}" DisplayMemberPath="Text" TextSearch.TextPath="Text" SelectionChanged="Filter" />
+    <CheckBox x:Name="DeviceLinks" Margin="10,0" VerticalAlignment="Center" Content="Only addresses linked to this device" Checked="Filter" Unchecked="Filter" />
+    <TextBlock Text="Double-click a row to open it in the project" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource Theme.Dim}" TextTrimming="CharacterEllipsis" />
+   </DockPanel>
+   <Grid Margin="7,7">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="45*" /><ColumnDefinition Width="{e:Size 104}" /><ColumnDefinition Width="55*" /></Grid.ColumnDefinitions>
+   <DockPanel>
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,7">
+     <e:PushButton DockPanel.Dock="Right" Content="Watch live" x:Name="Live" Click="WatchSelected" VerticalAlignment="Center" Margin="6,0,0,0" />
+     <TextBlock Text="Addresses" VerticalAlignment="Center" Foreground="{DynamicResource Theme.Text}" Style="{DynamicResource Theme.Strong}" Margin="0,0,10,0" />
+     <e:SearchBox x:Name="FindAddress" Hint="Search addresses" TextChanged="Filter" ToolTip="Filter by name, address or DPT" />
+    </DockPanel>
+    <TextBlock x:Name="Linked" DockPanel.Dock="Bottom" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Theme.TextSoft}" />
+    <e:TableGrid x:Name="Addresses" BorderThickness="1" SelectionChanged="Selection" MouseDoubleClick="Go" PreviewMouseLeftButtonDown="StartDrag" PreviewMouseMove="MoveDrag" AllowDrop="True" DragOver="Over" Drop="Dropped">
+     <DataGrid.Columns>
+      <DataGridTextColumn Header="Address" Binding="{Binding Address}" Width="{e:Size 82}" />
+      <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="1.5*" />
+      <DataGridTextColumn Header="DPT" Binding="{Binding Type}" Width="*" />
+      <DataGridTextColumn Header="Links" Binding="{Binding Count}" Width="{e:Size 53}" />
+     </DataGrid.Columns>
+    </e:TableGrid>
+   </DockPanel>
+   <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="7,0">
+    <e:PushButton x:Name="Link" Content="Link" Click="LinkSelected" />
+    <e:PushButton x:Name="Unlink" Content="Unlink" Margin="0,7,0,0" Click="UnlinkSelected" />
+    <TextBlock x:Name="Match" Margin="0,10,0,0" TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Theme.TextSoft}" />
+   </StackPanel>
+   <DockPanel Grid.Column="2">
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,7">
+     <CheckBox DockPanel.Dock="Right" x:Name="OnlyLinked" Content="Linked only" VerticalAlignment="Center" Margin="8,0,0,0" Checked="Filter" Unchecked="Filter" />
+     <TextBlock Text="Group objects" VerticalAlignment="Center" Foreground="{DynamicResource Theme.Text}" Style="{DynamicResource Theme.Strong}" Margin="0,0,10,0" />
+     <e:SearchBox x:Name="FindObject" Hint="Search objects" TextChanged="Filter" ToolTip="Filter by device, room, object number or function" />
+    </DockPanel>
+    <TextBlock x:Name="Stats" DockPanel.Dock="Bottom" Margin="0,6,0,0" Foreground="{DynamicResource Theme.TextSoft}" />
+    <e:TableGrid x:Name="Objects" BorderThickness="1" SelectionMode="Extended" SelectionChanged="Selection" MouseDoubleClick="Go" PreviewMouseLeftButtonDown="StartDrag" PreviewMouseMove="MoveDrag" AllowDrop="True" DragOver="Over" Drop="Dropped">
+     <DataGrid.Columns>
+      <DataGridTextColumn Header="Device" Binding="{Binding Device}" Width="1.4*" />
+      <DataGridTextColumn Header="#" Binding="{Binding Number}" Width="{e:Size 44}" />
+      <DataGridTextColumn Header="Object" Binding="{Binding Name}" Width="1.3*" />
+      <DataGridTextColumn Header="DPT / size" Binding="{Binding Type}" Width="*" />
+      <DataGridTextColumn Header="Addresses" Binding="{Binding Groups}" Width="*" />
+     </DataGrid.Columns>
+    </e:TableGrid>
+   </DockPanel>
+  </Grid>
+ </DockPanel>
+ </ScrollViewer>
+</UserControl>

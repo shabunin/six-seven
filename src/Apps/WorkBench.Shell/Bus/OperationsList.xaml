@@ -1,0 +1,55 @@
+<UserControl x:Class="SixSeven.Host.OperationsList"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SixSeven.Host"
+             xmlns:e="clr-namespace:WorkBench.Extended;assembly=WorkBench.Extended">
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="Seen" />
+  </UserControl.Resources>
+  <DockPanel>
+    <UniformGrid DockPanel.Dock="Top" Rows="1" Margin="0,0,0,6">
+      <e:ToolButton x:Name="ActiveButton" Joins="Right" Click="ShowActive" />
+      <e:ToolButton x:Name="HistoryButton" Joins="Left" Click="ShowHistory" />
+    </UniformGrid>
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
+      <e:ToolButton x:Name="CancelAllButton" Content="Cancel All" Icon="{x:Static e:Icons.Stop}" Click="CancelAll" />
+      <e:ToolButton x:Name="ClearHistoryButton" Content="Clear History" Icon="{x:Static e:Icons.Delete}" Margin="4,0,0,0" Click="ClearHistory" />
+    </StackPanel>
+    <Grid>
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <ItemsControl x:Name="Cards">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <e:Relief Background="{DynamicResource Theme.Page}" BorderBrush="{DynamicResource Theme.Edge}" BorderThickness="1" CornerRadius="{DynamicResource Theme.RadiusCard}" Bevel="{DynamicResource Theme.BevelThin}" Padding="9,7" Margin="1,1,1,6">
+                <StackPanel>
+                  <DockPanel>
+                    <e:ToolButton x:Name="Cancel" DockPanel.Dock="Right" Icon="{x:Static e:Icons.Close}" Padding="3,1" Click="CancelOne" ToolTip="Cancel" />
+                    <TextBlock DockPanel.Dock="Right" x:Name="Time" Text="{Binding Time, Mode=OneWay}" Foreground="{DynamicResource Theme.Faint}" VerticalAlignment="Center" />
+                    <TextBlock TextTrimming="CharacterEllipsis" FontWeight="SemiBold" VerticalAlignment="Center"><Run Text="{Binding Address, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding Name, Mode=OneWay}" /></TextBlock>
+                  </DockPanel>
+                  <TextBlock Text="{Binding What, Mode=OneWay}" Foreground="{DynamicResource Theme.Dim}" Margin="0,2,0,4" />
+                  <ProgressBar x:Name="Bar" Value="{Binding Percent, Mode=OneWay}" Height="5" BorderThickness="0" Background="{DynamicResource Theme.Track}" Foreground="{DynamicResource Theme.AccentOver}" Margin="0,0,0,4" />
+                  <TextBlock x:Name="State" Text="{Binding State, Mode=OneWay}" TextWrapping="Wrap" />
+                  <StackPanel x:Name="Button" Visibility="{Binding IsSerialPossible, Converter={StaticResource Seen}}" Margin="0,5,0,0">
+                    <e:PushButton HorizontalAlignment="Left" Content="Use Serial Number" Click="UseSerial"
+                            ToolTip="The project knows the serial number of this device, so nobody has to go to it" />
+                    <CheckBox Margin="0,5,0,0" Content="Try this for all remaining devices" IsChecked="{Binding IsForAll}" />
+                  </StackPanel>
+                </StackPanel>
+              </e:Relief>
+              <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsOver}" Value="True">
+                  <Setter TargetName="Cancel" Property="Visibility" Value="Collapsed" />
+                  <Setter TargetName="Bar" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsOver}" Value="False"><Setter TargetName="Time" Property="Visibility" Value="Collapsed" /></DataTrigger>
+                <DataTrigger Binding="{Binding IsFailed}" Value="True"><Setter TargetName="State" Property="Foreground" Value="{DynamicResource Theme.Error}" /></DataTrigger>
+              </DataTemplate.Triggers>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+      <TextBlock x:Name="Empty" TextWrapping="Wrap" Foreground="{DynamicResource Theme.Faint}" Margin="6,8" IsHitTestVisible="False" />
+    </Grid>
+  </DockPanel>
+</UserControl>

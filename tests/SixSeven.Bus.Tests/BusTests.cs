@@ -1,0 +1,598 @@
+using System.Text;
+
+namespace SixSeven.Bus.Tests;
+
+public class BusTests
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+    private static byte[] Hex(string s) => Convert.FromHexString(s.Replace(" ", ""));
+
+    private static (VirtualBus Bus, VirtualDevice Device) House()
+    {
+        var d = new VirtualDevice(0x1105) { IsProgramming = true };
+        for (var i = 0; i < 256; i++) d.Memory[0x4000 + i] = (byte)i;
+        d.Set(0, 1, 4, 2, 0, 0);
+        d.Set(0, 11, 0x16, 6, 1, 2, 3, 4, 5, 6);
+        d.Set(0, 15, 0x11, 1, Encoding.ASCII.GetBytes("0123456789ABCDEFGHIJ"));
+        d.Set(0, 56, 4, 2, 0, 55);
+        d.Set(1, 1, 4, 2, 0, 1);
+        d.Set(1, 23, 4, 2, [.. Enumerable.Range(0, 100).Select(i => (byte)i)]);
+        d.Set(2, 1, 4, 2, 0, 2);
+        d.Groups[0x0801] = [1];
+        d.Groups[0x0802] = [0x0C, 0x1A];
+        var bus = new VirtualBus { Devices = { d, new VirtualDevice(0x110A) { Mask = 0x0012 } } };
+        return (bus, d);
+    }
+
+    // ------------------------------------------------------------ telegrams
+
+    [Fact]
+    public void A_telegram_is_read_and_written()
+    {
+        Assert.True(Telegram.TryRead(Hex("29 00 BC E0 11 05 08 02 03 00 80 0C 1A"), out var t));
+        Assert.Equal(("1.1.5 → 1/0/2 Write 0C1A", Service.GroupValueWrite, "1/0/2", 6), (t.ToString(), t.Service!.Value, KnxAddress.Group(t.Destination), t.Hops));
+        Assert.Equal("29 00 BC E0 11 05 08 02 03 00 80 0C 1A", string.Join(" ", t.ToFrame(Telegram.Indication).Select(b => $"{b:X2}")));
+        var small = Telegram.ToGroup(Service.GroupValueWrite, 0x0801, [1], true);
+        Assert.Equal(("0081", true, 1), (small.Raw, small.IsShortValue, small.Value![0]));
+        Assert.Equal("008001", Telegram.ToGroup(Service.GroupValueWrite, 0x0801, [1]).Raw);
+        // With something more in front, and one that is longer than usual.
+        Assert.True(Telegram.TryRead([.. Hex("29 02 AA BB 3C 60 11 05 11 FA 14 02 80"), .. new byte[19]], out var l));
+        Assert.Equal((21, Service.MemoryWrite), (l.Content.Length, l.Service!.Value));
+        Assert.Equal(0, l.ToFrame(Telegram.Request)[2] & 0x80);
+        foreach (var bad in new[] { "", "29", "29 00 BC E0 11 05 08 02 03 00 80 0C", "2B 00 BC E0 11 05 08 02 01 00 80", "29 FF BC" }) Assert.False(Telegram.TryRead(Hex(bad), out _));
+    }
+
+    [Theory]
+    [InlineData(0x43D5, Service.PropertyValueRead)] [InlineData(0x0200, Service.MemoryRead)] [InlineData(0x020C, Service.MemoryRead)] [InlineData(0x02C7, Service.FunctionPropertyCommand)]
+    [InlineData(0x01CC, Service.PropertyExtValueRead)] [InlineData(0x01C1, Service.AdcResponse)] [InlineData(0x01FD, Service.MemoryExtRead)] [InlineData(0x0300, Service.DeviceDescriptorRead)]
+    [InlineData(0x0381, Service.Restart)] [InlineData(0x03A1, Service.Restart)] [InlineData(0x03F1, Service.Secure)] [InlineData(0x0185, Service.AdcRead)]
+    public void Services_are_told_apart(int content, Service service) => Assert.Equal(service, new Telegram { Destination = 1, Content = [(byte)(content >> 8), (byte)content] }.Service);
+
+    [Fact]
+    public void Transport_is_told_apart()
+    {
+        TransportKind[] kinds = [TransportKind.Connect, TransportKind.Disconnect, TransportKind.Ack, TransportKind.Nak];
+        Assert.Equal("80 81 D6 D7", string.Join(" ", kinds.Select(k => Telegram.Control(1, k, 5).Raw)));
+        foreach (var k in kinds) Assert.Equal((k, (Service?)null), (Telegram.Control(1, k, 5).Kind, Telegram.Control(1, k).Service));
+        var n = Telegram.To(1, Service.DeviceDescriptorRead).Numbered(9);
+        Assert.Equal(("6700", TransportKind.NumberedData, 9, Service.DeviceDescriptorRead), (n.Raw, n.Kind, n.Sequence, n.Service!.Value));
+    }
+
+    [Theory]
+    [InlineData("1/2/3", 0x0A03)] [InlineData("31/7/255", 0xFFFF)] [InlineData("1/515", 0x0A03)] [InlineData("2563", 0x0A03)]
+    [InlineData("32/0/0", -1)] [InlineData("1/8/0", -1)] [InlineData("1/2/3/4", -1)] [InlineData("a", -1)] [InlineData("", -1)]
+    public void Group_addresses_are_read(string text, int address) => Assert.Equal(address, KnxAddress.TryGroup(text, out var a) ? a : -1);
+
+    /// <summary>What is not known to be harmless counts as a change. Other tests use this to see that a scan or a comparison changes nothing.</summary>
+    [Fact]
+    public void Telegrams_that_ask_are_told_from_those_that_change()
+    {
+        string[] harmless = ["Read", "State", "AuthorizeRequest"];
+        foreach (var s in Enum.GetValues<Service>())
+            Assert.True(harmless.Any(h => $"{s}".EndsWith(h)) == Reading.IsOnly(Telegram.To(0x1105, s)), $"{s}");
+        Assert.True(Reading.IsOnly(Telegram.Control(0x1105, TransportKind.Connect)));
+        // Services that are not known at all.
+        foreach (var raw in new[] { 0x1FF, 0x2FF, 0x3FF, 0x3C4 }) Assert.False(Reading.IsOnly(new() { Destination = 1, Content = [(byte)(raw >> 8), (byte)raw] }));
+    }
+
+    // ------------------------------------------------------------ devices
+
+    [Fact]
+    public async Task A_device_is_asked_for_everything_it_has()
+    {
+        var (bus, device) = House();
+        await using var link = new VirtualLink(bus);
+        await using (var d = new BusDevice(link, 0x1105))
+        {
+            Assert.Equal(0x07B0, await d.Descriptor(Cancel));
+            Assert.Equal("0123456789ABCDEFGHIJ", Encoding.ASCII.GetString(await d.Property(0, 15, 1, 20, null, Cancel)));
+            Assert.Equal(20, await d.Count(0, 15, Cancel));
+            Assert.Equal(Enumerable.Range(0, 100).Select(i => (byte)i), await d.Property(1, 23, 1, 50, null, Cancel));
+            Assert.Equal(Enumerable.Range(5, 100).Select(i => (byte)i), await d.Memory(0x4005, 100, null, Cancel));
+            Assert.Equal([(ushort)0, 1, 2], await d.Objects(Cancel));
+            Assert.Equal((byte)2, await d.Locate(2, 1, Cancel));
+            Assert.Null(await d.Locate(6, 1, Cancel));
+            Assert.Equal(new PropertyFacts(0, 11, 1, 0x16, 1, 3, 15, false), await d.Describe(0, 11, 0, Cancel));
+            Assert.Equal((byte)15, (await d.Describe(0, 0, 2, Cancel))!.Id);
+            Assert.Null(await d.Describe(0, 0, 9, Cancel));
+            await Assert.ThrowsAsync<RefusedException>(() => d.Property(0, 99, cancel: Cancel));
+            // All of this in one connection.
+            Assert.Equal(1, device.Connections);
+        }
+        Assert.Equal(TransportKind.Disconnect, bus.All[^1].Kind);
+    }
+
+    [Fact]
+    public async Task Longer_telegrams_are_used_where_both_know_them()
+    {
+        var (bus, _) = House();
+        await using var link = new VirtualLink(bus, 220);
+        await using var d = new BusDevice(link, 0x1105);
+        Assert.Equal(55, await d.MaxApdu(Cancel));
+        bus.All.Clear();
+        Assert.Equal(Enumerable.Range(0, 104).Select(i => (byte)i), await d.Memory(0x4000, 104, null, Cancel));
+        Assert.Equal(2, bus.All.Count(t => t.Service == Service.MemoryRead));
+    }
+
+    [Fact]
+    public async Task What_is_lost_on_the_way_is_sent_again()
+    {
+        var (bus, device) = House();
+        device.Deaf = 1;
+        await using var link = new VirtualLink(bus);
+        await using var d = new BusDevice(link, 0x1105, patience: new(TimeSpan.FromMilliseconds(100), 3, TimeSpan.FromSeconds(1)));
+        Assert.Equal(0x07B0, await d.Descriptor(Cancel));
+        Assert.Equal(2, bus.All.Count(t => t.Service == Service.DeviceDescriptorRead));
+        device.Deaf = 9;
+        Assert.Contains("does not answer", (await Assert.ThrowsAsync<SilentException>(() => d.Descriptor(Cancel))).Message);
+        // And it is there again later.
+        device.Deaf = 0;
+        Assert.Equal(0x07B0, await d.Descriptor(Cancel));
+    }
+
+    [Fact]
+    public async Task A_key_is_told_again_with_each_connection()
+    {
+        var device = new VirtualDevice(0x1105) { Key = 0x12345678 };
+        await using var link = new VirtualLink(new VirtualBus { Devices = { device } });
+        await using var d = new BusDevice(link, 0x1105);
+        await Assert.ThrowsAsync<RefusedException>(() => d.Memory(0x4000, 4, null, Cancel));
+        Assert.Equal(0, await d.Authorize(0x12345678, Cancel));
+        Assert.Equal(4, (await d.Memory(0x4000, 4, null, Cancel)).Length);
+        link.Say(new() { Source = 0x1105, Destination = link.Address, Content = [0x81] });
+        Assert.Equal(4, (await d.Memory(0x4000, 4, null, Cancel)).Length);
+        Assert.Equal(2, device.Connections);
+    }
+
+    [Fact]
+    public async Task Memory_and_groups_are_written()
+    {
+        var (bus, device) = House();
+        await using var link = new VirtualLink(bus);
+        await using var d = new BusDevice(link, 0x1105);
+        await d.WriteMemory(0x4000, [.. Enumerable.Repeat((byte)9, 30)], true, null, Cancel);
+        Assert.Equal((9, 9, 30), (device.Memory[0x4000], device.Memory[0x4000 + 29], device.Memory[0x4000 + 30]));
+        await link.Send(Telegram.ToGroup(Service.GroupValueWrite, 0x0801, [0], true), Cancel);
+        Assert.Equal([0], device.Groups[0x0801]);
+    }
+
+    [Fact]
+    public async Task The_bus_is_looked_through()
+    {
+        var (bus, _) = House();
+        await using var link = new VirtualLink(bus);
+        Assert.Equal([0x0C, 0x1A], (await link.ReadGroup(0x0802, cancel: Cancel))!.Value!);
+        Assert.Null(await link.ReadGroup(0x0999, cancel: Cancel));
+        Assert.Equal([(ushort)0x1105], await link.Programming(Cancel));
+        Assert.Null(await link.Ping(0x1106, Cancel));
+        var found = await link.Scan(BusNetwork.Line(1, 1), cancel: Cancel);
+        Assert.Equal([new FoundDevice(0x1105, 0x07B0), new FoundDevice(0x110A, 0x0012)], found);
+    }
+
+    // ------------------------------------------------------------ the network
+
+    [Theory]
+    [InlineData(false, null)] [InlineData(true, null)] [InlineData(true, "secret ä")]
+    public async Task A_tunnel_goes_through_the_network(bool isTcp, string? password)
+    {
+        var (bus, _) = House();
+        using var at = new VirtualInterface(bus, password);
+        var options = new TunnelOptions("127.0.0.1", isTcp ? at.TcpPort : at.Port) { IsTcp = isTcp, Password = password, Code = password == null ? null : "code" };
+        var all = new List<string>();
+        await using (var link = await TunnelLink.Open(options, Cancel))
+        {
+            link.Received += t => { lock (all) all.Add($"{t}"); };
+            Assert.Equal(0x11FA, link.Address);
+            Assert.Equal([1], (await link.ReadGroup(0x0801, cancel: Cancel))!.Value!);
+            // What comes twice is told once.
+            await at.Tell(Telegram.ToGroup(Service.GroupValueWrite, 0x0803, [5]).ToFrame(Telegram.Indication), !isTcp);
+            await using var d = new BusDevice(link, 0x1105);
+            Assert.Equal(0x07B0, await d.Descriptor(Cancel));
+            Assert.Equal(40, (await d.Memory(0x4000, 40, null, Cancel)).Length);
+            Assert.False(await link.Send(Telegram.Control(0x1109, TransportKind.Connect), Cancel));
+        }
+        Assert.Equal(["1.1.250 → 1/0/1 Read", "1.1.5 → 1/0/1 Response 01", "0.0.0 → 1/0/3 Write 05"], all.Take(3));
+        Assert.Single(all, t => t.Contains("1/0/3"));
+        Assert.True(at.IsClosed);
+        if (password == null) return;
+        Assert.Contains("password", (await Assert.ThrowsAsync<BusException>(() => TunnelLink.Open(options with { Password = "wrong" }, Cancel))).Message);
+        Assert.Contains("code", (await Assert.ThrowsAsync<BusException>(() => TunnelLink.Open(options with { Code = "wrong" }, Cancel))).Message);
+    }
+
+    /// <summary>On a group and a port of its own, and only within this computer: no router hears of it.</summary>
+    [Fact]
+    public async Task Routers_pass_on_what_each_says()
+    {
+        var (here, group) = (System.Net.IPAddress.Loopback, System.Net.IPAddress.Parse("239.192.23.12"));
+        int port;
+        using (var free = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(here, 0))) port = ((System.Net.IPEndPoint)free.Client.LocalEndPoint!).Port;
+        await using var one = RoutingLink.Open(0x11FA, group, here, port: port);
+        await using var other = RoutingLink.Open(0x11FB, group, here, port: port);
+        var (heard, own) = (new List<string>(), new List<string>());
+        one.Received += t => { lock (own) own.Add($"{(t.IsOwn ? "own " : "")}{t}"); };
+        other.Received += t =>
+        {
+            lock (heard) heard.Add($"{(t.IsOwn ? "own " : "")}{t}");
+            if (t.Service == Service.GroupValueRead) _ = other.Send(Telegram.ToGroup(Service.GroupValueResponse, t.Destination, [1], true), Cancel);
+        };
+        Assert.Equal([1], (await one.ReadGroup(0x0801, cancel: Cancel))!.Value!);
+        Assert.Equal(["1.1.250 → 1/0/1 Read", "own 1.1.251 → 1/0/1 Response 01"], heard);
+        // What comes back of one's own is not told a second time.
+        await Task.Delay(100, Cancel);
+        Assert.Equal(["own 1.1.250 → 1/0/1 Read", "1.1.251 → 1/0/1 Response 01"], own);
+        // A router with too much to do asks the others to wait.
+        using var router = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(here, 0));
+        router.Client.SetSocketOption(System.Net.Sockets.SocketOptionLevel.IP, System.Net.Sockets.SocketOptionName.MulticastInterface, here.GetAddressBytes());
+        // Half a second from here on; the clock has steps of 16 ms.
+        var since = Environment.TickCount64;
+        await router.SendAsync(Hex("06 10 05 32 00 0C 06 00 01 F4 00 00"), new System.Net.IPEndPoint(group, port), Cancel);
+        await Task.Delay(100, Cancel);
+        Assert.NotNull(await one.ReadGroup(0x0801, cancel: Cancel));
+        Assert.InRange(Environment.TickCount64 - since, 480, 5000);
+    }
+
+    [Fact]
+    public async Task A_packet_that_is_lost_is_sent_again_and_the_end_is_noticed()
+    {
+        var (bus, _) = House();
+        using var at = new VirtualInterface(bus);
+        await using var link = await TunnelLink.Open(new("127.0.0.1", at.Port), Cancel);
+        at.Lose = 1;
+        Assert.NotNull(await link.ReadGroup(0x0801, cancel: Cancel));
+        Assert.Equal(1, at.Repeated);
+        var lost = new TaskCompletionSource<BusException?>();
+        link.Lost += lost.SetResult;
+        await at.Throw();
+        Assert.Contains("closed", (await lost.Task.WaitAsync(TimeSpan.FromSeconds(2), Cancel))!.Message);
+        Assert.True((await Assert.ThrowsAsync<BusException>(() => link.ReadGroup(0x0801, cancel: Cancel))).IsNoBus);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task What_the_interface_refuses_is_said_once_more_and_then_it_ends(bool isRefused)
+    {
+        var (bus, _) = House();
+        using var at = new VirtualInterface(bus);
+        await using var link = await TunnelLink.Open(new("127.0.0.1", at.Port), Cancel);
+        void Next(int count) { if (isRefused) at.Refuse = count; else at.Lose = count; }
+        Next(1);
+        Assert.NotNull(await link.ReadGroup(0x0801, cancel: Cancel));
+        Assert.Equal(1, at.Repeated);
+        Assert.False(at.IsClosed);
+        Next(2);
+        var e = await Assert.ThrowsAsync<BusException>(() => link.ReadGroup(0x0801, cancel: Cancel));
+        Assert.True(e.IsNoBus);
+        Assert.Contains(isRefused ? "refused a telegram (error 26)" : "does not answer", e.Message);
+        Assert.Equal(3, at.Repeated);
+        Assert.True(link.IsLost);
+        // It was told, so the tunnel is free again.
+        Assert.True(SpinWait.SpinUntil(() => at.IsClosed, 2000));
+    }
+
+    [Fact]
+    public async Task It_asks_four_times_whether_the_connection_lives()
+    {
+        var (bus, _) = House();
+        using var at = new VirtualInterface(bus) { RefuseStates = 3 };
+        await using var link = await TunnelLink.Open(new("127.0.0.1", at.Port) { StateEach = TimeSpan.FromMilliseconds(100) }, Cancel);
+        var lost = new TaskCompletionSource<BusException?>();
+        link.Lost += lost.SetResult;
+        // The fourth answer is a good one.
+        Assert.True(SpinWait.SpinUntil(() => at.StatesAsked >= 5, 8000));
+        Assert.False(link.IsLost);
+        at.RefuseStates = 100;
+        Assert.Contains("does not know it any more", (await lost.Task.WaitAsync(TimeSpan.FromSeconds(8), Cancel))!.Message);
+        Assert.True(SpinWait.SpinUntil(() => at.IsClosed, 2000));
+    }
+
+    [Fact]
+    public async Task Where_nobody_is_it_says_so()
+    {
+        using var nobody = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
+        var port = ((System.Net.IPEndPoint)nobody.Client.LocalEndPoint!).Port;
+        Assert.Contains("does not answer", (await Assert.ThrowsAsync<BusException>(() => TunnelLink.Open(new("127.0.0.1", port), Cancel))).Message);
+        Assert.Null(await IpInterface.Describe(new(System.Net.IPAddress.Loopback, port), Cancel));
+    }
+
+    /// <summary>The examples of AN159 and of RFC 7748.</summary>
+    [Fact]
+    public void The_cryptography_is_the_one_of_the_standard()
+    {
+        Assert.Equal("E158E4012047BD6CC41AAFBC5C04C1FC", Convert.ToHexString(IpSecure.DeviceKey("trustme")));
+        Assert.Equal("03FCEDB66660251EC81A1A716901696A", Convert.ToHexString(IpSecure.UserKey("secret")));
+        Assert.Equal("A922505AAA436163570BD5494C2DF2A3", Convert.ToHexString(IpSecure.Prove(IpSecure.DeviceKey("trustme"),
+            Hex("06 10 09 52 00 38 00 01 b7 52 be 24 64 59 26 0f 6b 0c 48 01 fb d5 a6 75 99 f8 3b 40 57 b3 ef 1e 79 e4 69 ac 17 23 4e 15"))));
+        Assert.Equal("C3DA55379DE9C6908E94EA4DF28D084F32ECCF03491C71F754B4075577A28552",
+            Convert.ToHexString(IpSecure.Share(Hex("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4"), Hex("e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c"))));
+        var (own, other) = (Enumerable.Range(1, 32).Select(i => (byte)(i * 7)).ToArray(), Enumerable.Range(1, 32).Select(i => (byte)(i * 11)).ToArray());
+        Assert.Equal(IpSecure.Share(own, IpSecure.PublicOf(other)), IpSecure.Share(other, IpSecure.PublicOf(own)));
+        var (n, key, about, packet) = (new IpSecure.Nonce(7, new byte[6], 0), IpSecure.UserKey("secret"), Hex("0610095000370001"), Hex("06100420 0011 04 01 00 00"));
+        var (data, mac) = IpSecure.Close(key, n, about, packet);
+        Assert.Equal(packet, IpSecure.Open(key, n, about, data, mac));
+        data[3] ^= 1;
+        Assert.Null(IpSecure.Open(key, n, about, data, mac));
+    }
+
+    // ------------------------------------------------------------ USB
+
+    [Fact]
+    public void Reports_are_split_and_joined()
+    {
+        var body = Enumerable.Range(0, 150).Select(i => (byte)i).ToArray();
+        var reports = UsbLink.Split(1, 3, body).ToList();
+        Assert.Equal((3, "01153D", "01243D"), (reports.Count, Convert.ToHexString(reports[0][..3]), Convert.ToHexString(reports[1][..3])));
+        Assert.Equal(0x36, reports[2][1]);
+        Assert.Equal("01130C000800040103000011223344", Convert.ToHexString(UsbLink.Split(1, 3, [0x11, 0x22, 0x33, 0x44]).Single()[..15]));
+        var joiner = new UsbLink.Joiner();
+        Assert.Null(joiner.Add(reports[1]));
+        Assert.Null(joiner.Add(reports[0]));
+        Assert.Null(joiner.Add(reports[1]));
+        Assert.Equal(body, joiner.Add(reports[2])!.Value.Body);
+    }
+
+    private sealed class FakeReports(VirtualBus bus, bool isOld) : IReports
+    {
+        private readonly System.Threading.Channels.Channel<byte[]> _back = System.Threading.Channels.Channel.CreateUnbounded<byte[]>();
+        private readonly UsbLink.Joiner _joiner = new();
+        public List<string> Said { get; } = [];
+        private void Say(byte protocol, byte service, byte[] body) { foreach (var r in UsbLink.Split(protocol, service, body)) _back.Writer.TryWrite(r); }
+
+        public void Inject(byte protocol, byte service, byte[] body) => Say(protocol, service, body);
+
+        public ValueTask Write(byte[] report, CancellationToken cancel)
+        {
+            if (_joiner.Add(report) is not var (protocol, service, body)) return default;
+            Said.Add($"{protocol:X2}{service:X2} {Convert.ToHexString(body)}");
+            switch (protocol, service, body)
+            {
+                case (0x0F, 1, [1]): Say(0x0F, 2, [1, 0, (byte)(isOld ? 3 : 7)]); break;
+                case (0x0F, 1, [3]): Say(0x0F, 2, [3, 1]); break;
+                case (1, 2, [0xA7]): Say(1, 2, [0xA8, 0x11, 0xFA, 1, 2, 3, 4, 5, 6]); break;
+                case (1, 3, [0xFC, 0, 8, 1, 52, ..]): Say(1, 3, [0xFB, 0, 8, 1, 52, 0x10, 1, 1]); break;
+                case (1, 3, [0xF6, 0, var objType, 1, var pid, ..]): Say(1, 3, [0xF5, 0, objType, 1, pid, 0x10, 1]); break;
+                case (1, 3, [0xFC, 0, 0, 1, var id, ..]): Say(1, 3, [0xFB, 0, 0, 1, id, 0x10, 1, .. id switch { 11 => new byte[] { 0x00, 0xFA, 1, 2, 3, 4 }, 12 => [0x00, 0xFA], 57 => [0x11], 58 => [0xFA], _ => [0, 55] }]); break;
+                case (1, _, [0x11, ..]):
+                    byte[] f = isOld ? [body[0], 0, (byte)(body[1] | 0xB0), (byte)(body[6] & 0xF0), 0, 0, body[4], body[5], (byte)(body[6] & 15), .. body[7..]] : body;
+                    Telegram.TryRead(f, out var t);
+                    var (heard, answers) = bus.Hear(t!.AsSent(0x11FA, false));
+                    foreach (var c in answers.Select(a => a.ToFrame(Telegram.Indication)).Prepend(t.AsSent(0x11FA, !heard).ToFrame(Telegram.Confirmation)))
+                        Say(1, service, isOld ? [c[0], c[2], c[4], c[5], c[6], c[7], (byte)(c[3] & 0xF0 | c[8]), .. c[9..]] : c);
+                    break;
+            }
+            return default;
+        }
+
+        public async ValueTask<int> Read(byte[] report, CancellationToken cancel)
+        {
+            var r = await _back.Reader.ReadAsync(cancel);
+            r.CopyTo(report, 0);
+            return r.Length;
+        }
+        public void Dispose() { }
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task An_interface_at_USB_works_in_the_new_form_and_the_old(bool isOld)
+    {
+        var (bus, _) = House();
+        var reports = new FakeReports(bus, isOld);
+        await using (var link = new UsbLink(reports) { Name = "USB" })
+        {
+            await link.Begin(Cancel);
+            Assert.Equal((0x11FA, isOld ? 15 : 55), (link.Address, link.MaxApdu));
+            Assert.Equal([0x0C, 0x1A], (await link.ReadGroup(0x0802, cancel: Cancel))!.Value!);
+            await using var d = new BusDevice(link, 0x1105);
+            Assert.Equal(0x07B0, await d.Descriptor(Cancel));
+            Assert.Equal(100, (await d.Memory(0x4000, 100, null, Cancel)).Length);
+        }
+        // It is left as it was found.
+        Assert.Equal(isOld ? "0102 A91E123456789A" : "0103 F600080134100101", reports.Said[^1]);
+    }
+
+    [Fact]
+    public void Looking_for_interfaces_at_USB_does_no_harm() => Assert.NotNull(UsbInterface.All());
+
+    [Fact]
+    public async Task Usb_bus_monitor_receives_raw_tp1_frames_blocks_sending_and_restores_mode()
+    {
+        var (bus, _) = House();
+        var reports = new FakeReports(bus, isOld: false);
+        var seen = new List<BusmonFrame>();
+        var gotTwo = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using (var link = new UsbLink(reports) { Name = "USB" })
+        {
+            link.Monitored += f => { seen.Add(f); if (seen.Count == 2) gotTwo.TrySetResult(); };
+            await link.Begin(isBusMonitor: true, Cancel);
+            Assert.True(link.IsBusMonitor);
+            Assert.Equal("cEMI", link.Emi);
+            Assert.Equal(0x00FA, link.Manufacturer);
+            Assert.Equal([0x00, 0xFA, 1, 2, 3, 4], link.Serial);
+
+            // Passive bus monitor refuses sending.
+            await Assert.ThrowsAsync<BusException>(() => link.Send(Telegram.ToGroup(Service.GroupValueRead, 0x0801), Cancel));
+
+            // Inject a standard TP1 group write frame + 1-byte ACK (0xCC).
+            byte[] tp1 = [0xBC, 0x11, 0x05, 0x08, 0x01, 0xE1, 0x00, 0x81, 0x00];
+            byte xor = 0;
+            for (var i = 0; i < tp1.Length - 1; i++) xor ^= tp1[i];
+            tp1[^1] = (byte)~xor;
+            reports.Inject(1, 3, [0x2B, 0x07, 0x03, 0x01, 0x00, 0x04, 0x02, 0x10, 0x20, .. tp1]);
+            reports.Inject(1, 3, [0x2B, 0x07, 0x03, 0x01, 0x01, 0x04, 0x02, 0x10, 0x25, 0xCC]);
+
+            await gotTwo.Task.WaitAsync(TimeSpan.FromSeconds(2), Cancel);
+        }
+
+        // Restores Data Link Layer mode (0) on close.
+        Assert.Equal("0103 F600080134100100", reports.Said[^1]);
+        Assert.Equal(2, seen.Count);
+        Assert.True(seen[0].IsChecksumValid);
+        Assert.Equal(0x1105, seen[0].Telegram!.Source);
+        Assert.Equal(0x0801, seen[0].Telegram!.Destination);
+        Assert.Equal(BusmonAck.Ack, seen[1].Ack);
+
+        // BusRecord XML round-trip for L_Busmon.ind frames.
+        var file = Path.Combine(Path.GetTempPath(), $"busmon-{Guid.NewGuid():N}.xml");
+        try
+        {
+            var now = DateTime.Now;
+            BusRecord.Save(file, [Heard.FromMonitor(1, now, seen[0]), Heard.FromMonitor(2, now.AddMilliseconds(5), seen[1])]);
+            var loaded = BusRecord.Load(file);
+            Assert.Equal(2, loaded.Count);
+            Assert.NotNull(loaded[0].Monitor);
+            Assert.Equal(0x1105, loaded[0].Monitor!.Telegram!.Source);
+            Assert.Equal(BusmonAck.Ack, loaded[1].Monitor!.Ack);
+        }
+        finally { if (File.Exists(file)) File.Delete(file); }
+    }
+
+    [Fact]
+    public async Task Usb_local_address_can_be_changed_over_cemi()
+    {
+        var (bus, _) = House();
+        var reports = new FakeReports(bus, isOld: false);
+        await using var link = new UsbLink(reports) { Name = "USB" };
+        await link.Begin(Cancel);
+        Assert.Equal(0x11FA, link.Address);
+        await link.SetLocalAddress(0x1205, Cancel);
+        Assert.Equal(0x1205, link.Address);
+        Assert.Contains("0103 F600000139100112", reports.Said);
+        Assert.Contains("0103 F60000013A100105", reports.Said);
+    }
+
+    // ------------------------------------------------------------ loading
+
+    /// <summary>The older ones are told in their memory what to do, and not in properties.</summary>
+    [Fact]
+    public async Task Devices_are_loaded_through_their_memory()
+    {
+        var device = new VirtualDevice(0x1105) { Mask = 0x0701 };
+        await using var link = new VirtualLink(new VirtualBus { Devices = { device } });
+        await using var d = new BusDevice(link, 0x1105);
+        var loader = new Loader(d, new(0x0701) { IsMemoryMapped = true });
+        byte[] data = [.. Enumerable.Range(1, 40).Select(i => (byte)i)];
+        var told = new List<LoadProgress>();
+        await loader.Run(
+        [
+            new ConnectStep(), new MachineStep(3, LoadEvent.Unload, []), new MachineStep(3, LoadEvent.Load, []),
+            new MachineStep(3, LoadEvent.Additional, [0, 0x40, 0, 0, 40, 0xFF, 3, 0x80]), new MemoryStep(null, 0x4000, data, true, "the program"),
+            new MachineStep(3, LoadEvent.Completed, []) { Name = "the program" }, new RestartStep(),
+            // That was for another kind of device.
+            new MachineStep(4, LoadEvent.Load, []),
+        ], new Telling(told), Cancel);
+        Assert.Equal((1, 0), (device.Memory[0xB6EA + 2], device.Memory[0xB6EA + 3]));
+        Assert.Equal(data, device.Memory.AsSpan(0x4000, 40));
+        Assert.Equal((1, "Done"), (device.Restarts, told[^1].Text));
+        Assert.Equal(told.Select(p => p.Percent).Order(), told.Select(p => p.Percent));
+
+        device.Memory[0x4005] = 0xEE;
+        var difference = Assert.Single(await loader.Compare([new("the program", null, 0, 0x4000, data), new("the rest", null, 0, 0x4100, new byte[4])], cancel: Cancel));
+        Assert.Equal(("the program", 5), (difference.Part.Name, difference.Places.Single()));
+
+        // A program for another kind of device does not get in.
+        var other = new Loader(d, new(0x0705));
+        Assert.Contains("it is another device", (await Assert.ThrowsAsync<BusException>(() => other.Run([new ConnectStep(), new MachineStep(1, LoadEvent.Unload, [])], cancel: Cancel))).Message);
+        Assert.False(other.HasBegun);
+    }
+
+    /// <summary>Some need long to complete what they got. The specification lets them have 30 seconds.</summary>
+    [Fact]
+    public async Task A_device_that_needs_time_gets_it()
+    {
+        var device = new VirtualDevice(0x1105).Empty(0, 0xFA, 1, 2, 3, 4);
+        await using var link = new VirtualLink(new VirtualBus { Devices = { device } });
+        await using var d = new BusDevice(link, 0x1105);
+        var loader = new Loader(d, new(0x07B0));
+        await loader.Run([new ConnectStep(), new MachineStep(1, LoadEvent.Unload, []), new MachineStep(1, LoadEvent.Load, [])], cancel: Cancel);
+        device.Slowness = 3500;
+        await loader.Run([new MachineStep(1, LoadEvent.Completed, [])], cancel: Cancel);
+        Assert.Equal(1, device.Properties[(1, 5)].Data[0]);
+    }
+
+    private sealed class Telling(List<LoadProgress> to) : IProgress<LoadProgress> { public void Report(LoadProgress p) => to.Add(p); }
+
+    // ------------------------------------------------------------ with the virtual bus of tiny-knx-go
+
+    /// <summary>
+    /// Asks a virtual bus that runs beside, or an interface: SIXSEVEN_BUS is its address, SIXSEVEN_BUS_PASSWORD its password, SIXSEVEN_BUS_CODE
+    /// the code of the interface, SIXSEVEN_BUS_TCP=1 asks over TCP, SIXSEVEN_BUS_LINE is the line to look through (1.1 when not given).
+    /// </summary>
+    [Fact]
+    public async Task It_gets_on_with_a_virtual_bus_of_another_make()
+    {
+        var at = Environment.GetEnvironmentVariable("SIXSEVEN_BUS");
+        Assert.SkipWhen(string.IsNullOrEmpty(at), "SIXSEVEN_BUS is not set.");
+        var say = TestContext.Current.TestOutputHelper!;
+        var (host, port) = (at!.Split(':')[0], int.Parse(at.Split(':')[1]));
+        var about = await IpInterface.Describe(new(System.Net.IPAddress.Parse(host), port), Cancel);
+        say.WriteLine($"{about}\n{string.Join(" ", about!.Families)} tunnels {string.Join(" ", about.Tunnels)}");
+        await using var link = await TunnelLink.Open(new(host, port)
+        {
+            Password = Environment.GetEnvironmentVariable("SIXSEVEN_BUS_PASSWORD"), Code = Environment.GetEnvironmentVariable("SIXSEVEN_BUS_CODE"),
+            IsTcp = Environment.GetEnvironmentVariable("SIXSEVEN_BUS_TCP") == "1",
+        }, Cancel);
+        say.WriteLine($"{link.Name} {KnxAddress.Individual(link.Address)}");
+        var line = (Environment.GetEnvironmentVariable("SIXSEVEN_BUS_LINE") ?? "1.1").Split('.');
+        var found = await link.Scan(BusNetwork.Line(int.Parse(line[0]), int.Parse(line[1])), cancel: Cancel);
+        foreach (var f in found)
+        {
+            say.WriteLine($"{KnxAddress.Individual(f.Address)} {f.Mask:X4} {f.Error}");
+            await using var d = new BusDevice(link, f.Address);
+            var objects = await d.Objects(Cancel);
+            say.WriteLine($"  objects {string.Join(" ", objects)}; serial number {Convert.ToHexString(await d.Property(0, 11, cancel: Cancel))}");
+            for (byte i = 0; await d.Describe(0, 0, i, Cancel) is { } p; i++) say.WriteLine($"  {p}");
+        }
+        Assert.NotEmpty(found);
+    }
+
+    /// <summary>
+    /// Asks the devices of a line through the routers of the network. SIXSEVEN_ROUTING is the line and the address to send with,
+    /// like 1.4 1.4.240; SIXSEVEN_ROUTING_LOCAL the address of this computer in the network, where it has several.
+    /// </summary>
+    [Fact]
+    public async Task It_gets_on_with_the_routers_of_a_network()
+    {
+        var what = Environment.GetEnvironmentVariable("SIXSEVEN_ROUTING")?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Assert.SkipWhen(what is not { Length: 2 }, "SIXSEVEN_ROUTING is not set.");
+        var say = TestContext.Current.TestOutputHelper!;
+        Assert.True(KnxAddress.TryIndividual(what[1], out var own));
+        var line = what[0].Split('.').Select(byte.Parse).ToArray();
+        var local = Environment.GetEnvironmentVariable("SIXSEVEN_ROUTING_LOCAL") is { Length: > 0 } l ? System.Net.IPAddress.Parse(l) : null;
+        await using var link = RoutingLink.Open(own, local: local);
+        var heard = new List<Telegram>();
+        link.Received += t => { lock (heard) heard.Add(t); };
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var found = await link.Scan(BusNetwork.Line(line[0], line[1]), cancel: Cancel);
+        say.WriteLine($"{link.Name}: {found.Count} devices in {watch.Elapsed.TotalSeconds:0.0} s");
+        foreach (var f in found)
+        {
+            await using var d = new BusDevice(link, f.Address);
+            say.WriteLine($"{KnxAddress.Individual(f.Address)} {f.Mask:X4} {f.Error} serial number {Convert.ToHexString(await d.Property(0, 11, cancel: Cancel))}");
+        }
+        lock (heard)
+        {
+            say.WriteLine($"{heard.Count} telegrams heard, {heard.Count(t => !t.IsOwn)} of others");
+            foreach (var t in heard.Where(t => !t.IsOwn).Take(20)) say.WriteLine($"  {t}");
+        }
+        Assert.NotEmpty(found);
+    }
+
+    /// <summary>A session decides by that what an agent may send, so every telegram that is not known to be harmless has to count as a change.</summary>
+    [Fact]
+    public void It_is_known_what_a_telegram_does()
+    {
+        for (var code = 0; code < 0x400; code++)
+            foreach (var isGroup in new[] { false, true })
+                foreach (var kind in new[] { 0, 0x40 })
+                {
+                    var t = new Telegram { Destination = 0x1105, IsGroup = isGroup, Content = [(byte)(kind | code >> 8), (byte)code, 0, 0] };
+                    var wanted = Reading.IsOnly(t) ? TelegramEffect.Reads
+                        : t.Service == Service.Secure ? TelegramEffect.Hidden
+                        : isGroup && t.Service is Service.GroupValueWrite or Service.GroupValueResponse && isGroup ? TelegramEffect.Writes : TelegramEffect.Changes;
+                    Assert.True(wanted == t.Effect, $"{t.Service} {code:X3}, group {isGroup}: {t.Effect}");
+                }
+        foreach (var kind in new[] { TransportKind.Connect, TransportKind.Disconnect, TransportKind.Ack, TransportKind.Nak }) Assert.Equal(TelegramEffect.Reads, Telegram.Control(0x1105, kind).Effect);
+    }
+}

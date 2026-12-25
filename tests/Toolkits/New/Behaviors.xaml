@@ -1,0 +1,24 @@
+<UserControl x:Class="NewToolkits.Behaviors" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:b="http://schemas.microsoft.com/xaml/behaviors">
+    <StackPanel Margin="8" Width="320">
+        <TextBlock x:Name="Said" Text="nothing yet" />
+        <Button x:Name="Teller" Content="Say it">
+            <b:Interaction.Triggers>
+                <b:EventTrigger EventName="Click">
+                    <b:ChangePropertyAction TargetName="Said" PropertyName="Text" Value="said" />
+                    <b:InvokeCommandAction Command="{Binding Raise}" CommandParameter="2" />
+                </b:EventTrigger>
+            </b:Interaction.Triggers>
+        </Button>
+        <TextBlock x:Name="Number" Text="{Binding Count}" />
+        <TextBlock x:Name="Much" Text="few">
+            <b:Interaction.Triggers>
+                <b:DataTrigger Binding="{Binding Count}" Comparison="GreaterThan" Value="4">
+                    <b:ChangePropertyAction PropertyName="Text" Value="many" />
+                </b:DataTrigger>
+            </b:Interaction.Triggers>
+        </TextBlock>
+        <Border x:Name="Moved" Background="LightSteelBlue" Width="80" Height="30">
+            <b:Interaction.Behaviors><b:MouseDragElementBehavior ConstrainToParentBounds="True" /></b:Interaction.Behaviors>
+        </Border>
+    </StackPanel>
+</UserControl>

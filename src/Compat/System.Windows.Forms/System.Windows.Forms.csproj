@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The part of Windows Forms that apps with panels of WPF use too. The controls are made of elements of WPF, so they
+       are there wherever WPF is, in the console too. Small on purpose: no native controls, no messages. -->
+  <PropertyGroup>
+    <AssemblyVersion>10.0.0.0</AssemblyVersion>
+    <RootNamespace>System.Windows.Forms</RootNamespace>
+    <!-- Its makers say that System.Drawing is for Windows only. Here it has our own way to draw below it. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="WindowsFormsIntegration" />
+    <PackageReference Include="System.Drawing.Common" />
+    <ProjectReference Include="../Drawing/Drawing.csproj" />
+    <ProjectReference Include="../../Presentation/WindowsBase/WindowsBase.csproj" />
+    <ProjectReference Include="../../Presentation/PresentationCore/PresentationCore.csproj" />
+    <ProjectReference Include="../../Presentation/PresentationFramework/PresentationFramework.csproj" />
+    <ProjectReference Include="../../Presentation/ReachFramework/ReachFramework.csproj" />
+    <ProjectReference Include="../../Presentation/System.Printing/System.Printing.csproj" />
+  </ItemGroup>
+</Project>

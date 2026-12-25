@@ -1,0 +1,40 @@
+<Project>
+  <!--
+    Builds a demo app of KNX Association from its own sources, as they are. The sources are under their
+    copyright and not part of this repository: unpack a demo into artifacts/demos/<name> first.
+  -->
+  <PropertyGroup>
+    <Demo>$(MSBuildThisFileDirectory)../artifacts/demos/$(DemoName)/</Demo>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <EnableDefaultXamlItems>false</EnableDefaultXamlItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>8.0</LangVersion>
+    <NoWarn>$(NoWarn);CS0612;CS0618;CS1701;CS1702;CS8632</NoWarn>
+    <EtsAppFolder>$(MSBuildThisFileDirectory)../artifacts/apps/$(DemoName)/</EtsAppFolder>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(Demo)')">
+    <Compile Include="$(Demo)**/*.cs" Exclude="$(Demo)obj/**;$(Demo)bin/**" Link="%(RecursiveDir)%(Filename)%(Extension)" />
+    <Page Include="$(Demo)**/*.xaml" Link="%(RecursiveDir)%(Filename)%(Extension)" />
+    <Resource Include="$(Demo)View/*.png" Link="View/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(Demo)**/*.resx" />
+    <!-- The name that ResourceManager asks for: folders and file with dots between. -->
+    <EmbeddedResource Update="@(EmbeddedResource)"><LogicalName>$(RootNamespace).$([System.String]::Copy("%(RecursiveDir)").Replace("\", ".").Replace("/", "."))%(Filename).resources</LogicalName></EmbeddedResource>
+    <EtsAppFile Include="$(Demo)**/AddInManifest.xml;$(Demo)**/images/*.*;$(Demo)**/Help/*.*" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/Sdk/Knx.Ets.Sdk.AddIns.AddInViews/Knx.Ets.Sdk.AddIns.AddInViews.csproj" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/Compat/System.AddIn/System.AddIn.csproj" />
+    <PackageReference Include="System.Drawing.Common" />
+  </ItemGroup>
+  <Target Name="NoDemo" BeforeTargets="PrepareForBuild" Condition="!Exists('$(Demo)')">
+    <Error Text="The sources of the demo are missing: unpack them into artifacts/demos/$(DemoName)." />
+  </Target>
+  <!-- What an .etsapp file holds, unpacked. -->
+  <Target Name="MakeEtsApp" AfterTargets="Build">
+    <Copy SourceFiles="$(TargetPath);$(TargetDir)$(TargetName).pdb" DestinationFolder="$(EtsAppFolder)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(EtsAppFile)" DestinationFolder="$(EtsAppFolder)%(RecursiveDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <Import Project="$(MSBuildThisFileDirectory)../src/Presentation/Wpf.targets" />
+</Project>

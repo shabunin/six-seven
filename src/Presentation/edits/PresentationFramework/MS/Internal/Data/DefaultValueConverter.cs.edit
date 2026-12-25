@@ -1,0 +1,5 @@
+<<<<<<< a text may be the address of a picture in the library of an app
+                            value = _typeConverter.ConvertFrom(ctx, culture, o);
+=======
+                            value = Portable.Copies.AreNone ? _typeConverter.ConvertFrom(ctx, culture, o) : Portable.Pages.Convert(destinationType, targetElement, () => _typeConverter.ConvertFrom(ctx, culture, o));
+>>>>>>>

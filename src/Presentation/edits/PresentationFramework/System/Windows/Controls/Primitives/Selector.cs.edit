@@ -1,0 +1,29 @@
+<<<<<<< A program may make its page anew as soon as it hears of a choice. New items that come meanwhile must not end the change that is still going on.
+                SelectionChange.Begin();
+                try
+                {
+                    // Things could have been added to _selectedItems before the containers were generated, so now push
+=======
+                bool isWithin = SelectionChange.IsActive;
+                if (!isWithin) SelectionChange.Begin();
+                try
+                {
+                    // Things could have been added to _selectedItems before the containers were generated, so now push
+>>>>>>>
+<<<<<<< The same.
+                        ItemSetIsSelected(_selectedItems[i], true);
+                    }
+                }
+                finally
+                {
+                    SelectionChange.Cancel();
+                }
+=======
+                        ItemSetIsSelected(_selectedItems[i], true);
+                    }
+                }
+                finally
+                {
+                    if (!isWithin) SelectionChange.Cancel();
+                }
+>>>>>>>

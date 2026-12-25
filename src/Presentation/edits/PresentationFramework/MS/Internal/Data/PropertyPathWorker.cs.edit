@@ -1,0 +1,5 @@
+<<<<<<< a type in the text of a path may be another one in each app
+            bool cacheAccessor = !PropertyPath.IsParameterIndex(SVI[k].name, out index);
+=======
+            bool cacheAccessor = !PropertyPath.IsParameterIndex(SVI[k].name, out index) && (Portable.Copies.AreNone || !PropertyPath.IsPropertyReference(SVI[k].name));
+>>>>>>>

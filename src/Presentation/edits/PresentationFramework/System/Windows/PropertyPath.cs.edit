@@ -1,0 +1,7 @@
+<<<<<<< the types of each app are its own
+            var wpfSharedSchemaContext = XamlReader.BamlSharedSchemaContext;
+            Type type = wpfSharedSchemaContext.ResolvePrefixedNameWithAdditionalWpfSemantics(name, hostElement);
+            return type;
+=======
+            return Portable.Pages.Named(name, hostElement);
+>>>>>>>

@@ -1,0 +1,28 @@
+<<<<<<< .NET knows how each system opens an address
+                    UnsafeNativeMethods.ShellExecute(new HandleRef(null, IntPtr.Zero), /*hwnd*/
+                                                      null, /*operation*/
+                                                      BindUriHelper.UriToString(destinationUri), /*file*/
+                                                      null, /*parameters*/
+                                                      null, /*directory*/
+                                                      0); /*nShowCmd*/
+=======
+                    ShellExecuteDefaultBrowser(destinationUri);
+>>>>>>>
+<<<<<<<
+            UnsafeNativeMethods.ShellExecuteInfo sei = new UnsafeNativeMethods.ShellExecuteInfo();
+=======
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(BindUriHelper.UriToString(uri)) { UseShellExecute = true });
+                return;
+            }
+            catch (System.ComponentModel.Win32Exception e)
+            {
+                throw new InvalidOperationException(SR.FailToLaunchDefaultBrowser, e);
+            }
+        }
+
+        private static void AsWindowsDoes(Uri uri)
+        {
+            UnsafeNativeMethods.ShellExecuteInfo sei = new UnsafeNativeMethods.ShellExecuteInfo();
+>>>>>>>

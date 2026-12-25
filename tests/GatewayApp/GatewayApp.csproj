@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    An app for a made-up DALI gateway, as one would write it for ETS: its product is in tests/SixSeven.Sdk.Tests/GatewaySample.cs,
+    and the gateway on the bus in VirtualGateway.cs beside it. The tests pack it into an .etsapp file, with its second library.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="../../src/Sdk/Knx.Ets.Sdk.AddIns.AddInViews/Knx.Ets.Sdk.AddIns.AddInViews.csproj" />
+    <ProjectReference Include="../../src/Compat/System.AddIn/System.AddIn.csproj" />
+    <ProjectReference Include="../../src/Compat/System.Windows.Forms/System.Windows.Forms.csproj" />
+    <ProjectReference Include="../GatewayParts/GatewayParts.csproj" />
+    <!-- The signs of its window of Windows Forms: a list of pictures as Windows Forms writes it, with signs of our own. -->
+    <EmbeddedResource Include="../SixSeven.Toolkits.Tests/Signs/signs-32-16.resources" LogicalName="GatewayApp.GroupsWindow.resources" />
+  </ItemGroup>
+  <Import Project="../../src/Presentation/Wpf.targets" />
+</Project>

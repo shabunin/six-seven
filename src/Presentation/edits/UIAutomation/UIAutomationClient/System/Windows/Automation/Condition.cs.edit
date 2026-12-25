@@ -1,0 +1,57 @@
+<<<<<<< A handle to the condition itself, not to a copy in memory that Windows can read.
+            Marshal.FreeCoTaskMem(handle);
+            return true;
+=======
+            GCHandle.FromIntPtr(handle).Free();
+            return true;
+>>>>>>>
+<<<<<<<
+        internal static SafeConditionMemoryHandle AllocateConditionHandle<T>(T uiaCondition)
+            where T : struct
+        {
+            // Allocate SafeHandle first to avoid failure later.
+            SafeConditionMemoryHandle sh = new SafeConditionMemoryHandle();
+            int size = Marshal.SizeOf(uiaCondition);
+
+            try { }
+            finally
+            {
+                IntPtr mem = Marshal.AllocCoTaskMem(size);
+                sh.SetHandle(mem);
+            }
+            Marshal.StructureToPtr(uiaCondition, sh.handle, false);
+            return sh;
+        }
+=======
+        internal static SafeConditionMemoryHandle Of(Condition condition)
+        {
+            SafeConditionMemoryHandle sh = new SafeConditionMemoryHandle();
+            sh.SetHandle(GCHandle.ToIntPtr(GCHandle.Alloc(condition, GCHandleType.Weak)));
+            return sh;
+        }
+>>>>>>>
+<<<<<<<
+            try { }
+            finally
+            {
+                IntPtr mem = Marshal.AllocCoTaskMem(conditions.Length * IntPtr.Size);
+                sh.SetHandle(mem);
+            }
+
+            unsafe
+            {
+                IntPtr* pdata = (IntPtr*)sh.handle;
+                for (int i = 0; i < conditions.Length; i++)
+                {
+                    *pdata++ = conditions[i]._safeHandle.handle;
+                }
+            }
+            return sh;
+=======
+            return sh; // The condition knows its parts.
+>>>>>>>
+<<<<<<<
+            _safeHandle = SafeConditionMemoryHandle.AllocateConditionHandle(uiaCondition);
+=======
+            _safeHandle = SafeConditionMemoryHandle.Of(this);
+>>>>>>>

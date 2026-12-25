@@ -1,0 +1,21 @@
+<<<<<<< the same address may be in the libraries of two apps
+        private static void AddToCache(Uri uri, object obj, Hashtable table)
+        {
+=======
+        private static void AddToCache(Uri address, object obj, Hashtable table)
+        {
+            object uri = Portable.Copies.Key(address);
+>>>>>>>
+<<<<<<< the same
+        private static void RemoveFromCache(Uri uri, Hashtable table)
+        {
+=======
+        private static void RemoveFromCache(Uri address, Hashtable table)
+        {
+            object uri = Portable.Copies.Key(address);
+>>>>>>>
+<<<<<<< the same
+                return table[uri];
+=======
+                return table[Portable.Copies.Key(uri)];
+>>>>>>>

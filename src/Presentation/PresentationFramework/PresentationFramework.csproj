@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <WpfProject>PresentationFramework/PresentationFramework.csproj</WpfProject>
+    <WpfStrings>Resources/Strings.resx</WpfStrings>
+    <WpfStringsClass>System.Windows.SR</WpfStringsClass>
+    <WpfNatives>../WindowsBase/Native;../PresentationCore/Native</WpfNatives>
+    <DefineConstants>$(DefineConstants);FRAMEWORK_NATIVEMETHODS;COMMONDPS;PRESENTATIONFRAMEWORK_ONLY;PRESENTATIONFRAMEWORK;RIBBON_IN_FRAMEWORK</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(WpfSources)PresentationFramework/Resources/win32res/split.cur" LogicalName="split.cur" WithCulture="false" Type="Non-Resx" />
+    <EmbeddedResource Include="$(WpfSources)PresentationFramework/Resources/win32res/splitopen.cur" LogicalName="splitopen.cur" WithCulture="false" Type="Non-Resx" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Platform/Platform.csproj" />
+    <ProjectReference Include="../Accessibility/Accessibility.csproj" />
+    <ProjectReference Include="../DirectWriteForwarder/DirectWriteForwarder.csproj" />
+    <ProjectReference Include="../System.Xaml/System.Xaml.csproj" />
+    <ProjectReference Include="../WindowsBase/WindowsBase.csproj" />
+    <ProjectReference Include="../UIAutomationTypes/UIAutomationTypes.csproj" />
+    <ProjectReference Include="../UIAutomationProvider/UIAutomationProvider.csproj" />
+    <ProjectReference Include="../PresentationCore/PresentationCore.csproj" />
+    <ProjectReference Include="../System.Printing/System.Printing.csproj" />
+    <ProjectReference Include="../ReachFramework/ReachFramework.csproj" />
+    <ProjectReference Include="../Cycles/PresentationUI.ForFramework/PresentationUI.ForFramework.csproj" Private="false" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Configuration.ConfigurationManager" />
+    <ProjectReference Include="../../Compat/System.Windows.Extensions/System.Windows.Extensions.csproj" />
+    <PackageReference Include="System.IO.Packaging" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/Registry.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,10 @@
+<Project>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup>
+    <DemoName>DcaApp</DemoName>
+    <RootNamespace>Knx.Sdk.Demos.DcaApp</RootNamespace>
+    <AssemblyName>Knx.Sdk.Demos.DcaApp</AssemblyName>
+  </PropertyGroup>
+  <Import Project="../Demo.targets" />
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+</Project>

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- .NET has dropped this library. Of it apps need the attribute that says which class is the app. -->
+  <PropertyGroup>
+    <AssemblyVersion>10.0.0.0</AssemblyVersion>
+    <RootNamespace>System.AddIn</RootNamespace>
+  </PropertyGroup>
+</Project>

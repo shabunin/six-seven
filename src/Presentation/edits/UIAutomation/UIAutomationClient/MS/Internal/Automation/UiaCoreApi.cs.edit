@@ -1,0 +1,22 @@
+<<<<<<< Our functions read the request itself.
+        private class UiaMiniCacheRequest
+        {
+=======
+        internal class UiaMiniCacheRequest
+        {
+            internal readonly UiaCacheRequest Whole;
+>>>>>>>
+<<<<<<<
+                _pCondition = conditionPtr;
+                _scope = cr._scope;
+=======
+                Whole = cr;
+                _pCondition = conditionPtr;
+                _scope = cr._scope;
+>>>>>>>
+<<<<<<< An event comes as what it is.
+            UiaEventArgs args = Marshal.PtrToStructure<UiaEventArgs>(argsAddr);
+=======
+            if (GCHandle.FromIntPtr(argsAddr).Target is AutomationEventArgs given) return given;
+            UiaEventArgs args = Marshal.PtrToStructure<UiaEventArgs>(argsAddr);
+>>>>>>>

@@ -1,0 +1,40 @@
+<<<<<<< where a point of the screen is a cell of a terminal, nothing may lie between two of them
+                        new FrameworkPropertyMetadata(
+                            false,
+                            FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsMeasure,
+                            new PropertyChangedCallback(OnUseLayoutRoundingChanged)
+                            ));
+=======
+                        new FrameworkPropertyMetadata(
+                            Portable.Windows.Cells.On,
+                            FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsMeasure,
+                            new PropertyChangedCallback(OnUseLayoutRoundingChanged)
+                            ));
+>>>>>>>
+<<<<<<<
+            bool newValue = (bool)e.NewValue;
+            fe.SetFlags(newValue, VisualFlags.UseLayoutRounding);
+=======
+            bool newValue = (bool)e.NewValue || Portable.Windows.Cells.On;
+            fe.SetFlags(newValue, VisualFlags.UseLayoutRounding);
+>>>>>>>
+<<<<<<<
+            // Initialize the _styleCache to the default value for StyleProperty.
+            // If the default value is non-null then wire it to the current instance.
+            PropertyMetadata metadata = StyleProperty.GetMetadata(DependencyObjectType);
+=======
+            if (Portable.Windows.Cells.On) SetFlags(true, VisualFlags.UseLayoutRounding);
+
+            // Initialize the _styleCache to the default value for StyleProperty.
+            // If the default value is non-null then wire it to the current instance.
+            PropertyMetadata metadata = StyleProperty.GetMetadata(DependencyObjectType);
+>>>>>>>
+<<<<<<< all letters of a terminal have one size, and elements have a rule of their own for it
+        private static object CoerceFontSize(DependencyObject o, object value)
+        {
+=======
+        private static object CoerceFontSize(DependencyObject o, object value)
+        {
+            if (Portable.Windows.Cells.On) return Portable.Windows.Cells.FontSize;
+
+>>>>>>>

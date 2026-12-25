@@ -1,0 +1,32 @@
+<UserControl x:Class="SixSeven.Host.SearchView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SixSeven.Host"
+             xmlns:e="clr-namespace:WorkBench.Extended;assembly=WorkBench.Extended">
+  <DockPanel Background="{DynamicResource Theme.FormPage}">
+    <e:Band Kind="Strap" DockPanel.Dock="Top" Padding="8,5"><DockPanel>
+      <ComboBox x:Name="Scope" VerticalContentAlignment="Center" VerticalAlignment="Center" DockPanel.Dock="Right" MinWidth="{e:Size 144}" Margin="7,0,0,0" SelectedIndex="0" SelectionChanged="ScopeChanged">
+        <ComboBoxItem Content="All objects" />
+        <ComboBoxItem Content="Devices" />
+        <ComboBoxItem Content="Group addresses" />
+        <ComboBoxItem Content="Needs review" />
+        <ComboBoxItem Content="Pending download" />
+      </ComboBox>
+      <e:SearchBox x:Name="Query" Hint="Search the project by address, name, room, order number or datapoint type" MinHeight="{e:Size 28}" TextChanged="QueryChanged" KeyDown="KeyPressed"
+               ToolTip="Several words find what has all of them" />
+    </DockPanel></e:Band>
+    <e:Band Kind="Status" DockPanel.Dock="Bottom" Padding="8,5"><DockPanel>
+      <e:PushButton x:Name="VisitButton" DockPanel.Dock="Right" Content="Go to object" Click="VisitClick" IsEnabled="False" />
+      <TextBlock x:Name="Found" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </DockPanel></e:Band>
+    <e:TableGrid x:Name="Results" RowHeight="{DynamicResource Theme.HeadHeight}"
+              PreviewKeyDown="KeyPressed" MouseDoubleClick="VisitRow" SelectionChanged="ResultChosen">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="Address" Binding="{Binding Address}" Width="{e:Size 85}" />
+        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="1.4*" />
+        <DataGridTextColumn Header="Details" Binding="{Binding Detail}" Width="1.6*" />
+        <DataGridTextColumn Header="Project state" Binding="{Binding State}" Width="1.2*" />
+      </DataGrid.Columns>
+    </e:TableGrid>
+  </DockPanel>
+</UserControl>

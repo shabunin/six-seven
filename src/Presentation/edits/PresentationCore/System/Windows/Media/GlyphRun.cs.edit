@@ -1,0 +1,6 @@
+<<<<<<< 0 is as designed, 1 is in whole pixels, with DirectWrite as here
+            command.DWriteTextMeasuringMethod = (UInt16)DWriteTypeConverter.
+                                                        Convert(_textFormattingMode);
+=======
+            command.DWriteTextMeasuringMethod = (UInt16)_textFormattingMode;
+>>>>>>>

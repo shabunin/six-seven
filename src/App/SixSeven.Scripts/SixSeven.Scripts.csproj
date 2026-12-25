@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Scripts without a window: from the command line, and for AI agents as a server for the Model Context Protocol. The
+    package for that protocol is only here, so that nothing else has to bring what it needs.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Scripting/SixSeven.Scripting/SixSeven.Scripting.csproj" />
+    <PackageReference Include="ModelContextProtocol.Core" />
+    <Content Include="licenses/*.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="describe.js;Guide.md;Apps.md" LogicalName="%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="SixSeven.Scripts.Tests" />
+    <InternalsVisibleTo Include="SixSeven.Host.Tests" />
+    <InternalsVisibleTo Include="SixSeven.Terminal.Tests" />
+    <Using Include="SixSeven.Scripting" />
+  </ItemGroup>
+</Project>

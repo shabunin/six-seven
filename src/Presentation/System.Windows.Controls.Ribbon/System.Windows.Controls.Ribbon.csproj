@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <WpfProject>System.Windows.Controls.Ribbon/System.Windows.Controls.Ribbon.csproj</WpfProject>
+    <WpfStrings>Resources/Strings.resx</WpfStrings>
+    <WpfStringsClass>Microsoft.Windows.Controls.SR</WpfStringsClass>
+    <WpfNatives>../WindowsBase/Native</WpfNatives>
+    <WpfMarkup>true</WpfMarkup>
+    <!-- The pictures go where the markup goes, and the tasks of the SDK put them there. -->
+    <WpfPacked>none</WpfPacked>
+    <DefineConstants>$(DefineConstants);RIBBON_IN_FRAMEWORK</DefineConstants>
+    <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)../keys/Ecma.snk</AssemblyOriginatorKeyFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Page Include="$(WpfSources)System.Windows.Controls.Ribbon/Themes/Aero.NormalColor.xaml" Link="Themes/Aero.NormalColor.xaml" Generator="MSBuild:Compile" />
+    <Page Include="$(WpfSources)System.Windows.Controls.Ribbon/Themes/AeroLite.NormalColor.xaml" Link="Themes/AeroLite.NormalColor.xaml" Generator="MSBuild:Compile" />
+    <Page Include="$(WpfSources)System.Windows.Controls.Ribbon/Themes/Aero2.NormalColor.xaml" Link="Themes/Aero2.NormalColor.xaml" Generator="MSBuild:Compile" />
+    <Page Include="$(WpfSources)System.Windows.Controls.Ribbon/Themes/Generic.xaml" Link="Themes/Generic.xaml" Generator="MSBuild:Compile" />
+    <Resource Include="$(WpfSources)System.Windows.Controls.Ribbon/Images/DefaultSystemIcon.png" Link="Images/DefaultSystemIcon.png" />
+    <Resource Include="$(WpfSources)System.Windows.Controls.Ribbon/Images/GlassyDefaultSystemIcon.png" Link="Images/GlassyDefaultSystemIcon.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Platform/Platform.csproj" />
+    <ProjectReference Include="../Accessibility/Accessibility.csproj" />
+    <ProjectReference Include="../System.Xaml/System.Xaml.csproj" />
+    <ProjectReference Include="../WindowsBase/WindowsBase.csproj" />
+    <ProjectReference Include="../UIAutomationTypes/UIAutomationTypes.csproj" />
+    <ProjectReference Include="../UIAutomationProvider/UIAutomationProvider.csproj" />
+    <ProjectReference Include="../PresentationCore/PresentationCore.csproj" />
+    <ProjectReference Include="../PresentationFramework/PresentationFramework.csproj" />
+    <ProjectReference Include="../Themes/PresentationFramework.Classic/PresentationFramework.Classic.csproj" />
+  </ItemGroup>
+</Project>

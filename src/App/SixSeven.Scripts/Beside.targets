@@ -1,0 +1,25 @@
+<Project>
+  <!--
+    Puts the scripts beside the program: the editor as an app that is there from the start, and the program for the command
+    line and for AI agents. That one uses the libraries of the main program, so only what is not there yet is copied.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)SixSeven.Scripts.csproj" ReferenceOutputAssembly="false" OutputItemType="ScriptsProgram" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../../Apps/ScriptStudio/ScriptStudio.csproj" ReferenceOutputAssembly="false" OutputItemType="ScriptsApp" />
+  </ItemGroup>
+  <Target Name="IncludeScripts" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolveReferences">
+    <PropertyGroup><_ScriptsFolder>@(ScriptsProgram->'%(RootDir)%(Directory)')</_ScriptsFolder></PropertyGroup>
+    <ItemGroup>
+      <_ScriptsFile Include="$(_ScriptsFolder)*.dll;$(_ScriptsFolder)SixSeven.Script?;$(_ScriptsFolder)SixSeven.Script?.exe;$(_ScriptsFolder)SixSeven.Scripts.*.json" />
+      <_ScriptsFile Remove="@(ReferenceCopyLocalPaths)" MatchOnMetadata="Filename;Extension" MatchOnMetadataOptions="CaseInsensitive" />
+      <!-- A package gets the file that starts the program from the SDK already, and two of them are an error. -->
+      <_ScriptsStart Include="$(_ScriptsFolder)SixSeven.Script?;$(_ScriptsFolder)SixSeven.Script?.exe" />
+      <_ScriptsFile Remove="@(_ScriptsStart)" />
+      <Content Include="@(_ScriptsStart)" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+      <Content Include="@(_ScriptsFile)" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <_ScriptsLicence Include="$(MSBuildThisFileDirectory)licenses/*.txt" />
+      <Content Include="@(_ScriptsLicence)" Link="licenses/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <Content Include="@(ScriptsApp->'%(RootDir)%(Directory)ScriptStudio.etsapp')" Link="apps/ScriptStudio.etsapp" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>

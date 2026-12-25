@@ -1,0 +1,13 @@
+<<<<<<< what a page names is looked for in the libraries of its app
+        private static object Load(System.Xaml.XamlReader xamlReader, IXamlObjectWriterFactory writerFactory,
+            bool skipJournaledProperties, Object rootObject, XamlObjectWriterSettings settings, Uri baseUri)
+        {
+=======
+        private static object Load(System.Xaml.XamlReader xamlReader, IXamlObjectWriterFactory writerFactory,
+            bool skipJournaledProperties, Object rootObject, XamlObjectWriterSettings settings, Uri baseUri) =>
+            Portable.Pages.Read(xamlReader.SchemaContext, () => LoadNow(xamlReader, writerFactory, skipJournaledProperties, rootObject, settings, baseUri));
+
+        private static object LoadNow(System.Xaml.XamlReader xamlReader, IXamlObjectWriterFactory writerFactory,
+            bool skipJournaledProperties, Object rootObject, XamlObjectWriterSettings settings, Uri baseUri)
+        {
+>>>>>>>

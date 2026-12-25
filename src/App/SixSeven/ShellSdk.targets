@@ -1,0 +1,20 @@
+<Project>
+  <!-- Import this file from a built runtime. Reference its assemblies without shipping them in the shell. -->
+  <ItemGroup>
+    <_ShellReference Include="SixSeven.Host;SixSeven.Core;SixSeven.Bus;SixSeven.Platform" />
+    <_ShellReference Include="Knx.Ets.Sdk;Knx.Ets.Common.Resources;Knx.Ets.Common.Types;Knx.Ets.Sdk.AddIns.AddInViews" />
+    <_ShellReference Include="WindowsBase;PresentationCore;PresentationFramework;System.Xaml;System.AddIn" />
+    <Reference Include="@(_ShellReference->'$(MSBuildThisFileDirectory)%(Identity).dll')" Private="false" />
+  </ItemGroup>
+  <Target Name="BuildShellPackage" AfterTargets="Build">
+    <ItemGroup>
+      <_ShellFile Include="$(TargetPath);Shell.xml;AddInManifest.xml;@(ShellContent)" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_ShellStage>$(IntermediateOutputPath)shell/$([System.Guid]::NewGuid())/</_ShellStage>
+    </PropertyGroup>
+    <Copy SourceFiles="@(_ShellFile)" DestinationFolder="$(_ShellStage)" />
+    <ZipDirectory SourceDirectory="$(_ShellStage)" DestinationFile="$(TargetDir)$(AssemblyName).etsapp" Overwrite="true" />
+    <RemoveDir Directories="$(_ShellStage)" />
+  </Target>
+</Project>

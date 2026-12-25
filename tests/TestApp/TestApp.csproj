@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An app as one would write it for ETS. The tests pack it into an .etsapp file. -->
+  <ItemGroup>
+    <ProjectReference Include="../../src/Sdk/Knx.Ets.Sdk.AddIns.AddInViews/Knx.Ets.Sdk.AddIns.AddInViews.csproj" />
+    <ProjectReference Include="../../src/Compat/System.AddIn/System.AddIn.csproj" />
+  </ItemGroup>
+  <Import Project="../../src/Presentation/Wpf.targets" />
+</Project>

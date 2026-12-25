@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Microsoft's is a bridge to the spooler of Windows in C++. This one has the same names and prints with what is in Platform/Printing. -->
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <WarningLevel>4</WarningLevel>
+    <NoWarn>$(NoWarn);CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8625;CS8765;CS8767;CS0067;CS0672</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(WpfSources)Shared/RefAssemblyAttrs.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Platform/Platform.csproj" />
+    <ProjectReference Include="../System.Xaml/System.Xaml.csproj" />
+    <ProjectReference Include="../WindowsBase/WindowsBase.csproj" />
+    <ProjectReference Include="../UIAutomationTypes/UIAutomationTypes.csproj" />
+    <ProjectReference Include="../UIAutomationProvider/UIAutomationProvider.csproj" />
+    <ProjectReference Include="../PresentationCore/PresentationCore.csproj" />
+    <ProjectReference Include="../ReachFramework/ReachFramework.csproj" />
+    <ProjectReference Include="../Cycles/PresentationFramework.ForPrinting/PresentationFramework.ForPrinting.csproj" Private="false" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.IO.Packaging" />
+  </ItemGroup>
+</Project>

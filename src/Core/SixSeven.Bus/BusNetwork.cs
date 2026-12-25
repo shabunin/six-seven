@@ -1,0 +1,310 @@
+using System.Buffers.Binary;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+
+namespace SixSeven.Bus;
+
+/// <summary>A device that has answered. Without a mask it was there, but did not tell what it is.</summary>
+public sealed record FoundDevice(ushort Address, ushort? Mask, string? Error = null);
+
+/// <summary>What is asked of the whole bus, and not of one device.</summary>
+public static class BusNetwork
+{
+    private static readonly TimeSpan GroupTime = TimeSpan.FromMilliseconds(2300);
+
+    /// <summary>Asks for the value of a group address.</summary>
+    /// <returns>The answer, null when nobody has given one.</returns>
+    public static async Task<Telegram?> ReadGroup(this BusLink link, ushort address, int hops = 6, CancellationToken cancel = default)
+    {
+        var answer = new TaskCompletionSource<Telegram>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Hear(Telegram t) { if (!t.IsOwn && t.IsGroupValue && t.Destination == address && t.Service == Service.GroupValueResponse) answer.TrySetResult(t); }
+        link.Received += Hear;
+        try
+        {
+            await link.Send(Hopping(Telegram.ToGroup(Service.GroupValueRead, address), hops), cancel);
+            return await answer.Task.WaitAsync(GroupTime, cancel);
+        }
+        catch (TimeoutException) { return null; }
+        finally { link.Received -= Hear; }
+    }
+
+    public static Telegram Hopping(Telegram t, int hops) => new() { Destination = t.Destination, IsGroup = t.IsGroup, Priority = t.Priority, Hops = (byte)Math.Clamp(hops, 0, 7), Content = t.Content, Who = t.Who };
+
+    /// <summary>Asks everyone, and gathers what is answered in a time.</summary>
+    public static async Task<IReadOnlyList<Telegram>> AskAll(this BusLink link, Telegram question, Func<Telegram, bool> isAnswer, TimeSpan time, bool isOne = false, CancellationToken cancel = default)
+    {
+        var all = new ConcurrentQueue<Telegram>();
+        using var enough = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        void Hear(Telegram t) { if (!t.IsOwn && isAnswer(t)) { all.Enqueue(t); if (isOne) enough.Cancel(); } }
+        link.Received += Hear;
+        try
+        {
+            await link.Send(question, cancel);
+            try { await Task.Delay(time, enough.Token); } catch (OperationCanceledException) { cancel.ThrowIfCancellationRequested(); }
+        }
+        finally { link.Received -= Hear; }
+        return [.. all];
+    }
+
+    /// <summary>The devices whose programming button is pressed. New ones have all the same address: then it is there several times.</summary>
+    /// <param name="hops">How many couplers the question may go through: 0 for the line of the interface only.</param>
+    public static async Task<IReadOnlyList<ushort>> Programming(this BusLink link, CancellationToken cancel = default, byte hops = 6)
+    {
+        var seen = new HashSet<ushort>();
+        return [.. (await link.AskAll(Telegram.ToAll(Service.IndividualAddressRead, hops: hops), t => t.Service == Service.IndividualAddressResponse, TimeSpan.FromSeconds(3), cancel: cancel)).Where(t => seen.Add(t.Source) || !t.IsRepeated).Select(t => t.Source).Order()];
+    }
+
+    /// <summary>The address of a device that was never given one, or that has lost it.</summary>
+    public const ushort NoAddress = 0xFFFF;
+
+    /// <summary>Gives an address to the one device whose programming button is pressed, and waits until it is.</summary>
+    /// <param name="tell">Is told what the user has to do.</param>
+    /// <exception cref="BusException">The address is taken already, or the device does not take it.</exception>
+    public static async Task GiveAddress(this BusLink link, ushort address, Action<string>? tell = null, CancellationToken cancel = default) => await link.GivePressed(address, await link.Pressed(address, tell, cancel), cancel);
+
+    /// <summary>Gives an address to the one device whose programming button is pressed already.</summary>
+    /// <param name="now">The address that it has.</param>
+    /// <exception cref="BusException">The address is taken already, or the device does not take it.</exception>
+    public static async Task GivePressed(this BusLink link, ushort address, ushort now, CancellationToken cancel = default)
+    {
+        if (now != address)
+            await Write(link, now, address, Telegram.ToAll(Service.IndividualAddressWrite, [(byte)(address >> 8), (byte)address]), async () => await link.Programming(cancel) is [var then] ? then : null, cancel);
+    }
+
+    /// <summary>Waits until the programming button of one device is pressed, and of no other.</summary>
+    /// <returns>The address that it has now.</returns>
+    public static async Task<ushort> Pressed(this BusLink link, ushort address, Action<string>? tell = null, CancellationToken cancel = default)
+    {
+        while (true)
+        {
+            tell?.Invoke($"Press the programming button of the device that is to be {KnxAddress.Individual(address)}");
+            var now = await link.Programming(cancel);
+            if (now is [var one]) return one;
+            if (now.Count > 1) tell?.Invoke($"{now.Count} devices are in programming mode, and only one may be");
+        }
+    }
+
+    /// <summary>Gives an address to the device with a serial number; nobody has to press anything.</summary>
+    /// <returns>False when there is no such device, or when it does not know this.</returns>
+    public static async Task<bool> GiveAddress(this BusLink link, ushort address, byte[] serial, CancellationToken cancel = default)
+    {
+        if (await link.BySerialNumber(serial, cancel) is not { } one) return false;
+        // Four bytes are kept for later.
+        if (one != address) await Write(link, one, address, Telegram.ToAll(Service.IndividualAddressSerialNumberWrite, [.. serial, (byte)(address >> 8), (byte)address, 0, 0, 0, 0]), () => link.BySerialNumber(serial, cancel), cancel);
+        return true;
+    }
+
+    /// <summary>
+    /// Gives an address to a device that talks with KNX Data Secure: once that is on, it takes one only with its tool key.
+    /// It is found by its serial number, and the first of the keys that it answers to is used.
+    /// </summary>
+    /// <returns>The key it has answered to, null when it has the address already; and false when there is no such device.</returns>
+    /// <exception cref="BusException">It has none of the keys.</exception>
+    public static async Task<(bool IsThere, byte[]? Key)> GiveAddress(this BusLink link, ushort address, byte[] serial, IReadOnlyList<byte[]> keys, CancellationToken cancel = default)
+    {
+        if (await link.BySerialNumber(serial, cancel) is not { } one) return (false, null);
+        if (one == address) return (true, null);
+        var ring = link.Security ?? new SecurityRing();
+        foreach (var key in keys)
+        {
+            if (!await link.Sync(one, serial, key, ring, cancel)) continue;
+            // It is the same device under both.
+            link.NoteSync(address);
+            var plain = Telegram.ToAll(Service.IndividualAddressSerialNumberWrite, [.. serial, (byte)(address >> 8), (byte)address, 0, 0, 0, 0]);
+            var from = new Telegram { Source = link.Address, IsGroup = true, Priority = plain.Priority, Hops = plain.Hops, Content = plain.Content };
+            await Write(link, one, address, DataSecure.Seal(key, from, ring.NextSequence(), isTool: true), () => link.BySerialNumber(serial, cancel), cancel);
+            return (true, key);
+        }
+        throw new BusException($"The device with the serial number {Convert.ToHexString(serial)} answers neither to the tool key of the project nor to the key of its certificate. If it belongs to another project, it has to be reset to what it was when it was made.");
+    }
+
+    /// <summary>Agrees on the sequence numbers with the device that has a serial number, wherever it is.</summary>
+    /// <returns>False when it does not answer to this key.</returns>
+    private static async Task<bool> Sync(this BusLink link, ushort now, byte[] serial, byte[] key, SecurityRing ring, CancellationToken cancel)
+    {
+        if (link.MaxApdu < 24) throw new BusException("The device is talked to with KNX Data Secure, and that needs long telegrams. The interface takes only short ones, or it is not known what it takes: choose it from those that were found, or another one.");
+        await link.BeforeSync(now, cancel);
+        var challenge = System.Security.Cryptography.RandomNumberGenerator.GetBytes(6);
+        ring.AdvanceOwnSequence(SecurityRing.Now);
+        var question = DataSecure.MakeSyncRequest(key, link.Address, 0, isGroup: true, ring.OwnSequence, challenge, serial);
+        IReadOnlyList<Telegram> answers = [];
+        // It says nothing for a second after it has answered to somebody else, so it is asked more than once.
+        for (var i = 0; i < 3 && answers.Count == 0; i++)
+            answers = await link.AskAll(question, t => t.IsGroup && t.Destination == 0 && DataSecure.TryOpenSyncResponse(key, t, challenge, out _, out _), TimeSpan.FromSeconds(2), isOne: true, cancel);
+        if (answers.Count == 0) return false;
+        link.NoteSync(now);
+        DataSecure.TryOpenSyncResponse(key, answers[0], challenge, out _, out var expected);
+        ring.AdvanceOwnSequence(expected);
+        return true;
+    }
+
+    private static async Task Write(BusLink link, ushort was, ushort address, Telegram write, Func<Task<ushort?>> ask, CancellationToken cancel)
+    {
+        if (address == link.Address) throw new BusException($"{KnxAddress.Individual(address)} is the address of the interface itself.");
+        if (address != NoAddress && await link.Ping(address, cancel) != null) throw new BusException($"There is another device already that has the address {KnxAddress.Individual(address)}.");
+        await link.Send(write, cancel);
+        // It may have to write it down first.
+        for (var i = 0; i < 3; i++) if (await ask() == address) return;
+        throw new BusException($"The device {KnxAddress.Individual(was)} does not take the address {KnxAddress.Individual(address)}.");
+    }
+
+    /// <summary>The address of the device with a serial number.</summary>
+    public static async Task<ushort?> BySerialNumber(this BusLink link, byte[] number, CancellationToken cancel = default) =>
+        (await link.AskAll(Telegram.ToAll(Service.IndividualAddressSerialNumberRead, number), t => t.Service == Service.IndividualAddressSerialNumberResponse && t.Data.StartsWith(number), TimeSpan.FromSeconds(3), true, cancel)).FirstOrDefault()?.Source;
+
+    /// <summary>The parameter of those devices in the network that it fits.</summary>
+    public static async Task<IReadOnlyList<(ushort From, byte[] Data)>> NetworkParameter(this BusLink link, bool isSystem, int hops, TimeSpan time, ushort kind, byte id, byte[] test, CancellationToken cancel = default)
+    {
+        // The newer one has 12 bits for the property.
+        byte[] about = isSystem ? [(byte)(kind >> 8), (byte)kind, (byte)(id >> 4), (byte)(id << 4)] : [(byte)(kind >> 8), (byte)kind, id];
+        var answer = isSystem ? Service.SystemNetworkParameterResponse : Service.NetworkParameterResponse;
+        var question = Telegram.ToAll(isSystem ? Service.SystemNetworkParameterRead : Service.NetworkParameterRead, [.. about, .. test], (byte)Math.Clamp(hops, 0, 7));
+        return [.. (await link.AskAll(question, t => t.Service == answer && t.Data.StartsWith(about), time, cancel: cancel)).Select(t => (t.Source, t.Data[about.Length..].ToArray()))];
+    }
+
+    /// <summary>Encodes a KNX domain address big-endian as 2 bytes (PL110) or 6 bytes (RF).</summary>
+    public static byte[] DomainBytes(ulong domainAddress, bool isRf)
+    {
+        if (!isRf) return [(byte)(domainAddress >> 8), (byte)domainAddress];
+        var b = new byte[6];
+        for (var i = 0; i < 6; i++) b[i] = (byte)(domainAddress >> ((5 - i) * 8));
+        return b;
+    }
+
+    /// <summary>
+    /// Scans PL110 (2-byte domain) or RF (6-byte domain) devices matching <paramref name="domainAddress"/>
+    /// in [<paramref name="startAddress"/> .. <paramref name="endAddress"/>] via A_DomainAddressSelective_Read (0x3E3).
+    /// </summary>
+    public static async Task<IReadOnlyList<ushort>> DomainAddressScan(
+        this BusLink link,
+        ulong domainAddress,
+        bool isRf,
+        ushort startAddress = 0,
+        ushort endAddress = 0xFFFF,
+        Action<ushort>? found = null,
+        IProgress<int>? progress = null,
+        TimeSpan? window = null,
+        CancellationToken cancel = default)
+    {
+        if (startAddress > endAddress) throw new ArgumentException("The range ends before it begins.", nameof(endAddress));
+        var domain = DomainBytes(domainAddress, isRf);
+        var wait = window ?? TimeSpan.FromMilliseconds(1500);
+        var seen = new SortedSet<ushort>();
+        var total = endAddress - startAddress + 1;
+        var done = 0;
+
+        for (int at = startAddress; at <= endAddress;)
+        {
+            cancel.ThrowIfCancellationRequested();
+            var span = Math.Min(255, endAddress - at);
+            // PL110: [dom(2), start(2), range(1)]; RF: [0x00, dom(6), start(2), range(1)]
+            byte[] payload = isRf
+                ? [0x00, .. domain, (byte)(at >> 8), (byte)at, (byte)span]
+                : [.. domain, (byte)(at >> 8), (byte)at, (byte)span];
+            var responses = await link.AskAll(
+                Telegram.ToAll(Service.DomainAddressSelectiveRead, payload),
+                t => t.Service == Service.DomainAddressResponse && t.Data.SequenceEqual(domain) && t.Source >= at && t.Source <= at + span,
+                wait,
+                cancel: cancel);
+            foreach (var r in responses)
+                if (seen.Add(r.Source)) found?.Invoke(r.Source);
+
+            done += span + 1;
+            progress?.Report(Math.Min(100, done * 100 / total));
+            at += span + 1;
+        }
+        return [.. seen];
+    }
+
+    /// <summary>So long it is waited until somebody else has done with a device. Whoever talks to one longer has its answers, so it is there.</summary>
+    private static readonly TimeSpan MostBusy = TimeSpan.FromSeconds(8);
+
+    /// <summary>Finds out whether there is a device at an address, and what it is.</summary>
+    /// <returns>Null when there is none.</returns>
+    /// <exception cref="BusException">The bus cannot be reached, or nothing may be sent there. That does not mean that there is no device.</exception>
+    public static async Task<FoundDevice?> Ping(this BusLink link, ushort address, CancellationToken cancel = default, byte[]? toolKey = null)
+    {
+        for (var time = Stopwatch.StartNew(); ; await Task.Delay(100, cancel))
+            try { return await PingNow(link, address, toolKey, cancel); }
+            catch (NotSentException e) when (e.IsBusy) { if (time.Elapsed > MostBusy) return new(address, null, e.Message); }
+    }
+
+    private static async Task<FoundDevice?> PingNow(BusLink link, ushort address, byte[]? toolKey, CancellationToken cancel)
+    {
+        await using var d = new BusDevice(link, address, patience: Patience.Short, toolKey: toolKey ?? link.Security?.ToolKey(address)) { Security = link.Security };
+        try { return new(address, await d.Descriptor(cancel)); }
+        // It has said something, or acknowledged T_Connect on Layer 2 (e.g. a Data Secure device without key): it is there.
+        catch (RefusedException e) { return new(address, null, e.Message); }
+        catch (BusException e) when (!e.IsNoBus && e is not NotSentException)
+        {
+            if (d.Last != null) return new(address, null, e.Message);
+            return link.IsConfirming && d.WasConnected && !await AcknowledgesAll(link, address, cancel)
+                ? new(address, null, "Present on the bus, did not answer descriptor read (Data Secure or locked).") : null;
+        }
+    }
+
+    /// <summary>
+    /// Whether an acknowledgement tells nothing in the line of an address. A coupler acknowledges all that it takes to the
+    /// line behind it, and some interfaces confirm everything. Then other addresses are acknowledged too where nobody answers.
+    /// </summary>
+    private static async Task<bool> AcknowledgesAll(BusLink link, ushort address, CancellationToken cancel)
+    {
+        var line = (byte)(address >> 8);
+        if (link.AcknowledgesAll.TryGetValue(line, out var known)) return known;
+        var silent = 0;
+        for (var tries = 0; tries < 8 && silent < 3; tries++)
+        {
+            var other = (ushort)(line << 8 | Random.Shared.Next(1, 256));
+            if (other == address || other == link.Address) continue;
+            await using var d = new BusDevice(link, other, patience: Patience.Short);
+            try { await d.Descriptor(cancel); }
+            // This one is there.
+            catch (RefusedException) { }
+            // Somebody else talks to this one, and it says nothing of the others.
+            catch (NotSentException e) when (e.IsBusy) { }
+            catch (BusException e) when (!e.IsNoBus && e is not NotSentException)
+            {
+                if (!d.WasConnected) return link.AcknowledgesAll[line] = false;
+                if (d.Last == null) silent++;
+            }
+        }
+        return link.AcknowledgesAll[line] = silent >= 3;
+    }
+
+    /// <summary>Looks which of the addresses are in use.</summary>
+    /// <param name="found">Is told each at once.</param>
+    /// <param name="progress">Is told how many of the addresses are done.</param>
+    public static async Task<IReadOnlyList<FoundDevice>> Scan(this BusLink link, IReadOnlyList<ushort> addresses, Action<FoundDevice>? found = null, IProgress<int>? progress = null, CancellationToken cancel = default)
+    {
+        var (all, done) = (new ConcurrentBag<FoundDevice>(), 0);
+        // Confirming links (USB / IP tunnel over TP1) serialize frames on a 9600 bps bus and fail absent addresses immediately,
+        // so probing sequentially avoids transport-layer queue timeouts; multicast routing needs parallelism because absent addresses time out.
+        await Parallel.ForEachAsync(addresses, new ParallelOptions { MaxDegreeOfParallelism = link.IsConfirming ? 1 : 8, CancellationToken = cancel }, async (a, c) =>
+        {
+            if (a != link.Address && await link.Ping(a, c) is { } d) { all.Add(d); found?.Invoke(d); }
+            progress?.Report(Interlocked.Increment(ref done));
+        });
+        return [.. all.OrderBy(d => d.Address)];
+    }
+
+    /// <summary>The addresses that are meant: 1.1.5, 1.1.* or 1.1 for a line, 1.*.* or 1 for an area, *.*.* for all, 1.1.1 - 1.1.20 for some.</summary>
+    /// <returns>Null when it is none of them.</returns>
+    public static IReadOnlyList<ushort>? Addresses(string text)
+    {
+        if (text.Split('-') is [var from, var to]) return KnxAddress.TryIndividual(from, out var a) && KnxAddress.TryIndividual(to, out var b) && a <= b ? [.. Enumerable.Range(a, b - a + 1).Select(n => (ushort)n)] : null;
+        var parts = text.Trim().Split('.');
+        if (parts.Length > 3) return null;
+        var (first, count) = (0, 1);
+        for (var i = 0; i < 3; i++)
+        {
+            var most = i < 2 ? 16 : 256;
+            (first, count) = (first * most, count * (count > 1 ? most : 1));
+            if (i >= parts.Length || parts[i] == "*") { if (count == 1) count = most; }
+            else if (count > 1 || !int.TryParse(parts[i], out var n) || n < 0 || n >= most) return null;
+            else first += n;
+        }
+        return [.. Enumerable.Range(first, count).Select(n => (ushort)n)];
+    }
+
+    public static IReadOnlyList<ushort> Line(int area, int line) => [.. Enumerable.Range(0, 256).Select(d => (ushort)(area << 12 | line << 8 | d))];
+}

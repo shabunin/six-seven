@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>SixSeven.Tools</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/App/SixSeven/SixSeven.csproj" />
+    <ProjectReference Include="../../samples/Gallery/Gallery.csproj" />
+  </ItemGroup>
+  <Import Project="../../src/Presentation/Uses.targets" />
+</Project>

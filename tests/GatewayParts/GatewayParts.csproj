@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The second library of the gateway app: an app that has more than one, as most have. It has all that WPF looks for by the name of a library. -->
+  <PropertyGroup>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <EnableDefaultXamlItems>false</EnableDefaultXamlItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Page Include="*.xaml;Themes/*.xaml" />
+    <Resource Include="Images/*.png" />
+  </ItemGroup>
+  <Import Project="../../src/Presentation/Wpf.targets" />
+</Project>

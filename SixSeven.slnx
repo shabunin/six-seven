@@ -1,0 +1,130 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/Gallery/Gallery.csproj" />
+  </Folder>
+  <Folder Name="/src/App/">
+    <Project Path="src/Apps/WorkBench.Shell/WorkBench.Shell.csproj" />
+    <Project Path="src/Apps/WorkBench.Local/WorkBench.Local.csproj" />
+    <Project Path="src/App/SixSeven.Host/SixSeven.Host.csproj" />
+    <Project Path="src/App/SixSeven/SixSeven.csproj" />
+    <Project Path="src/App/SixSeven.Scripts/SixSeven.Scripts.csproj" />
+  </Folder>
+  <Folder Name="/src/Compat/">
+    <Project Path="src/Compat/Drawing/Drawing.csproj" />
+    <Project Path="src/Compat/FacadeGen/FacadeGen.csproj" />
+    <Project Path="src/Compat/System.AddIn/System.AddIn.csproj" />
+    <Project Path="src/Compat/System.Drawing/System.Drawing.csproj" />
+    <Project Path="src/Compat/Microsoft.Win32.Registry/Microsoft.Win32.Registry.csproj" />
+    <Project Path="src/Compat/System.ServiceModel/System.ServiceModel.csproj" />
+    <Project Path="src/Compat/System.Web/System.Web.csproj" />
+    <Project Path="src/Compat/System.Web.Extensions/System.Web.Extensions.csproj" />
+    <Project Path="src/Compat/System.Windows.Extensions/System.Windows.Extensions.csproj" />
+    <Project Path="src/Compat/System.Windows.Forms/System.Windows.Forms.csproj" />
+    <Project Path="src/Compat/System/System.csproj" />
+    <Project Path="src/Compat/WindowsFormsIntegration/WindowsFormsIntegration.csproj" />
+    <Project Path="src/Compat/mscorlib/mscorlib.csproj" />
+  </Folder>
+  <Folder Name="/src/Core/">
+    <Project Path="src/Core/SixSeven.Bus/SixSeven.Bus.csproj" />
+    <Project Path="src/Core/SixSeven.Core/SixSeven.Core.csproj" />
+  </Folder>
+  <Folder Name="/src/Extended/">
+    <Project Path="src/Extended/WorkBench.Extended.Ets/WorkBench.Extended.Ets.csproj" />
+    <Project Path="src/Extended/WorkBench.Extended/WorkBench.Extended.csproj" />
+  </Folder>
+  <Folder Name="/src/Presentation/">
+    <Project Path="src/Presentation/Accessibility/Accessibility.csproj" />
+    <Project Path="src/Presentation/DirectWriteForwarder/DirectWriteForwarder.csproj" />
+    <Project Path="src/Presentation/Extensions/PresentationFramework-SystemCore/PresentationFramework-SystemCore.csproj" />
+    <Project Path="src/Presentation/Extensions/PresentationFramework-SystemData/PresentationFramework-SystemData.csproj" />
+    <Project Path="src/Presentation/Extensions/PresentationFramework-SystemDrawing/PresentationFramework-SystemDrawing.csproj" />
+    <Project Path="src/Presentation/Extensions/PresentationFramework-SystemXml/PresentationFramework-SystemXml.csproj" />
+    <Project Path="src/Presentation/Extensions/PresentationFramework-SystemXmlLinq/PresentationFramework-SystemXmlLinq.csproj" />
+    <Project Path="src/Presentation/Host.Avalonia/Host.Avalonia.csproj" />
+    <Project Path="src/Presentation/Host.Terminal/Host.Terminal.csproj" />
+    <Project Path="src/Presentation/Platform/Platform.csproj" />
+    <Project Path="src/Presentation/PresentationCore/PresentationCore.csproj" />
+    <Project Path="src/Presentation/PresentationFramework/PresentationFramework.csproj" />
+    <Project Path="src/Presentation/PresentationUI/PresentationUI.csproj" />
+    <Project Path="src/Presentation/ReachFramework/ReachFramework.csproj" />
+    <Project Path="src/Presentation/System.Printing/System.Printing.csproj" />
+    <Project Path="src/Presentation/System.Windows.Controls.Ribbon/System.Windows.Controls.Ribbon.csproj" />
+    <Project Path="src/Presentation/System.Windows.Input.Manipulations/System.Windows.Input.Manipulations.csproj" />
+    <Project Path="src/Presentation/System.Windows.Presentation/System.Windows.Presentation.csproj" />
+    <Project Path="src/Presentation/System.Xaml/System.Xaml.csproj" />
+    <Project Path="src/Presentation/UIAutomationClient/UIAutomationClient.csproj" />
+    <Project Path="src/Presentation/UIAutomationProvider/UIAutomationProvider.csproj" />
+    <Project Path="src/Presentation/UIAutomationTypes/UIAutomationTypes.csproj" />
+    <Project Path="src/Presentation/WindowsBase/WindowsBase.csproj" />
+  </Folder>
+  <Folder Name="/src/Presentation/Cycles/">
+    <Project Path="src/Presentation/Cycles/PresentationFramework.ForPrinting/PresentationFramework.ForPrinting.csproj" />
+    <Project Path="src/Presentation/Cycles/PresentationFramework.ForReach/PresentationFramework.ForReach.csproj" />
+    <Project Path="src/Presentation/Cycles/PresentationFramework.ForUI/PresentationFramework.ForUI.csproj" />
+    <Project Path="src/Presentation/Cycles/PresentationUI.ForFramework/PresentationUI.ForFramework.csproj" />
+    <Project Path="src/Presentation/Cycles/ReachFramework.ForFramework/ReachFramework.ForFramework.csproj" />
+    <Project Path="src/Presentation/Cycles/ReachFramework.ForPrinting/ReachFramework.ForPrinting.csproj" />
+    <Project Path="src/Presentation/Cycles/System.Printing.ForFramework/System.Printing.ForFramework.csproj" />
+    <Project Path="src/Presentation/Cycles/System.Printing.ForReach/System.Printing.ForReach.csproj" />
+  </Folder>
+  <Folder Name="/src/Presentation/Themes/">
+    <Project Path="src/Presentation/Themes/PresentationFramework.Aero/PresentationFramework.Aero.csproj" />
+    <Project Path="src/Presentation/Themes/PresentationFramework.Aero2/PresentationFramework.Aero2.csproj" />
+    <Project Path="src/Presentation/Themes/PresentationFramework.AeroLite/PresentationFramework.AeroLite.csproj" />
+    <Project Path="src/Presentation/Themes/PresentationFramework.Classic/PresentationFramework.Classic.csproj" />
+    <Project Path="src/Presentation/Themes/PresentationFramework.Fluent/PresentationFramework.Fluent.csproj" />
+    <Project Path="src/Presentation/Themes/PresentationFramework.Luna/PresentationFramework.Luna.csproj" />
+    <Project Path="src/Presentation/Themes/PresentationFramework.Royale/PresentationFramework.Royale.csproj" />
+    <Project Path="src/Presentation/Themes/PresentationFramework.Terminal/PresentationFramework.Terminal.csproj" />
+    <Project Path="src/Presentation/Themes/PresentationFramework.Workbench/PresentationFramework.Workbench.csproj" />
+  </Folder>
+  <Folder Name="/src/Scripting/">
+    <Project Path="src/Scripting/SixSeven.Scripting/SixSeven.Scripting.csproj" />
+    <Project Path="src/Apps/ScriptStudio/ScriptStudio.csproj" />
+  </Folder>
+  <Folder Name="/src/Sdk/">
+    <Project Path="src/Sdk/Knx.Ets.Common.Resources/Knx.Ets.Common.Resources.csproj" />
+    <Project Path="src/Sdk/Knx.Ets.Common.Types/Knx.Ets.Common.Types.csproj" />
+    <Project Path="src/Sdk/Knx.Ets.Sdk.AddIns.AddInViews/Knx.Ets.Sdk.AddIns.AddInViews.csproj" />
+    <Project Path="src/Sdk/Knx.Ets.Sdk/Knx.Ets.Sdk.csproj" />
+    <Project Path="src/Sdk/Knx.Ets.UI.ParameterDialog/Knx.Ets.UI.ParameterDialog.csproj" />
+  </Folder>
+  <Folder Name="/src/Tui/">
+    <Project Path="src/Tui/SixSeven.Tui/SixSeven.Tui.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SixSeven.Host.Tests/SixSeven.Host.Tests.csproj" />
+    <Project Path="tests/SixSeven.Presentation.Tests/SixSeven.Presentation.Tests.csproj" />
+    <Project Path="tests/SixSeven.Program.Tests/SixSeven.Program.Tests.csproj" />
+    <Project Path="tests/SixSeven.Sdk.Tests/SixSeven.Sdk.Tests.csproj" />
+    <Project Path="tests/SixSeven.Bus.Tests/SixSeven.Bus.Tests.csproj" />
+    <Project Path="tests/SixSeven.Scripting.Tests/SixSeven.Scripting.Tests.csproj" />
+    <Project Path="tests/SixSeven.Scripts.Tests/SixSeven.Scripts.Tests.csproj" />
+    <Project Path="tests/SixSeven.ScriptStudio.Tests/SixSeven.ScriptStudio.Tests.csproj" />
+    <Project Path="tests/SixSeven.Terminal.Tests/SixSeven.Terminal.Tests.csproj" />
+    <Project Path="tests/SixSeven.Toolkits.Tests/SixSeven.Toolkits.Tests.csproj" />
+    <Project Path="tests/SixSeven.Tui.Tests/SixSeven.Tui.Tests.csproj" />
+    <Project Path="tests/GatewayApp/GatewayApp.csproj" />
+    <Project Path="tests/GatewayParts/GatewayParts.csproj" />
+    <Project Path="tests/GatewayParts/Other/OtherParts.csproj" />
+    <Project Path="tests/ListApp/ListApp.csproj" />
+    <Project Path="tests/OldApp/OldApp.csproj" />
+    <Project Path="tests/TestApp/TestApp.csproj" />
+  </Folder>
+  <Folder Name="/tests/Toolkits/">
+    <Project Path="tests/Toolkits/Extended/ExtendedPages.csproj" />
+    <Project Path="tests/Toolkits/New/NewToolkits.csproj" />
+    <Project Path="tests/Toolkits/Old/OldToolkits.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/AppCheck/AppCheck.csproj" />
+    <Project Path="tools/ConsoleProbe/ConsoleProbe.csproj" />
+    <Project Path="tools/DrawingPatch/DrawingPatch.csproj" />
+    <Project Path="tools/SdkGen/SdkGen.csproj" />
+    <Project Path="tools/TryApps/TryApps.csproj" />
+    <Project Path="tools/WpfProbe.Real/WpfProbe.Real.csproj" />
+    <Project Path="tools/WpfProbe/WpfProbe.csproj" />
+    <Project Path="tools/WpfShow/WpfShow.csproj" />
+    <Project Path="tools/WpfSources/WpfSources.csproj" />
+  </Folder>
+</Solution>

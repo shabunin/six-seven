@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <WpfProject>System.Xaml/System.Xaml.csproj</WpfProject>
+    <WpfStrings>Resources/Strings.resx</WpfStrings>
+    <WpfStringsClass>System.SR</WpfStringsClass>
+    <DefineConstants>$(DefineConstants);OLDRESOURCES;SYSTEM_XAML</DefineConstants>
+    <Nullable>enable</Nullable>
+    <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)../keys/Ecma.snk</AssemblyOriginatorKeyFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Security.Permissions" />
+    <ProjectReference Include="../../Compat/System.Windows.Extensions/System.Windows.Extensions.csproj" />
+    <ProjectReference Include="../Platform/Platform.csproj" />
+  </ItemGroup>
+</Project>

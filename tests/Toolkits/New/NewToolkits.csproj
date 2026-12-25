@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Compile Include="../Model.cs" />
+    <PackageReference Include="Extended.Wpf.Toolkit" />
+    <PackageReference Include="AvalonWizard" />
+    <PackageReference Include="gong-wpf-dragdrop" />
+    <PackageReference Include="Microsoft.Xaml.Behaviors.Wpf" />
+    <PackageReference Include="LiveCharts.Wpf" />
+    <PackageReference Include="WpfLocalizeExtension" />
+  </ItemGroup>
+</Project>

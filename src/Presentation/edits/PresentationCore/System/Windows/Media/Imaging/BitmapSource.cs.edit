@@ -1,0 +1,8 @@
+<<<<<<< a picture of the program's own goes to the renderer as an object of ours, not through COM
+                    ManagedBitmapSource managedBitmapSource = new ManagedBitmapSource(this);
+                    _wicSource = new BitmapSourceSafeMILHandle(Marshal.GetComInterfaceForObject(
+                            managedBitmapSource,
+                            typeof(System.Windows.Media.Imaging.BitmapSource.IWICBitmapSource)));
+=======
+                    _wicSource = new BitmapSourceSafeMILHandle(global::Portable.Native.FromSource.Make(this));
+>>>>>>>

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Microsoft has the clients of WCF for .NET, and no services. An app that is a service itself finds a small one here. -->
+  <ItemGroup>
+    <PackageReference Include="System.ServiceModel.Http" GeneratePathProperty="true" />
+    <PackageReference Include="System.ServiceModel.NetTcp" GeneratePathProperty="true" />
+    <PackageReference Include="System.ServiceModel.NetNamedPipe" GeneratePathProperty="true" />
+    <!-- The first two come along with the others. -->
+    <PackageReference Include="System.ServiceModel.Primitives" GeneratePathProperty="true" ExcludeAssets="none" />
+    <PackageReference Include="System.ServiceModel.NetFramingBase" GeneratePathProperty="true" />
+  </ItemGroup>
+  <PropertyGroup>
+    <FacadeOfAll>true</FacadeOfAll>
+  </PropertyGroup>
+  <Import Project="../Facade.targets" />
+</Project>

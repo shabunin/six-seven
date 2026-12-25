@@ -1,0 +1,63 @@
+<UserControl x:Class="WorkBench.WorkbenchView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:e="clr-namespace:WorkBench.Extended;assembly=WorkBench.Extended"
+    Background="{e:Theme Page}" Foreground="{e:Theme Text}" UseLayoutRounding="True">
+  <DockPanel>
+    <e:Band DockPanel.Dock="Top" Kind="Tools" Padding="4,2">
+      <e:ToolRow>
+        <TextBlock x:Name="Title" Style="{e:Theme Strong}" Margin="8,0,12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <TextBlock x:Name="Count" DockPanel.Dock="Right" Margin="12,0" Foreground="{e:Theme TextSoft}" VerticalAlignment="Center"/>
+        <e:SearchBox x:Name="Search" DockPanel.Dock="Right" Hint="Find in the table" MinWidth="90" MaxWidth="220" TextChanged="Filter"/>
+        <e:ToolButton x:Name="Reload" DockPanel.Dock="Right" Icon="{x:Static e:Icons.Refresh}" Content="Refresh" Margin="8,0,0,0"
+                      ToolTip="Read the project again" Click="Refresh"/>
+      </e:ToolRow>
+    </e:Band>
+    <e:Band DockPanel.Dock="Bottom" Kind="Status" Padding="12,4">
+      <TextBlock x:Name="Status" TextWrapping="Wrap"/>
+    </e:Band>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MinWidth="100"/>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="3*" MinWidth="140"/>
+      </Grid.ColumnDefinitions>
+      <TreeView x:Name="Topology" Padding="3" Background="{e:Theme Side}" BorderThickness="0" SelectedItemChanged="Browse">
+        <TreeView.Resources>
+          <Style TargetType="TreeViewItem" BasedOn="{StaticResource {ComponentResourceKey {x:Type e:Looks}, TreeRow}}"/>
+        </TreeView.Resources>
+      </TreeView>
+      <e:Splitter Grid.Column="1"/>
+      <DockPanel Grid.Column="2">
+        <e:Band DockPanel.Dock="Top" Kind="Strap" Padding="10,5">
+          <TextBlock x:Name="Heading" Style="{e:Theme Strong}" TextTrimming="CharacterEllipsis"/>
+        </e:Band>
+        <!-- What the chosen row is, with the fields of it that can be changed. -->
+        <StackPanel DockPanel.Dock="Bottom" Margin="12,10">
+          <TextBlock x:Name="Detail" Style="{e:Theme Strong}" TextTrimming="CharacterEllipsis" Margin="0,0,0,8"/>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock x:Name="AddressName" Text="Address" Margin="0,0,10,6" VerticalAlignment="Center"/>
+            <TextBox x:Name="Address" Grid.Column="1" Width="90" HorizontalAlignment="Left" Margin="0,0,0,6" TextChanged="Changed"/>
+            <TextBlock Grid.Row="1" Text="Name" Margin="0,0,10,6" VerticalAlignment="Center"/>
+            <TextBox x:Name="Editor" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" IsEnabled="False" Margin="0,0,0,6" TextChanged="Changed"/>
+            <TextBlock Grid.Row="2" Text="Description" Margin="0,0,10,0" VerticalAlignment="Center"/>
+            <TextBox x:Name="Description" Grid.Row="2" Grid.Column="1" IsEnabled="False" TextChanged="Changed"/>
+            <e:PushButton x:Name="ApplyName" Grid.Row="2" Grid.Column="2" Content="Apply" Margin="8,0,0,0" MinWidth="80"
+                          IsEnabled="False" Click="Apply"/>
+          </Grid>
+        </StackPanel>
+        <e:TableGrid x:Name="Objects" SelectionMode="Single" SelectionChanged="Inspect" MouseDoubleClick="DrillDown" PreviewKeyDown="Navigate"/>
+      </DockPanel>
+    </Grid>
+  </DockPanel>
+</UserControl>

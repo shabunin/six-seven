@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What System.Drawing calls in Windows, drawn with Skia. System.Drawing itself is the one of Microsoft: see tools/DrawingPatch. -->
+  <PropertyGroup>
+    <AssemblyName>SixSeven.Drawing</AssemblyName>
+    <RootNamespace>Portable.Drawing</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The names of the functions are those of Windows, and what stands in memory that others wrote is not assigned here. -->
+    <NoWarn>$(NoWarn);CA1401;CA1416;CS0649</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Presentation/Platform/Platform.csproj" />
+    <ProjectReference Include="../../../tools/DrawingPatch/DrawingPatch.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+    <PackageReference Include="System.Drawing.Common" GeneratePathProperty="true" />
+  </ItemGroup>
+  <Target Name="PatchDrawing" AfterTargets="CopyFilesToOutputDirectory" Inputs="@(IntermediateAssembly);$(ArtifactsPath)/bin/DrawingPatch/$(Configuration.ToLowerInvariant())/DrawingPatch.dll" Outputs="$(ArtifactsPath)/drawing/System.Drawing.Common.dll">
+    <Exec Command="dotnet &quot;$(ArtifactsPath)/bin/DrawingPatch/$(Configuration.ToLowerInvariant())/DrawingPatch.dll&quot; &quot;$(PkgSystem_Drawing_Common)/lib/net10.0&quot; &quot;@(IntermediateAssembly->'%(FullPath)')&quot; &quot;$(ArtifactsPath)/drawing&quot;" />
+  </Target>
+</Project>

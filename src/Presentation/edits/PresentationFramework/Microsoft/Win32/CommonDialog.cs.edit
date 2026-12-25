@@ -1,0 +1,24 @@
+<<<<<<< the host shows them: a terminal has them too, also where nobody sits at the desktop of Windows, as over ssh
+            CheckPermissionsToShowDialog();
+
+            // Don't allow file dialogs to be shown if not in interactive mode
+            // (for example, if we're running as a service)
+            if (!Environment.UserInteractive)
+            {
+                throw new InvalidOperationException(SR.CantShowModalOnNonInteractive);
+            }
+
+=======
+            CheckPermissionsToShowDialog();
+
+>>>>>>>
+<<<<<<<
+            // Don't allow file dialogs to be shown if not in interactive mode
+            // (for example, if we're running as a service)
+            if (!Environment.UserInteractive)
+            {
+                throw new InvalidOperationException(SR.CantShowModalOnNonInteractive);
+            }
+
+=======
+>>>>>>>

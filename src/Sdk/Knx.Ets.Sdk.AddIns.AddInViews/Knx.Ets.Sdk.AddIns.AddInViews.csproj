@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Knx.Ets.Sdk.AddIns.AddInViews</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Presentation/System.Xaml/System.Xaml.csproj" />
+    <ProjectReference Include="../../Presentation/WindowsBase/WindowsBase.csproj" />
+    <ProjectReference Include="../../Presentation/PresentationCore/PresentationCore.csproj" />
+    <ProjectReference Include="../../Presentation/PresentationFramework/PresentationFramework.csproj" />
+    <ProjectReference Include="../Knx.Ets.Common.Types/Knx.Ets.Common.Types.csproj" />
+    <ProjectReference Include="../Knx.Ets.Common.Resources/Knx.Ets.Common.Resources.csproj" />
+    <ProjectReference Include="../Knx.Ets.Sdk/Knx.Ets.Sdk.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,211 @@
+# Downloading into devices
+
+The program writes the project into devices: the address, parameters, group addresses, the program of the manufacturer itself. It can also unload a device and compare it with the project.
+
+## How to use it
+
+Connect to the bus ([bus.md](bus.md)), select a device, a line, a room or several devices, the menu **Download**. The same menu is on the right mouse button. In a terminal all is the same.
+
+| Command | What it does |
+|---|---|
+| All: address and program (Ctrl+D) | Finds the device by its serial number and gives it an address if needed. If the number is not in the project, asks to press the programming button. Then downloads everything |
+| What has changed (Ctrl+Shift+D) | Only what was changed after the last download |
+| The program, Only the parameters, Only the group addresses | The selected part. If one part is not enough (the device has another program), everything is downloaded |
+| Its address… | The address by the programming button. When the project knows the serial number, **Use Serial Number** in the sidebar goes on without the button. **Settings** → **Downloads** makes this the usual way |
+| Its address, by serial number | The address without the button, if the number is in the project |
+| Its address, over the old one… | The address without the button, if the present one is known |
+| Compare with the project | Reads the device and shows the differences: the name of the parameter, the value in the project, the value in the device. Writes nothing to the device. See [Compare](#compare) |
+| Restart, Master reset… | Restart, or a master reset after confirmation. Before that it is checked [who the device is](#what-protects-from-mistakes). The reset sends the erase code 2, "Factory Reset" in the KNX specification (Management Procedures, table 4). The device loses its address. What else it loses is up to the device, so the project counts nothing in it as loaded any more, and the next download is a whole one |
+| Unload the program, …and the address | Removes the program, and in the second case the address too: the device gets 15.15.255 |
+
+What is being done and how it ended is seen under **Pending Operations**: in the sidebar, or in a panel with the whole list (**View** → **Pending Operations**). Devices are downloaded one by one, the queue is shared with apps. In a session only one works with devices at a time, also when it is an AI agent; the others are told who it is. Any line can be stopped. In the meantime you can go on working with the project.
+
+An AI agent can load devices too, when [its level](sessions.md#what-an-agent-may-do) allows it. It looks first what would be done, and the window asks you before it begins, unless you have given it full access. See [scripting.md](scripting.md#downloads).
+
+### Compare
+
+**Compare Device** works for one device or for many, also for whole lines and rooms. The window has all of them in one list and fills it while the devices are read. The buttons at the top hide or show:
+
+| Button | Devices |
+|---|---|
+| Differences | They have something else than the project |
+| Warnings | Only parameters are different, and the manufacturer does not say that these can be compared. Some devices change their parameters themselves |
+| Errors | They were not found, or could not be read. A device that is on the bus and does not answer is told apart from one that is not there |
+| Success | They have what the project has |
+
+Under the list are the differences of the chosen device: the object or the parameter, the value in the project and the value in the device. The list can be printed.
+
+**Program State** shows where the marks in the project are wrong: `+Par` for a part that the device has and the project does not know of, `-Grp` for a part that is loaded by the mark only. **Update Programming State** puts these marks right. This writes nothing to the device, and cannot be undone, like all marks of what is loaded. If a device was loaded or changed in the project since then, its result is too old, and it has to be compared again.
+
+### What protects from mistakes
+
+- The program asks before it downloads into more than one device, unloads or resets. A download into one device starts at once, unless a part of it was never tried on real devices or another device of the project has its address. Downloads that an app starts begin without a question.
+- What was never tried on real devices stands in the question before the download. The program knows it from the project, so nothing is sent before the answer. It is what the table below calls "not checked on hardware", and also: writing the code of the program when the device has another version of it, waiting for the programming button, and loading over routing. The code is named only as long as the project does not know that the device has this version. An [agent](scripting.md#an-agent-on-the-bus) is told the same.
+- Before the first write, the mask and the serial number are checked. If the project has another number, the device is not touched: so you cannot spoil someone else's installation that has the same address.
+- Before a master reset the devices are asked who they are. If one has another mask or another serial number than in the project, the program names it and asks once more, in one question for all of them, before the first one is reset. So you can still reset a device of another building when you want just that. If a device does not tell its serial number, or the project does not have it, only the mask is compared. An [agent](scripting.md#what-is-known) resets a device only when both are those of the project.
+- An address is not given if someone already answers at it.
+- If a download broke off, the marks for what did not arrive are taken off in the project, and "What has changed" downloads it again.
+- Download marks cannot be undone: they tell what is in the device, not in the project.
+- The device keeps what it was loaded with when you undo or redo a step. If it was loaded since that step, the marks go off for all that the step has changed in it, and "What has changed" downloads it again. A download that broke off counts too, and so does one of somebody else in the session.
+- If two devices of the project have the same address, the question before the download says so. Without a serial number in the project, nothing tells which of the two answers there. Loading one of them takes the marks off the other. An agent does not load such a device.
+- The parameters tell which group objects a device has. When other parameters bring other ones, the mark of the group addresses goes off too, and "What has changed" downloads both.
+- A new number for an area, a line or a group of addresses changes all addresses below it. The marks go off in all devices that have one of them, so they are loaded again. The same happens when a group address goes into another group.
+
+## Which devices
+
+| System | Masks | State |
+|---|---|---|
+| System B | 07B0 and other masks of this system | full download, parameters, groups, unload |
+| System 7 (BIM M112) | 0701, 0705 and others | always a full download; 0705 not checked on hardware |
+| BCU 1 | 0012 | always a full download: memory is written by the steps of the mask from the master data, the program stands still while it is written; unload. Not checked on hardware |
+| BCU 2 | 0025 | always a full download by the steps of the program, like System 7. Not checked on hardware |
+| Line and area couplers | 0910, 0911, 0912, 091A, 2920 | full download with the filter table, comparison. Parameters, groups and unload where the KNX data have steps for them: not for the older programs. Apps can write the table with `WriteMemory`. Checked with the virtual couplers of vKNX, not on hardware. See [Couplers](#couplers) |
+| Routers and other devices in an IP network | those whose product data say so | the IP settings, with the program or the parameters, and comparison. Not checked on hardware. See [IP settings](#ip-settings) |
+| Data Secure | | Security Object 17 commissioning (FDSK -> `ToolKey`, group keys, sender addresses, security flags, `SecurityMode`), plus secure device management. Not checked on hardware |
+
+For what the program cannot do, it says so before the download starts.
+
+Most programs for System B add their own steps to those of the mask version. These are known:
+
+- Steps that go with a parameter (`choose`), also one in another.
+- Steps for a part of the download: `full`, `par`, `grp` and `all`.
+- Programs that bring all the steps themselves (`ProductProcedure`). A partial download falls back to a full one when the program has no steps for the part, or when the memory of the device has moved.
+- Calling a function of the device, and waiting until a property changes.
+- Objects that are named by their kind instead of their place.
+- A parameter in a property, also one that is spread over several elements.
+- The messages of the manufacturer for a wrong device and for something missing.
+
+Some programs write to an impossible place when the project has an error, to break the download off. Here this is found before the start: the message of the manufacturer is shown, and the device is not touched.
+
+KNX IoT devices (mask 6800) cannot be loaded.
+
+## Checks
+
+### Memory image against what ETS wrote
+
+In some projects ETS keeps the image that it downloaded. On 2026-12-17, such images of 153 devices from six real projects were compared byte by byte with ours. 139 matched fully. The other 14 have the same parameters, addresses and links, but in the object table the communication flags differ: it looks like the project was changed after the download.
+
+On 2026-12-22 this was done again with 136 images from 19 project files, some of them versions of the same project. 112 are of System 7, 24 of System B.
+
+- **Parameters.** In the 128 devices that are marked as loaded, all parameter bytes that both sides know are the same. In five programs ETS also has a 0 for some hidden parameters, where we leave what is in the device.
+- **Object table.** In places that no active object uses, ETS often writes other flags than we do. Communication is almost always off there on both sides, so it does not matter. In one program ETS left it on for 14 such places, without a link.
+- **Objects in use, System 7.** Of 1112 objects with a group address 1079 are the same. In 32 of the others the project was changed after the download. One is not explained. All 458 objects without an address are the same.
+- **Objects in use, System B.** The differences are in devices that were changed after the download, and in one where links seem to have moved to other objects later.
+
+**The image does not have everything that ETS writes.** It has only blocks whose load step has the segment flag 128. The tables of addresses and links are never in it. Neither are blocks with the flag 0: 17 programs have one with parameters, mostly a mark that tells the device of a new download, and it is missing in all 106 devices. So a block that is missing in the image may still have been written.
+
+### Blocks that no load step explains
+
+The images were also searched for what we refuse to load (27 devices):
+
+- **Old analogue actuators, 25 devices.** Two parameters are in a block of 8 bytes that no load step names. None of the devices has an image. The parameters have no label, and all devices have the value that the program gives them.
+- **A touch panel, 2 devices.** A block has 14 bytes, and its load step covers 4. The parameters of one alarm are behind them. Another parameter is at address 0, which no step names. Both devices have an image, and all parameters in it are the same as ours. These two blocks are not in it, but the step has the flag 0, so this proves nothing.
+
+The download of both stays refused. A recording of the bus while ETS loads such a device would show what is written.
+
+### BCU 1 and BCU 2
+
+Real projects have BCU 1 and BCU 2 devices, but they have no saved images, and there are none in the lab. On 2026-12-18, for all of them in two projects (24 devices, two programs), the plans for download and unload are built without errors. The tests `OldDeviceTests` download made-up programs into virtual devices, compare and unload them. Tables of both: a count, a one-byte pointer to the flags and three bytes per object, addresses and links like in System 7.
+
+### Real devices
+
+Lab, 2026-12-17. After each download the device was read and compared with the project, zero differences.
+
+| Device | What was done | Time |
+|---|---|---|
+| Binary input, 07B0 | parameters | 36 s |
+| | groups | 27 s |
+| | everything | 58 s |
+| | unload with the address, search by serial number, everything again | 15 s and 62 s |
+| | break in the middle of a download, then everything again from the window of the program | about 70 s |
+| Inputs and sensors, 07B0, code 39 KB | everything but the code: the version is the same. The code was read separately, it is intact | 80 s |
+| | parameters | 60 s |
+| IP interface with objects, 0701 | everything; unload and everything again | 55 s |
+| All three | another address and back, without the button | 12–15 s |
+
+On 2026-12-21 a push button (07B0) got another version of its program from **Update Application Program…**. The version was made for the test: the same data with another version number. Before the download only the version was different, and a partial download became a complete one by itself (58 s). Then the original program was loaded again through a secure tunnel over TCP (56 s), and once more from Linux through a Zennio USB interface (26 s, as it takes long frames). Each time the device was compared afterwards, with no differences.
+
+The steps of other manufacturers were tried on the same push button on 2026-12-21. Its program got other loading steps for the test, with the same data: all the steps in the program, a check of the device, a choice by a parameter and waiting for a property. A full download, the parameters alone and the group addresses alone went through, and comparing found no differences. Calling a function, objects of a manufacturer's own kind and parameters in properties were tried on virtual devices only.
+
+With `SIXSEVEN_PRODUCTS` set to a folder with product databases, the test `DownloadSweep` plans the download of every program there. On 2026-12-21, 107 of 110 real programs could be planned, 79 before these steps were known. The others are two for KNX IoT and one that is for no device.
+
+To compare: tiny-knx-go downloads the first of them in 124 s. The gain is that the device itself confirms what was written, and it does not have to be read a second time.
+
+Not checked on hardware yet: writing the program code into a device with another version, the programming button and routing.
+
+## How it is made
+
+| Where | What |
+|---|---|
+| `DeviceImage` in `SixSeven.Core` | The memory of a device: parameters, tables of addresses, links and objects |
+| `DownloadPlan` in the same place | Steps. The order is taken from the KNX data in the project and from the program of the manufacturer, not from code |
+| `DeviceJob` in the same place | The whole job: find, give an address, download, mark in the project |
+| `LoadedMarks` in the same place | Takes the marks off that an undo or a redo would bring back and that may not be true any more |
+| `Loading.cs` and `BusNetwork.cs` in `SixSeven.Bus` | Run the steps, compare, give an address. Does not depend on the project |
+| `MainWindow.Load.cs`, `JobsView` in `WorkBench.Shell` | Menu and tab |
+| `Root.StartDownload`, `StartUnload`, `StartOverwritingIndividualAddress` in the SDK | The same for apps |
+
+### Couplers
+
+A coupler lets through the group addresses that are used on both sides of it. For a line coupler (`1.1.0`) one side is its line. For an area coupler (`1.0.0`) it is the whole area, its main line too. The program works that out from the project and writes it as the filter table.
+
+- The table is cleared first. Then only the parts are written that have something in them.
+- A coupler with another number at the end (`1.1.7`) is a repeater. It gets no table.
+- When something is linked, moved or removed, the couplers whose table is not right any more are marked for a download. Undo takes the mark back, unless the coupler was loaded in the meantime.
+- An unloaded coupler may stop everything. Load the couplers first, beginning with the one that is nearest to the interface.
+- A router gets its [IP settings](#ip-settings) too.
+
+### IP settings
+
+Some settings of a device in an IP network belong to the project, not to its program. They are written with a complete download and with the parameters:
+
+| Setting | From |
+|---|---|
+| Number of the project | the ID of the project |
+| Routing address and reach (TTL) | the line in the IP network, or else the installation |
+| Name in the network | the name of the device, or else of the product; 30 characters at most |
+| IP address, subnet mask, gateway | the device, when its address is fixed. Otherwise the device gets them from the network in every way it can |
+| Addresses of the tunnels | the device |
+
+- Each setting is read first and written only when it is different. The device restarts when it has to.
+- They come last, because the device may have another IP address afterwards.
+- Settings that cannot work are refused before the download starts: a missing or wrong subnet mask, a gateway outside the network, a routing address that is none.
+- A setting that the project asks for and the device does not take is told at the end. The device stays marked for a download then.
+- A change of one of them marks the device for a download.
+- The product data tell which devices have them (`IsIPEnabled`). With `IPConfig="Custom"` the steps of the manufacturer do it, and the program keeps out.
+
+#### Secure routing
+
+All routers of an installation share one key. When the project has it, a router with a tool key also gets the key, how late a secured telegram may come, and the order to secure its routing.
+
+- They go over the connection that is secured with the tool key. Without a tool key nothing of this is written.
+- **Routing security** in the properties of the project tells when: **When all can** (every router in the project has its tool key), **On** or **Off**. With **On** a router without a tool key is refused, because it would hear none of the others.
+- Nobody can read the key from a device. So it is written each time, and comparing shows only whether routing is secured.
+- If the device does not take the key, its routing is not secured, and you are told.
+- One key belongs to one routing address. Another address for the installation makes a new key. On a line with a routing address of its own routing stays open.
+- When a change makes all routers talk in another way, all of them are marked for a download. Until all are loaded they may not hear each other.
+- The program does not make tool keys or the first key. They come from the project.
+- The passwords for secure tunnelling and secure device management are not written into devices.
+
+### What the documentation does not have
+
+Learned from the images of ETS and the answers of devices:
+
+- If parameters lie on top of each other, the one with the higher reference number wins (`_R-12` is stronger than `_R-3`).
+- What happens to hidden parameters depends on the program: `DownloadInvisibleParameters` and `MinEtsVersion`. Either they get their usual values, or what the manufacturer put there stays.
+- An object without a group address loses its communication flag.
+- In System 7, ETS does not touch the device's own address and all that lies after the last entry of the tables.
+- `TypeRawData` has its length before the data, 4 bytes. In a property it has none.
+- A step may wait for a property (`TimeOut`). The unit of the time is not told. We wait 30 seconds at least.
+- The object table of a program with all the steps may be larger than the program says: some count only the objects outside their modules. We ask the device for the room that is needed.
+- The meaning of the code that a called function returns belongs to the function. We do not judge it. Only a missing function is an error.
+
+### The numbers of modules
+
+A program can use one part of itself several times, for example for each group and each lamp of a DALI gateway. Such a part is a module. Each use of it gets numbers of its own, the arguments: which one it is, where its group objects begin, where its memory begins.
+
+- Free numbers belong to the allocator, not to the argument. The groups and the lamps of a gateway can be the same module and still count for themselves, both from 1. A module keeps its number when others come or go.
+- A parameter with `BaseValue` shows such a number. The device often learns from it which channel a part of its memory is for. The documentation of the SDK only says that the argument moves the value.
+- We looked at the 19 programs that we have with such parameters, 495 parameters in all. In each of them the value in the catalog is the least one that the type allows, and the conditions of the program count from the argument itself. So the value is the argument when the catalog has the least value, and one more for each step above it.
+- No program is known where the catalog has more than the least value. If such a parameter would be written into the memory of a device, the download is refused and says why.
+- If the project does not tell the number of a module, the download is refused too. Open the parameters of the device once, then the project has it.

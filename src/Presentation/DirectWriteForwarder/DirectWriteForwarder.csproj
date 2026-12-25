@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Microsoft's is a bridge to DirectWrite in C++. This one offers the same to the layers above, on top of HarfBuzz and the tables of the fonts. -->
+  <PropertyGroup>
+    <WarningLevel>9999</WarningLevel>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Platform/Platform.csproj" />
+    <ProjectReference Include="../Accessibility/Accessibility.csproj" />
+    <ProjectReference Include="../WindowsBase/WindowsBase.csproj" />
+  </ItemGroup>
+</Project>

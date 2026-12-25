@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <!-- As the program has it. -->
+    <TieredPGO>false</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Without this, .NET waits with the better code until nothing new has run for a while. While a project is opened that never comes. -->
+    <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountingDelayMs" Value="0" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <!-- xunit.v3 without Microsoft.Testing.Platform, which "dotnet test" only runs if global.json says so. -->
+    <PackageReference Include="xunit.v3.mtp-off" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Apps/WorkBench.Shell/WorkBench.Shell.csproj" />
+    <!-- An agent works here with its tools, as in its own program. -->
+    <ProjectReference Include="../../src/App/SixSeven.Scripts/SixSeven.Scripts.csproj" />
+    <Compile Include="../SixSeven.Scripts.Tests/Agent.cs" />
+    <!-- Only built: the program loads it as it loads any app. -->
+    <ProjectReference Include="../TestApp/TestApp.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../GatewayApp/GatewayApp.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../ListApp/ListApp.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../GatewayParts/Other/OtherParts.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Apps/ScriptStudio/ScriptStudio.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../tools/TryApps/TryApps.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../OldApp/OldApp.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+    <ProjectReference Include="../Toolkits/Extended/ExtendedPages.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+    <Compile Include="../SixSeven.Sdk.Tests/Sample.cs" />
+    <Compile Include="../SixSeven.Sdk.Tests/GatewaySample.cs;../SixSeven.Sdk.Tests/VirtualGateway.cs" />
+    <Compile Include="../SixSeven.Sdk.Tests/PipeRoad.cs" />
+    <Compile Include="../SixSeven.Sdk.Tests/SessionDisk.cs" />
+    <Compile Include="../SixSeven.Sdk.Tests/EtsHabits.cs" />
+    <Compile Include="../../tools/TryApps/ProductFixture.cs" Link="ProductFixture.cs" />
+    <Compile Include="../../tools/TryApps/ConfigurationCheck.cs" Link="ConfigurationCheck.cs" />
+    <Compile Include="../../tools/TryApps/ProjectSnapshot.cs" Link="ProjectSnapshot.cs" />
+    <Compile Include="../../tools/TryApps/PanelControls.cs" Link="PanelControls.cs" />
+    <Compile Include="../SixSeven.Toolkits.Tests/Desk.cs" />
+    <Compile Include="../SixSeven.Bus.Tests/VirtualBus.cs" />
+    <Compile Include="../SixSeven.Bus.Tests/VirtualCoupler.cs" />
+    <Using Include="System.Windows" />
+    <Using Include="System.Windows.Controls" />
+    <Using Include="WorkBench.Extended" />
+    <Using Include="Xunit" />
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Import Project="../../src/Apps/WorkBench.Local/Package.targets" />
+  <Import Project="../../src/Compat/WebView2/Core.props" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
+  <ItemGroup Condition="!$([MSBuild]::IsOSPlatform('Windows'))">
+    <Compile Remove="WebViewTests.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="!$([MSBuild]::IsOSPlatform('Linux'))">
+    <Compile Remove="WebKitPreviewTests.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,22 @@
+<<<<<<< without a window of its own it only has others in it that get the focus
+            ActiveXHost axhost = sender as ActiveXHost;
+
+            if (axhost != null)
+            {
+                Invariant.Assert(axhost.ActiveXState >= ActiveXHelper.ActiveXState.InPlaceActive, "Should at least be InPlaceActive when getting focus");
+=======
+            ActiveXHost axhost = sender as ActiveXHost;
+
+            if (axhost is { HasWindow: true })
+            {
+                Invariant.Assert(axhost.ActiveXState >= ActiveXHelper.ActiveXState.InPlaceActive, "Should at least be InPlaceActive when getting focus");
+>>>>>>>
+<<<<<<<
+            if (axhost != null)
+            {
+                // If the focus goes from our control window to one of the child windows,
+=======
+            if (axhost is { HasWindow: true })
+            {
+                // If the focus goes from our control window to one of the child windows,
+>>>>>>>

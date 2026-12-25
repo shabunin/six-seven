@@ -1,0 +1,44 @@
+<Project>
+  <!--
+    For an assembly that stands in for one of .NET Framework. .NET has one of that name too, which only says where its
+    types have gone. Ours says the same, and has in addition what .NET has dropped. Only apps get to see it.
+    What is declared here is not passed on; what a static partial class here lacks is taken from the real one.
+  -->
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyVersion>4.0.0.0</AssemblyVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace></RootNamespace>
+    <!-- Half of it is out of date: that is the point. -->
+    <NoWarn>$(NoWarn);CS0436;CS0612;CS0618;CS0619;CS0672;CA1416;SYSLIB0001;SYSLIB0003;SYSLIB0004;SYSLIB0011;SYSLIB0014;SYSLIB0021;SYSLIB0022;SYSLIB0023;SYSLIB0032;SYSLIB0050;SYSLIB0051</NoWarn>
+    <NoWarn>$(NoWarn);SYSLIB0005;SYSLIB0006;SYSLIB0007;SYSLIB0009;SYSLIB0010;SYSLIB0012;SYSLIB0013;SYSLIB0015;SYSLIB0016;SYSLIB0017;SYSLIB0018;SYSLIB0019;SYSLIB0020;SYSLIB0024;SYSLIB0025;SYSLIB0026;SYSLIB0027;SYSLIB0028;SYSLIB0029;SYSLIB0030;SYSLIB0031;SYSLIB0033;SYSLIB0036;SYSLIB0037;SYSLIB0039;SYSLIB0040;SYSLIB0041;SYSLIB0043;SYSLIB0044;SYSLIB0045;SYSLIB0047;SYSLIB0048;SYSLIB0052;SYSLIB0057;SYSLIB0058;SYSLIB0059;SYSLIB0060;SYSLIB0062</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)FacadeGen/FacadeGen.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <CompilerVisibleProperty Include="FacadeOf" />
+  </ItemGroup>
+  <Target Name="FindFacade" AfterTargets="ResolveTargetingPackAssets">
+    <ItemGroup>
+      <_Facade Include="@(Reference)" Condition="'%(Filename)' == '$(AssemblyName)'" />
+      <Reference Remove="@(_Facade)" />
+      <Reference Update="@(Reference)" Aliases="global,real" />
+    </ItemGroup>
+    <PropertyGroup Condition="'$(FacadeOfAll)' != 'true'">
+      <FacadeOf>@(_Facade->'%(FullPath)')</FacadeOf>
+    </PropertyGroup>
+  </Target>
+  <!-- One that .NET has in several packages: ours passes on all of their types. The libraries have more of them than their descriptions for the compiler. -->
+  <Target Name="FindPackages" AfterTargets="ResolvePackageAssets" Condition="'$(FacadeOfAll)' == 'true'">
+    <ItemGroup>
+      <_Same Include="@(ResolvedCompileFileDefinitions)" Condition="'%(Filename)' == '$(AssemblyName)'" />
+      <ResolvedCompileFileDefinitions Remove="@(_Same)" />
+      <_Described Include="@(ResolvedCompileFileDefinitions)" Condition="$([System.String]::Copy('%(Filename)').StartsWith('$(AssemblyName).'))" />
+      <ResolvedCompileFileDefinitions Remove="@(_Described)" />
+      <_Passed Include="$([System.String]::Copy('%(_Described.FullPath)').Replace('\ref\', '\lib\').Replace('/ref/', '/lib/'))" />
+      <Reference Include="@(_Passed)" Aliases="global,real" />
+    </ItemGroup>
+    <PropertyGroup>
+      <FacadeOf>@(_Passed->'%(FullPath)', '|')</FacadeOf>
+    </PropertyGroup>
+  </Target>
+</Project>

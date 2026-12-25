@@ -1,0 +1,24 @@
+<<<<<<< it is kept by the name of the library, and that may be there more than once
+            Stream stream = null;
+
+            //
+            // Try to search the resource from localizable resourceManager.
+=======
+            Assembly mine = Portable.Copies.Mine(_assembly);
+            if (mine != _assembly) return s_others.GetOrAdd(mine, static a => new ResourceManagerWrapper(a)).GetStream(name);
+            Stream stream = null;
+
+            //
+            // Try to search the resource from localizable resourceManager.
+>>>>>>>
+<<<<<<< the same for the pages in it
+                return _assembly;
+=======
+                return Portable.Copies.Mine(_assembly);
+>>>>>>>
+<<<<<<< the other libraries of that name
+        private ResourceManager _resourceManager = null;  // For localizable resources.
+=======
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<Assembly, ResourceManagerWrapper> s_others = new();
+        private ResourceManager _resourceManager = null;  // For localizable resources.
+>>>>>>>

@@ -1,0 +1,10 @@
+<<<<<<< an inch has 254 tenths of a millimetre
+            return ((double)tenthOfMillimeterValue / 2540.0) * (double)WpfPixelsPerInch;
+=======
+            return ((double)tenthOfMillimeterValue / 254.0) * (double)WpfPixelsPerInch;
+>>>>>>>
+<<<<<<<
+            return (int)(((dipValue / (double)WpfPixelsPerInch) * 2540) + 0.5);
+=======
+            return (int)(((dipValue / (double)WpfPixelsPerInch) * 254) + 0.5);
+>>>>>>>

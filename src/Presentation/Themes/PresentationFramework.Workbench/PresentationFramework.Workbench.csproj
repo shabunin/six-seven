@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <WpfMarkup>true</WpfMarkup>
+  </PropertyGroup>
+  <ItemGroup>
+    <Page Include="Themes/Workbench.NormalColor.xaml" Generator="MSBuild:Compile" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../System.Xaml/System.Xaml.csproj" />
+    <ProjectReference Include="../../WindowsBase/WindowsBase.csproj" />
+    <ProjectReference Include="../../UIAutomationTypes/UIAutomationTypes.csproj" />
+    <ProjectReference Include="../../UIAutomationProvider/UIAutomationProvider.csproj" />
+    <ProjectReference Include="../../PresentationCore/PresentationCore.csproj" />
+    <ProjectReference Include="../../PresentationFramework/PresentationFramework.csproj" />
+    <ProjectReference Include="../PresentationFramework.Aero2/PresentationFramework.Aero2.csproj" />
+    <ProjectReference Include="../../../Extended/WorkBench.Extended/WorkBench.Extended.csproj" />
+  </ItemGroup>
+</Project>

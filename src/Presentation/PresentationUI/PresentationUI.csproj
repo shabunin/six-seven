@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Of the window of the XPS viewer, only what the controls of the framework use: the bar for finding text. -->
+  <PropertyGroup>
+    <WpfProject>PresentationUI/PresentationUI.csproj</WpfProject>
+    <WpfSourceList>none</WpfSourceList>
+    <WpfStrings>Resources/Strings.resx</WpfStrings>
+    <WpfStringsClass>System.Windows.TrustUI.SR</WpfStringsClass>
+    <WpfMarkup>true</WpfMarkup>
+    <DefineConstants>$(DefineConstants);PRESENTATIONUI</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(WpfSources)Common/src/System/SR.cs" />
+    <Compile Include="$(WpfSources)Shared/RefAssemblyAttrs.cs" />
+    <Compile Include="$(WpfSources)PresentationUI/OtherAssemblyAttrs.cs" Link="OtherAssemblyAttrs.cs" />
+    <Compile Include="$(WpfSources)PresentationUI/PresentationUIStyleResources.cs" />
+    <Compile Include="$(WpfSources)PresentationUI/MS/Internal/Documents/FindToolBar.xaml.cs" Link="MS/Internal/Documents/FindToolBar.xaml.cs" />
+    <Compile Include="$(WpfSources)PresentationUI/MS/Internal/Documents/Application/DocumentApplicationState.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Page Include="$(WpfSources)PresentationUI/MS/Internal/Documents/FindToolBar.xaml" Link="MS/Internal/Documents/FindToolBar.xaml" Generator="MSBuild:Compile" />
+    <Page Include="$(WpfSources)PresentationUI/Themes/Generic.xaml;$(WpfSources)PresentationUI/Themes/Aero2.NormalColor.xaml" Link="themes/%(Filename)%(Extension)" Generator="MSBuild:Compile" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Platform/Platform.csproj" />
+    <ProjectReference Include="../Accessibility/Accessibility.csproj" />
+    <ProjectReference Include="../System.Xaml/System.Xaml.csproj" />
+    <ProjectReference Include="../WindowsBase/WindowsBase.csproj" />
+    <ProjectReference Include="../UIAutomationTypes/UIAutomationTypes.csproj" />
+    <ProjectReference Include="../UIAutomationProvider/UIAutomationProvider.csproj" />
+    <ProjectReference Include="../PresentationCore/PresentationCore.csproj" />
+    <ProjectReference Include="../System.Printing/System.Printing.csproj" />
+    <ProjectReference Include="../ReachFramework/ReachFramework.csproj" />
+    <ProjectReference Include="../PresentationFramework/PresentationFramework.csproj" />
+  </ItemGroup>
+</Project>

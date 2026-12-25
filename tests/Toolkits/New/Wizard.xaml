@@ -1,0 +1,7 @@
+<UserControl x:Class="NewToolkits.Wizard" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:aw="http://schemas.pavel.fedarovich.com/winfx/2010/xaml/presentation">
+    <aw:Wizard x:Name="Steps" Width="520" Height="340">
+        <aw:WizardPage Header="First step"><TextBlock Text="Step one" /></aw:WizardPage>
+        <aw:WizardPage Header="Second step"><StackPanel><CheckBox Content="Agreed" /><TextBox Text="some text" /></StackPanel></aw:WizardPage>
+        <aw:WizardPage Header="Third step"><TextBlock Text="Step three" /></aw:WizardPage>
+    </aw:Wizard>
+</UserControl>

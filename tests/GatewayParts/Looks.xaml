@@ -1,0 +1,15 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:p="clr-namespace:GatewayParts">
+  <p:MarkConverter x:Key="MarkOf" />
+  <Style x:Key="Marked" TargetType="TextBlock">
+    <Setter Property="Text" Value="{x:Static p:Mark.Copy}" />
+  </Style>
+  <DataTemplate DataType="{x:Type p:Thing}">
+    <StackPanel Orientation="Horizontal">
+      <Image Source="/GatewayParts;component/Images/lamp.png" Width="16" Height="16" />
+      <Image Source="{Binding Picture}" Width="16" Height="16" />
+      <TextBlock Text="{x:Static p:Mark.Copy}" />
+      <TextBlock Text="{Binding Copy}" />
+      <p:Level Value="20" />
+    </StackPanel>
+  </DataTemplate>
+</ResourceDictionary>

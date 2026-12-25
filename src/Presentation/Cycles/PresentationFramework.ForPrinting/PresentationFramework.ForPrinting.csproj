@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Only the names, for the assemblies that know each other in a circle. It is compiled against and never shipped. -->
+  <PropertyGroup>
+    <AssemblyName>PresentationFramework</AssemblyName>
+    <PackageId>PresentationFramework.ForPrinting</PackageId>
+    <NoWarn>$(NoWarn);CS0067;CS0169;CS0649</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(WpfSources)../cycle-breakers/PresentationFramework/System.Windows.Documents.FixedDocument.cs" />
+    <Compile Include="$(WpfSources)../cycle-breakers/PresentationFramework/System.Windows.Documents.FixedDocumentSequence.cs" />
+    <Compile Include="$(WpfSources)../cycle-breakers/PresentationFramework/System.Windows.Documents.FixedPage.cs" />
+    <Compile Include="$(WpfSources)../cycle-breakers/PresentationFramework/System.Windows.Controls.PageRange.cs" />
+    <Compile Include="$(WpfSources)../cycle-breakers/PresentationFramework/System.Windows.Controls.PageRangeSelection.cs" />
+    <Compile Include="$(WpfSources)../cycle-breakers/PresentationFramework/System.Windows.Documents.Serialization.Delegates.cs" />
+    <Compile Include="$(WpfSources)../cycle-breakers/PresentationFramework/System.Windows.Documents.Serialization.SerializerWriter.cs" />
+    <Compile Include="$(WpfSources)../cycle-breakers/PresentationFramework/System.Windows.Documents.Serialization.SerializerWriterCollator.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../System.Xaml/System.Xaml.csproj" Private="false" />
+    <ProjectReference Include="../../WindowsBase/WindowsBase.csproj" Private="false" />
+    <ProjectReference Include="../../UIAutomationTypes/UIAutomationTypes.csproj" Private="false" />
+    <ProjectReference Include="../../UIAutomationProvider/UIAutomationProvider.csproj" Private="false" />
+    <ProjectReference Include="../../PresentationCore/PresentationCore.csproj" Private="false" />
+    <ProjectReference Include="../../Cycles/System.Printing.ForFramework/System.Printing.ForFramework.csproj" Private="false" />
+    <ProjectReference Include="../../Cycles/ReachFramework.ForFramework/ReachFramework.ForFramework.csproj" Private="false" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,20 @@
+# Files of WPF that are not compiled: what they do is done by our own, or not at all.
+WindowsBase/System/Windows/SplashScreen.cs                        # draws with GDI
+PresentationCore/GlobalUsings.cs                                  # ours is without the clipboard code of Windows Forms
+PresentationCore/System/Windows/clipboard.cs
+PresentationCore/System/Windows/DataFormat.cs
+PresentationCore/System/Windows/DataFormats.cs
+PresentationCore/System/Windows/dataobject.cs
+PresentationCore/System/Windows/Ole/DataObjectAdapter.cs
+PresentationCore/System/Windows/Ole/WpfOleServices.cs
+PresentationCore/System/Windows/Nrbf/SerializationRecordExtensions.cs
+PresentationCore/System/Windows/Nrbf/WpfNrbfSerializer.cs
+PresentationCore/MS/internal/SystemDrawingHelper.cs               # reaches for System.Drawing
+PresentationCore/MS/internal/Text/TextInterface/Factory.cs        # DirectWrite
+PresentationCore/MS/internal/Text/TextInterface/DWriteInterfaces.cs
+PresentationCore/MS/internal/Text/TextInterface/DWriteLoader.cs
+PresentationCore/MS/internal/Text/TextInterface/DWriteUtil.cs
+PresentationCore/MS/internal/Text/TextInterface/FontCollectionLoader.cs
+UIAutomation/UIAutomationClient/MS/Internal/Automation/QueueProcessor.cs # waits with a window and its messages
+PresentationFramework/MS/Internal/Printing/Win32PrintDialog.cs    # the dialog of Windows; ours is in PrintWindow.cs
+PresentationFramework/MS/Internal/Printing/PrintDlgExMarshaler.cs

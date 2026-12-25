@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <WpfProject>ReachFramework/ReachFramework.csproj</WpfProject>
+    <WpfStrings>Resources/Strings.resx</WpfStrings>
+    <WpfStringsClass>System.Windows.Xps.SR</WpfStringsClass>
+    <DefineConstants>$(DefineConstants);REACHFRAMEWORK</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Platform/Platform.csproj" />
+    <ProjectReference Include="../Accessibility/Accessibility.csproj" />
+    <ProjectReference Include="../DirectWriteForwarder/DirectWriteForwarder.csproj" />
+    <ProjectReference Include="../System.Xaml/System.Xaml.csproj" />
+    <ProjectReference Include="../WindowsBase/WindowsBase.csproj" />
+    <ProjectReference Include="../UIAutomationTypes/UIAutomationTypes.csproj" />
+    <ProjectReference Include="../UIAutomationProvider/UIAutomationProvider.csproj" />
+    <ProjectReference Include="../PresentationCore/PresentationCore.csproj" />
+    <ProjectReference Include="../Cycles/System.Printing.ForReach/System.Printing.ForReach.csproj" Private="false" PrivateAssets="all" />
+    <ProjectReference Include="../Cycles/PresentationFramework.ForReach/PresentationFramework.ForReach.csproj" Private="false" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- What the exceptions of printing say. -->
+    <EmbeddedResource Include="$(WpfSources)System.Printing/Resources/System.Printing.resx" LogicalName="System.Printing.resources" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.Xml" />
+    <PackageReference Include="System.IO.Packaging" />
+  </ItemGroup>
+</Project>

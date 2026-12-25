@@ -1,0 +1,10 @@
+<<<<<<< of two libraries with one name it has to be the one of the page
+            bamlAssembly.Assembly = MS.Internal.WindowsBase.SafeSecurityHelper.GetLoadedAssembly(assemblyName);
+=======
+            bamlAssembly.Assembly = Portable.Copies.Own(Portable.Copies.Of(_localAssembly), assemblyName.Name) ?? MS.Internal.WindowsBase.SafeSecurityHelper.GetLoadedAssembly(assemblyName);
+>>>>>>>
+<<<<<<< the shared one remembers types by their names, and the types of each app are its own
+            return _parentSchemaContext.GetXamlType(fullTypeName);
+=======
+            return (Portable.Copies.Of(_localAssembly) is { } app ? System.Windows.Markup.XamlReader.BamlSchemaContextFor(app) : _parentSchemaContext).GetXamlType(fullTypeName);
+>>>>>>>

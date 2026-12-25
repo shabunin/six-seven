@@ -1,0 +1,115 @@
+<<<<<<< the scripts are told apart by our own analyzer
+                        (MS.Internal.Text.TextInterface.Native.IDWriteFactory*)MS.Internal.FontCache.DWriteFactory.Instance.DWriteFactory,
+=======
+>>>>>>>
+<<<<<<<
+                        ClassificationUtility.Instance,
+                        UnsafeNativeMethods.CreateTextAnalysisSink,
+                        UnsafeNativeMethods.GetScriptAnalysisList,
+                        UnsafeNativeMethods.GetNumberSubstitutionList,
+                        UnsafeNativeMethods.CreateTextAnalysisSource
+=======
+                        ClassificationUtility.Instance
+>>>>>>>
+<<<<<<< outside Windows the families of the tables are not there: any that has the character will do
+                    // The top-level call has to map all the input.
+                    cchAdvance = MapUnresolvedCharacters(
+                        new CharacterBufferRange(
+                            unicodeString,
+                            ich,
+                            cchNextValid
+                            ),
+                        culture,
+                        digitCulture,
+                        firstValidFamily,
+                        ref firstValidLength,
+                        scaledTypefaceSpans,
+                        firstCharIndex + ich,
+                        out cchNextValid
+                        );
+=======
+                    cchAdvance = MapByAnyFamily(
+                        new CharacterBufferRange(
+                            unicodeString,
+                            ich,
+                            cchNextValid
+                            ),
+                        culture,
+                        digitCulture,
+                        ref firstValidFamily,
+                        ref firstValidLength,
+                        scaledTypefaceSpans,
+                        firstCharIndex + ich
+                        );
+
+                    if (cchAdvance > 0)
+                        cchNextValid = 0;
+                    else
+                    // The top-level call has to map all the input.
+                    cchAdvance = MapUnresolvedCharacters(
+                        new CharacterBufferRange(
+                            unicodeString,
+                            ich,
+                            cchNextValid
+                            ),
+                        culture,
+                        digitCulture,
+                        firstValidFamily,
+                        ref firstValidLength,
+                        scaledTypefaceSpans,
+                        firstCharIndex + ich,
+                        out cchNextValid
+                        );
+>>>>>>>
+<<<<<<<
+        /// <summary>
+        /// Maps characters to one of the font families in the specified FontFamilyList. This
+=======
+        private int MapByAnyFamily(
+            CharacterBufferRange    unicodeString,
+            CultureInfo             culture,
+            CultureInfo             digitCulture,
+            ref PhysicalFontFamily  firstValidFamily,
+            ref int                 firstValidLength,
+            SpanVector              scaledTypefaceSpans,
+            int                     firstCharIndex
+            )
+        {
+            if (OperatingSystem.IsWindows()) return 0;
+
+            // The same character has to come to the same family each time, so it goes only as far as one is the first for all.
+            DigitMap digitMap = new DigitMap(digitCulture);
+            Portable.Fonts.Family family = null;
+            int length = 0;
+            while (length < unicodeString.Length)
+            {
+                int ch = digitMap[Classification.UnicodeScalar(new CharacterBufferRange(unicodeString, length, unicodeString.Length - length), out int size)];
+                if (length == 0 || !Classification.IsCombining(ch) && !Classification.IsJoiner(ch))
+                {
+                    Portable.Fonts.Family one = Portable.Fonts.FontSet.System.Covering(ch, culture);
+                    if (one == null || family != null && one != family) break;
+                    family = one;
+                }
+                length += size;
+            }
+            if (family == null) return 0;
+
+            return MapOnceByFontFamilyList(
+                new CharacterBufferRange(unicodeString, 0, length),
+                culture,
+                digitCulture,
+                new FontFamily[] { new FontFamily(family.Name) },
+                ref firstValidFamily,
+                ref firstValidLength,
+                null,
+                1.0,
+                1,
+                scaledTypefaceSpans,
+                firstCharIndex,
+                out _
+                );
+        }
+
+        /// <summary>
+        /// Maps characters to one of the font families in the specified FontFamilyList. This
+>>>>>>>

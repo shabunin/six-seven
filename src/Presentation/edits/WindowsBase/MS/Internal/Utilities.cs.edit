@@ -1,0 +1,16 @@
+<<<<<<< Windows is always drawn in layers here
+                if (!IsOSVistaOrNewer)
+                {
+                    return false;
+                }
+
+                PInvoke.DwmIsCompositionEnabled(out BOOL isDesktopCompositionEnabled).ThrowOnFailure();
+                return isDesktopCompositionEnabled;
+=======
+                return true;
+>>>>>>>
+<<<<<<<
+using Windows.Win32;
+using Windows.Win32.Foundation;
+=======
+>>>>>>>

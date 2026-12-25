@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The package of Microsoft with this name only throws outside Windows, and WPF cannot load a theme without it.
+       A project wins over a package of the same name, so this one takes its place wherever it is referenced. -->
+  <PropertyGroup>
+    <AssemblyVersion>10.0.0.0</AssemblyVersion>
+    <RootNamespace />
+    <SignAssembly>true</SignAssembly>
+    <PublicSign>true</PublicSign>
+    <AssemblyOriginatorKeyFile>../../Presentation/keys/Open.snk</AssemblyOriginatorKeyFile>
+    <NoWarn>$(NoWarn);SYSLIB0051</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Presentation/Platform/Platform.csproj" />
+  </ItemGroup>
+</Project>

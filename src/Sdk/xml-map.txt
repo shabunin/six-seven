@@ -1,0 +1,339 @@
+# Which properties of the SDK are what in the files of a project. Read by tools/SdkGen.
+#
+#   Type Element...         a class, and the elements that it stands for
+#     Name                  an attribute of the same name
+#     Name@Attribute        ... of another name
+#     Name@../Other/Name    ... of another element, seen from this one
+#     Name=value            ... and what holds where it is missing
+#     Name<Path/To|Or       a collection of the elements there
+#     Name>Attribute        the object whose identifier the attribute holds
+
+# ---------------------------------------------------------------- project
+
+Installation Installation
+  Name InstallationId BcuKey@BCUKey=uint.MaxValue CompletionStatus Context FallbackConnection
+  IpRoutingBackboneKey@IPRoutingBackboneKey IpRoutingBackboneSecurity@IPRoutingBackboneSecurity
+  IpRoutingLatencyTolerance@IPRoutingLatencyTolerance=2000 MulticastTtl@MulticastTTL=16 IoTInstallationId
+  Areas<Topology/Area GroupRanges<GroupAddresses/GroupRanges/GroupRange Trades<Trades/Trade Buildings<Locations/Space|Buildings/BuildingPart
+  SplitInfos<SplitInfos/SplitInfo
+
+SplitInfo SplitInfo
+  Cookie SplitObjectType
+
+Area Area
+  Address Name Description Comment CompletionStatus Lines<Line
+
+Line Line
+  Address Name Description Comment CompletionStatus MulticastTtl@MulticastTTL=16
+
+Segment Segment
+  Comment CompletionStatus Description
+
+Device DeviceInstance
+  Address Name Description Comment InstallationHints CompletionStatus Context SerialNumber
+  ApplicationProgramLoaded CommunicationPartLoaded IndividualAddressLoaded MediumConfigLoaded ParametersLoaded
+  LastModified LastDownload LastUsedApduLength@LastUsedAPDULength ReadMaxApduLength@ReadMaxAPDULength
+  MaxRoutingApduLength@ReadMaxRoutingAPDULength Broken IsRFRetransmitter DownloadCounter UnicastBroadcastBlocking
+  IsReadySlowResender ToolKey@Security/ToolKey SequenceNumberTimestamp@Security/SequenceNumberTimestamp
+  DeviceAuthenticationCode@Security/DeviceAuthenticationCode DeviceAuthenticationCodeHash@Security/DeviceAuthenticationCodeHash
+  DeviceManagementPassword@Security/DeviceManagementPassword DeviceManagementPasswordHash@Security/DeviceManagementPasswordHash
+  LoadedDeviceAuthenticationCodeHash@Security/LoadedDeviceAuthenticationCodeHash LoadedDeviceManagementPasswordHash@Security/LoadedDeviceManagementPasswordHash
+  AdditionalAddressInfos<AdditionalAddresses/Address BinaryDatas<BinaryData/BinaryData
+  RfFastAckSlots<RfFastAckSlots/Slot
+
+AdditionalDeviceAddressInfo
+  Address Name Description Comment
+
+DeviceBinaryData
+  Name DoNotCopy
+
+RfFastAckSlot
+  Slot@Number GroupAddress>GroupAddressRefId RfMode@Mode
+
+BuildingPart Space BuildingPart
+  Name Number Description Comment CompletionStatus Context Usage>Usage CurrentLine>DefaultLine
+  BuildingParts<Space|BuildingPart BuildingFunctions<Function
+
+BuildingFunction Function
+  Name Number Description Comment CompletionStatus Context DefaultGroupRange>DefaultGroupRange FunctionType>Type
+  GroupAddressRefs<GroupAddressRef
+
+GroupAddressRef GroupAddressRef
+  Name Role Context GroupAddress>RefId
+
+Trade Trade
+  Name Number Description Comment CompletionStatus Context Trades<Trade
+
+GroupRange GroupRange
+  Name Description Comment RangeStart RangeEnd SecurityMode@Security
+  GroupRanges<GroupRange GroupAddresses<GroupAddress
+
+GroupAddress GroupAddress
+  Name Description Comment Context Central Global SecurityMode@Security Key
+
+ChannelInstance ChannelInstance
+  Name Description Context ApplicationProgramChannelId@RefId
+
+ProjectHistory HistoryEntry
+  Date User Text Detail
+
+ProjectTrace ProjectTrace
+  Date User@UserName Description@Comment
+
+ToDoItem ToDoItem
+  Description ObjectPath CurrentStatus@Status
+
+UserFile UserFile
+  Filename Comment
+
+Certificate DeviceCertificate
+  SerialNumber FDSK
+
+AddinData AddinData
+  AddinId Name
+
+Tag Tag
+  Color Label@Text
+
+# ---------------------------------------------------------------- what all projects share
+
+KnxMasterData MasterData
+  CurrentVersion@Version
+  DatapointTypes<DatapointTypes/DatapointType DatapointRoles<DatapointRoles/DatapointRole MaskVersions<MaskVersions/MaskVersion
+  MediumTypes<MediumTypes/MediumType PropertyDataTypes<PropertyDataTypes/PropertyDataType SpaceUsages<SpaceUsages/SpaceUsage
+  InterfaceObjectTypes<InterfaceObjectTypes/InterfaceObjectType InterfaceObjectProperties<InterfaceObjectProperties/InterfaceObjectProperty
+  AllFunctionTypes<FunctionTypes/FunctionType|FunctionTypes/FunctionGroup//FunctionType AllFunctionGroups<FunctionTypes//FunctionGroup|FunctionGroups//FunctionGroup
+
+DatapointType DatapointType
+  Number Name Text SizeInBit Default DatapointSubtypes<DatapointSubtypes/DatapointSubtype
+
+DatapointSubtype DatapointSubtype
+  Number Name Text Default
+
+DatapointRole DatapointRole
+  Number Name Description Semantics Status
+
+FunctionType FunctionType
+  Number Text Description Semantics Status FunctionPoints<FunctionPoint
+
+FunctionPoint FunctionPoint
+  Text Semantics DatapointTypeId@DatapointType DatapointType>DatapointType RoleId@Role Role>Role
+
+FunctionGroup FunctionGroup
+  Number Text Description Semantics Status FunctionGroups<FunctionGroup FunctionTypes<FunctionType
+
+InterfaceObjectType InterfaceObjectType
+  Number Name Text
+
+InterfaceObjectProperty InterfaceObjectProperty
+  Number Name Text Array InterfaceObjectType>ObjectType
+
+PropertyDataType PropertyDataType
+  Number Name Size ReadSize
+
+MediumType MediumType
+  Number Name Text DomainAddressLength
+
+SpaceUsage SpaceUsage
+  Number Text Description Semantics Status
+
+MaskVersion MaskVersion
+  Version@MaskVersion Name ManagementModel MediumType>MediumTypeRefId OtherMediumType>OtherMediumTypeRefId MgmtDescriptor01
+  MaskEntries<MaskEntries/MaskEntry
+
+MaskEntry MaskEntry
+  Address Name
+
+# ---------------------------------------------------------------- products
+
+Manufacturer Manufacturer
+  KnxManufacturerId Name DefaultLanguage OrderNumberFormattingScript
+
+Hardware Hardware
+  Name SerialNumber VersionNumber BusCurrent HasIndividualAddress HasApplicationProgram HasApplicationProgram2 IsAccessory IsCable IsChoke IsCoupler
+  IsIpEnabled@IsIPEnabled IsPowerLineRepeater IsPowerLineSignalFilter IsPowerSupply IsRFRetransmitter NonRegRelevantDataVersion
+  NoDownloadWithoutPlugIn@NoDownloadWithoutPlugin OriginalManufacturer>OriginalManufacturer
+  Products<Products/Product Hardware2Programs<Hardware2Programs/Hardware2Program
+
+Product Product
+  Text OrderNumber IsRailMounted WidthInMillimeter VisibleDescription DefaultLanguage NonRegRelevantDataVersion
+  ProductAttributes<Attributes/Attribute ProductBaggages<Baggages/Baggage
+
+ProductAttribute Attribute
+  Name Value
+
+Hardware2Program Hardware2Program
+  IsSecurityProxy IsSegmentCoupler NoDownloadWithoutPlugin RequiresReImport RfRxCapabilities RfTxCapabilities RuntimeUnidirectional CheckSums LoadedImage
+
+RegistrationInfo
+  RegistrationStatus RegistrationNumber OriginalRegistrationNumber RegistrationDate RegistrationSignature RegistrationKey
+
+CatalogSection CatalogSection
+  Name Number VisibleDescription DefaultLanguage NonRegRelevantDataVersion CatalogSections<CatalogSection CatalogItems<CatalogItem
+
+CatalogItem CatalogItem
+  Name Number VisibleDescription DefaultLanguage NonRegRelevantDataVersion Product>ProductRefId Hardware2Program>Hardware2ProgramRefId
+
+Baggage
+  Name TargetPath Version
+
+ApplicationProgram ApplicationProgram
+  ApplicationNumber ApplicationVersion ProgramType Name LoadProcedureStyle PeiType DefaultLanguage DynamicTableManagement Linkable MinEtsVersion
+  MaskVersion>MaskVersion OriginalManufacturer>OriginalManufacturer HelpFile HelpTopic VisibleDescription PreEts4Style NonRegRelevantDataVersion
+  IpConfig@IPConfig AdditionalAddressesCount MaxUserEntries MaxTunnelingUserEntries MaxSecurityGroupKeyTableEntries MaxSecurityIndividualAddressEntries
+  MaxSecurityP2PKeyTableEntries MaxSecurityProxyGroupKeyTableEntries IsSecureEnabled Broken DownloadInfoIncomplete Hash Semantics
+  ComObjects<Static/ComObjectTable/ComObject|Static/ComObjects/ComObject ComObjectRefs<Static/ComObjectRefs/ComObjectRef
+  ParameterRefs<Static/ParameterRefs/ParameterRef ParameterTypes<Static/ParameterTypes/ParameterType
+  ParameterCalculations<Static/ParameterCalculations/ParameterCalculation ParameterValidations<Static/ParameterValidations/ParameterValidation
+  AbsoluteSegments<Static/Code/AbsoluteSegment RelativeSegments<Static/Code/RelativeSegment
+  ApplicationBinaryDatas<Static/BinaryData/BinaryData ModuleDefs<ModuleDefs/ModuleDef
+
+ModuleDef ModuleDef
+  Name
+  ComObjects<Static/ComObjects/ComObject ComObjectRefs<Static/ComObjectRefs/ComObjectRef ParameterRefs<Static/ParameterRefs/ParameterRef
+  ParameterCalculations<Static/ParameterCalculations/ParameterCalculation ParameterValidations<Static/ParameterValidations/ParameterValidation
+  SubModuleDefs<SubModuleDefs/ModuleDef
+
+Argument
+  Id Name Type Allocates Alignment=(ushort)1
+
+Allocator
+  Id Name Start MaxInclusive@maxInclusive ErrorMessageRef
+
+ApplicationSegment
+  Size Name
+
+ApplicationAbsoluteSegment AbsoluteSegment
+  Address MemoryType UserMemory
+
+ApplicationRelativeSegment RelativeSegment
+  Offset LoadStateMachine
+
+ApplicationMessage
+  Id Number Text
+
+ApplicationProgramSecurityRole
+  Id Mask Text
+
+ApplicationProgramBusInterface
+  Id AccessType AddressIndex Text
+
+ComObjectBase
+  Name Text FunctionText ComObjectSecurity@SecurityRequired MayRead Priority
+  CommunicationFlag=true ReadFlag WriteFlag TransmitFlag UpdateFlag ReadOnInitFlag
+  ReadFlagLocked WriteFlagLocked TransmitFlagLocked UpdateFlagLocked ReadOnInitFlagLocked ObjectSize
+
+ComObject ComObject
+  Number BaseNumber IoTPointReference
+
+ComObjectRef ComObjectRef
+  ComObject>RefId
+  Name Text FunctionText ComObjectSecurity@SecurityRequired MayRead Priority Tag Semantics
+  CommunicationFlag=true ReadFlag WriteFlag TransmitFlag UpdateFlag ReadOnInitFlag
+  ReadFlagLocked WriteFlagLocked TransmitFlagLocked UpdateFlagLocked ReadOnInitFlagLocked ObjectSize
+
+Parameter
+  Name Text SuffixText Access=Access.ReadWrite LegacyPatchAlways BaseValue ParameterType>ParameterType
+
+MemoryParameter
+  BaseOffset@Memory/BaseOffset BitOffset@Memory/BitOffset Offset@Memory/Offset CodeSegment>Memory/CodeSegment
+
+PropertyParameter
+  BaseIndex@Property/BaseIndex BaseOccurrence@Property/BaseOccurrence BaseOffset@Property/BaseOffset ObjectIndex@Property/ObjectIndex ObjectType@Property/ObjectType
+  Occurrence@Property/Occurrence PropertyId@Property/PropertyId PropertyOffset@Property/Offset PropertyBitOffset@Property/BitOffset
+
+UnionMemoryParameter
+  BaseOffset@../Memory/BaseOffset BitOffset@../Memory/BitOffset Offset@../Memory/Offset CodeSegment>../Memory/CodeSegment
+  UnionOffset@Offset UnionBitOffset@BitOffset DefaultUnionParameter
+
+UnionPropertyParameter
+  BaseIndex@../Property/BaseIndex BaseOccurrence@../Property/BaseOccurrence BaseOffset@../Property/BaseOffset ObjectIndex@../Property/ObjectIndex
+  ObjectType@../Property/ObjectType Occurrence@../Property/Occurrence PropertyId@../Property/PropertyId PropertyOffset@../Property/Offset
+  PropertyBitOffset@../Property/BitOffset ParameterType>ParameterType
+  UnionOffset@Offset UnionBitOffset@BitOffset DefaultUnionParameter
+
+Union Union
+  SizeInBit UnionParameters<Parameter
+
+ParameterRef ParameterRef
+  Parameter>RefId Name Text SuffixText Access=Access.ReadWrite DisplayOrder Tag CustomerAdjustable Semantics
+
+ParameterCalculation ParameterCalculation
+  Name Language LRTransformation LRTransformationFunc LRTransformationParameters RLTransformation RLTransformationFunc RLTransformationParameters
+
+ParameterValidation ParameterValidation
+  Name ValidationFunc ValidationParameters
+
+ParameterType
+  Name InternalDescription
+
+ParameterTypeNumber
+  SizeInBit@TypeNumber/SizeInBit NumberType@TypeNumber/Type MinInclusive@TypeNumber/minInclusive MaxInclusive@TypeNumber/maxInclusive Increment@TypeNumber/Increment=1L UiHint@TypeNumber/UIHint
+
+ParameterTypeFloat
+  MinInclusive@TypeFloat/minInclusive MaxInclusive@TypeFloat/maxInclusive Increment@TypeFloat/Increment DisplayFormat@TypeFloat/DisplayFormat UiHint@TypeFloat/UIHint
+
+ParameterTypeRestriction
+  BaseType@TypeRestriction/Base SizeInBit@TypeRestriction/SizeInBit Enumerations<TypeRestriction/Enumeration
+
+TypeRestrictionEnumeration Enumeration
+  Text Value DisplayOrder BinaryValue
+
+ParameterTypeText
+  SizeInBit@TypeText/SizeInBit Pattern@TypeText/Pattern
+
+ParameterTypeTime
+  SizeInBit@TypeTime/SizeInBit MinInclusive@TypeTime/minInclusive MaxInclusive@TypeTime/maxInclusive TimeUnit@TypeTime/Unit UiHint@TypeTime/UIHint
+
+ParameterTypeDate
+  DisplayTheYear@TypeDate/DisplayTheYear=true
+
+ParameterTypeIPAddress
+  AddressType@TypeIPAddress/AddressType Version@TypeIPAddress/Version
+
+ParameterTypePicture
+  Baggage>TypePicture/RefId HorizontalAlignment@TypePicture/HorizontalAlignment
+
+ParameterTypeColor
+  Space@TypeColor/Space
+
+AddressTable
+  MaxEntries Offset Segment>CodeSegment
+
+AssociationTable
+  MaxEntries Offset Segment>CodeSegment
+
+CalculationParameter
+  AliasName ParameterRef>RefId
+
+ValidationParameter
+  AliasName ParameterRef>RefId
+
+ApplicationOptions
+  Comparable DeviceCompareAllowCompatibleManufacturerId DeviceInfoIgnoreLoadedState DeviceInfoIgnoreRunState DownloadInactiveParameters@DownloadInvisibleParameters
+  EasyControlModeStyle HasCustomerAdjustableParameters LegacyAllowPartialDownloadOnAp2Mismatch LegacyAlwaysReloadOnCoVisibilityChange
+  LegacyDoNotCheckManufacturer LegacyKeepObjectTableGaps LegacyNeverReloadOnCoVisibilityChange LegacyNoBackgroundDownload LegacyNoMemoryWriteVerify
+  LegacyNoOptimisticWrite LegacyNoPartialDownload LegacyNoPropertyWriteErrors LegacyNoSupportOfUndoDelete LegacyPatchManufacturerIdInTaskSegment
+  LegacyProxyCommunicationObjects LineCoupler0912NewProgrammingStyle MasterResetOnCRCMismatch MaxRoutingApduLength NotLoadable ObjectTableLengthAlwaysOne
+  ParameterByteOrder PartialDownloadOnlyVisibleParameters PreferPartialDownload@PreferPartialDownloadIfApplicationLoaded PromptBeforeFullDownload Reconstructable
+  SupportsExtendedMemoryServices SupportsExtendedPropertyServices SupportsIpSystemBroadcast TextParameterEncoding TextParameterEncodingSelector TextParameterZeroTerminate
+
+ApplicationExtension
+  Ets3DataPlugin Ets3HawkPlugin Ets3UiPlugin EtsDataHandlerPlugin@EtsDataHandler EtsDownloadPlugin EtsUiPlugin DataHandlerCapabilities@EtsDataHandlerCapabilities
+
+ModuleInstance ModuleInstance
+
+ModuleArgument Argument
+  Name RefId AllocatorRefId Allocates Alignment
+
+BusInterface
+  Name Description Comment IsSecureEnabled Password PasswordHash
+
+BusInterfaceConnector
+  GroupAddressRefId
+
+# ---------------------------------------------------------------- not in any file: see Dom/Usages.cs
+
+Usage Usage
+UsageChannel UsageChannel
+UsageComObjectReference UsageComObjectReference

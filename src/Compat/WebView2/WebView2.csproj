@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Microsoft.Web.WebView2.Wpf</AssemblyName>
+  </PropertyGroup>
+  <Import Project="Core.props" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <Compile Remove="GtkPreview.cs" />
+    <Content Include="$(PkgMicrosoft_Web_WebView2)/runtimes/**/WebView2Loader.dll" Link="runtimes/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(PkgMicrosoft_Web_WebView2)/LICENSE.txt;$(PkgMicrosoft_Web_WebView2)/NOTICE.txt" Link="licenses/WebView2/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition="!$([MSBuild]::IsOSPlatform('Windows'))">
+    <Compile Remove="WebView2.cs" />
+    <ProjectReference Include="../WebKitCore/WebKitCore.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Presentation/Platform/Platform.csproj" />
+  </ItemGroup>
+  <Import Project="../../Presentation/Uses.targets" />
+</Project>

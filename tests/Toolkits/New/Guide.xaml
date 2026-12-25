@@ -1,0 +1,7 @@
+<UserControl x:Class="NewToolkits.Guide" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:xt="http://schemas.xceed.com/wpf/xaml/toolkit">
+    <xt:Wizard x:Name="Steps" Width="460" Height="300" FinishButtonClosesWindow="False">
+        <xt:WizardPage x:Name="Intro" Title="Welcome" Description="This is the first page" PageType="Exterior"><TextBlock Text="Intro text" /></xt:WizardPage>
+        <xt:WizardPage x:Name="Middle" Title="Middle" Description="This is the second page" PageType="Interior"><CheckBox Content="Agreed" /></xt:WizardPage>
+        <xt:WizardPage x:Name="Last" Title="Last page" PageType="Interior" CanFinish="True" />
+    </xt:Wizard>
+</UserControl>

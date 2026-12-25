@@ -1,0 +1,101 @@
+<<<<<<< a stage, which is a thread with a desktop of its own, has an application of its own; what that lacks is taken from the one of the program
+                if (!_appCreatedInThisAppDomain)
+                {
+                    Debug.Assert(_appInstance == null, "_appInstance must be null here.");
+=======
+                var desktop = global::Portable.Windows.Desktop.Current;
+                if (desktop != global::Portable.Windows.Desktop.Main)
+                {
+                    if (desktop.Application != null) throw new InvalidOperationException(SR.MultiSingleton);
+                    desktop.Application = this;
+                    _stage = desktop;
+                    _onStages = [.. _onStages, this];
+                    Dispatcher.ShutdownFinished += (_, _) => LeaveStage();
+                }
+                else if (!_appCreatedInThisAppDomain)
+                {
+                    desktop.Take();
+                    Debug.Assert(_appInstance == null, "_appInstance must be null here.");
+>>>>>>>
+<<<<<<<
+            VerifyAccess();
+            //Already called once??
+=======
+            VerifyAccess();
+            if (_stage != null)
+            {
+                // Only what is on the stage ends, and the program goes on.
+                Dispatcher.BeginInvokeShutdown(DispatcherPriority.Normal);
+                return;
+            }
+            //Already called once??
+>>>>>>>
+<<<<<<<
+        public object FindResource(object resourceKey)
+        {
+            ResourceDictionary resources = _resources;
+=======
+        public object FindResource(object resourceKey)
+        {
+            ResourceDictionary resources = ResourcesFor(resourceKey);
+>>>>>>>
+<<<<<<<
+        public object TryFindResource(object resourceKey)
+        {
+            ResourceDictionary resources = _resources;
+=======
+        public object TryFindResource(object resourceKey)
+        {
+            ResourceDictionary resources = ResourcesFor(resourceKey);
+>>>>>>>
+<<<<<<<
+        internal object FindResourceInternal(object resourceKey, bool allowDeferredResourceReference, bool mustReturnDeferredResourceReference)
+        {
+            ResourceDictionary resources = _resources;
+=======
+        internal object FindResourceInternal(object resourceKey, bool allowDeferredResourceReference, bool mustReturnDeferredResourceReference)
+        {
+            ResourceDictionary resources = ResourcesFor(resourceKey);
+>>>>>>>
+<<<<<<<
+                // also causes risk of re-entrancy because it pumps messages.
+
+                return _appInstance;
+            }
+        }
+=======
+                // also causes risk of re-entrancy because it pumps messages.
+
+                return global::Portable.Windows.Desktop.IsAlone ? _appInstance : global::Portable.Windows.Desktop.Asking.Application as Application ?? _appInstance;
+            }
+        }
+
+        private readonly global::Portable.Windows.Desktop _stage;
+        private static Application[] _onStages = [];
+
+        /// <summary>The resources that have this one: its own, or on a stage those of the program.</summary>
+        private ResourceDictionary ResourcesFor(object key) => _stage == null || _resources?.Contains(key) == true ? _resources : _appInstance?._resources;
+
+        /// <summary>Whoever takes something out of the resources of the program holds this, on whichever thread that is.</summary>
+        internal static object ResourcesLock => ((ICollection)(_appInstance ?? Current).Resources).SyncRoot;
+
+        private void LeaveStage()
+        {
+            lock (_globalLock) _onStages = Array.FindAll(_onStages, a => a != this);
+            _stage.Application = null;
+            _events?.Dispose();
+            _parkingHwnd?.Dispose();
+        }
+>>>>>>>
+<<<<<<<
+            get { return _hasImplicitStylesInResources; }
+=======
+            get { return _hasImplicitStylesInResources || _stage != null && _appInstance?._hasImplicitStylesInResources == true; }
+>>>>>>>
+<<<<<<<
+            InvalidateResourceReferenceOnWindowCollection(NonAppWindowsInternal.Clone(), info);
+=======
+            InvalidateResourceReferenceOnWindowCollection(NonAppWindowsInternal.Clone(), info);
+            if (_stage == null)
+                foreach (var other in _onStages) other.Dispatcher.BeginInvoke(DispatcherPriority.Send, () => other.InvalidateResourceReferences(info));
+>>>>>>>

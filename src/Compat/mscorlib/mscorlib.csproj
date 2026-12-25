@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="System.Security.Permissions" />
+    <ProjectReference Include="../../Presentation/Platform/Platform.csproj" />
+  </ItemGroup>
+  <Import Project="../Facade.targets" />
+</Project>

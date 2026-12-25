@@ -1,0 +1,43 @@
+<<<<<<< the host has the dialogs of the system it runs on
+            IFileDialog dialog = CreateDialog();
+
+            PrepareDialog(dialog);
+
+            using (VistaDialogEvents events = new VistaDialogEvents(dialog, HandleItemOk))
+            {
+                return dialog.Show(hwndOwner).Succeeded;
+            }
+        }
+=======
+            while (global::Portable.Windows.Desktop.ForCaller(() => global::Portable.Windows.Host.Current.Pick(global::Portable.Windows.Window.Find(hwndOwner), WhatToPick())) is { Length: > 0 } chosen)
+            {
+                if (HandleItemOk(chosen)) return true;
+            }
+            return false;
+        }
+
+        private protected virtual global::Portable.Windows.Pick WhatToPick() =>
+            new(Title, Start: string.IsNullOrEmpty(InitialDirectory) ? DefaultDirectory : InitialDirectory, Name: MutableItemNames is { Length: > 0 } names ? names[0] : null, Many: GetOption(FOS.ALLOWMULTISELECT), Folder: GetOption(FOS.PICKFOLDERS), AskBeforeReplacing: false);
+>>>>>>>
+<<<<<<<
+        private bool HandleItemOk(IFileDialog dialog)
+        {
+            // When this callback occurs, the HWND is visible and we need to
+            // grab it because it is used for various things like looking up the
+            // DialogCaption.
+            UnsafeNativeMethods.IOleWindow oleWindow = (UnsafeNativeMethods.IOleWindow)dialog;
+            oleWindow.GetWindow(out _hwndFileDialog);
+=======
+        private bool HandleItemOk(string[] chosen)
+        {
+>>>>>>>
+<<<<<<<
+                IShellItem[] shellItems = ResolveResults(dialog);
+                _itemNames = GetParsingNames(shellItems);
+
+                if (TryHandleItemOk(dialog, out saveState))
+=======
+                _itemNames = chosen;
+
+                if (TryHandleItemOk(null, out saveState))
+>>>>>>>

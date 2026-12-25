@@ -1,0 +1,7 @@
+<Project>
+  <!-- Reference only the official browser API. Its WPF controls need the Windows presentation stack. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" GeneratePathProperty="true" ExcludeAssets="all" PrivateAssets="all" />
+    <Reference Include="Microsoft.Web.WebView2.Core" HintPath="$(PkgMicrosoft_Web_WebView2)/lib_manual/netcoreapp3.0/Microsoft.Web.WebView2.Core.dll" />
+  </ItemGroup>
+</Project>

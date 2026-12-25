@@ -1,0 +1,5 @@
+<<<<<<< The events of the windows themselves. Ours do not have them: what an element says comes the other way.
+            _winEventTrackers[(int)idx] = eventWrapper;
+            _callbackQueue.PostSyncWorkItem(new WinEventQueueItem(eventWrapper, WinEventQueueItem.StartListening));
+=======
+>>>>>>>

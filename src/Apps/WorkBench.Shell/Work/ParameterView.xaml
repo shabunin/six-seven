@@ -1,0 +1,40 @@
+<UserControl x:Class="SixSeven.Host.ParameterView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SixSeven.Host"
+             xmlns:e="clr-namespace:WorkBench.Extended;assembly=WorkBench.Extended">
+  <DockPanel Background="{DynamicResource Theme.FormPage}">
+    <e:Band Kind="Strap" DockPanel.Dock="Top" Padding="8,3">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <TextBlock x:Name="ModifiedCount" VerticalAlignment="Center" Foreground="{DynamicResource Theme.AccentText}" Style="{DynamicResource Theme.Caption}" Margin="0,0,10,0" />
+          <e:ToolButton x:Name="HighlightToggle" Icon="{x:Static e:Icons.Highlight}" Content="Highlight Changes" Click="ToggleHighlight" ToolTip="Highlight parameters changed from their defaults" />
+          <e:ToolButton x:Name="HelpToggle" Icon="{x:Static e:Icons.Help}" Content="Context Help" Margin="4,0,0,0" Click="ToggleHelp" ToolTip="Show or hide manufacturer help for the selected parameter" />
+        </StackPanel>
+        <TextBlock x:Name="PagePath" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource Theme.Text}" TextTrimming="CharacterEllipsis" />
+      </DockPanel>
+    </e:Band>
+    <Border x:Name="OwnWindowNote" DockPanel.Dock="Top" Background="{DynamicResource Theme.Note}" BorderBrush="{DynamicResource Theme.NoteEdge}" BorderThickness="0,0,0,1" Padding="12,8" Visibility="Collapsed">
+      <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Theme.Text}" Text="The manufacturer has a window of their own for this device, and it runs only inside ETS. What was set there stays in the project, but some or all of it cannot be shown or changed here. Group addresses can be changed." />
+    </Border>
+    <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="2*" MinWidth="{e:Size 60}" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="5*" /></Grid.ColumnDefinitions>
+      <TreeView x:Name="PageTree" BorderThickness="{DynamicResource Theme.WellEdges}" BorderBrush="{DynamicResource Theme.ListEdge}" Background="{DynamicResource Theme.Side}" Padding="0,4" SelectedItemChanged="PageChosen">
+        <TreeView.ItemContainerStyle>
+          <Style TargetType="TreeViewItem" BasedOn="{StaticResource {ComponentResourceKey {x:Type e:Looks}, TreeRow}}">
+            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+            <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+          </Style>
+        </TreeView.ItemContainerStyle>
+        <TreeView.ItemTemplate><HierarchicalDataTemplate ItemsSource="{Binding Children}"><TextBlock Text="{Binding Title}" FontWeight="{Binding Weight}" /></HierarchicalDataTemplate></TreeView.ItemTemplate>
+      </TreeView>
+      <e:Splitter Grid.Column="1" />
+      <Grid Grid.Column="2">
+        <Grid.RowDefinitions><RowDefinition Height="*" MinHeight="40" /><RowDefinition Height="Auto" /><RowDefinition x:Name="HelpRow" Height="0" /></Grid.RowDefinitions>
+        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto"><local:LinesView x:Name="Lines" Margin="12,8" /></ScrollViewer>
+        <e:Splitter x:Name="HelpSplitter" Grid.Row="1" IsAcross="True" Visibility="Collapsed" />
+        <ScrollViewer x:Name="HelpPane" Grid.Row="2" Background="{DynamicResource Theme.Strap}" Padding="12,8" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"><TextBlock x:Name="HelpText" TextWrapping="Wrap" Foreground="{DynamicResource Theme.Text}" /></ScrollViewer>
+      </Grid>
+    </Grid>
+  </DockPanel>
+</UserControl>

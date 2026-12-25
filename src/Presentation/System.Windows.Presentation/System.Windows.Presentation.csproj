@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <WpfProject>System.Windows.Presentation/System.Windows.Presentation.csproj</WpfProject>
+    <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)../keys/Ecma.snk</AssemblyOriginatorKeyFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../WindowsBase/WindowsBase.csproj" />
+  </ItemGroup>
+</Project>

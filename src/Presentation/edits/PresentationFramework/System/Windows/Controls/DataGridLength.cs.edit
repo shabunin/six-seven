@@ -1,0 +1,7 @@
+<<<<<<< in a terminal a column has whole cells, or the heads and what is below them would be rounded apart
+            _displayValue = displayValue;
+        }
+=======
+            _displayValue = Portable.Windows.Cells.On && !double.IsNaN(displayValue) ? (type == DataGridLengthUnitType.Star ? Math.Floor(displayValue / Portable.Windows.Cells.Width + .01) : Math.Ceiling(displayValue / Portable.Windows.Cells.Width - .01)) * Portable.Windows.Cells.Width : displayValue;
+        }
+>>>>>>>

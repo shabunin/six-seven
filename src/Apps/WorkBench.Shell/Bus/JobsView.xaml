@@ -1,0 +1,34 @@
+<UserControl x:Class="SixSeven.Host.JobsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:SixSeven.Host" xmlns:e="clr-namespace:WorkBench.Extended;assembly=WorkBench.Extended">
+  <UserControl.Resources><ResourceDictionary Source="/WorkBench.Shell;component/Work/Lists.xaml" /></UserControl.Resources>
+  <DockPanel Background="{DynamicResource Theme.FormPage}">
+    <e:Band Kind="Status" DockPanel.Dock="Bottom" Padding="8,5"><DockPanel>
+      <e:PushButton x:Name="ClearButton" DockPanel.Dock="Right" Content="C_lear" Click="ClearOver" Margin="8,0,0,0" MinWidth="{e:Size 90}" ToolTip="Takes out of the list what is over" />
+      <e:PushButton x:Name="AllButton" DockPanel.Dock="Right" Content="Stop _all" Click="StopAll" Margin="8,0,0,0" MinWidth="{e:Size 90}" />
+      <e:PushButton x:Name="OneButton" DockPanel.Dock="Right" Content="_Stop" Click="StopOne" Margin="8,0,0,0" MinWidth="{e:Size 90}" ToolTip="Ends what is selected, or what is done now" />
+      <TextBlock x:Name="About" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </DockPanel></e:Band>
+    <ListView x:Name="Jobs" SelectionMode="Extended" SelectionChanged="Chosen">
+      <ListView.ItemContainerStyle>
+        <Style TargetType="ListViewItem" BasedOn="{StaticResource {x:Type ListViewItem}}">
+          <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding IsFailed}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Theme.Error}" /></DataTrigger>
+            <DataTrigger Binding="{Binding IsRunning}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Theme.Own}" /></DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </ListView.ItemContainerStyle>
+      <ListView.View><GridView>
+        <GridViewColumn Header="Time" DisplayMemberBinding="{Binding Time, Mode=OneWay}" Width="{e:Size 70}" />
+        <GridViewColumn Header="Device" DisplayMemberBinding="{Binding Address, Mode=OneWay}" Width="{e:Size 70}" />
+        <GridViewColumn Header="Name" DisplayMemberBinding="{Binding Name, Mode=OneWay}" Width="{e:Size 130}" />
+        <GridViewColumn Header="What" DisplayMemberBinding="{Binding What, Mode=OneWay}" Width="{e:Size 140}" />
+        <GridViewColumn Header="" Width="{e:Size 90}">
+          <GridViewColumn.CellTemplate><DataTemplate><ProgressBar Value="{Binding Percent, Mode=OneWay}" MinHeight="14" MinWidth="{e:Size 60}" /></DataTemplate></GridViewColumn.CellTemplate>
+        </GridViewColumn>
+        <GridViewColumn Header="How far" DisplayMemberBinding="{Binding State, Mode=OneWay}" Width="{e:Size 360}" />
+      </GridView></ListView.View>
+    </ListView>
+  </DockPanel>
+</UserControl>

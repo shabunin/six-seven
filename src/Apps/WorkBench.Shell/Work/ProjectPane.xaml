@@ -1,0 +1,36 @@
+<UserControl x:Class="SixSeven.Host.ProjectPane"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:local="clr-namespace:SixSeven.Host" xmlns:e="clr-namespace:WorkBench.Extended;assembly=WorkBench.Extended" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <Grid Background="{DynamicResource Theme.PanelBack}">
+  <Grid.ColumnDefinitions><ColumnDefinition Width="{e:Size 222}" MinWidth="{e:Size 84}" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" MinWidth="{e:Size 135}" /></Grid.ColumnDefinitions>
+  <e:Sheet>
+   <e:Band x:Name="Head" Kind="Head" DockPanel.Dock="Top" MinHeight="{e:Size 28}">
+    <DockPanel>
+     <StackPanel x:Name="Controls" DockPanel.Dock="Right" Orientation="Horizontal" />
+     <e:ToolButton x:Name="Options" DockPanel.Dock="Left" HasList="True" HorizontalContentAlignment="Left" ToolTip="Switch panel type or move panel">
+      <TextBlock x:Name="Title" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+     </e:ToolButton>
+     <Grid x:Name="Rest" Background="Transparent" />
+    </DockPanel>
+   </e:Band>
+   <TreeView x:Name="Outline" BorderThickness="{DynamicResource Theme.WellEdges}" BorderBrush="{DynamicResource Theme.ListEdge}" Background="{DynamicResource Theme.Side}" Padding="0,4" SelectedItemChanged="NodeChanged" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.CacheLength="0" />
+  </e:Sheet>
+  <e:Splitter Grid.Column="1" />
+  <e:Sheet Grid.Column="2">
+   <e:Band Kind="Strap" DockPanel.Dock="Top" MinHeight="{e:Size 28}">
+    <DockPanel>
+     <StackPanel x:Name="TableSearch" DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,2,4,2">
+      <e:SearchBox x:Name="Query" Hint="Search" Width="{e:Size 170}" MinHeight="22" VerticalAlignment="Center" TextChanged="Filter" ToolTip="Search the table (Ctrl+F)" />
+     </StackPanel>
+     <Grid x:Name="Grip" Background="Transparent"><TextBlock x:Name="Heading" Margin="9,0" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource Theme.Text}" TextTrimming="CharacterEllipsis" /></Grid>
+    </DockPanel>
+   </e:Band>
+   <e:PageTabs x:Name="Sections" SelectionChanged="SectionChanged">
+    <e:PageTab x:Name="ObjectsPage" Visibility="Collapsed" Header="Group objects" Icon="{x:Static e:Icons.Objects}">
+     <e:TableGrid x:Name="List" SelectionMode="Extended"
+     SelectionChanged="Selected" MouseDoubleClick="Go" PreviewKeyDown="KeyPressed" />
+    </e:PageTab>
+    <e:PageTab x:Name="ParametersPage" Header="Pa_rameters" Icon="{x:Static e:Icons.Parameters}" Visibility="Collapsed" />
+   </e:PageTabs>
+  </e:Sheet>
+ </Grid>
+</UserControl>

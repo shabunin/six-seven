@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>SixSeven.Platform.Avalonia</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <WarningLevel>9999</WarningLevel>
+    <GenerateDependencyFile>true</GenerateDependencyFile>
+    <DisableTransitiveProjectReferences>false</DisableTransitiveProjectReferences>
+    <!-- Only packages under the MIT licence are used here: nothing of XPF, Accelerate or other paid parts. -->
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <ProjectReference Include="../Platform/Platform.csproj" />
+  </ItemGroup>
+</Project>

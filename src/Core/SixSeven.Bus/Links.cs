@@ -1,0 +1,579 @@
+using System.Buffers.Binary;
+using System.Net;
+using System.Net.Sockets;
+
+namespace SixSeven.Bus;
+
+/// <summary>A way to the bus that telegrams go through.</summary>
+public abstract class BusLink : IAsyncDisposable
+{
+    private int _isLost;
+
+    /// <summary>Who talks to which device: there can be one connection to each.</summary>
+    internal readonly System.Collections.Concurrent.ConcurrentDictionary<ushort, BusDevice> Talking = new();
+
+    /// <summary>When a device has last answered to a sync of KNX Data Secure: for a second after that it says nothing to another one.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ushort, long> _synced = new();
+    internal void NoteSync(ushort device) => _synced[device] = Environment.TickCount64;
+    internal Task BeforeSync(ushort device, CancellationToken cancel) =>
+        _synced.TryGetValue(device, out var at) && at + 1100 - Environment.TickCount64 is > 0 and var rest ? Task.Delay((int)rest, cancel) : Task.CompletedTask;
+
+    /// <summary>What it is called for people.</summary>
+    public string Name { get; init; } = "";
+    /// <summary>The address that telegrams are sent with.</summary>
+    public ushort Address { get; protected set; }
+    /// <summary>How long a telegram may be.</summary>
+    public int MaxApdu { get; protected set; } = 15;
+    /// <summary>Optional KNX Data Secure keys for transparent group encryption and decryption.</summary>
+    public virtual SecurityRing? Security { get; set; }
+    /// <summary>True when connected in passive raw TP1 bus monitor mode (L_Busmon.ind, 0x2B).</summary>
+    public bool IsBusMonitor { get; protected set; }
+    /// <summary>True when Send reports Layer-2 bus acknowledgement (USB and IP tunnels, unlike multicast routing).</summary>
+    public virtual bool IsConfirming => false;
+    /// <summary>Whether the lines acknowledge telegrams to addresses that nobody has, as far as that is known.</summary>
+    internal System.Collections.Concurrent.ConcurrentDictionary<byte, bool> AcknowledgesAll { get; } = new();
+    /// <summary>The local domain address of the interface (2 bytes for PL110, 6 bytes for RF), empty for TP1/IP.</summary>
+    public byte[] DomainAddress { get; protected set; } = [];
+    public bool IsLost => _isLost != 0;
+
+    /// <summary>Tells each telegram in its order, those sent from here too. Whoever listens must not wait for anything.</summary>
+    public event Action<Telegram>? Received;
+    /// <summary>Tells each raw TP1 bus monitor frame (L_Busmon.ind, 0x2B) when connected in bus monitor mode.</summary>
+    public event Action<BusmonFrame>? Monitored;
+    /// <summary>Tells once that this is over, with the reason if it was not closed on purpose.</summary>
+    public event Action<BusException?>? Lost;
+
+    /// <summary>Sends it and waits until it was on the bus.</summary>
+    /// <returns>False when nobody on the bus has acknowledged it.</returns>
+    public Task<bool> Send(Telegram t, CancellationToken cancel = default)
+    {
+        if (IsBusMonitor) throw new BusException("Cannot send telegrams in bus monitor mode.");
+        if (IsLost) throw new BusException("There is no connection to the bus.") { IsNoBus = true };
+        if (Security is { } ring && t.IsGroup && t.Destination != 0 && t.Service != Service.Secure)
+            t = ring.WrapIfSecured(t, Address);
+        return Transmit(t, cancel);
+    }
+
+    protected abstract Task<bool> Transmit(Telegram t, CancellationToken cancel);
+    public abstract ValueTask DisposeAsync();
+
+    protected void Tell(Telegram t)
+    {
+        if (Security is { } ring && t.IsGroup && t.Service == Service.Secure && ring.TryUnwrap(t, out var plain))
+            t = plain;
+        foreach (var one in Received?.GetInvocationList() ?? [])
+            // One that fails must not keep the others from hearing it.
+            try { ((Action<Telegram>)one)(t); } catch (Exception e) when (e is not OutOfMemoryException) { System.Diagnostics.Trace.WriteLine(e); }
+    }
+
+    protected void Tell(BusmonFrame frame)
+    {
+        if (Security is { } ring && frame.Telegram is { IsGroup: true, Service: Service.Secure } t && ring.TryUnwrap(t, out var plain))
+            frame = frame with { Telegram = plain };
+        foreach (var one in Monitored?.GetInvocationList() ?? [])
+            try { ((Action<BusmonFrame>)one)(frame); } catch (Exception e) when (e is not OutOfMemoryException) { System.Diagnostics.Trace.WriteLine(e); }
+    }
+
+    protected bool End(BusException? why)
+    {
+        if (Interlocked.Exchange(ref _isLost, 1) != 0) return false;
+        Lost?.Invoke(why);
+        return true;
+    }
+}
+
+/// <summary>Sends one after the other, and waits for each to be confirmed.</summary>
+public abstract class ConfirmingLink : BusLink
+{
+    private readonly SemaphoreSlim _order = new(1);
+    private readonly object _gate = new();
+    private Telegram? _pending;
+    private TaskCompletionSource<bool>? _confirmed;
+
+    protected static readonly TimeSpan ConfirmTime = TimeSpan.FromSeconds(3);
+    public override bool IsConfirming => true;
+
+    /// <summary>Hands it to the interface.</summary>
+    protected abstract Task Hand(Telegram t, CancellationToken cancel);
+
+    protected override async Task<bool> Transmit(Telegram t, CancellationToken cancel)
+    {
+        await _order.WaitAsync(cancel);
+        try
+        {
+            if (IsLost) throw new BusException("The connection to the bus is lost.") { IsNoBus = true };
+            var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            lock (_gate) (_pending, _confirmed) = (t, done);
+            // Once it is on its way it is waited for, whoever has lost interest: the next would be taken for this one else.
+            await Hand(t, default);
+            try { return await done.Task.WaitAsync(ConfirmTime, CancellationToken.None); }
+            catch (TimeoutException) { throw new BusException("The interface has not confirmed a telegram."); }
+        }
+        finally
+        {
+            lock (_gate) (_pending, _confirmed) = (null, null);
+            _order.Release();
+        }
+    }
+
+    /// <summary>Takes what the interface has got from the bus, or has confirmed.</summary>
+    protected void Take(ReadOnlySpan<byte> frame)
+    {
+        if (frame.Length > 0 && frame[0] == BusmonFrame.Code)
+        {
+            if (BusmonFrame.TryRead(frame, out var bm)) Tell(bm);
+            return;
+        }
+        if (!Telegram.TryRead(frame, out var t)) return;
+        TaskCompletionSource<bool>? confirmed = null;
+        if (t.IsOwn)
+            lock (_gate)
+                // An interface may fill in the rest anew, but it goes to where it was sent.
+                if (_pending is { } p && p.Destination == t.Destination && p.IsGroup == t.IsGroup) (t, confirmed, _pending) = (p.AsSent(t.Source == 0 ? Address : t.Source, t.IsFailed), _confirmed, null);
+        Tell(t);
+        confirmed?.TrySetResult(!t.IsFailed);
+    }
+
+    protected new bool End(BusException? why)
+    {
+        if (!base.End(why)) return false;
+        lock (_gate) _confirmed?.TrySetException(why ?? new BusException("The connection to the bus was closed.") { IsNoBus = true });
+        return true;
+    }
+}
+
+/// <summary>How to come to an interface in the network.</summary>
+public sealed record TunnelOptions(string Host, int Port = Packet.Port)
+{
+    public bool IsTcp { get; init; }
+    /// <summary>With a password the connection is a secure one.</summary>
+    public string? Password { get; init; }
+    /// <summary>The number of the user that the password belongs to: the first tunnel has 2.</summary>
+    public byte User { get; init; } = 2;
+    public string? Code { get; init; }
+    /// <summary>The address of the tunnel to take, when it has to be a certain one.</summary>
+    public ushort? Tunnel { get; init; }
+    public override string ToString() => $"{Host}:{Port}";
+    public int MaxApdu { get; init; } = 15;
+    public string Name { get; init; } = "";
+    /// <summary>How often the interface is asked whether the connection lives. It ends it after two minutes of silence.</summary>
+    internal TimeSpan StateEach { get; init; } = TimeSpan.FromSeconds(60);
+    /// <summary>When true, requests KNXnet/IP TUNNEL_BUSMONITOR (0x80) for passive raw TP1 capture.</summary>
+    public bool IsBusMonitor { get; init; }
+}
+
+/// <summary>A tunnel of an interface or a router in the network.</summary>
+public sealed class TunnelLink : ConfirmingLink
+{
+    private static readonly TimeSpan AckTime = TimeSpan.FromSeconds(1), StateTime = TimeSpan.FromSeconds(10);
+    private TimeSpan _stateEach;
+    private readonly Wire _wire;
+    private readonly CancellationTokenSource _over = new();
+    private readonly byte _channel;
+    private byte _out, _in;
+    private TaskCompletionSource<byte>? _ack, _state;
+    private TaskCompletionSource? _closed;
+    private Task _listening = Task.CompletedTask;
+
+    private TunnelLink(Wire wire, byte channel, ushort address, int maxApdu) => (_wire, _channel, Address, MaxApdu) = (wire, channel, address, maxApdu);
+
+    public static async Task<TunnelLink> Open(TunnelOptions o, CancellationToken cancel = default)
+    {
+        var at = await IpInterface.Resolve(o.Host, o.Port, cancel);
+        var wire = await Wire.Open(at, o.IsTcp, cancel);
+        try
+        {
+            if (!string.IsNullOrEmpty(o.Password)) wire = await SecureWire.Open(wire, o.User, o.Password, string.IsNullOrEmpty(o.Code) ? null : o.Code, cancel);
+            var layer = (byte)(o.IsBusMonitor ? 0x80 : 0x02);
+            byte[] wanted = o.Tunnel is { } a ? [6, 4, layer, 0, (byte)(a >> 8), (byte)a] : [4, 4, layer, 0];
+            var request = Packet.Make(IpService.ConnectRequest, Packet.Endpoint(wire.IsTcp), Packet.Endpoint(wire.IsTcp), wanted);
+            using var time = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            time.CancelAfter(TimeSpan.FromSeconds(10));
+            byte[] b;
+            try
+            {
+                await wire.Send(request, time.Token);
+                while (true)
+                {
+                    if (await wire.Read(time.Token) is not { } p) throw new BusException($"{at} has closed the connection.") { IsNoBus = true };
+                    if (p.Service == IpService.ConnectResponse && p.Body.Length >= 2) { b = p.Body; break; }
+                }
+            }
+            catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new BusException($"{at} does not answer.") { IsNoBus = true }; }
+            catch (SocketException e) { throw new BusException($"{at} cannot be reached: {e.Message}", e) { IsNoBus = true }; }
+            if (b[1] != 0 || b.Length < 14)
+                throw new BusException(b[1] switch
+                {
+                    // A secure interface answers so to a tunnel without a password.
+                    0x22 when string.IsNullOrEmpty(o.Password) => "The interface has no open tunnels: if it is a secure one, it wants a password.",
+                    0x22 or 0x23 or 0x29 => "The interface has no tunnels of this kind.",
+                    0x24 => "All tunnels of the interface are in use.",
+                    0x25 or 0x2E => "The tunnel is in use.",
+                    0x28 => "The interface wants a password for its tunnels.",
+                    0x2D => "The interface has no tunnel with this address.",
+                    0x26 => "The interface has an error in its connection.",
+                    0x27 => "The interface has no connection to the bus.",
+                    var e => $"The interface has refused the tunnel (error {e:X2}).",
+                }) { IsNoBus = true };
+            if (Packet.EndpointOf(b.AsSpan(2)) is { } to) wire.Telegrams = to.Address.Equals(IPAddress.Any) ? new(at.Address, to.Port) : to;
+            var link = new TunnelLink(wire, b[0], BinaryPrimitives.ReadUInt16BigEndian(b.AsSpan(12)), Math.Clamp(o.MaxApdu, 15, 254)) { Name = o.Name.Length > 0 ? o.Name : $"{at}", IsBusMonitor = o.IsBusMonitor, _stateEach = o.StateEach };
+            link._listening = Task.Run(link.Listen);
+            _ = Task.Run(link.Live);
+            return link;
+        }
+        catch { wire.Dispose(); throw; }
+    }
+
+    protected override async Task Hand(Telegram t, CancellationToken cancel)
+    {
+        var packet = Packet.Make(IpService.TunnellingRequest, [4, _channel, _out, 0], t.ToFrame(Telegram.Request));
+        try
+        {
+            // What goes over TCP arrives, so nobody acknowledges it.
+            if (_wire.IsTcp) { await _wire.SendTelegram(packet, _over.Token); _out++; return; }
+            // It is said once more when nobody answers, and also when the answer is an error.
+            byte error = 0;
+            for (var i = 0; i < 2; i++)
+            {
+                var ack = _ack = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                await _wire.SendTelegram(packet, _over.Token);
+                try
+                {
+                    error = await ack.Task.WaitAsync(AckTime, _over.Token);
+                    if (error != 0) continue;
+                    _out++;
+                    return;
+                }
+                catch (TimeoutException) { error = 0; }
+            }
+            await GiveUp(error == 0 ? "no answer" : $"the interface has refused a telegram (error {error:X2})");
+            throw new BusException(error == 0 ? "The interface does not answer any more." : $"The interface has refused a telegram (error {error:X2}).") { IsNoBus = true };
+        }
+        catch (OperationCanceledException) { throw new BusException("The connection to the bus was closed.") { IsNoBus = true }; }
+        catch (Exception e) when (e is SocketException or IOException and not BusException) { Fail(e.Message); }
+        throw new BusException("The interface does not answer any more.") { IsNoBus = true };
+    }
+
+    /// <summary>Ends it from here. The interface is told, else the tunnel would stay taken for two minutes.</summary>
+    private async Task GiveUp(string why)
+    {
+        if (!IsLost)
+            try { await _wire.Send(Packet.Make(IpService.DisconnectRequest, [_channel, 0], Packet.Endpoint(_wire.IsTcp)), _over.Token).AsTask().WaitAsync(AckTime); }
+            catch (Exception e) when (e is TimeoutException or SocketException or IOException or OperationCanceledException or ObjectDisposedException) { }
+        Fail(why);
+    }
+
+    private void Fail(string why)
+    {
+        if (End(new($"The connection to {Name} is lost: {why}.") { IsNoBus = true })) _over.Cancel();
+    }
+
+    private async Task Listen()
+    {
+        try
+        {
+            while (await _wire.Read(_over.Token) is { Body: var b } p)
+                switch (p.Service)
+                {
+                    case IpService.TunnellingRequest when b.Length > 4 && b[1] == _channel:
+                        if (!_wire.IsTcp)
+                        {
+                            var isAgain = b[2] == (byte)(_in - 1);
+                            if (b[2] != _in && !isAgain) break;
+                            await _wire.SendTelegram(Packet.Make(IpService.TunnellingAck, [4, _channel, b[2], 0]), _over.Token);
+                            if (isAgain) break;
+                        }
+                        _in = (byte)(b[2] + 1);
+                        Take(b.AsSpan(b[0]));
+                        break;
+                    case IpService.TunnellingAck when b.Length >= 4 && b[1] == _channel && b[2] == _out: _ack?.TrySetResult(b[3]); break;
+                    case IpService.StateResponse when b.Length >= 2 && b[0] == _channel: _state?.TrySetResult(b[1]); break;
+                    case IpService.DisconnectResponse when b.Length >= 1 && b[0] == _channel: _closed?.TrySetResult(); break;
+                    case IpService.DisconnectRequest when b.Length >= 1 && b[0] == _channel:
+                        await _wire.Send(Packet.Make(IpService.DisconnectResponse, [_channel, 0]), _over.Token);
+                        Fail("the interface has closed it");
+                        return;
+                }
+            Fail("the interface has closed it");
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e) when (e is SocketException or IOException or ObjectDisposedException) { Fail(e.Message); }
+    }
+
+    /// <summary>Asks from time to time whether the connection lives.</summary>
+    private async Task Live()
+    {
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(_stateEach, _over.Token);
+                // Once, and three times more.
+                for (var i = 0; ; i++)
+                {
+                    string why;
+                    var state = _state = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    await _wire.Send(Packet.Make(IpService.StateRequest, [_channel, 0], Packet.Endpoint(_wire.IsTcp)), _over.Token);
+                    try
+                    {
+                        if (await state.Task.WaitAsync(StateTime, _over.Token) is 0) break;
+                        why = "the interface does not know it any more";
+                        await Task.Delay(AckTime, _over.Token);
+                    }
+                    catch (TimeoutException) { why = "no answer"; }
+                    if (i == 3) { await GiveUp(why); return; }
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e) when (e is SocketException or IOException or ObjectDisposedException) { Fail(e.Message); }
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        if (End(null))
+            try
+            {
+                var closed = _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                await _wire.Send(Packet.Make(IpService.DisconnectRequest, [_channel, 0], Packet.Endpoint(_wire.IsTcp)), _over.Token);
+                await closed.Task.WaitAsync(AckTime);
+            }
+            catch (Exception e) when (e is TimeoutException or SocketException or IOException or OperationCanceledException or ObjectDisposedException) { }
+        _over.Cancel();
+        await _listening;
+        _wire.Dispose();
+    }
+}
+
+/// <summary>The telegrams that the routers of a network pass on to each other, plain or with KNX IP Secure.</summary>
+public sealed class RoutingLink : BusLink
+{
+    private static readonly TimeSpan Each = TimeSpan.FromMilliseconds(20);
+    private static readonly TimeSpan SyncEvery = TimeSpan.FromSeconds(10);
+    private readonly Socket _in, _out;
+    private readonly IPEndPoint _group;
+    private readonly CancellationTokenSource _over = new();
+    private readonly SemaphoreSlim _order = new(1);
+    private readonly byte[]? _backboneKey;
+    private readonly byte[] _serial;
+    private readonly long _latencyMs;
+    private readonly Lock _timerLock = new();
+    private readonly Queue<(ulong Timer, long SeenAt, ulong SerialKey, ushort Tag)> _recent = new();
+    private Task _listening = Task.CompletedTask;
+    private Task _syncing = Task.CompletedTask;
+    private long _next;
+    private long _timerOffset;
+    private bool _isSynced;
+    private ushort _tag;
+    private long _lastNotify;
+
+    private RoutingLink(Socket @in, Socket @out, IPEndPoint group, ushort address, byte[]? backboneKey, int latencyToleranceMs, byte[]? serial)
+    {
+        (_in, _out, _group, Address) = (@in, @out, group, address);
+        _backboneKey = backboneKey?.ToArray();
+        _latencyMs = Math.Clamp(latencyToleranceMs, 500, 60_000);
+        _serial = serial is { Length: 6 } ? serial.ToArray() : System.Security.Cryptography.RandomNumberGenerator.GetBytes(6);
+        _timerOffset = 1 - Environment.TickCount64;
+    }
+
+    public bool IsSecure => _backboneKey != null;
+
+    /// <param name="address">The address to send with: no other may have it.</param>
+    /// <param name="local">The address of this computer in the network to take.</param>
+    /// <param name="backboneKey">16-byte backbone key for KNX IP Secure Routing, or null for plain routing.</param>
+    public static RoutingLink Open(ushort address, IPAddress? group = null, IPAddress? local = null, string name = "", int port = Packet.Port, byte[]? backboneKey = null, int latencyToleranceMs = 2000, byte[]? serial = null)
+    {
+        if (backboneKey != null && backboneKey.Length != 16) throw new BusException("The backbone key for secure routing must be 16 bytes.") { IsNoBus = true };
+        group ??= Packet.Group;
+        Socket? i = null, o = null;
+        try
+        {
+            i = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            // Other programs of this computer listen here too.
+            i.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+            i.Bind(new IPEndPoint(IPAddress.Any, port));
+            if (local != null || !JoinEverywhere(i, group)) i.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.AddMembership, local == null ? new MulticastOption(group) : new MulticastOption(group, local));
+            o = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            o.Bind(new IPEndPoint(local ?? IPAddress.Any, 0));
+            o.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastTimeToLive, 16);
+            o.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastLoopback, true);
+            if (local != null) o.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, local.GetAddressBytes());
+        }
+        catch (SocketException e)
+        {
+            i?.Dispose();
+            o?.Dispose();
+            throw new BusException($"The routers of the network cannot be listened to: {e.Message}", e) { IsNoBus = true };
+        }
+        var label = name.Length > 0 ? name : $"{(backboneKey != null ? "Secure routing" : "Routing")} {group}";
+        var link = new RoutingLink(i, o, new(group, port), address, backboneKey, latencyToleranceMs, serial) { Name = label };
+        link._listening = Task.Run(link.Listen);
+        if (backboneKey != null) link._syncing = Task.Run(link.SyncTimer);
+        return link;
+    }
+
+    /// <summary>Where the computer is in several networks, the routers may be in any of them: it listens in all. It sends where the system sends.</summary>
+    private static bool JoinEverywhere(Socket s, IPAddress group)
+    {
+        var joined = 0;
+        foreach (var n in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (n.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up || !n.SupportsMulticast || n.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback) continue;
+            foreach (var a in n.GetIPProperties().UnicastAddresses)
+                if (a.Address.AddressFamily == AddressFamily.InterNetwork)
+                    try { s.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.AddMembership, new MulticastOption(group, a.Address)); joined++; }
+                    catch (SocketException) { }
+        }
+        return joined > 0;
+    }
+
+    private ulong CurrentTimer()
+    {
+        lock (_timerLock) return (ulong)Math.Max(1L, Environment.TickCount64 + _timerOffset) & 0xFFFF_FFFF_FFFFUL;
+    }
+
+    private IpSecure.Nonce NextNonce()
+    {
+        lock (_timerLock)
+        {
+            var timer = (ulong)Math.Max(1L, Environment.TickCount64 + _timerOffset) & 0xFFFF_FFFF_FFFFUL;
+            return new(timer, _serial, ++_tag);
+        }
+    }
+
+    private bool AcceptNonce(IpSecure.Nonce n, bool isTimerNotify)
+    {
+        var nowMs = Environment.TickCount64;
+        var needsNotify = false;
+        lock (_timerLock)
+        {
+            var local = (ulong)Math.Max(1L, nowMs + _timerOffset) & 0xFFFF_FFFF_FFFFUL;
+            if (!_isSynced || n.Number > local)
+            {
+                _timerOffset = (long)n.Number - nowMs;
+                _isSynced = true;
+            }
+            else if (local - n.Number > (ulong)_latencyMs)
+            {
+                if (nowMs - _lastNotify > 1000) { _lastNotify = nowMs; needsNotify = true; }
+                if (!isTimerNotify) return false;
+            }
+            if (!isTimerNotify)
+            {
+                var cutoff = nowMs - Math.Max(_latencyMs * 2, 5000);
+                while (_recent.Count > 0 && _recent.Peek().SeenAt < cutoff) _recent.Dequeue();
+                var serialKey = SerialKeyOf(n.Serial);
+                foreach (var r in _recent)
+                    if (r.Timer == n.Number && r.SerialKey == serialKey && r.Tag == n.Tag) return false;
+                _recent.Enqueue((n.Number, nowMs, serialKey, n.Tag));
+            }
+        }
+        if (needsNotify) _ = SendTimerNotify();
+        return true;
+    }
+
+    private static ulong SerialKeyOf(byte[] s) => ((ulong)s[0] << 40) | ((ulong)s[1] << 32) | ((ulong)s[2] << 24) | ((ulong)s[3] << 16) | ((ulong)s[4] << 8) | s[5];
+
+    private async Task SendTimerNotify()
+    {
+        if (_backboneKey == null || _over.IsCancellationRequested) return;
+        try
+        {
+            var packet = IpSecure.MakeTimerNotify(_backboneKey, NextNonce());
+            await _out.SendToAsync(packet, _group, _over.Token);
+        }
+        catch (Exception e) when (e is SocketException or ObjectDisposedException or OperationCanceledException) { }
+    }
+
+    private async Task SyncTimer()
+    {
+        await SendTimerNotify();
+        while (!_over.IsCancellationRequested)
+            try
+            {
+                await Task.Delay(SyncEvery, _over.Token);
+                await SendTimerNotify();
+            }
+            catch (OperationCanceledException) { return; }
+    }
+
+    protected override async Task<bool> Transmit(Telegram t, CancellationToken cancel)
+    {
+        var sent = t.AsSent(Address, false);
+        var packet = Packet.Make(IpService.RoutingIndication, sent.ToFrame(Telegram.Indication));
+        if (_backboneKey != null) packet = IpSecure.WrapRouting(_backboneKey, NextNonce(), packet);
+        await _order.WaitAsync(cancel);
+        try
+        {
+            while (Interlocked.Read(ref _next) - Environment.TickCount64 is > 0 and var wait) await Task.Delay((int)Math.Min(wait, 1000), cancel);
+            await _out.SendToAsync(packet, _group, cancel);
+            Later(Each.TotalMilliseconds);
+        }
+        catch (Exception e) when (e is SocketException or ObjectDisposedException) { throw new BusException($"The telegram could not be sent: {e.Message}", e) { IsNoBus = true }; }
+        finally { _order.Release(); }
+        Tell(sent);
+        // Nobody confirms here: whether it has arrived shows when a device answers.
+        return true;
+    }
+
+    // Only the listening asks for it, one after the other.
+    private double _busy;
+    private long _lastBusy;
+
+    /// <summary>How often the routers have asked to wait lately. The more, the further apart all begin again.</summary>
+    private double CountBusy()
+    {
+        var since = Environment.TickCount64 - _lastBusy;
+        // It is forgotten after a while: one of them every 5 ms.
+        _busy = Math.Max(0, _busy - Math.Max(0, since - _busy * 100) / 5);
+        if (since > 10 || _busy == 0) _busy++;
+        _lastBusy += since;
+        return _busy;
+    }
+
+    private void Later(double ms)
+    {
+        var till = Environment.TickCount64 + (long)ms;
+        if (till > Interlocked.Read(ref _next)) Interlocked.Exchange(ref _next, till);
+    }
+
+    private async Task Listen()
+    {
+        var buffer = new byte[2048];
+        var own = ((IPEndPoint)_out.LocalEndPoint!).Port;
+        while (!_over.IsCancellationRequested)
+            try
+            {
+                var r = await _in.ReceiveFromAsync(buffer, new IPEndPoint(IPAddress.Any, 0), _over.Token);
+                var from = (IPEndPoint)r.RemoteEndPoint;
+                if (from.Port == own && (IPAddress.IsLoopback(from.Address) || IpInterface.Locals().Contains(from.Address)) || Packet.Read(buffer.AsSpan(0, r.ReceivedBytes)) is not { } p) continue;
+                if (_backboneKey != null)
+                {
+                    if (p.Service == IpService.TimerNotify && IpSecure.VerifyTimerNotify(_backboneKey, p.Body) is { } tn)
+                    {
+                        AcceptNonce(tn, isTimerNotify: true);
+                        continue;
+                    }
+                    if (p.Service != IpService.SecureWrapper || IpSecure.UnwrapRouting(_backboneKey, p.Body) is not var (plain, nonce) || !AcceptNonce(nonce, isTimerNotify: false)) continue;
+                    if (Packet.Read(plain) is not { } inner) continue;
+                    p = inner;
+                }
+                // A router that has too much to do asks everyone to wait.
+                if (p is { Service: IpService.RoutingBusy, Body.Length: >= 4 }) Later(BinaryPrimitives.ReadUInt16BigEndian(p.Body.AsSpan(2)) + Random.Shared.NextDouble() * 50 * CountBusy());
+                else if (p.Service == IpService.RoutingIndication && Telegram.TryRead(p.Body, out var t)) Tell(t);
+            }
+            catch (OperationCanceledException) { }
+            catch (ObjectDisposedException) { return; }
+            catch (SocketException) { await Task.Delay(50); }
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        End(null);
+        _over.Cancel();
+        await _syncing;
+        await _listening;
+        _in.Dispose();
+        _out.Dispose();
+    }
+}

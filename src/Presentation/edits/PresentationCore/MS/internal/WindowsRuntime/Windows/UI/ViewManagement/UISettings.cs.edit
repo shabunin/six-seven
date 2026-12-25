@@ -1,0 +1,29 @@
+<<<<<<< the colors come from the layer: those of Windows where it has them, the usual ones elsewhere
+                _isSupported = false;
+
+                try
+                {
+                    _uisettings = GetWinRTInstance() as UISettingsRCW.IUISettings3;
+                }
+                catch (COMException)
+                {
+                    // We don't want to throw any exceptions here.
+                    // If we can't get the instance, we will use the default accent color.
+                }
+
+                if (_uisettings != null)
+                {
+                    _isSupported = true;
+                    TryUpdateAccentColors();
+                }
+=======
+                _isSupported = true;
+                TryUpdateAccentColors();
+>>>>>>>
+<<<<<<< the same
+                        var uiColor = _uisettings.GetColorValue(desiredColor);
+                        color = Color.FromArgb(uiColor.A, uiColor.R, uiColor.G, uiColor.B);
+=======
+                        var argb = global::Portable.Accent.Of((int)desiredColor);
+                        color = Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
+>>>>>>>

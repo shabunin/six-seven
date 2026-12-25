@@ -1,0 +1,22 @@
+<<<<<<< in a terminal the mouse is on a cell, and not on its corner: what begins in the middle of one is not missed, and a letter is clicked on its first half
+            ptRoot      = PointUtil.TryClientToRoot(ptClient, relativePresentationSource, false, out success);
+=======
+            ptRoot      = PointUtil.TryClientToRoot(InCell(ptClient), relativePresentationSource, false, out success);
+>>>>>>>
+<<<<<<<
+                                Point ptRoot = PointUtil.TryClientToRoot(ptClient, rawMouseInputReport.InputSource, false, out success);
+=======
+                                Point ptRoot = PointUtil.TryClientToRoot(InCell(ptClient), rawMouseInputReport.InputSource, false, out success);
+>>>>>>>
+<<<<<<<
+                    Point rootPt = clientUnits ? PointUtil.ClientToRoot(pt, inputSource) : pt;
+=======
+                    Point rootPt = clientUnits ? PointUtil.ClientToRoot(InCell(pt), inputSource) : pt;
+>>>>>>>
+<<<<<<<
+        internal bool IsSameSpot(Point newPosition, StylusDevice stylusDevice)
+=======
+        private static Point InCell(Point p) => Portable.Windows.Cells.On ? new Point(p.X + .3, p.Y + .45) : p;
+
+        internal bool IsSameSpot(Point newPosition, StylusDevice stylusDevice)
+>>>>>>>

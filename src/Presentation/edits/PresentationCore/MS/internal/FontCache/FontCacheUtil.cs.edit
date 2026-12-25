@@ -1,0 +1,96 @@
+<<<<<<< the same names are refused everywhere; elsewhere only a slash would be
+        private static readonly char[] InvalidFileNameChars = Path.GetInvalidFileNameChars();
+=======
+        private static readonly char[] InvalidFileNameChars = [.. System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(0, 32), i => (char)i), '"', '<', '>', '|', ':', '*', '?', '\\', '/'];
+>>>>>>>
+<<<<<<< the folder stands for all the fonts of the system
+            string s = Environment.GetEnvironmentVariable(WinDir) + @"\Fonts\";
+
+            _windowsFontsLocalPath = s.ToUpperInvariant();
+=======
+            _windowsFontsLocalPath = OperatingSystem.IsWindows() ? (Environment.GetEnvironmentVariable(WinDir) + @"\Fonts\").ToUpperInvariant()
+                : OperatingSystem.IsMacOS() ? "/System/Library/Fonts/" : "/usr/share/fonts/";
+>>>>>>>
+<<<<<<< files are mapped the same way on every system
+            NativeMethods.SECURITY_ATTRIBUTES sa = new NativeMethods.SECURITY_ATTRIBUTES();
+            try
+            {
+                unsafe
+                {
+                    long size;
+
+                    using (SafeFileHandle fileHandle = UnsafeNativeMethods.CreateFile(
+                        fileName,
+                        NativeMethods.GENERIC_READ,
+                        NativeMethods.FILE_SHARE_READ,
+                        null,
+                        NativeMethods.OPEN_EXISTING,
+                        0,
+                        IntPtr.Zero
+                        ))
+                    {
+                        if (fileHandle.IsInvalid)
+                        {
+                            Util.ThrowWin32Exception(Marshal.GetLastWin32Error(), fileName);
+                        }
+
+                        UnsafeNativeMethods.LARGE_INTEGER fileSize = new UnsafeNativeMethods.LARGE_INTEGER();
+                        if (!UnsafeNativeMethods.GetFileSizeEx(fileHandle, ref fileSize))
+                            throw new IOException(SR.Format(SR.IOExceptionWithFileName, fileName));
+
+                        size = (long)fileSize.QuadPart;
+                        if (size == 0)
+                            throw new FileFormatException(new Uri(fileName));
+
+                        _mappingHandle = UnsafeNativeMethods.CreateFileMapping(
+                            fileHandle,
+                            sa,
+                            UnsafeNativeMethods.PAGE_READONLY,
+                            0,
+                            0,
+                            null);
+                    }
+
+                    if (_mappingHandle.IsInvalid)
+                        throw new IOException(SR.Format(SR.IOExceptionWithFileName, fileName));
+
+                    _viewHandle = UnsafeNativeMethods.MapViewOfFileEx(_mappingHandle, UnsafeNativeMethods.FILE_MAP_READ, 0, 0, IntPtr.Zero, IntPtr.Zero);
+                    if (_viewHandle.IsInvalid)
+                        throw new IOException(SR.Format(SR.IOExceptionWithFileName, fileName));
+
+                    Initialize((byte*)_viewHandle.Memory, size, size, FileAccess.Read);
+                }
+            }
+            finally
+            {
+                sa.Release();
+                sa = null;
+            }
+        }
+=======
+            System.IO.MemoryMappedFiles.MemoryMappedFile map;
+            using (FileStream file = new FileStream(fileName, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+            {
+                if (file.Length == 0)
+                    throw new FileFormatException(new Uri(fileName));
+                _size = file.Length;
+                map = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateFromFile(file, null, 0, System.IO.MemoryMappedFiles.MemoryMappedFileAccess.Read, HandleInheritability.None, true);
+            }
+            unsafe
+            {
+                _mappingHandle = map;
+                _viewHandle = map.CreateViewAccessor(0, _size, System.IO.MemoryMappedFiles.MemoryMappedFileAccess.Read);
+                byte* first = null;
+                _viewHandle.SafeMemoryMappedViewHandle.AcquirePointer(ref first);
+                Initialize(first, _size, _size, FileAccess.Read);
+            }
+        }
+>>>>>>>
+<<<<<<< 
+        private UnsafeNativeMethods.SafeViewOfFileHandle _viewHandle;
+        private UnsafeNativeMethods.SafeFileMappingHandle _mappingHandle;
+=======
+        private System.IO.MemoryMappedFiles.MemoryMappedViewAccessor _viewHandle;
+        private System.IO.MemoryMappedFiles.MemoryMappedFile _mappingHandle;
+        private long _size;
+>>>>>>>

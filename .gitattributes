@@ -1,0 +1,5 @@
+# The same everywhere: the changes to WPF are found by their exact lines, and tests compare texts that are written over several.
+* text=auto eol=lf
+*.snk binary
+# They have marks like those of a conflict, and are none.
+*.edit conflict-marker-size=40

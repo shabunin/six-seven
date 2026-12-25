@@ -1,0 +1,25 @@
+<UserControl x:Class="GatewayApp.MainPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <DockPanel>
+    <TextBlock x:Name="Heading" DockPanel.Dock="Top" Margin="4" FontWeight="Bold" />
+    <TabControl>
+      <TabItem Header="General">
+        <ContentControl x:Name="General" />
+      </TabItem>
+      <TabItem Header="Lamps">
+        <ContentControl x:Name="Lamps" />
+      </TabItem>
+      <TabItem Header="Groups">
+        <ContentControl x:Name="Groups" />
+      </TabItem>
+      <TabItem Header="Service">
+        <ContentControl x:Name="Service" />
+      </TabItem>
+      <TabItem Header="Parts">
+        <DockPanel>
+          <Button DockPanel.Dock="Top" HorizontalAlignment="Left" Margin="4" Content="Show the parts" Click="ShowParts" />
+          <ContentControl x:Name="Parts" />
+        </DockPanel>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</UserControl>

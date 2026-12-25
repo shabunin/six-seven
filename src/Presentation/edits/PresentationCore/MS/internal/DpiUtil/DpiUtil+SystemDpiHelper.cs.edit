@@ -1,0 +1,5 @@
+<<<<<<< a cell of a terminal is twice as high as wide
+                return DpiScale2.FromPixelsPerInch(dpi, dpi);
+=======
+                return Portable.Windows.Cells.On ? new DpiScale2(1.0 / Portable.Windows.Cells.Width, 1.0 / Portable.Windows.Cells.Height) : DpiScale2.FromPixelsPerInch(dpi, dpi);
+>>>>>>>
