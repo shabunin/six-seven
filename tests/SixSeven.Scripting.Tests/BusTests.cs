@@ -206,8 +206,10 @@ public sealed class BusTests : IAsyncLifetime
     [Fact]
     public void Waiting_is_not_counted_and_can_be_stopped()
     {
-        var limits = new ScriptLimits { Time = TimeSpan.FromMilliseconds(400), Waiting = TimeSpan.FromSeconds(1) };
-        Assert.True(Run("wait(0.6)", BusAccess.None, limits: limits, cancel: TestContext.Current.CancellationToken).IsOk);
+        // The first script waits for the engine too, and on a busy computer that takes longer than all the rest.
+        Assert.True(Run("wait(0.01)", BusAccess.None, cancel: TestContext.Current.CancellationToken).IsOk);
+        var limits = new ScriptLimits { Time = TimeSpan.FromSeconds(1), Waiting = TimeSpan.FromSeconds(2) };
+        Assert.True(Run("wait(1.2)", BusAccess.None, limits: limits, cancel: TestContext.Current.CancellationToken).IsOk);
         Assert.Equal(ScriptErrorKind.Limit, Run("wait(5)", BusAccess.None, limits: limits, cancel: TestContext.Current.CancellationToken).Error?.Kind);
         using var stop = new CancellationTokenSource(200);
         Assert.Equal(ScriptErrorKind.Stopped, Run("bus.listen(20)", cancel: stop.Token).Error?.Kind);

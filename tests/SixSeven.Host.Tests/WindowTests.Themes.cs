@@ -500,7 +500,8 @@ public sealed partial class WindowTests
                 while (up is not (null or System.Windows.Controls.Primitives.DataGridColumnHeader or TabItem)) up = VisualTreeHelper.GetParent(up);
                 // A tab without a height is not there for the eyes.
                 if (up is TabItem { Height: 0 }) continue;
-                if (room.Height < t.FontSize * 1.15) cut.Add($"{where}: \"{t.Text}\" has a height of {room.Height:0.#} for letters of {t.FontSize}");
+                // The lines of some fonts are a little lower than that, and a line has a whole number of points.
+                if (room.Height < Math.Floor(t.FontSize * Math.Min(1.15, t.FontFamily.LineSpacing))) cut.Add($"{where}: \"{t.Text}\" has a height of {room.Height:0.#} for letters of {t.FontSize}");
                 // A heading of a table has to be read to its end.
                 if (up is System.Windows.Controls.Primitives.DataGridColumnHeader && room.Width < t.DesiredSize.Width - t.Margin.Left - t.Margin.Right - 0.5) cut.Add($"{where}: the heading \"{t.Text}\" has a width of {room.Width:0.#}");
             }
