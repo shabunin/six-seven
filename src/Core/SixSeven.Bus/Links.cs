@@ -354,6 +354,8 @@ public sealed class RoutingLink : BusLink
     private readonly IPEndPoint _group;
     private readonly CancellationTokenSource _over = new();
     private readonly SemaphoreSlim _order = new(1);
+    /// <summary>An answer can be here before the sending of the question returns. It is not told until the question is.</summary>
+    private readonly SemaphoreSlim _telling = new(1);
     private readonly byte[]? _backboneKey;
     private readonly byte[] _serial;
     private readonly long _latencyMs;
@@ -506,12 +508,17 @@ public sealed class RoutingLink : BusLink
         try
         {
             while (Interlocked.Read(ref _next) - Environment.TickCount64 is > 0 and var wait) await Task.Delay((int)Math.Min(wait, 1000), cancel);
-            await _out.SendToAsync(packet, _group, cancel);
+            await _telling.WaitAsync(cancel);
+            try
+            {
+                await _out.SendToAsync(packet, _group, cancel);
+                Tell(sent);
+            }
+            finally { _telling.Release(); }
             Later(Each.TotalMilliseconds);
         }
         catch (Exception e) when (e is SocketException or ObjectDisposedException) { throw new BusException($"The telegram could not be sent: {e.Message}", e) { IsNoBus = true }; }
         finally { _order.Release(); }
-        Tell(sent);
         // Nobody confirms here: whether it has arrived shows when a device answers.
         return true;
     }
@@ -560,7 +567,12 @@ public sealed class RoutingLink : BusLink
                 }
                 // A router that has too much to do asks everyone to wait.
                 if (p is { Service: IpService.RoutingBusy, Body.Length: >= 4 }) Later(BinaryPrimitives.ReadUInt16BigEndian(p.Body.AsSpan(2)) + Random.Shared.NextDouble() * 50 * CountBusy());
-                else if (p.Service == IpService.RoutingIndication && Telegram.TryRead(p.Body, out var t)) Tell(t);
+                else if (p.Service == IpService.RoutingIndication && Telegram.TryRead(p.Body, out var t))
+                {
+                    await _telling.WaitAsync(_over.Token);
+                    try { Tell(t); }
+                    finally { _telling.Release(); }
+                }
             }
             catch (OperationCanceledException) { }
             catch (ObjectDisposedException) { return; }
