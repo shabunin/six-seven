@@ -187,7 +187,7 @@ public sealed class KnxArchive : IDisposable
     {
         var temp = path + ".new";
         using (var to = File.Create(temp)) Save(to, CompressionLevel.Optimal);
-        File.Move(temp, path, true);
+        SharedFile.Replace(path, temp);
         if (keep) Path = System.IO.Path.GetFullPath(path);
     }
 
@@ -254,7 +254,7 @@ public sealed class KnxArchive : IDisposable
                         else { using var from = entries[name].Open(); from.CopyTo(s); }
                     });
                 }
-                File.Move(path + ".new", path, true);
+                SharedFile.Replace(path, path + ".new");
             };
         }
     }

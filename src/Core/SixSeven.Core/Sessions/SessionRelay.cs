@@ -100,11 +100,11 @@ public static class SessionRelay
             ? (Word + ".cmd", $"@chcp 65001 >nul\r\n@{string.Join(' ', line.Select(p => $"\"{p.Replace("%", "%%", StringComparison.Ordinal)}\""))}\r\n")
             : (Word, $"#!/bin/sh\n# Written by the program each time it starts, for those who come to its sessions over ssh.\nexec {string.Join(' ', line.Select(p => $"'{p.Replace("'", "'\\''", StringComparison.Ordinal)}'"))}\n");
         var path = Path.Combine(store.Folder, file);
-        if (File.Exists(path) && File.ReadAllText(path) == text) return;
+        if (File.Exists(path) && SharedFile.ReadText(path) == text) return;
         store.Prepare();
         var temp = path + ".new";
         File.WriteAllText(temp, text);
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        File.Move(temp, path, true);
+        SharedFile.Replace(path, temp);
     }
 }

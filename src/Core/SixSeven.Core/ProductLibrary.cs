@@ -250,10 +250,7 @@ public sealed class ProductLibrary
     {
         var now = $"{file}.{Environment.ProcessId}";
         File.WriteAllBytes(now, data);
-        // Somebody may read the old one just now, which Windows does not like.
-        for (var i = 0; ; i++)
-            try { File.Move(now, file, true); return; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException && i < 50) { Thread.Sleep(20); }
+        SharedFile.Replace(file, now);
     }
 
     // ------------------------------------------------------------ the data of KNX

@@ -353,7 +353,7 @@ public sealed partial class SessionStore(string folder)
 
     private T? Read<T>(string name, string kind) where T : class
     {
-        try { return JsonSerializer.Deserialize<T>(File.ReadAllText(FileOf(name, kind))); }
+        try { return JsonSerializer.Deserialize<T>(SharedFile.ReadText(FileOf(name, kind))); }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return null; }
     }
 
@@ -361,7 +361,7 @@ public sealed partial class SessionStore(string folder)
     {
         var temp = FileOf(name, NoteKind + ".new");
         SessionBook.Write(temp, JsonSerializer.SerializeToUtf8Bytes(note));
-        File.Move(temp, FileOf(name, NoteKind), true);
+        SharedFile.Replace(FileOf(name, NoteKind), temp);
     }
 
     /// <summary>Opens what is kept of a session, to go on with it; null when there is none.</summary>
@@ -451,7 +451,7 @@ public sealed partial class SessionStore(string folder)
         Disinvite(name);
         ForgetReport(name);
         SessionBook.Delete(FilesOf(name), note.Main);
-        File.Delete(FileOf(name, NoteKind));
+        SharedFile.Delete(FileOf(name, NoteKind));
         File.Delete(SocketOf(name));
     }
 
@@ -459,7 +459,7 @@ public sealed partial class SessionStore(string folder)
     internal void Release(string name, FileStream held, bool isOver)
     {
         held.Dispose();
-        if (isOver) File.Delete(FileOf(name, "lock"));
+        if (isOver) SharedFile.Delete(FileOf(name, "lock"));
     }
 
     // ------------------------------------------------------------ drafts

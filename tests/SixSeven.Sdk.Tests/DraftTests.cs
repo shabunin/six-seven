@@ -412,6 +412,32 @@ public sealed class DraftTests : SeveralPeople
         Assert.Equal(3, a.Client.BeginDraft("Doors").Number);
     }
 
+    /// <summary>While one program reads the note of a draft or writes it anew, Windows does not let the others have it.</summary>
+    [Fact]
+    public async Task A_draft_is_found_also_while_somebody_has_its_note()
+    {
+        var (_, c) = Two();
+        var d = Into(c, c.Client.BeginDraft("Blinds"));
+        var note = Path.Combine(_store.Folder, d.Client.Name + ".session");
+        Task<string[]> found;
+        using (new FileStream(note, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            found = Task.Run(() => _store.Drafts("house").Select(x => x.About).ToArray(), TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+        }
+        Assert.Equal(["Blinds"], await found);
+        Task said;
+        using (new FileStream(note, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            said = Task.Run(() => d.Client.SetReady(true, "Done"), TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+        }
+        await said;
+        c.Wait(() => c.Client.Drafts is [{ State: DraftState.Ready }]);
+        Assert.Equal(DraftState.Ready, _store.Drafts("house").Single().State);
+        Assert.Null(d.Client.Trouble);
+    }
+
     [Fact]
     public async Task Drafts_end_with_their_session()
     {
@@ -425,7 +451,7 @@ public sealed class DraftTests : SeveralPeople
         d.Wait(() => !d.Client.IsOpen);
         Assert.Contains("Anna has ended the session.", d.Heard);
         await _servers[0].End.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        Assert.Empty(Directory.EnumerateFiles(_store.Folder));
+        Assert.Equal([], Directory.EnumerateFiles(_store.Folder).Select(Path.GetFileName));
         // What somebody has open stays with them.
         Assert.Equal("Lost", d.Device(0).Name);
     }

@@ -164,7 +164,7 @@ public sealed class BackgroundTests : SeveralPeople
         Same(a, agent);
         // Nothing of it can be read in the files of the session.
         foreach (var file in Directory.EnumerateFiles(_store.Folder).Where(f => Path.GetExtension(f) is ".log" or ".project" or ".session"))
-            Assert.DoesNotContain("Only for those", File.ReadAllText(file));
+            Assert.DoesNotContain("Only for those", SharedFile.ReadText(file));
     }
 
     [Fact]

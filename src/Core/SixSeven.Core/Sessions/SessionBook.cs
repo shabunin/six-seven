@@ -115,7 +115,7 @@ internal sealed class StepFile : IDisposable
 
     public static int Count(string path)
     {
-        try { using var file = File.OpenHandle(path); return Read(file).Count(); }
+        try { using var file = File.OpenHandle(path, share: FileShare.ReadWrite | FileShare.Delete); return Read(file).Count(); }
         catch (IOException) { return 0; }
     }
 
@@ -216,7 +216,7 @@ internal sealed class SessionBook : IDisposable
     {
         var path = ProjectFile(name, note.Part);
         var log = StepFile.Open(LogFile(name, note.Log), DamagedFile(name));
-        var book = new SessionBook(name, note, File.ReadAllBytes(path), log);
+        var book = new SessionBook(name, note, SharedFile.Read(path), log);
         if (!log.IsDamaged) return book;
         // The copy of the project may be newer than all the steps that can be read.
         book.Damage = new(book.Count > note.Base ? book[book.Count - 1].Time : File.GetLastWriteTimeUtc(path), DamagedFile(name), note.Saved > Math.Max(book.Count, note.Base) ? note.Path : null);
@@ -233,7 +233,7 @@ internal sealed class SessionBook : IDisposable
     /// <summary>Whether there are steps that are not in the file of the project, when nobody has the session open.</summary>
     public static bool HasSteps(string name, BookNote note) => note.First + StepFile.Count(LogFile(name, note.Log)) > note.Saved;
 
-    public static void Delete(string name, BookNote note) { foreach (var f in new[] { ProjectFile(name, note.Part), LogFile(name, note.Log), DamagedFile(name) }) File.Delete(f); }
+    public static void Delete(string name, BookNote note) { foreach (var f in new[] { ProjectFile(name, note.Part), LogFile(name, note.Log), DamagedFile(name) }) SharedFile.Delete(f); }
 
     /// <summary>A file that is on the disk when this comes back.</summary>
     internal static void Write(string path, ReadOnlySpan<byte> data)
@@ -243,7 +243,11 @@ internal sealed class SessionBook : IDisposable
         f.Flush(true);
     }
 
-    public void Dispose() => _log.Dispose();
+    public void Dispose()
+    {
+        _log.Dispose();
+        Sweep();
+    }
 
     // ------------------------------------------------------------ steps
 
@@ -297,16 +301,20 @@ internal sealed class SessionBook : IDisposable
         try { keep(note); }
         catch
         {
-            if (note.Part != old.Part) File.Delete(ProjectFile(_name, note.Part));
-            if (log != null) { log.Dispose(); File.Delete(log.Path); }
+            if (note.Part != old.Part) SharedFile.Delete(ProjectFile(_name, note.Part));
+            if (log != null) { log.Dispose(); SharedFile.Delete(log.Path); }
             throw;
         }
-        (Note, Project) = (note, project);
-        if (note.Part != old.Part) File.Delete(ProjectFile(_name, old.Part));
-        if (log == null) return;
-        _log.Dispose();
-        File.Delete(_log.Path);
-        _log = log;
-        Safe = Count;
+        // From here on the new files count.
+        var before = _log;
+        (Note, Project, _log) = (note, project, log ?? before);
+        Sweep();
+        if (log != null) { Safe = Count; before.Dispose(); Leave(before.Path); }
+        if (note.Part != old.Part) Leave(ProjectFile(_name, old.Part));
     }
+
+    /// <summary>Old files that somebody still had when they were to be deleted, as a virus scanner may on Windows.</summary>
+    private readonly List<string> _left = [];
+    private void Leave(string file) { try { SharedFile.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _left.Add(file); } }
+    private void Sweep() => _left.RemoveAll(f => { try { File.Delete(f); return true; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } });
 }

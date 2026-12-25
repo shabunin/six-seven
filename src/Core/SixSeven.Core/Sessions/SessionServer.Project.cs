@@ -106,7 +106,7 @@ public sealed partial class SessionServer
                 if (keepsBefore && File.Exists(path)) File.Copy(path, before = KnxArchive.NameBefore(path));
                 // Nobody finds half of a project there.
                 var part = path + ".new";
-                try { SessionBook.Write(part, data); File.Move(part, path, true); }
+                try { SessionBook.Write(part, data); SharedFile.Replace(path, part); }
                 catch { try { File.Delete(part); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } throw; }
                 book.Take(data, number, book.Note with { Project = project, Path = path, IsChanged = false, Highest = highest }, _store.MostKept, Keep);
                 ToAll(Message.Of(Say.Saved, w => { w.Write(p.Name); w.Write(path); w.Write(number); }), g);
