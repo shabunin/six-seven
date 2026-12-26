@@ -19,7 +19,7 @@ internal sealed record Settings
             Without --apply or --to it is only a try, and shows what would change.
               --apply                     makes the changes: in the file, of which a copy is kept, or in the session. There they are
                                           a proposal, unless the script was invited to change the project itself
-              --to <file>                 makes the changes and saves the project as another file
+              --to <file>                 makes the changes and saves the project as another file; one that is there needs --replace
               --param <name>=<value>      a value for a parameter of the script; can be given more than once
               --out <folder>              where the files of the script go (this folder, if it is not given)
               --replace                   lets them write over files that are there; without it the new ones get a number

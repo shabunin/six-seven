@@ -411,6 +411,11 @@ public sealed partial class OpenProject : IDisposable
         }
     }
 
+    /// <summary>Why a project cannot be saved as this file. Null when nothing is known that speaks against it.</summary>
+    public static string? WhyNotSaveAs(string path, bool isReplacing) =>
+        !isReplacing && File.Exists(path) ? $"There is a file {System.IO.Path.GetFileName(path)} already."
+        : System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path)) is { } folder && !Directory.Exists(folder) ? $"There is no folder {folder}." : null;
+
     /// <summary>Saves the project; in a session for all.</summary>
     /// <param name="path">Another file, which the project belongs to from now on. Null for its own.</param>
     /// <param name="isReplacing">Whether a file that is there may be written over. A copy of it is kept. In a session that is only its own one.</param>
@@ -429,11 +434,8 @@ public sealed partial class OpenProject : IDisposable
         }
         path = System.IO.Path.GetFullPath(path);
         string? backup = null;
-        if (File.Exists(path))
-        {
-            if (!isReplacing) throw new ScriptMistake($"There is a file {System.IO.Path.GetFileName(path)} already.");
-            if (_kept.Add(path)) File.Copy(path, backup = KnxArchive.NameBefore(path));
-        }
+        if (WhyNotSaveAs(path, isReplacing) is { } why) throw new ScriptMistake(why);
+        if (File.Exists(path) && _kept.Add(path)) File.Copy(path, backup = KnxArchive.NameBefore(path));
         // After that the file is one that was made here, and what was in it before is kept or was not there.
         _kept.Add(path);
         _file.Save(path);

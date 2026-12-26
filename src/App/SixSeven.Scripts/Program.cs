@@ -50,6 +50,8 @@ internal static class Program
         };
         if (s.Session != null && s.To != null) throw new UsageException("--to is for projects from files.");
         if (s.IsCheck && (s.IsApplying || s.To != null)) throw new UsageException("--check only looks, so it does not go together with --apply and --to.");
+        // What the script has sent until then could not be taken back.
+        if (s.To != null && OpenProject.WhyNotSaveAs(s.To, s.IsReplacing) is { } not) throw new ScriptMistake(not);
         await using var projects = new Projects(s, "Script");
         if (starting != null) projects.Starting = starting;
         var given = Given(projects, name);
