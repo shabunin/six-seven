@@ -8,15 +8,16 @@ namespace SixSeven.Scripting.Tests;
 /// <summary>A small project with a script engine beside it.</summary>
 internal sealed class Desk : IDisposable
 {
-    public Model Model { get; } = Open();
+    public Model Model { get; }
     public string Folder { get; } = Directory.CreateTempSubdirectory("scripts-").FullName;
     public ScriptLibrary Library { get; }
     public ScriptRunner Runner { get; }
 
     /// <summary>The sample, with more of the types that every real project has.</summary>
-    public static Model Open()
+    /// <param name="program">Another program for its devices than that of the sample.</param>
+    public static Model Open(string? program = null)
     {
-        var file = KnxProject.Open(Sample.Zip());
+        var file = KnxProject.Open(Sample.Zip(body: program));
         var types = file.Master.Descendants(file.Ns + "DatapointTypes").Single();
         void Add(int main, int sub, string name, string text, int bits, string format)
         {
@@ -33,8 +34,10 @@ internal sealed class Desk : IDisposable
         return new(file) { Language = new("en-US") };
     }
 
-    public Desk()
+    /// <param name="program">Another program for the devices than that of the sample.</param>
+    public Desk(string? program = null)
     {
+        Model = Open(program);
         Library = new(Folder);
         Runner = new(Model.Project, Library);
     }
