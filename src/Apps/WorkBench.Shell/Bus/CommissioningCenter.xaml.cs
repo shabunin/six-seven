@@ -97,7 +97,7 @@ public partial class CommissioningCenter : UserControl, IWorkingPage
         _found.Clear();
         _info.Clear();
         _readErrors.Clear();
-        Status.Text = "Looks for devices in a line, in a part of it or in an area, and asks each what it is. Nothing is written into them.";
+        Status.Text = "Scans a line, a range or an area and reads the identification of the devices.";
     }
 
     internal void Clear()
@@ -269,7 +269,7 @@ public partial class CommissioningCenter : UserControl, IWorkingPage
             var text = await action(_link!, run.Token);
             if (run == _work) Status.Text = text;
         }
-        catch (OperationCanceledException) { if (run == _work) Status.Text = _checked.Count > 0 ? "Stopped" : "Stopped. Who is missing is only known after a whole scan."; }
+        catch (OperationCanceledException) { if (run == _work) Status.Text = _checked.Count > 0 ? "Stopped" : "Stopped, range not completed"; }
         catch (Exception ex) when (ex is not OutOfMemoryException) { if (run == _work) Status.Text = ex.Message; }
         finally { if (run == _work) { _work = null; Rebuild(); } }
     }
@@ -281,7 +281,7 @@ public partial class CommissioningCenter : UserControl, IWorkingPage
         const int area = 16 * 256;
         if (BusNetwork.Addresses(range) is not { Count: > 0 } addresses || addresses.Count != area && addresses[0] >> 8 != addresses[^1] >> 8 || addresses.Count > area)
         {
-            Status.Text = "Enter a line such as 1.1, a part of it such as 1.1.1 - 1.1.20, or an area such as 1.";
+            Status.Text = "Enter a line (1.1), a range (1.1.1 - 1.1.20) or an area (1).";
             return;
         }
         Run(async (link, token) =>
@@ -307,7 +307,7 @@ public partial class CommissioningCenter : UserControl, IWorkingPage
             _found = found.ToDictionary(f => f.Address);
             Rebuild();
             var silent = await Identify(link, found, token);
-            return $"{range}    /    {_checked.Count} addresses checked    /    {found.Count} responded" + (silent.Count == 0 ? "" : $", and {silent.Count} of them did not tell what they are:  {string.Join("  /  ", silent.Take(3))}");
+            return $"{range}    /    {_checked.Count} addresses checked    /    {found.Count} responded" + (silent.Count == 0 ? "" : $"    /    {silent.Count} without identification:  {string.Join("  /  ", silent.Take(3))}");
         });
     }
 

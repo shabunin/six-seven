@@ -33,11 +33,11 @@ public sealed record IpSetting(string Name, byte Property, byte[] Data, int Coun
     {
         _ when value.Length == 0 => "–",
         MoreAddresses => string.Join(", ", value.Chunk(2).Where(c => c.Length == 2).Select(c => KnxAddress.Individual(BinaryPrimitives.ReadUInt16BigEndian(c)))),
-        Method => value[0] == 1 ? "fixed" : "from the network",
+        Method => value[0] == 1 ? "static" : "automatic",
         Address or Mask or Gateway or Multicast when value.Length == 4 => $"{new IPAddress(value)}",
         Ttl => $"{value[0]}",
         BackboneKey => "–",
-        SecuredServices => value[0] == 0 ? "open" : "secured",
+        SecuredServices => value[0] == 0 ? "off" : "on",
         Latency when value.Length == 2 => $"{BinaryPrimitives.ReadUInt16BigEndian(value)} ms",
         FriendlyName => Encoding.Latin1.GetString(value).TrimEnd('\0'),
         _ => Convert.ToHexString(value),

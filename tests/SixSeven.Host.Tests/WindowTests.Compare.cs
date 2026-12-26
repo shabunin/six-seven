@@ -39,7 +39,7 @@ public sealed partial class WindowTests
 
         var w = Compare("1.1  ");
         CaptureDemo(w, "compare");
-        Assert.Equal(["It was not found", "2 differences: group addresses"], w.Rows.Select(r => r.State));
+        Assert.Equal(["Device not found", "2 differences: group addresses"], w.Rows.Select(r => r.State));
         Assert.Equal(["-Adr", "+Par -Grp"], w.Rows.Select(r => r.Changes));
         Assert.Equal(["1 Difference", "0 Warnings", "1 Error", "0 Success"], new[] { w.Differences, w.Warnings, w.Failures, w.Successes }.Select(t => t.Content));
         w.List.SelectedItem = w.Rows[1];
@@ -56,7 +56,7 @@ public sealed partial class WindowTests
         var steps = m.File.History.Undoable.Count;
         Click(w.Update);
         Settle();
-        Assert.Equal("1 device is noted in the project now.", w.Word);
+        Assert.Equal("1 device updated.", w.Word);
         Assert.Equal((true, false), (Second.ParametersLoaded, Second.CommunicationPartLoaded));
         Assert.True(m.Project.DefaultInstallation.AllDevices.Of<Device>().First().IndividualAddressLoaded);
         Assert.Equal(steps, m.File.History.Undoable.Count);
@@ -74,7 +74,7 @@ public sealed partial class WindowTests
         Settle();
         Click(w.Update);
         Settle();
-        Assert.Contains("changed since then", w.Word);
+        Assert.Contains("1 changed since the comparison", w.Word);
         w.Close();
     });
 }

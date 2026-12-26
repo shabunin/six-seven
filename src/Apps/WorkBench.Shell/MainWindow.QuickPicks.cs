@@ -408,7 +408,7 @@ public sealed partial class ProjectView
             var (value, isShort) = Read(text);
             var t = Telegram.ToGroup(Service.GroupValueWrite, address, value, isShort);
             var isDone = await Task.Run(() => link.Send(t));
-            TellOfGroup(isDone ? $"{title}: {names.Value(t, type)} was written" : $"{title}: nobody has confirmed it");
+            TellOfGroup(isDone ? $"{title}: {names.Value(t, type)} (sent)" : $"{title}: {names.Value(t, type)} (not confirmed)");
         });
     }
 
@@ -437,7 +437,7 @@ public sealed partial class ProjectView
             new("More",
             [
                 new QuickLine("Connection settings…", () => AskToConnect()) { Icon = Icons.Settings, Details = "names, passwords and keys", Also = "secure keyring other questions add remove test" },
-                new QuickLine("Listen only", () => ListenOnly(!Bus.Info.ListensOnly)) { Icon = Icons.Monitor, Details = "nothing is sent to the bus", Note = Bus.Info.ListensOnly || Preferences.Current.ListenOnly ? "on" : "off" },
+                new QuickLine("Listen only", () => ListenOnly(!Bus.Info.ListensOnly)) { Icon = Icons.Monitor, Details = "sending is blocked", Note = Bus.Info.ListensOnly || Preferences.Current.ListenOnly ? "on" : "off" },
             ]) { Does = "do it" },
         ]) { Hint = "Which interface, or its network address" };
 

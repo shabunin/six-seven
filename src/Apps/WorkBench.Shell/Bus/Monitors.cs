@@ -284,12 +284,12 @@ internal sealed class Monitors
         var name = _info.Way?.Name ?? "";
         if (r.IsWanted && _info.IsOn && _info.IsBusMonitor == (r.Mode == MonitorMode.Bus))
             r.Begin(time, name, _info.IsBusMonitor ? $"Connected to {name}" : $"Connected to {name} as {KnxAddress.Individual(_info.Address)}");
-        else r.End(time, !r.IsWanted ? "By hand" : _info switch
+        else r.End(time, !r.IsWanted ? "By user" : _info switch
         {
-            { State: BusState.Lost } => $"The connection is lost{(_info.Error is { } e ? $": {e}" : "")}",
+            { State: BusState.Lost } => $"Connection lost{(_info.Error is { } e ? $": {e}" : "")}",
             { State: BusState.Off } => "Disconnected",
-            { Way.IsBusMonitor: true } when r.Mode != MonitorMode.Bus => "The Bus Monitor takes the interface",
-            { Way.IsBusMonitor: false } when r.Mode == MonitorMode.Bus => "The interface is used in the usual way again",
+            { Way.IsBusMonitor: true } when r.Mode != MonitorMode.Bus => "Interface in bus monitor mode",
+            { Way.IsBusMonitor: false } when r.Mode == MonitorMode.Bus => "Interface in normal mode",
             _ => "Disconnected",
         });
     }
@@ -356,7 +356,7 @@ internal sealed class Monitors
                 var path = Path.Combine(folder, name + ".xml");
                 for (var n = 2; File.Exists(path); n++) path = Path.Combine(folder, $"{name} ({n}).xml");
                 _file = new(path);
-                Log.Write("Bus", "INFO", $"Telegrams are written into {path}.");
+                Log.Write("Bus", "INFO", $"Recording telegrams to {path}.");
                 _file.Add(new(null, new(e.Heard?.Time ?? DateTime.Now, true, _info.Way?.Name, _info.IsBusMonitor)));
             }
             _file.Add(e);
@@ -366,7 +366,7 @@ internal sealed class Monitors
             // It would fail with the next one too.
             LeaveFile();
             Preferences.Current.RecordFolder = "";
-            Log.Write("Bus", "ERROR", $"Telegrams cannot be written into {folder} any more: {x.Message}");
+            Log.Write("Bus", "ERROR", $"Recording telegrams to {folder} failed: {x.Message}");
         }
     }
 

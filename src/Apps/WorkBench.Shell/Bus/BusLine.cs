@@ -19,7 +19,7 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
         new("#", nameof(Number), 0.4),
         new("Time", nameof(When), 0.8) { Order = nameof(Number) },
         new("Service", nameof(Direction), 0.7),
-        Column.Sign("Flags", nameof(Flags), "R: repeated, S: secure, N: not confirmed, E: with an error"),
+        Column.Sign("Flags", nameof(Flags), "R: repeated, S: secure, N: not confirmed, E: error"),
         new("Prio", nameof(Priority), 0.5),
         new("Source", nameof(From), 0.6) { Order = nameof(FromNumber) },
         new("Source Name", nameof(FromName), 1.2),
@@ -29,7 +29,7 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
         new("Destination Description", nameof(ToDescription), 1.2) { IsExtra = true },
         new("Function", nameof(Function), 0.9),
         new("Building Part", nameof(Room), 0.9),
-        Column.Sign("Hops", nameof(Hops), "How many couplers it may still go through"),
+        Column.Sign("Hops", nameof(Hops), "Hop count"),
         new("Type", nameof(What), 0.8),
         new("Data Type", nameof(DataType), 0.9),
         new("Info", nameof(Info), 1.2) { Look = ColumnLook.Code },
@@ -46,7 +46,7 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
     /// <summary>For one group address. What would be the same in all rows is left out.</summary>
     internal static readonly Column[] GroupColumns = [.. Columns.Select(c => c with { IsExtra = c.IsExtra || c.Property is nameof(To) or nameof(ToName) or nameof(Function) or nameof(Room) or nameof(DataType) })];
     /// <summary>The same columns for the Bus Monitor. Only there one sees what is answered on the line.</summary>
-    internal static Column[] WithAck(Column[] columns) => [.. columns.SelectMany(c => c.Property == nameof(Flags) ? new[] { c, new Column("Ack", nameof(Ack), 0.5) { Tip = "Acknowledgement of the link layer" } } : [c])];
+    internal static Column[] WithAck(Column[] columns) => [.. columns.SelectMany(c => c.Property == nameof(Flags) ? new[] { c, new Column("Ack", nameof(Ack), 0.5) { Tip = "Link layer acknowledgement" } } : [c])];
 
     public Heard Heard => heard;
     public Telegram Telegram => heard.Telegram;
@@ -148,7 +148,7 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
                 return note.Length > 0 ? $"{text} ({note})" : text;
             }
             var plain = Telegram.IsSecure ? $"{Telegram.Text} [secure]" : Telegram.Text;
-            return Telegram.IsFailed ? $"{plain} (nobody has confirmed it)" : Telegram.IsRepeated ? $"{plain} (repeated)" : plain;
+            return Telegram.IsFailed ? $"{plain} (not confirmed)" : Telegram.IsRepeated ? $"{plain} (repeated)" : plain;
         }
     }
     public string Value => !HasTelegram ? "" : names.Value(Telegram);
@@ -207,12 +207,12 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
 
     internal static string TextOf(LineMark mark) => mark switch
     {
-        LineMark.Invalid => "With an error",
-        LineMark.Refused => "Refused by a device (Nack, Busy)",
+        LineMark.Invalid => "Frame error",
+        LineMark.Refused => "Not accepted (Nack, Busy)",
         LineMark.NotConfirmed => "Not confirmed",
         LineMark.Repeated => "Repeated",
-        LineMark.UnknownSource => "Source is not in the project",
-        LineMark.UnknownDestination => "Destination is not in the project",
+        LineMark.UnknownSource => "Source not in the project",
+        LineMark.UnknownDestination => "Destination not in the project",
         LineMark.Secure => "Secure",
         _ => "",
     };

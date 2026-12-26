@@ -126,17 +126,17 @@ public partial class WindowTests
             Settle();
             return Roots().SelectMany(Below).OfType<MenuItem>().Single(i => i.IsVisible && i.Role != MenuItemRole.TopLevelHeader && ((string)i.Header).Replace("_", "", StringComparison.Ordinal) == text);
         }
-        var next = Entry("compare 1", "Do Next");
+        var next = Entry("compare 1", "Move to Top");
         Settle(400);
         CaptureMenu((ContextMenu)next.Parent, "queue-menu");
         Click(next);
         Settle();
         Assert.Equal("address 2, compare 1, info 1, restart 1, info 2, restart 2", Queue);
-        Assert.Equal((false, false), (Entry("compare 1", "Do Next").IsEnabled, Entry("compare 1", "Move Up").IsEnabled));
+        Assert.Equal((false, false), (Entry("compare 1", "Move to Top").IsEnabled, Entry("compare 1", "Move Up").IsEnabled));
         Click(Entry("compare 1", "Move Down"));
         Settle();
         Assert.Equal("address 2, info 1, compare 1, restart 1, info 2, restart 2", Queue);
-        Click(Entry("info 1", "Do Last"));
+        Click(Entry("info 1", "Move to Bottom"));
         Settle();
         Assert.Equal("address 2, compare 1, restart 1, info 2, restart 2, info 1", Queue);
         // One of them is not wanted any more. The others stay.
@@ -144,7 +144,7 @@ public partial class WindowTests
         Settle();
         Assert.Equal("address 2, compare 1, restart 1, restart 2, info 1", Queue);
         // What is done now has no other place.
-        Assert.False(Entry("address 2", "Do Last").IsEnabled);
+        Assert.False(Entry("address 2", "Move to Bottom").IsEnabled);
         Press(Escape);
         Settle(400);
 

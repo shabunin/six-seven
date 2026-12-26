@@ -350,7 +350,7 @@ public sealed class BusTests(ITestOutputHelper output) : IDisposable
         async Task Refused(Func<Task> what)
         {
             var e = await Assert.ThrowsAsync<BusException>(what);
-            Assert.Contains("only listens", e.Message);
+            Assert.Contains("Listen only is on", e.Message);
             // Or it would be taken for a device that is not there.
             Assert.True(e.IsNoBus);
         }

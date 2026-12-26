@@ -73,7 +73,7 @@ public sealed partial class LoadStepTests
         foreach (var id in new byte[] { 200, 201, 202 }) b.Device.Set(0, id, 17, 1, 0);
         Assert.Equal("Loaded", await b.Do(DeviceTask.Program));
         Assert.Equal(("02", "44", "55", 0x77), (b.Data(0, 200), b.Data(0, 201), b.Data(0, 202), b.Device.Memory[128]));
-        Assert.Equal("The parameters are loaded", await b.Do(DeviceTask.Parameters));
+        Assert.Equal("Parameters loaded", await b.Do(DeviceTask.Parameters));
         Assert.Equal("66", b.Data(0, 202));
     }
 
@@ -91,11 +91,11 @@ public sealed partial class LoadStepTests
 
         // A part of it goes the same way.
         b.File.Configuration(b.File.Data.Descendants(b.File.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2"))!.Set([new($"{Id}_P-2_R-2", "6")]);
-        Assert.Equal("The parameters are loaded", await b.Do(DeviceTask.Partial));
+        Assert.Equal("Parameters loaded", await b.Do(DeviceTask.Partial));
         Assert.Equal(4, b.Device.Restarts);
         // It tells again too what it has in its memory, so nothing had to be read.
         Assert.DoesNotContain(b.Said, t => t.Service == Service.MemoryRead);
-        Assert.Equal("It has what the project has", await b.Do(DeviceTask.Compare));
+        Assert.Equal("No differences", await b.Do(DeviceTask.Compare));
     }
 
     /// <summary>Each question takes its time. The place stays the same as long as nobody makes room anew.</summary>
@@ -287,17 +287,17 @@ public sealed partial class LoadStepTests
         Assert.Equal(("00010002", "000100010002", "0205", "00FA000110"), (Convert.ToHexString(b.Device.Loaded(1, 4)), Convert.ToHexString(b.Device.Loaded(2, 6)), Convert.ToHexString(b.Device.Loaded(4, 2)), b.Data(4, 13)));
         // It does not ask for a restart.
         Assert.Equal(0, b.Device.Restarts);
-        Assert.Equal("It has what the project has", await b.Do(DeviceTask.Compare));
+        Assert.Equal("No differences", await b.Do(DeviceTask.Compare));
 
         var device = b.File.Data.Descendants(b.File.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2");
         b.File.Configuration(device)!.Set([new($"{Id}_P-2_R-2", "9")]);
-        Assert.Equal("The parameters are loaded", await b.Do(DeviceTask.Parameters));
+        Assert.Equal("Parameters loaded", await b.Do(DeviceTask.Parameters));
         Assert.Equal("0209", Convert.ToHexString(b.Device.Loaded(4, 2)));
-        Assert.Equal("The group addresses are loaded", await b.Do(DeviceTask.Groups));
+        Assert.Equal("Group addresses loaded", await b.Do(DeviceTask.Groups));
         // Its memory is somewhere else now: then a part is not enough.
         b.File.Configuration(device)!.Set([new($"{Id}_P-2_R-2", "10")]);
         b.Device.IsMoving = true;
-        Assert.Equal("Loaded completely: a part of it was not possible", await b.Do(DeviceTask.Parameters));
+        Assert.Equal("Loaded completely, a partial download was not possible", await b.Do(DeviceTask.Parameters));
         Assert.Equal("020A", Convert.ToHexString(b.Device.Loaded(4, 2)));
     }
 

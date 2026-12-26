@@ -112,7 +112,7 @@ public sealed partial class ProjectView
     /// <summary>Has a device tell what it is.</summary>
     private async Task<string> Inform(Operation o)
     {
-        var (link, line) = (Bus.Link ?? throw new BusException("There is no connection to the bus."), o.Line!);
+        var (link, line) = (Bus.Link ?? throw new BusException("No connection to the bus."), o.Line!);
         var read = DeviceWork(o.Destination ?? throw new BusException(NoAddress), o.IsWithGroups);
         // How much a device will tell is not known before; it is about this many things.
         const int about = 20;
@@ -120,7 +120,7 @@ public sealed partial class ProjectView
         var progress = new Told(what => Dispatcher.BeginInvoke(() =>
         {
             if (line.IsOver || o.Over.IsCancellationRequested) return;
-            (line.State, line.Percent) = ($"Reads: {what}", Math.Min(99, ++told * 100 / about));
+            (line.State, line.Percent) = ($"Reading: {what}", Math.Min(99, ++told * 100 / about));
             Tell(() => o.Percent?.Invoke((uint)line.Percent));
         }));
         line.Answer = await Task.Run(() => read(link, progress, o.Over.Token));
@@ -135,12 +135,12 @@ public sealed partial class ProjectView
 
     private async Task<string> Restart(Operation o)
     {
-        var link = Bus.Link ?? throw new BusException("There is no connection to the bus.");
+        var link = Bus.Link ?? throw new BusException("No connection to the bus.");
         var address = o.Destination ?? throw new BusException(NoAddress);
         if (o.Round != null) return await Reset(o, link, address);
         await using var d = new BusDevice(link, address, toolKey: link.Security?.ToolKey(address));
         await d.Restart(o.Over.Token);
-        return "It starts again";
+        return "Device restarted";
     }
 
     void IShellCallbacks.ShowTelegrams(string path, bool isReused, bool isReplaced) => Dispatcher.Invoke(() =>

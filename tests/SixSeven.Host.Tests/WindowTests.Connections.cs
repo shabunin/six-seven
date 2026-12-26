@@ -99,14 +99,14 @@ public sealed partial class WindowTests
         Action<IReadOnlyList<BusChoice>>? tell = null;
         _window.SearchInterfaces = (soFar, _) => { tell = soFar; return over.Task; };
         ShowInterfaces();
-        Assert.Equal(["(Looking for interfaces…)", "-", "Listen only", "-", "Connection settings…"], Offered);
+        Assert.Equal(["(Searching for interfaces…)", "-", "Listen only", "-", "Connection settings…"], Offered);
         Until(() => tell != null);
         tell!([Answers("Lab", at.Port)]);
         Until(() => Offered.Contains("Lab"));
-        Assert.Equal(["Lab", "(Looking for interfaces…)"], Offered.Take(2));
+        Assert.Equal(["Lab", "(Searching for interfaces…)"], Offered.Take(2));
         over.SetResult([]);
         // It was somebody else's answer, or it has gone since.
-        Until(() => Offered[0] == "(None has answered)");
+        Until(() => Offered[0] == "(No interfaces found)");
         Assert.DoesNotContain("Lab", Offered);
     }, isOpen: false);
 
@@ -117,11 +117,11 @@ public sealed partial class WindowTests
         bus.Devices[0].IsProgramming = false;
         Select("1.1.2");
         Menu("Download", "Download _Individual Address");
-        Until(() => Jobs.Contains("Press the programming button of the device that is to be 1.1.2", StringComparison.Ordinal));
+        Until(() => Jobs.Contains("Press the programming button of device 1.1.2", StringComparison.Ordinal));
         ShowInterfaces();
-        Assert.Contains("This is not over yet", Answer(false, () => TakeOffered("Disconnect")));
+        Assert.Contains("is not finished. If it is canceled", Answer(false, () => TakeOffered("Disconnect")));
         Assert.True(_window.Bus.Info.IsOn);
-        Assert.Contains("This is not over yet", Answer(false, () => Menu("Bus", "Dis_connect")));
+        Assert.Contains("is not finished. If it is canceled", Answer(false, () => Menu("Bus", "Dis_connect")));
         Assert.True(_window.Bus.Info.IsOn);
         // Somebody else in a session may be at work too.
         ShowInterfaces();
@@ -138,7 +138,7 @@ public sealed partial class WindowTests
         other.Allow(other.People.Single(p => p.Name == "Anna"), Right.Look);
         Until(() => _window.Session!.ForbiddenOnBus(BusDeed.Connect) != null);
         ShowInterfaces();
-        Assert.Equal(["(None has answered)", "-", "(Listen only)", "-", "(Connection settings…)"], Offered);
+        Assert.Equal(["(No interfaces found)", "-", "(Listen only)", "-", "(Connection settings…)"], Offered);
         Assert.Equal("You can only look in this session, and listen to the bus.", ListNow.Items.OfType<MenuItem>().Last().ToolTip);
     });
 
@@ -154,11 +154,11 @@ public sealed partial class WindowTests
             Assert.Equal("Connections", w.Title);
             Click(w.NewButton);
             Click(w.SaveButton);
-            Assert.Equal("Type where the interface is.", w.Error.Text);
+            Assert.Equal("Enter the address of the interface.", w.Error.Text);
             (w.Called.Text, w.Host.Text) = ("Workshop", $"127.0.0.1:{at.Port}");
             // It can be tried before anybody relies on it.
             Click(w.TestButton);
-            Until(() => w.State.Text == "Workshop answers, and gives the address 1.1.250");
+            Until(() => w.State.Text == "Workshop responds, individual address 1.1.250");
             Click(w.SaveButton);
             Settle();
             Assert.Equal("Workshop", ((BusChoice)w.Found.SelectedItem).Name);
@@ -166,7 +166,7 @@ public sealed partial class WindowTests
             Click(w.NewButton);
             (w.Called.Text, w.Host.Text) = ("workshop", "10.0.0.7");
             Click(w.SaveButton);
-            Assert.Equal("There is a connection with the name Workshop already.", w.Error.Text);
+            Assert.Equal("The name Workshop is already in use.", w.Error.Text);
             w.Called.Text = "Office";
             Click(w.SaveButton);
             CaptureDemo(w, "connections");
@@ -190,7 +190,7 @@ public sealed partial class WindowTests
             Settle();
             Assert.Equal(("Office", "10.0.0.7"), (w.Called.Text, w.Host.Text));
             // Nothing brings its settings back.
-            Assert.Equal("The connection Office is forgotten, with its settings and its password.", Assert.Single(Answer(_ => false, () => Click(w.RemoveButton))));
+            Assert.Equal("The connection Office, its settings and its password will be deleted.", Assert.Single(Answer(_ => false, () => Click(w.RemoveButton))));
             Assert.Equal(2, w.Found.Items.Count);
             Answer(_ => true, () => Click(w.RemoveButton));
             Settle();
@@ -216,13 +216,13 @@ public sealed partial class WindowTests
             Assert.Contains("127.0.0.1:1", w.Error.Text);
             w.User.Text = "200";
             Click(w.Ok);
-            Assert.Equal("The tunnel user is a number from 1 to 127.", w.Error.Text);
+            Assert.Equal("The tunnel user must be between 1 and 127.", w.Error.Text);
             // What another one needs is not asked for.
             w.Kind.SelectedIndex = 2;
             Settle();
             Assert.Equal((false, false, true), (w.User.IsEnabled, w.Password.IsEnabled, w.Backbone.IsEnabled));
             Click(w.Ok);
-            Assert.Equal("127.0.0.1 is no group of routers, like 224.0.23.12.", w.Error.Text);
+            Assert.Equal("127.0.0.1 is not a multicast address, e.g. 224.0.23.12.", w.Error.Text);
             // The usual group stands there by itself.
             Click(w.NewButton);
             w.Kind.SelectedIndex = 2;
@@ -307,7 +307,7 @@ public sealed partial class WindowTests
         // What is set up takes the place of what was only used.
         all.Keep(ConnectWindow.WayTo("10.0.0.8") with { Name = "Office" }, all.All[2], false);
         Assert.Equal(["Home", "Home, second tunnel", "Office", "10.0.0.7"], Names().Take(4));
-        Assert.Equal("There is a connection with the name Office already.", Assert.Throws<ValueException>(() => all.Keep(home with { Name = "OFFICE" }, home, false)).Message);
+        Assert.Equal("The name Office is already in use.", Assert.Throws<ValueException>(() => all.Keep(home with { Name = "OFFICE" }, home, false)).Message);
         // It has a new name, and is still the same one.
         all.Keep(home with { Name = "Home, first tunnel" }, home, false);
         Assert.Equal(["Home, first tunnel", "Home, second tunnel", "Office", "10.0.0.7"], Names().Take(4));

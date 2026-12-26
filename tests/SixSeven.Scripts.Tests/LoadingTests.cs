@@ -224,7 +224,7 @@ public sealed class LoadingTests : IDisposable
     {
         await using var a = await Start();
         await Load(a, "1.1.2", "program");
-        Assert.StartsWith("1.1.2: Its program is gone.", await Load(a, "1.1.2", "unload"));
+        Assert.StartsWith("1.1.2: Application unloaded.", await Load(a, "1.1.2", "unload"));
         Assert.Contains("the program was not loaded yet", await Try(a, "1.1.2"));
 
         var restarts = _two.Restarts;
@@ -259,13 +259,13 @@ public sealed class LoadingTests : IDisposable
             return said;
         }
         const string user = "1.1.2 was not reset. Only the user can do that all the same, with Master Reset in the menu Download of the program.";
-        Assert.Contains($"It is another device than the one of the project: it has the mask version 0012, and its program in the project is for 07B0. {user}", await Refused(new VirtualDevice(0x1102) { Mask = 0x0012 }.Empty(0, 0x01, 9, 9, 9, 9)));
+        Assert.Contains($"It is another device than the one of the project: mask version 0012 instead of 07B0. {user}", await Refused(new VirtualDevice(0x1102) { Mask = 0x0012 }.Empty(0, 0x01, 9, 9, 9, 9)));
         // Most devices have the same mask, so that alone says little.
         Assert.Contains($"The project does not have the serial number of the device, so it may be another one. {user}", await Refused(new VirtualDevice(0x1102).Empty(0, 0xFA, 9, 9, 9, 9)));
         // The project gets the number with a download.
         _bus.Devices[0] = _two;
         await Load(a, "1.1.2", "program");
-        Assert.Contains($"it has the serial number 00FA:09090909, and the one in the project 00FA:01020304. {user}", await Refused(new VirtualDevice(0x1102).Empty(0, 0xFA, 9, 9, 9, 9)));
+        Assert.Contains($"serial number 00FA:09090909 instead of 00FA:01020304. {user}", await Refused(new VirtualDevice(0x1102).Empty(0, 0xFA, 9, 9, 9, 9)));
         Assert.Contains($"The device does not tell its serial number, so it may be another one than that of the project. {user}", await Refused(new VirtualDevice(0x1102)));
         Assert.Contains("There is no device 2.3.1 in the project.", await Refused(new VirtualDevice(0x2301).Empty(0, 0xFA, 7, 7, 7, 7)));
         Assert.Contains("The device does not tell its serial number", _house.Shop.Journal);

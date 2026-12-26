@@ -203,18 +203,18 @@ public sealed class LoadTests : IDisposable
         // The device has made room, and that is what stays there.
         Assert.Equal("Loaded", await new DeviceJob(silent, TwoOf(silent), DeviceTask.Program).Run(_link, cancel: Cancel));
         Assert.Equal("0205FFFFFFFFFFFF", Hex(_device.Loaded(4, 8)));
-        Assert.Equal("It has what the project has", await new DeviceJob(silent, TwoOf(silent), DeviceTask.Compare).Run(_link, cancel: Cancel));
+        Assert.Equal("No differences", await new DeviceJob(silent, TwoOf(silent), DeviceTask.Compare).Run(_link, cancel: Cancel));
     }
 
     [Fact]
     public async Task A_device_is_loaded_completely()
     {
-        Assert.Equal("The device is 1.1.2 now", await Do(DeviceTask.Address, cancel: await Press()));
+        Assert.Equal("Individual address 1.1.2 assigned", await Do(DeviceTask.Address, cancel: await Press()));
         Assert.Equal(("A---", Convert.ToBase64String(Serial)), (Flags, (string?)Two.Attribute("SerialNumber")));
         _file.History.Quietly(() => Two.SetAttributeValue("LoadedImage", "old"));
 
         Assert.Equal("Loaded", await Do(DeviceTask.All));
-        Assert.Equal(["Look for the device with the serial number 00FA:01020304", "Connect", "Unload the program"], _told[..3]);
+        Assert.Equal(["Searching for serial number 00FA:01020304", "Connect", "Unload the program"], _told[..3]);
         Assert.Equal("Done", _told[^1]);
         Assert.Equal(("00010002", "000100010002", "0205FFFFFFFFFFFF"), (Hex(_device.Loaded(1, 4)), Hex(_device.Loaded(2, 6)), Hex(_device.Loaded(4, 8))));
         Assert.Equal("00FA000110", Hex(_device.Properties[(4, 13)].Data));
@@ -227,7 +227,7 @@ public sealed class LoadTests : IDisposable
         Assert.StartsWith($"{DateTime.UtcNow:yyyy}", (string)Two.Attribute("LastDownload")!, StringComparison.Ordinal);
         // That is no edit, and nothing to take back.
         Assert.Empty(_file.History.Undoable);
-        Assert.Equal("It has what the project has", await Do(DeviceTask.Compare));
+        Assert.Equal("No differences", await Do(DeviceTask.Compare));
     }
 
     /// <summary>Somebody has pressed the button.</summary>
@@ -242,12 +242,12 @@ public sealed class LoadTests : IDisposable
 
         _bus.All.Clear();
         var job = new DeviceJob(_file, Two, DeviceTask.Compare);
-        Assert.Equal("1 bytes are different: the parameters", await job.Run(_link, cancel: Cancel));
+        Assert.Equal("1 byte differs: the parameters", await job.Run(_link, cancel: Cancel));
         Assert.Equal([("M-00FA_A-0001-10-ABCD_P-2_R-2", "7", "5")], job.Plan!.Explain(job.Differences.Single()));
         Assert.NotEmpty(_bus.All);
         Assert.Empty(_bus.Changes);
 
-        Assert.Equal("The parameters are loaded", await Do(DeviceTask.Partial));
+        Assert.Equal("Parameters loaded", await Do(DeviceTask.Partial));
         Assert.Equal(("0207FFFFFFFFFFFF", "APpg"), (Hex(_device.Loaded(4, 8)), Flags));
         // The group addresses are right, so their tables are not touched.
         Assert.DoesNotContain(_bus.All, t => t.Service == Service.PropertyValueWrite && t.Data[0] is 1 or 2 or 3);
@@ -255,14 +255,14 @@ public sealed class LoadTests : IDisposable
         var link = Two.Descendants(_file.Ns + "ComObjectInstanceRef").Single();
         _file.History.Do("Link", () => { link.SetAttributeValue("Links", "GA-2 GA-1"); KnxProject.Changed(Two, "CommunicationPartLoaded"); });
         _bus.All.Clear();
-        Assert.Equal("The group addresses are loaded", await Do(DeviceTask.Partial));
+        Assert.Equal("Group addresses loaded", await Do(DeviceTask.Partial));
         // The one that it sends to comes first.
         Assert.Equal(("000200010002", "0002000200010002", "APpg"), (Hex(_device.Loaded(1, 6)), Hex(_device.Loaded(2, 10)[2..]), Flags));
         Assert.DoesNotContain(_bus.All, t => t.Service == Service.PropertyValueWrite && t.Data[0] == 4);
 
         SetDelay("8");
         _file.History.Do("Link", () => { link.SetAttributeValue("Links", "GA-1"); KnxProject.Changed(Two, "CommunicationPartLoaded"); });
-        Assert.Equal("The parameters and the group addresses are loaded", await Do(DeviceTask.Partial));
+        Assert.Equal("Parameters and group addresses loaded", await Do(DeviceTask.Partial));
         Assert.Equal(("0208FFFFFFFFFFFF", "00010001", "APpg"), (Hex(_device.Loaded(4, 8)), Hex(_device.Loaded(1, 4)), Flags));
 
         // Then there is nothing left, and the device goes on with its work.
@@ -273,18 +273,18 @@ public sealed class LoadTests : IDisposable
         Assert.Empty(_bus.All);
         Assert.Equal("APpg", Flags);
         // Who wants it all the same gets it.
-        Assert.Equal("The parameters are loaded", await Do(DeviceTask.Parameters));
+        Assert.Equal("Parameters loaded", await Do(DeviceTask.Parameters));
     }
 
     [Fact]
     public async Task All_is_loaded_where_a_part_is_not_enough()
     {
         // There is nothing in it yet.
-        Assert.Equal("Loaded completely: a part of it was not possible", await Do(DeviceTask.Parameters));
+        Assert.Equal("Loaded completely, a partial download was not possible", await Do(DeviceTask.Parameters));
         Assert.Equal("APpg", Flags);
         SetDelay("8");
         _device.IsMoving = true;
-        Assert.Equal("Loaded completely: a part of it was not possible", await Do(DeviceTask.Parameters));
+        Assert.Equal("Loaded completely, a partial download was not possible", await Do(DeviceTask.Parameters));
         Assert.Equal(("0208FFFFFFFFFFFF", "APpg"), (Hex(_device.Loaded(4, 8)), Flags));
     }
 
@@ -324,7 +324,7 @@ public sealed class LoadTests : IDisposable
     {
         var other = new VirtualDevice(0x1105).Empty(0, 0xFA, 7, 7, 7, 7);
         _bus.Devices[0] = other;
-        Assert.Equal("The device is 1.1.2 now", await Do(DeviceTask.Overwrite, 0x1105));
+        Assert.Equal("Individual address 1.1.2 assigned", await Do(DeviceTask.Overwrite, 0x1105));
         Assert.Equal((0x1102, false, "A---"), (other.Address, other.IsProgramming, Flags));
 
         // Nobody else may have the address, and nothing is left in programming mode.
@@ -338,7 +338,7 @@ public sealed class LoadTests : IDisposable
         await using (var d = new BusDevice(_link, 0x1102)) await d.WriteProperty(0, 54, 1, 1, [1], Cancel);
         await _link.GiveAddress(0x1107, tell: null, cancel: Cancel);
         Assert.Equal((0x1107, true), (other.Address, other.IsProgramming));
-        Assert.Equal("The device is 1.1.2 now", await Do(DeviceTask.AddressBySerial));
+        Assert.Equal("Individual address 1.1.2 assigned", await Do(DeviceTask.AddressBySerial));
         Assert.Equal((0x1102, false), (other.Address, other.IsProgramming));
         other.Set(0, 11, 22, 6, 1, 1, 1, 1, 1, 1);
         Assert.Equal("No device has answered to the serial number 00FA:07070707.", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.AddressBySerial))).Message);
@@ -353,7 +353,7 @@ public sealed class LoadTests : IDisposable
         var device = new VirtualDevice(0x1105) { IsProgramming = task == DeviceTask.Address }.Empty(Serial);
         _bus.Devices[0] = device;
         var time = System.Diagnostics.Stopwatch.StartNew();
-        Assert.Equal("The device is 1.1.2 now", await Do(task, 0x1105));
+        Assert.Equal("Individual address 1.1.2 assigned", await Do(task, 0x1105));
         Assert.Equal((0x1102, false, "A---"), (device.Address, device.IsProgramming, Flags));
         Assert.InRange(time.Elapsed.TotalSeconds, 3, 7);
     }
@@ -364,7 +364,7 @@ public sealed class LoadTests : IDisposable
     {
         var device = new VirtualDevice(0x1105) { ProgrammingTime = time, IsProgrammedOnce = isOnce }.Empty(Serial);
         _bus.Devices[0] = device;
-        Assert.Equal("The device is 1.1.2 now", await Do(DeviceTask.Overwrite, 0x1105));
+        Assert.Equal("Individual address 1.1.2 assigned", await Do(DeviceTask.Overwrite, 0x1105));
         Assert.Equal((0x1102, false, "A---"), (device.Address, device.IsProgramming, Flags));
         Assert.Equal(writes, _bus.All.Count(t => t.Service == Service.IndividualAddressWrite));
     }
@@ -382,7 +382,7 @@ public sealed class LoadTests : IDisposable
         var work = Do(DeviceTask.Address);
         await Task.Delay(500, Cancel);
         lock (_bus) { _bus.Devices.Remove(_device); next.IsProgramming = true; }
-        Assert.Equal("The device is 1.1.2 now", await work);
+        Assert.Equal("Individual address 1.1.2 assigned", await work);
         Assert.Equal((0x1102, "A---"), (next.Address, Flags));
     }
 
@@ -390,10 +390,10 @@ public sealed class LoadTests : IDisposable
     public async Task A_device_can_be_unloaded()
     {
         await Do(DeviceTask.Program);
-        Assert.Equal("Its program is gone", await Do(DeviceTask.Unload));
+        Assert.Equal("Application unloaded", await Do(DeviceTask.Unload));
         Assert.All(Enumerable.Range(1, 4), i => Assert.Equal(0, _device.Properties[((byte)i, 5)].Data[0]));
         Assert.Equal(("A---", 0x1102), (Flags, _device.Address));
-        Assert.Equal("Its program and its address are gone", await Do(DeviceTask.UnloadAll));
+        Assert.Equal("Application and individual address unloaded", await Do(DeviceTask.UnloadAll));
         // It is free for any other place now, so nothing looks for it by its number any more.
         Assert.Equal(("----", 0xFFFF, null), (Flags, _device.Address, SerialOf(Two)));
         Assert.False(new DeviceJob(_file, Two, DeviceTask.All).KnowsSerial);
@@ -412,7 +412,7 @@ public sealed class LoadTests : IDisposable
         if (isDeleted) _file.History.Do("Delete", () => Two.Remove());
         var one = _file.Data.Descendants(_file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "1");
         var job = new DeviceJob(_file, one, DeviceTask.Address);
-        Assert.Equal("The device is 1.1.1 now", await job.Run(_link, cancel: await Press()));
+        Assert.Equal("Individual address 1.1.1 assigned", await job.Run(_link, cancel: await Press()));
         job.Note();
         if (isDeleted) _file.History.Undo();
         Assert.Equal((0x1101, Convert.ToBase64String(Serial)), (_device.Address, SerialOf(one)));
@@ -426,7 +426,7 @@ public sealed class LoadTests : IDisposable
     {
         (_device.KeepsAnAddress, _device.IgnoresItsSerial) = (bySerial, !bySerial);
         await Do(DeviceTask.Program);
-        Assert.Equal("Its program and its address are gone", await Do(DeviceTask.UnloadAll));
+        Assert.Equal("Application and individual address unloaded", await Do(DeviceTask.UnloadAll));
         Assert.Equal(("----", 0xFFFF, false), (Flags, _device.Address, _device.IsProgramming));
     }
 
@@ -436,7 +436,7 @@ public sealed class LoadTests : IDisposable
     {
         await Do(DeviceTask.Program);
         (_device.RestTime, var before) = (150, _bus.All.Count);
-        Assert.Equal("Its program and its address are gone", await Do(DeviceTask.UnloadAll));
+        Assert.Equal("Application and individual address unloaded", await Do(DeviceTask.UnloadAll));
         Assert.Equal(("----", 0xFFFF), (Flags, _device.Address));
         Assert.DoesNotContain(_bus.All.Skip(before), t => t.Service is Service.IndividualAddressRead or Service.IndividualAddressWrite);
     }
@@ -455,12 +455,12 @@ public sealed class LoadTests : IDisposable
         Assert.Equal("1.1.2 does not take the key of the project.", await Load("1"));
         Assert.Empty(_bus.Changes);
         Assert.Equal("Loaded", await Load($"{0x11223344}"));
-        Assert.Equal("It has what the project has", await Load($"{0x11223344}", DeviceTask.Compare));
+        Assert.Equal("No differences", await Load($"{0x11223344}", DeviceTask.Compare));
         Assert.Equal("1.1.2 is closed with a key that the project does not have.", await Load(null, DeviceTask.Compare));
         // Some let everybody read, and that is enough to compare them.
         _bus.Devices[0] = new VirtualDevice(0x1102) { Key = 0x11223344, LastLevel = lastLevel, IsReadable = true }.Empty(Serial);
         Assert.Equal("Loaded", await Load($"{0x11223344}"));
-        Assert.Equal("It has what the project has", await Load(null, DeviceTask.Compare));
+        Assert.Equal("No differences", await Load(null, DeviceTask.Compare));
     }
 
     /// <summary>Somebody has pressed its button. There is no restart that would end that.</summary>

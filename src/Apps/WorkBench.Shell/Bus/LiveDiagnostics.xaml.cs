@@ -106,7 +106,7 @@ public partial class LiveDiagnostics : UserControl, IWorkingPage
             ShowValue?.Invoke(row.Number, "");
         }
         Talkers.ItemsSource = null;
-        Status.Text = "Passive watch. Read requests and writes are sent only when you ask.";
+        Status.Text = "Monitoring only. Read requests and writes are sent on demand.";
         _dirty = true;
         Render();
         Buttons();

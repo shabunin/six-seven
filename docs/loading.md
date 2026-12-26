@@ -197,11 +197,11 @@ Some settings of a device in an IP network belong to the project, not to its pro
 
 | Setting | From |
 |---|---|
-| Number of the project | the ID of the project |
-| Routing address and reach (TTL) | the line in the IP network, or else the installation |
-| Name in the network | the name of the device, or else of the product; 30 characters at most |
-| IP address, subnet mask, gateway | the device, when its address is fixed. Otherwise the device gets them from the network in every way it can |
-| Addresses of the tunnels | the device |
+| Project installation ID | the ID of the project |
+| Routing multicast address and TTL | the line in the IP network, or else the installation |
+| Friendly name | the name of the device, or else of the product; 30 characters at most |
+| IP assignment method, IP address, subnet mask, gateway | the device, when its address is static. Otherwise the device gets them from the network in every way it can |
+| Additional individual addresses (tunnels) | the device |
 
 - Each setting is read first and written only when it is different. The device restarts when it has to.
 - They come last, because the device may have another IP address afterwards.
@@ -212,7 +212,7 @@ Some settings of a device in an IP network belong to the project, not to its pro
 
 #### Secure routing
 
-All routers of an installation share one key. When the project has it, a router with a tool key also gets the key, how late a secured telegram may come, and the order to secure its routing.
+All routers of an installation share one key. When the project has it, a router with a tool key also gets the backbone key, the latency tolerance and the order to secure its routing.
 
 - They go over the connection that is secured with the tool key. Without a tool key nothing of this is written.
 - **Routing security** in the properties of the project tells when: **When all can** (every router in the project has its tool key), **On** or **Off**. With **On** a router without a tool key is refused, because it would hear none of the others.

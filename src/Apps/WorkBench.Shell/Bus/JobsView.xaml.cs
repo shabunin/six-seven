@@ -16,7 +16,7 @@ public sealed record JobDetail(string Name, string? Value = null)
 /// <summary>Something that is done with a device, that waits for it, or that was done.</summary>
 public sealed class JobLine(string address, string name, string what) : Observable
 {
-    private string _state = "Waits";
+    private string _state = "Waiting";
     private int _percent;
     private bool _isRunning, _isFailed, _isOver, _waitsForButton, _isSerialPossible, _isOpen, _isHeld;
     private DateTime? _begun, _ended;
@@ -155,7 +155,7 @@ public partial class JobsView : UserControl
         OneButton.IsEnabled = Wanted.Any();
         ClearButton.IsEnabled = done + failed > 0;
         OpenButton.IsEnabled = Result != null;
-        About.Text = Lines.Count == 0 ? "Nothing is done with devices now" : string.Join(", ", new[] { (waiting, "to do"), (done, "done"), (failed, "not done") }.Where(c => c.Item1 > 0).Select(c => $"{c.Item1} {c.Item2}"));
+        About.Text = Lines.Count == 0 ? "No operations" : string.Join(", ", new[] { (waiting, "active"), (done, "finished"), (failed, "failed") }.Where(c => c.Item1 > 0).Select(c => $"{c.Item1} {c.Item2}"));
     }
 
     private IEnumerable<JobLine> Wanted => Jobs.SelectedItems.OfType<JobLine>().Where(l => !l.IsOver) is var chosen && chosen.Any() ? chosen : Lines.Where(l => l.IsRunning);

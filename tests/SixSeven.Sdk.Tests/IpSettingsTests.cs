@@ -89,7 +89,7 @@ public sealed class IpSettingsTests : IDisposable
         Assert.Equal(("239.1.2.3", "04", "11141115"), (Shown(66), At(67), At(53)));
         Assert.Equal("Router im Büro", System.Text.Encoding.Latin1.GetString(_device.Properties[(Ip, 76)].Data).TrimEnd('\0'));
         Assert.Equal("true", Flag);
-        Assert.Equal("It has what the project has", await Do(DeviceTask.Compare));
+        Assert.Equal("No differences", await Do(DeviceTask.Compare));
 
         // What is right already is not written again: a device wears out with each time.
         _bus.All.Clear();
@@ -108,7 +108,7 @@ public sealed class IpSettingsTests : IDisposable
         Assert.Equal((method, 0), (_device.Properties[(Ip, 55)].Data[0], Writes(60)));
         // Another automatic way that somebody has chosen in the device stays.
         _device.Properties[(Ip, 55)].Data[0] = 8;
-        Assert.Equal("It has what the project has", await Do(DeviceTask.Compare));
+        Assert.Equal("No differences", await Do(DeviceTask.Compare));
         await Do(DeviceTask.Program);
         Assert.Equal(8, _device.Properties[(Ip, 55)].Data[0]);
     }
@@ -121,7 +121,7 @@ public sealed class IpSettingsTests : IDisposable
         Tunnels(20);
         await Do(DeviceTask.Compare);
         var all = _job.Differences.SelectMany(d => _job.Plan!.Explain(d)).ToList();
-        Assert.Equal([("The addresses of the tunnels", "1.1.20", "15.15.255"), ("Where the IP address comes from", "fixed", "from the network"), ("The IP address", "192.168.1.20", "0.0.0.0"),
+        Assert.Equal([("The additional individual addresses", "1.1.20", "15.15.255"), ("The IP assignment method", "static", "automatic"), ("The IP address", "192.168.1.20", "0.0.0.0"),
             ("The subnet mask", "255.255.255.0", "0.0.0.0"), ("The gateway", "192.168.1.1", "0.0.0.0")], all);
         Assert.Equal(0, Writes(60));
     }
@@ -152,11 +152,11 @@ public sealed class IpSettingsTests : IDisposable
         Assert.Equal("true", Flag);
         Fix();
         _device.Properties.Remove((Ip, 62));
-        Assert.Equal("Loaded, but the device has not taken the gateway", await Do(DeviceTask.Program));
+        Assert.Equal("Loaded, not accepted by the device: the gateway", await Do(DeviceTask.Program));
         Assert.Equal("", Flag);
         // Without the object there is nothing to write to.
         _device.Set(0, 71, 4, 2, 0, 0, 0, 1, 0, 2, 0, 9, 0, 3);
-        Assert.Contains("has not taken where the IP address comes from, the IP address, the subnet mask, the gateway", await Do(DeviceTask.Program), StringComparison.Ordinal);
+        Assert.Contains("not accepted by the device: the IP assignment method, the IP address, the subnet mask, the gateway", await Do(DeviceTask.Program), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -296,7 +296,7 @@ public sealed partial class CouplerTests
         // Another one has opened it.
         router.SecureRouting = (router.SecureRouting.Value.Key, 0);
         var compared = await Do(DeviceTask.Compare);
-        Assert.Equal(("Whether routing is secured", "secured", "open"), compared.Plan!.Explain(Assert.Single(compared.Differences)).Single());
+        Assert.Equal(("Secure routing", "on", "off"), compared.Plan!.Explain(Assert.Single(compared.Differences)).Single());
         await Do(DeviceTask.Parameters);
         Assert.Equal(1, router.SecureRouting.Value.Version);
         installation.SetAttributeValue("IPRoutingBackboneSecurity", "Off");
@@ -312,7 +312,7 @@ public sealed partial class CouplerTests
         await using var l = link;
         router.SecureRouting = null;
         var job = house.Job(0x1100, DeviceTask.Program);
-        Assert.Equal("Loaded, but the device has not taken the key for secure routing, whether routing is secured", await job.Run(link, cancel: Cancel));
+        Assert.Equal("Loaded, not accepted by the device: the backbone key, secure routing", await job.Run(link, cancel: Cancel));
         job.Note();
         Assert.Null(house.Element(0x1100).Attribute("MediumConfigLoaded"));
     }

@@ -72,7 +72,7 @@ internal sealed class BusNames : IFrameNames
     public async Task<string> Read(BusLink link, ushort group, string? type = null)
     {
         var answer = await Task.Run(() => link.ReadGroup(group));
-        return $"{Title(group)}: {(answer == null ? "no answer" : Value(answer, type ?? TypeOf(group)))}";
+        return $"{Title(group)}: {(answer == null ? "no response" : Value(answer, type ?? TypeOf(group)))}";
     }
 
     internal static readonly BusValues Raw = new(new System.Xml.Linq.XElement("MasterData"));

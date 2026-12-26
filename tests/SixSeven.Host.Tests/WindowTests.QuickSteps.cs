@@ -582,7 +582,7 @@ public sealed partial class WindowTests
         // It stays, so one can switch a lamp on and off.
         Take(stays: true);
         Until(() => IsWritten([0], bus));
-        Until(() => _window.Word.Text == "0/0/1 Kitchen: Off was written");
+        Until(() => _window.Word.Text == "0/0/1 Kitchen: Off (sent)");
         Now("on");
         Take();
         Until(() => IsWritten([1], bus));
@@ -630,7 +630,7 @@ public sealed partial class WindowTests
         Assert.Contains("*Lab", StepTo("Connect…"));
         Assert.Equal(["Address:", "*The interface at 127.0.0.1:1"], Now("127.0.0.1:1"));
         Now("127.0.0.1:99999");
-        Assert.Equal("99999 is not a port.", QuickNow.Chosen!.Line!.Off);
+        Assert.Equal("99999 is not a valid port.", QuickNow.Chosen!.Line!.Off);
         // One that is known is there with its name.
         Assert.Equal(["Interfaces:", "*Lab"], Now($"127.0.0.1:{at.Port}"));
         Assert.Contains($"*The interface at localhost:{at.Port}", Now($"localhost:{at.Port}"));

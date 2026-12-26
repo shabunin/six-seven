@@ -234,14 +234,14 @@ public sealed partial class WindowTests
         Click("Use Serial Number");
         UntilOver(1);
         var line = _window.Jobs.Lines[0];
-        Assert.Equal(("The device is 1.1.2 now", false, false), (line.State, line.IsFailed, line.IsSerialPossible));
+        Assert.Equal(("Individual address 1.1.2 assigned", false, false), (line.State, line.IsFailed, line.IsSerialPossible));
         Assert.Contains(bus.Devices, d => d.Address == 0x1102);
         // When all is over, it shows by itself how it ended.
         Settle();
-        Assert.Contains("The device is 1.1.2 now", Text);
+        Assert.Contains("Individual address 1.1.2 assigned", Text);
         Click(_window.SidebarOperations.ActiveButton);
         Settle();
-        Assert.Contains("Nothing is done with devices now.", Text);
+        Assert.Contains("No active operations", Text);
         Click(_window.SidebarOperations.HistoryButton);
         Settle();
         Click(_window.SidebarOperations.ClearHistoryButton);

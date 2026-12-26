@@ -37,8 +37,8 @@ public sealed partial class ProjectView
     {
         { CanSend: true } => null,
         { IsOn: false } => "Connect to the bus first",
-        { ListensOnly: true } => "The program only listens to the bus. Turn off Listen only in the menu Bus",
-        _ => "The Bus Monitor has the interface. Stop it first",
+        { ListensOnly: true } => "Listen only is on. Turn it off in the menu Bus",
+        _ => "Not possible in bus monitor mode",
     };
 
     private static string? NoOneProgram(Chosen c) => ProgramUpdate.CanUpdate(c.Things) ? null
@@ -107,7 +107,7 @@ public sealed partial class ProjectView
         },
         new("Device I_nfo", c => DeviceInfo(ToLoad(c)), "Ctrl+I", Key.I, ModifierKeys.Control)
         {
-            Icon = Icons.Info, Of = Thing.Device, Also = "read mask serial", Lacks = c => NoBus ?? (ToLoad(c).Count > 0 ? null : c.Things.Count == 1 ? "It has no address yet" : "They have no address yet"),
+            Icon = Icons.Info, Of = Thing.Device, Also = "read mask serial", Lacks = c => NoBus ?? (ToLoad(c).Count > 0 ? null : c.Things.Count == 1 ? "No individual address" : "No individual addresses"),
         },
         null,
         _delete = new("_Delete", Delete, "Del", Key.Delete) { Icon = Icons.Delete, Changes = true, Of = Thing.Things, Also = "remove", Lacks = NotToDelete, Tells = c => c.Kinds == Thing.GroupObject ? "the links" : null },

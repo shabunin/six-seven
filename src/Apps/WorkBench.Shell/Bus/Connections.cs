@@ -61,7 +61,7 @@ internal sealed class Connections(string file, IPasswordVault vault)
     {
         var all = All.ToList();
         var at = before == null ? -1 : all.FindIndex(w => AreSame(w, before));
-        if (all.FindIndex(w => w.IsKept && HaveOneName(w, way)) is >= 0 and var other && other != at) throw new ValueException($"There is a connection with the name {all[other].Name} already.");
+        if (all.FindIndex(w => w.IsKept && HaveOneName(w, way)) is >= 0 and var other && other != at) throw new ValueException($"The name {all[other].Name} is already in use.");
         way = Hide(way with { IsKept = true, Secret = at < 0 ? null : all[at].Secret }, withSecrets);
         if (at >= 0) all[at] = way; else all.Insert(0, way);
         // It is in the list now, and need not be there a second time because it was used before.
@@ -104,7 +104,7 @@ internal sealed class Connections(string file, IPasswordVault vault)
     {
         if (way.Secret is not { } key) return;
         try { vault.Delete(key); }
-        catch (IOException e) { Log.Write("Bus", "WARN", $"The password of {way.Name} stays where it is: {e.Message}"); }
+        catch (IOException e) { Log.Write("Bus", "WARN", $"The password of {way.Name} cannot be deleted: {e.Message}"); }
     }
 
     private void Write(IEnumerable<BusWay> all)
@@ -127,7 +127,7 @@ internal delegate Task<IReadOnlyList<BusChoice>> InterfaceSearch(Action<IReadOnl
 /// <param name="search">Gives the search that fits now: a session on another computer looks for them there.</param>
 internal sealed class Interfaces(Connections known, Func<InterfaceSearch> search)
 {
-    public const string None = "None has answered";
+    public const string None = "No interfaces found";
     private IReadOnlyList<BusChoice> _found = [];
     private Task _search = Task.CompletedTask;
 
@@ -167,7 +167,7 @@ internal sealed class Interfaces(Connections known, Func<InterfaceSearch> search
     private async Task Look()
     {
         var (before, isOver) = (_found, false);
-        (IsSearching, State) = (true, "Looking for interfaces…");
+        (IsSearching, State) = (true, "Searching for interfaces…");
         Changed?.Invoke();
         // It comes back to the thread of the window with that.
         IProgress<IReadOnlyList<BusChoice>> soFar = new Progress<IReadOnlyList<BusChoice>>(now =>

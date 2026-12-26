@@ -110,13 +110,13 @@ public static class BusNetwork
     {
         while (true)
         {
-            tell?.Invoke($"Press the programming button of the device that is to be {KnxAddress.Individual(address)}");
+            tell?.Invoke($"Press the programming button of device {KnxAddress.Individual(address)}");
             Task<bool>? isTaken = null;
             try
             {
                 var now = await link.InProgrammingMode(6, one => { if (one != address) isTaken ??= Task.Run(() => link.IsTaken(address, cancel), cancel); }, cancel);
                 if (now is [var (one, _)]) return new(one, one != address && await (isTaken ?? link.IsTaken(address, cancel)));
-                if (now.Count > 1) tell?.Invoke($"{now.Count} devices are in programming mode, and only one may be");
+                if (now.Count > 1) tell?.Invoke($"{now.Count} devices in programming mode, only one is allowed");
             }
             // Nothing goes on after this, whatever has come of it.
             finally { if (isTaken != null) await ((Task)isTaken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing); }

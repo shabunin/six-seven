@@ -59,9 +59,9 @@ public sealed class DeviceComparison
 
     public string Text => Match switch
     {
-        DeviceMatch.Same => "It has what the project has",
-        DeviceMatch.Missing => "It was not found",
-        DeviceMatch.Failed => Error ?? "It could not be compared",
+        DeviceMatch.Same => "No differences",
+        DeviceMatch.Missing => "Device not found",
+        DeviceMatch.Failed => Error ?? "Not compared",
         _ => $"{(Findings.Count == 1 ? "1 difference" : $"{Findings.Count} differences")}: {string.Join(", ", Findings.Select(f => NameOf(f.Part)).Distinct())}",
     };
 

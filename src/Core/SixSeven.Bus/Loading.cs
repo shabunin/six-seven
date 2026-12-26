@@ -38,7 +38,7 @@ public sealed record MachineStep(byte Machine, LoadEvent Event, byte[] Data) : L
 {
     /// <summary>What the machine is there for.</summary>
     public string Name { get; init; } = LoadPart.NameOf(Machine);
-    public override string Text => $"{Event switch { LoadEvent.Load => "Begin to load", LoadEvent.Completed => "Complete", LoadEvent.Unload => "Unload", _ => "Make room for" }} {Name}";
+    public override string Text => $"{Event switch { LoadEvent.Load => "Start loading", LoadEvent.Completed => "Finish loading", LoadEvent.Unload => "Unload", _ => "Allocate memory for" }} {Name}";
 }
 
 /// <summary>Writes memory, within the room of an object or at an address of the device.</summary>
@@ -88,9 +88,9 @@ public sealed record ComparePropertyStep(byte Object, byte Property, int Start, 
     /// <summary>How long it may take until it is so, and how often to look.</summary>
     public TimeSpan Patience { get; init; }
     public TimeSpan Pause { get; init; }
-    public override string Text => Data == null ? "Compare with what was there" : "Is it the right device?";
+    public override string Text => Data == null ? "Check the stored value" : "Check the device type";
 }
-public sealed record CompareMemoryStep(uint Address, byte[] Data, byte[]? Mask = null) : LoadStep { public override string Text => "Is it the right device?"; }
+public sealed record CompareMemoryStep(uint Address, byte[] Data, byte[]? Mask = null) : LoadStep { public override string Text => "Check the device type"; }
 
 /// <summary>A piece of what a device should have, to compare it.</summary>
 /// <param name="Object">The object whose room or property it is; null for an address.</param>

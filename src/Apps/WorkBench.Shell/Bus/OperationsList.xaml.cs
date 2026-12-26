@@ -48,7 +48,7 @@ public partial class OperationsList : UserControl
         JobList.Fit(_shown, wanted);
         (ActiveButton.Content, HistoryButton.Content) = (active.Count == 0 ? "Active" : $"Active ({active.Count})", over.Count == 0 ? "History" : $"History ({over.Count})");
         foreach (var (b, isShown) in new[] { (ActiveButton, !_isHistory), (HistoryButton, _isHistory) }) b.IsOn = isShown;
-        Empty.Text = wanted.Count > 0 ? "" : _isHistory ? "Nothing was done with devices yet." : "Nothing is done with devices now.";
+        Empty.Text = wanted.Count > 0 ? "" : _isHistory ? "No finished operations" : "No active operations";
         CancelAllButton.IsEnabled = active.Count > 0;
         ClearHistoryButton.IsEnabled = over.Count > 0;
     }

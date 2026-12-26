@@ -174,7 +174,7 @@ public static class SecurityCommissioning
         var isOn = await device.FunctionState(Security, 1, PidSecurityMode, [0, 0], cancel) is (0, [0, 1, ..]);
         if (!isNew && isOn) return false;
 
-        progress?.Report(new(0, 0, "Turn the security mode on"));
+        progress?.Report(new(0, 0, "Activate the security mode"));
         if (!isOn && await device.Function(Security, 1, PidSecurityMode, [0, 0, 1], cancel) is var (code, _) && code != 0)
             throw new RefusedException($"{who} does not turn its security mode on{(code is { } c ? $" (error {c:X2})" : "")}.");
         if (isNew)
@@ -187,11 +187,11 @@ public static class SecurityCommissioning
                 // Not every device lets it be written. It goes on with its own then.
                 try { await device.WritePropertyOf(Security, 1, PidSequenceNumber, 1, 1, now[2..], cancel); } catch (RefusedException) { }
             }
-            progress?.Report(new(0, 0, "Give it the tool key of the project"));
+            progress?.Report(new(0, 0, "Write the tool key"));
             await device.ChangeToolKey(toolKey, cancel);
         }
         var time = await device.Reset(1, 0, cancel);
-        progress?.Report(new(0, 0, "It starts again"));
+        progress?.Report(new(0, 0, "Restart"));
         await Task.Delay(time < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : time, cancel);
         for (var i = 0; ; i++)
             try { await device.Sync(cancel); return true; }
@@ -202,16 +202,16 @@ public static class SecurityCommissioning
     /// <summary>Loads the keys of the group addresses, those who may send, and what is secured of the group objects.</summary>
     public static async Task Load(BusDevice device, SecurityTables tables, IProgress<LoadProgress>? progress = null, CancellationToken cancel = default)
     {
-        progress?.Report(new(0, 3, "Load the security keys"));
+        progress?.Report(new(0, 3, "Write the group keys"));
         await Tell(device, LoadEvent.Unload, 0, cancel);
         await Tell(device, LoadEvent.Load, 2, cancel);
         await Write(device, PidGroupKeyTable, 18, tables.GroupKeys, cancel);
-        progress?.Report(new(1, 3, "Load who may send"));
+        progress?.Report(new(1, 3, "Write the security individual address table"));
         await Write(device, PidIndividualAddressTable, 8, tables.Senders, cancel);
-        progress?.Report(new(2, 3, "Load what is secured"));
+        progress?.Report(new(2, 3, "Write the security flags of the group objects"));
         await Write(device, PidGoSecurityFlags, 1, tables.Flags, cancel);
         await Tell(device, LoadEvent.Completed, 1, cancel);
-        progress?.Report(new(3, 3, "The security keys are loaded"));
+        progress?.Report(new(3, 3, "Security keys loaded"));
     }
 
     private static async Task Write(BusDevice device, byte property, int size, byte[] data, CancellationToken cancel)

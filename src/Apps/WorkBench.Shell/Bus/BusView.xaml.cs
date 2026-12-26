@@ -187,13 +187,13 @@ public sealed partial class BusView : UserControl
         var (isOff, isOfBus) = (info.State == BusState.Off, info is { State: not BusState.Off, Way.IsBusMonitor: true });
         State.Text = info.State switch
         {
-            BusState.On => isOfBus ? "Connected, for the Bus Monitor alone" : $"Connected as {KnxAddress.Individual(info.Address)}{(info.ListensOnly ? ", listen only" : "")}",
+            BusState.On => isOfBus ? "Connected (bus monitor mode)" : $"Connected as {KnxAddress.Individual(info.Address)}{(info.ListensOnly ? ", listen only" : "")}",
             BusState.Connecting => "Connecting…",
-            BusState.Lost => $"The connection is lost, and is tried again{(info.Error is { } e ? $": {e}" : "")}",
+            BusState.Lost => $"Connection lost, reconnecting{(info.Error is { } e ? $": {e}" : "")}",
             _ => "No connection to the bus",
         };
         State.Ink = info.State == BusState.Lost ? Palette.Error : SystemColors.ControlTextBrushKey;
-        var name = isOff ? "Choose an interface" : info.Way?.Name;
+        var name = isOff ? "Select interface" : info.Way?.Name;
         // A sign in its name is no key for it.
         if (InterfaceButton.Content is not TextBlock { Text: var shown } || shown != name) InterfaceButton.Content = new TextBlock { Text = name };
         var canAsk = info.CanSend;
@@ -219,9 +219,9 @@ public sealed partial class BusView : UserControl
 
     internal static string TextOf(BusInfo i) => i.State switch
     {
-        BusState.On => i.IsBusMonitor ? $"{i.Way?.Name}, for the Bus Monitor alone" : $"{i.Way?.Name} as {KnxAddress.Individual(i.Address)}{(i.ListensOnly ? ", listen only" : "")}",
+        BusState.On => i.IsBusMonitor ? $"{i.Way?.Name} (bus monitor mode)" : $"{i.Way?.Name} as {KnxAddress.Individual(i.Address)}{(i.ListensOnly ? ", listen only" : "")}",
         BusState.Connecting => $"Connecting to {i.Way?.Name}…",
-        BusState.Lost => $"The connection to {i.Way?.Name} is lost, and is tried again{(i.Error is { } e ? $": {e}" : "")}",
+        BusState.Lost => $"Connection to {i.Way?.Name} lost, reconnecting{(i.Error is { } e ? $": {e}" : "")}",
         _ => "No connection to the bus",
     };
 
@@ -300,7 +300,7 @@ public sealed partial class BusView : UserControl
 
     private void Clear(object sender, RoutedEventArgs e)
     {
-        if (_recording.Unsaved is > 0 and var count && Preferences.Current.WarnOnClear && _monitors is not { IsWritten: true } && !Asks($"{Some(count)} {(count == 1 ? "is" : "are")} in no file yet, and will be gone.", "Clear the telegrams")) return;
+        if (_recording.Unsaved is > 0 and var count && Preferences.Current.WarnOnClear && _monitors is not { IsWritten: true } && !Asks($"{Some(count)} {(count == 1 ? "is" : "are")} not saved and will be deleted.", "Clear telegrams")) return;
         _recording.Clear();
     }
 
@@ -366,7 +366,7 @@ public sealed partial class BusView : UserControl
         if (line.Cut != null) row.Ink = Palette.Dim; else if (line.IsFailed) row.Ink = Palette.Error; else if (line.IsOwn) row.Ink = Palette.Own; else row.ClearValue(ForegroundProperty);
     }
 
-    private static readonly Choice[] Times = [new("Time", "Time of day"), new("Date", "Date and time"), new("First", "Since the first telegram"), new("Before", "Since the telegram before it")];
+    private static readonly Choice[] Times = [new("Time", "Time of day"), new("Date", "Date and time"), new("First", "Relative to the first telegram"), new("Before", "Relative to the previous telegram")];
     private static readonly Choice[] Colours =
     [
         new("", "None"), new("#FFF0A8", "Yellow"), new("#FFD9A8", "Orange"), new("#FAD7CD", "Light red"), new("#F6B9AE", "Red"),
@@ -379,20 +379,20 @@ public sealed partial class BusView : UserControl
     {
         var p = Preferences.Current;
         var time = Form.Choice("Time", Times, Times.Any(t => t.Value == p.MonitorTime) ? p.MonitorTime : "Time");
-        var warn = Form.Check("Ask before telegrams go that are in no file", p.WarnOnClear);
-        var folder = Form.Text("Record into the folder", p.RecordFolder);
+        var warn = Form.Check("Warn before unsaved telegrams are deleted", p.WarnOnClear);
+        var folder = Form.Text("Recording folder", p.RecordFolder);
         var marks = Enum.GetValues<LineMark>().Where(m => m != LineMark.None)
             .Select(m => (Mark: m, Line: Form.Choice(BusLine.TextOf(m), Colours, Colours.Any(c => c.Value == BusLine.ColourOf(m)) ? BusLine.ColourOf(m) : ""))).ToList();
-        return new("Options of the monitor", "OK",
+        return new("Monitor options", "OK",
         [
-            time, warn, folder, Form.Note("All that is heard is written into a file there while it comes. When the folder is empty, nothing is written."),
-            Form.Note("Colours of telegrams. When several fit, the first of them counts."), .. marks.Select(m => m.Line),
+            time, warn, folder, Form.Note("All telegrams are recorded to a file in this folder. Leave empty to disable."),
+            Form.Note("Telegram colours, highest priority first"), .. marks.Select(m => m.Line),
         ], () =>
         {
             var path = folder.Value.Trim();
             if (path.Length > 0)
             {
-                if (!Path.IsPathFullyQualified(path)) throw new ValueException($"{path} is not the whole path of a folder.");
+                if (!Path.IsPathFullyQualified(path)) throw new ValueException($"{path} is not an absolute path.");
                 Directory.CreateDirectory(path);
             }
             (p.MonitorTime, p.WarnOnClear, p.RecordFolder) = (time.Value, warn.Value == warn.On, path);
@@ -415,7 +415,7 @@ public sealed partial class BusView : UserControl
         if (lines.Count == 0) return;
         // One is chosen soon, and only to look at it.
         if (chosen.Count > 1 && chosen.Count < lines.Count)
-            switch (MessageBox.Show(Around!, $"Save only the {chosen.Count} telegrams that are chosen? With No, all {lines.Count} that are shown are saved.", "Save telegrams", MessageBoxButton.YesNoCancel, MessageBoxImage.Question))
+            switch (MessageBox.Show(Around!, $"Save only the {chosen.Count} selected telegrams? No saves all {lines.Count} that are shown.", "Save telegrams", MessageBoxButton.YesNoCancel, MessageBoxImage.Question))
             {
                 case MessageBoxResult.Yes: lines = chosen; break;
                 case MessageBoxResult.No: break;
@@ -438,7 +438,7 @@ public sealed partial class BusView : UserControl
     {
         var s = new Sheets(page);
         s.Head(title, 0);
-        s.Text($"{lines[0].Heard.Time.ToString("G", CultureInfo.CurrentCulture)} – {lines[^1].Heard.Time.ToString("G", CultureInfo.CurrentCulture)}, {Some(lines.Count(l => l.Cut == null))}{(lines.Count > MostOnPaper ? $". Only the last {MostOnPaper} are here." : "")}");
+        s.Text($"{lines[0].Heard.Time.ToString("G", CultureInfo.CurrentCulture)} – {lines[^1].Heard.Time.ToString("G", CultureInfo.CurrentCulture)}, {Some(lines.Count(l => l.Cut == null))}{(lines.Count > MostOnPaper ? $". Only the last {MostOnPaper} are printed." : "")}");
         s.Table([1, .8, 1.6, .8, 2, 1, 1.6], ["Time", "Source", "Name", "Destination", "Name", "Type", "Info"],
             lines.Skip(lines.Count - MostOnPaper).Select(l => new[] { l.When, l.From, l.FromName, l.To, l.ToName, l.Cut != null ? l.Direction : l.What, l.Info }));
         return s.Document;
@@ -447,7 +447,7 @@ public sealed partial class BusView : UserControl
     private void CountUp(object sender, RoutedEventArgs e) => ShowStatistics();
 
     /// <summary>Counts the telegrams that are shown.</summary>
-    internal void ShowStatistics() => new SheetsWindow(Around, "Statistics of the telegrams", new BusStatistics(Lines, Names, [.. _shown.Where(l => l.Cut != null).Select(l => (l.Heard.Time, $"{l.Direction}: {l.Info}"))]).Document).ShowDialog();
+    internal void ShowStatistics() => new SheetsWindow(Around, "Telegram statistics", new BusStatistics(Lines, Names, [.. _shown.Where(l => l.Cut != null).Select(l => (l.Heard.Time, $"{l.Direction}: {l.Info}"))]).Document).ShowDialog();
 
     // ------------------------------------------------------------ one group address
 
@@ -489,7 +489,7 @@ public sealed partial class BusView : UserControl
     private void AddressKey(object sender, KeyEventArgs e) { if (e.Key == Key.Enter && ReadButton.IsEnabled) { e.Handled = true; Read(sender, e); } }
     private void ValueKey(object sender, KeyEventArgs e) { if (e.Key == Key.Enter && WriteButton.IsEnabled && _sending == null && !Value.IsDropDownOpen) { e.Handled = true; Write(sender, e); } }
 
-    private ushort Wanted => Typed ?? throw new ValueException("Type a group address first, like 1/0/1.");
+    private ushort Wanted => Typed ?? throw new ValueException("Enter a group address, e.g. 1/0/1.");
     private void Read(object sender, RoutedEventArgs e) => Do(async link =>
     {
         var a = Wanted;
@@ -531,7 +531,7 @@ public sealed partial class BusView : UserControl
     internal void StopSending() { _sending?.Cancel(); _replaying?.Cancel(); }
 
     private TimeSpan DelayTime => double.TryParse(Delay.Text.Trim(), NumberStyles.Float, CultureInfo.CurrentCulture, out var s) && s is >= 0 and <= 86400
-        ? TimeSpan.FromSeconds(s) : throw new ValueException("The delay is a number of seconds, up to 86400.");
+        ? TimeSpan.FromSeconds(s) : throw new ValueException("The delay must be between 0 and 86400 seconds.");
 
     private void Write(object sender, RoutedEventArgs e)
     {
@@ -541,10 +541,10 @@ public sealed partial class BusView : UserControl
             var a = Wanted;
             var (value, isShort) = Bytes(Hexadecimal.IsChecked == true);
             var (delay, isAgain) = (DelayTime, Cyclic.IsChecked == true);
-            if (isAgain && delay < TimeSpan.FromSeconds(1)) throw new ValueException("To send a value cyclically, give a delay of 1 second or more.");
+            if (isAgain && delay < TimeSpan.FromSeconds(1)) throw new ValueException("Cyclic sending needs a delay of at least 1 second.");
             var t = Telegram.ToGroup(Service.GroupValueWrite, a, value, isShort);
             var name = $"{Names.Title(a)}: {Names.Value(t, ChosenType)}";
-            async Task<string> Send() => await Task.Run(() => link.Send(t)) ? $"{name} was written" : $"{Names.Title(a)}: nobody has confirmed it";
+            async Task<string> Send() => await Task.Run(() => link.Send(t)) ? $"{name} (sent)" : $"{name} (not confirmed)";
             if (delay == TimeSpan.Zero) { About.Text = await Send(); return; }
             using var stop = _sending = new CancellationTokenSource();
             ShowState();
@@ -552,7 +552,7 @@ public sealed partial class BusView : UserControl
             {
                 if (!isAgain)
                 {
-                    About.Text = $"{name} is sent in {delay.TotalSeconds:0.#} s";
+                    About.Text = $"{name} (in {delay.TotalSeconds:0.#} s)";
                     await Task.Delay(delay, stop.Token);
                     About.Text = await Send();
                     return;
@@ -560,11 +560,11 @@ public sealed partial class BusView : UserControl
                 for (var n = 1; ; n++)
                 {
                     await Send();
-                    About.Text = $"{name} is sent every {delay.TotalSeconds:0.#} s, {n} times so far";
+                    About.Text = $"{name} (every {delay.TotalSeconds:0.#} s, sent {n}×)";
                     await Task.Delay(delay, stop.Token);
                 }
             }
-            catch (OperationCanceledException) { About.Text = $"{name} is not sent any more"; }
+            catch (OperationCanceledException) { About.Text = $"{name} (stopped)"; }
             finally { _sending = null; ShowState(); }
         });
     }
@@ -578,7 +578,7 @@ public sealed partial class BusView : UserControl
         var all = Repeatable(Selected.Count > 1 ? Selected : _shown);
         if (_replaying != null || all.Count == 0) return;
         var time = all[^1].Heard.Time - all[0].Heard.Time;
-        if (!Asks($"{Some(all.Count)} {(all.Count == 1 ? "is" : "are")} sent to the bus again, in {BusStatistics.Long(time)}. Real lights, blinds and heating do what they are told.", "Replay the telegrams")) return;
+        if (!Asks($"{Some(all.Count)} will be sent to the bus, duration {BusStatistics.Long(time)}. The devices will react to them.", "Replay telegrams")) return;
         Do(async link =>
         {
             using var stop = _replaying = new CancellationTokenSource();

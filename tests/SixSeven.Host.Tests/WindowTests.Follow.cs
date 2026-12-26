@@ -183,7 +183,7 @@ public sealed partial class WindowTests
         Click(Telegrams.StopButton);
         Settle();
         Assert.Equal("Recording stopped", view.State.Text);
-        Assert.Equal("Stop | By hand", Seen(view, "Service", "Info")[^1]);
+        Assert.Equal("Stop | By user", Seen(view, "Service", "Info")[^1]);
         Answer(true, () => Click(Telegrams.ClearButton));
         Assert.Empty(Telegrams.Lines);
         Click(Telegrams.StartButton);
@@ -243,7 +243,7 @@ public sealed partial class WindowTests
         for (var n = 1; n <= 400; n++)
         {
             time = time.AddMilliseconds(random.Next(100));
-            if (random.Next(20) == 0) { if (all.IsRunning) all.End(time, "By hand"); else all.Begin(time, "Lab", "Connected"); continue; }
+            if (random.Next(20) == 0) { if (all.IsRunning) all.End(time, "By user"); else all.Begin(time, "Lab", "Connected"); continue; }
             var (one, other) = (Someone(), Someone());
             if (one == other) continue;
             all.Add(new Heard(n, time, random.Next(12) switch

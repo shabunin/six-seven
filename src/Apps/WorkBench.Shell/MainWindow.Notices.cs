@@ -42,7 +42,7 @@ public sealed partial class ProjectView
         if (!IsInNoLine(info) || _together.InterfaceTold is { } told && told.Address == info.Address && told.Way.IsLike(info.Way!)) return;
         _together.InterfaceTold = (info.Address, info.Way!);
         NoticeAction[] ways = _session == null && _ownBus.ActiveUsb != null ? [new("Set USB Address…", AskUsbAddress)] : NoConnection == null ? [new("Connection Settings…", () => AskToConnect())] : [];
-        Notices.Tell(new($"The interface has the address {KnxAddress.Individual(info.Address)}, and the project has no line {LineChoice.TextOf(info.Address)}. When devices do not answer, give it a free address of the line where it is connected: couplers may lead the answers elsewhere.", ways)
+        Notices.Tell(new($"Interface address {KnxAddress.Individual(info.Address)}: line {LineChoice.TextOf(info.Address)} is not in the project. If devices do not respond, assign a free individual address of the connected line to the interface.", ways)
             { Kind = NoticeKind.Warning, Topic = InterfaceTopic });
     }
 
