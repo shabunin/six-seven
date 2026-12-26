@@ -407,8 +407,8 @@ public sealed class DeviceJob
         // Both take some seconds, and before both are known nothing is changed.
         var (pressed, isTaken) = (link.Programming(cancel), link.IsTaken(to, cancel));
         await System.Threading.Tasks.Task.WhenAll(pressed, isTaken);
-        if (await isTaken) throw BusNetwork.Taken(to);
         if (await pressed is { Count: > 0 } others && !others.SequenceEqual([from])) throw new BusException($"{string.Join(", ", others.Select(KnxAddress.Individual))}: in programming mode already. Press the button there once more.");
+        if (await isTaken) throw BusNetwork.Taken(to);
         byte[]? serial = null;
         await using (var d = new BusDevice(link, from, toolKey: _security.IsSecure ? null : link.Security?.ToolKey(from)))
         {
