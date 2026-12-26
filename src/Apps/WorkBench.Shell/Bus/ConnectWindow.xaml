@@ -21,7 +21,7 @@
     </DockPanel>
     <Grid Grid.Row="2" Margin="0,12,0,0">
       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
       <Label Content="Nam_e:" Target="{Binding ElementName=Called}" Padding="0,0,8,0" VerticalAlignment="Center" />
       <TextBox x:Name="Called" Grid.Column="1" VerticalAlignment="Center" ToolTip="How the connection is called in the lists. Without a name it is called by its address" />
       <Label Grid.Column="2" Content="T_ype:" Target="{Binding ElementName=Kind}" Padding="16,0,8,0" VerticalAlignment="Center" />
@@ -43,7 +43,6 @@
       <PasswordBox x:Name="Backbone" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" VerticalAlignment="Center" Margin="0,4,0,0" ToolTip="Only for KNX IP Secure Routing: Base64-encoded 16-byte backbone key" />
       <CheckBox x:Name="Keep" Grid.Row="4" Grid.ColumnSpan="4" Margin="0,8,0,0" ToolTip="Without this it is asked for each time" />
       <CheckBox x:Name="Listen" Grid.Row="5" Grid.ColumnSpan="4" Content="_Listen only: send nothing to the bus" Margin="0,6,0,0" ToolTip="Telegrams are shown, but nothing is read, written or loaded, not by apps and scripts either. It stays on until it is turned off." />
-      <CheckBox x:Name="BusMonitor" Grid.Row="6" Grid.ColumnSpan="4" Content="Bus _monitor mode (raw TP1 frames &amp; ACK/NACK, passive)" Margin="0,6,0,0" ToolTip="Captures raw TP1 frames and acknowledgements (L_Busmon.ind) over USB or IP tunnel; sending is disabled" />
     </Grid>
     <TextBlock x:Name="Error" Grid.Row="3" Foreground="{DynamicResource Theme.Error}" TextWrapping="Wrap" Margin="0,8,0,0" />
     <DockPanel Grid.Row="4" Margin="0,8,0,0" LastChildFill="False">

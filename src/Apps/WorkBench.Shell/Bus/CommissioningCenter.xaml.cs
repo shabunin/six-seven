@@ -50,6 +50,7 @@ public partial class CommissioningCenter : UserControl
 
     public CommissioningCenter() => InitializeComponent();
 
+    internal bool IsBusy => _work != null;
     private bool Online => _link != null && _bus?.Link == _link && _bus.Info is { CanSend: true };
     private CommissionRow[] Picked => [.. Devices.SelectedItems.Cast<CommissionRow>()];
 

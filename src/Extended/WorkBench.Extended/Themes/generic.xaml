@@ -320,11 +320,13 @@
           <Border x:Name="Frame" Margin="{e:Theme RowRoom}" CornerRadius="{e:Theme RadiusRow}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
             <DockPanel HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
               <e:Glyph x:Name="Picture" DockPanel.Dock="Left" Source="{TemplateBinding Icon}" Width="15" Height="15" Margin="0,0,7,0" VerticalAlignment="Center" />
+              <e:Glyph x:Name="Sign" DockPanel.Dock="Right" Source="{TemplateBinding Sign}" Width="11" Height="11" Margin="7,0,0,0" VerticalAlignment="Center" />
               <ContentPresenter x:Name="Word" VerticalAlignment="Center" RecognizesAccessKey="True" />
             </DockPanel>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="Icon" Value="{x:Null}"><Setter TargetName="Picture" Property="Visibility" Value="Collapsed" /></Trigger>
+            <Trigger Property="Sign" Value="{x:Null}"><Setter TargetName="Sign" Property="Visibility" Value="Collapsed" /></Trigger>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme Strip}" /></Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{e:Theme AccentLine}" /></Trigger>
             <Trigger Property="IsOn" Value="True">

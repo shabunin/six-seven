@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using SixSeven.Bus;
 using SixSeven.Bus.Tests;
 using SixSeven.Core;
+using SixSeven.Core.Sessions;
 
 namespace SixSeven.Host.Tests;
 
@@ -36,10 +37,13 @@ public sealed partial class WindowTests
         Assert.NotNull(lines[1].Colour);
         CaptureDemo(_frame, "monitor-groups");
 
-        // The chosen telegram stands in the properties, and goes from there with the page.
+        // The chosen telegram stands in the properties, and goes from there with the page. Where the recording begins is none.
         Telegrams.Telegrams.SelectedIndex = 0;
         Settle();
-        Assert.Equal("Telegram 1", _window.PropertiesTitle.Text);
+        Assert.DoesNotContain("Telegram", _window.PropertiesTitle.Text);
+        Telegrams.Telegrams.SelectedIndex = 1;
+        Settle();
+        Assert.Equal("Telegram 2", _window.PropertiesTitle.Text);
         var details = _window.Properties.Items.OfType<TextLine>().ToDictionary(l => l.Label, l => l.Value);
         Assert.Equal(("1.1.2", "Two channels", "Kitchen", "On", "No"), (details["Source address"], details["Source name"], details["Destination name"], details["Value"], details["Repeated"]));
         _window.FocusPanel(null);
@@ -56,41 +60,72 @@ public sealed partial class WindowTests
         Preferences.Current.Reset(set);
     });
 
+    /// <summary>All rows of the monitor that is seen, as the columns Service and Info tell them.</summary>
+    private string[] Rows => [.. Telegrams.Telegrams.Items.Cast<BusLine>().Select(l => $"{l.Direction} {l.Info}".TrimEnd())];
+
+    /// <summary>Clicks a page in the list on the left. The rows of a monitor may have the same words.</summary>
+    private void GoToPage(string name)
+    {
+        Click(Below(Diagnosis).OfType<ToolButton>().First(b => b.IsVisible && b.Content is string s && s.EndsWith(name, StringComparison.Ordinal)));
+        Settle();
+    }
+
+    /// <summary>A telegram to a group address as it is on the line, the way a bus monitor passes it on.</summary>
+    private static byte[] OnTheLine(ushort source, ushort group, byte value)
+    {
+        byte[] frame = [0xBC, (byte)(source >> 8), (byte)source, (byte)(group >> 8), (byte)group, 0xE1, 0, (byte)(0x80 | value)];
+        return [0x2B, 7, 3, 1, 0, 4, 2, 0x10, 0x20, .. frame, (byte)~frame.Aggregate((a, b) => (byte)(a ^ b))];
+    }
+    /// <summary>What the devices answer to it.</summary>
+    private static readonly byte[] Acknowledged = [0x2B, 7, 3, 1, 1, 4, 2, 0x10, 0x25, 0xCC];
+
     [Fact]
-    public void The_monitor_can_be_stopped_and_loses_nothing() => WithBus((bus, at) =>
+    public void A_monitor_that_is_stopped_records_nothing() => WithBus((bus, at) =>
     {
         HearSome(at);
+        Assert.Equal("Start Connected to Lab as 1.1.250", Rows[0]);
         Click("Stop");
         at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
-        Until(() => Text.Contains("3 of 4 telegrams", StringComparison.Ordinal));
-        Assert.Equal(3, Telegrams.Lines.Count);
-        Click("Start");
+        Until(() => _window.Bus.Last.Count == 4);
         Settle();
-        Assert.Equal(4, Telegrams.Lines.Count);
+        Assert.Equal(3, Telegrams.Lines.Count);
+        Assert.Equal("Stop By hand", Rows[^1]);
+        Assert.Contains("3 telegrams", Text);
+        Click("Start");
+        at.Tell(Group(0x1102, 1, 0, 0x80)).Wait();
+        Until(() => Telegrams.Lines.Count == 4);
+        // Nobody has to wonder where the one in between is: the rows tell when it was stopped and started.
+        Assert.Equal(["Stop By hand", "Start Connected to Lab as 1.1.250", "from bus $00 | Off"], Rows[^3..]);
+        Assert.Equal(["1", "2", "3", "4", "5", "6", "7"], Telegrams.Telegrams.Items.Cast<BusLine>().Select(l => $"{l.Number}"));
 
         // What is in no file is not thrown away without a question.
         Assert.Contains("4 telegrams are in no file yet", Answer(false, () => Click("Clear")));
         Assert.Equal(4, Telegrams.Lines.Count);
         Answer(true, () => Click("Clear"));
-        Assert.Empty(Telegrams.Lines);
+        Assert.Empty(Rows);
+        // It still runs.
+        at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
+        Until(() => Telegrams.Lines.Count == 1);
     });
 
+    /// <summary>There are three as in ETS: for what the interface passes on, for the frames of the line, and for what the program does itself.</summary>
     [Fact]
-    public void The_other_monitors_show_all_or_only_what_the_program_does() => WithBus((bus, at) =>
+    public void Each_monitor_records_for_itself() => WithBus((bus, at) =>
     {
         HearSome(at);
+        // What one device says to another is there too, and not only what goes to group addresses.
         at.Tell(new Telegram { Source = 0x1102, Destination = 0x1101, Content = [3, 0] }.ToFrame(Telegram.Indication)).Wait();
-        Until(() => Text.Contains("3 of 4 telegrams", StringComparison.Ordinal));
+        Until(() => Telegrams.Lines.Count == 4);
+        Assert.Equal("1.1.1", Telegrams.Lines[3].To);
         Assert.True(Telegrams.One.IsVisible);
-        Click("Bus Monitor");
-        Settle();
-        Assert.Equal(4, Telegrams.Lines.Count);
+
+        // It was not started yet, and the others do not lend it their telegrams.
+        GoToPage("Bus Monitor");
+        Assert.Empty(Rows);
         Assert.False(Telegrams.One.IsVisible);
-        Assert.Contains("choose the bus monitor mode", Text);
         CaptureDemo(_frame, "monitor-bus");
 
-        Click("Bus Activity");
-        Settle();
+        GoToPage("Bus Activity");
         Assert.Empty(Telegrams.Lines);
         _window.ShowDiagnostics(DiagnosticsView.GroupMonitor);
         Settle();
@@ -98,11 +133,198 @@ public sealed partial class WindowTests
         Settle();
         Click("Read");
         Until(() => Text.Contains("0/0/1 Kitchen: On", StringComparison.Ordinal));
-        Click("Bus Activity");
-        Settle();
+        // One of them is stopped, and the others go on.
+        Click("Stop");
+        GoToPage("Bus Activity");
         Assert.Equal("Read", Assert.Single(Telegrams.Lines).What);
         Assert.Contains("Connected", Text);
+        Assert.Equal([1], Task.Run(() => _window.Bus.Link!.ReadGroup(1)).Result!.Value!);
+        Until(() => Telegrams.Lines.Count == 2);
         CaptureDemo(_frame, "monitor-activity");
+        GoToPage("Group Monitor");
+        Assert.Equal(6, Telegrams.Lines.Count);
+    });
+
+    [Fact]
+    public void The_bus_monitor_takes_the_interface_and_gives_it_back() => WithBus((bus, at) =>
+    {
+        HearSome(at);
+        GoToPage("Bus Monitor");
+        Click("Start");
+        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
+        Assert.Equal("80 Bus monitor", $"{at.Layer:X2} {_window.BusQuick.Content}");
+        at.Tell(OnTheLine(0x1102, 1, 1)).Wait();
+        at.Tell(Acknowledged).Wait();
+        Until(() => Telegrams.Lines.Count == 2);
+        Assert.Equal("Start Connected to Lab", Rows[0]);
+        Assert.Equal(("1.1.2", "0/0/1", "$01 | On"), (Telegrams.Lines[0].From, Telegrams.Lines[0].To, Telegrams.Lines[0].Info));
+        CaptureDemo(_frame, "monitor-frames");
+
+        // The interface does nothing else in that time. The other monitor says so, and cannot be started.
+        GoToPage("Group Monitor");
+        Assert.Equal(3, Telegrams.Lines.Count);
+        Assert.Equal("Stop The Bus Monitor takes the interface", Rows[^1]);
+        Assert.Contains("Stop it first", Answer(true, () => Click("Start")));
+        Assert.True(_window.Bus.Info.IsBusMonitor);
+
+        // When it is stopped, everything is as before, and what ran goes on.
+        GoToPage("Bus Monitor");
+        Click("Stop");
+        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: false });
+        Assert.Equal("02 Bus connected", $"{at.Layer:X2} {_window.BusQuick.Content}");
+        Assert.StartsWith("Stop", Rows[^1]);
+        GoToPage("Group Monitor");
+        Assert.Equal("Start Connected to Lab as 1.1.250", Rows[^1]);
+        at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
+        Until(() => Telegrams.Lines.Count == 4);
+        GoToPage("Bus Monitor");
+        Assert.Equal(2, Telegrams.Lines.Count);
+    });
+
+    [Fact]
+    public void The_bus_monitor_does_not_cut_off_who_needs_the_interface() => WithBus((bus, at) =>
+    {
+        _window.ShowDiagnostics(DiagnosticsView.BusMonitor);
+        Settle();
+        using (_window.Bus.Begin(BusDeed.Load, "Download 1.1.5").Result)
+        {
+            Assert.Contains("Download 1.1.5", Answer(true, () => Click("Start")));
+            Assert.Equal((true, false), (_window.Bus.Info.IsOn, _window.Bus.Info.IsBusMonitor));
+        }
+        // A page that goes on until it is stopped needs it too.
+        _window.ShowDiagnostics(DiagnosticsView.Programming);
+        Settle();
+        var page = Diagnosis.Answers!;
+        Click(ButtonOf(page, "Start"));
+        Until(() => page.IsBusy);
+        GoToPage("Bus Monitor");
+        Assert.Contains("Programming Mode", Answer(true, () => Click("Start")));
+        Assert.True(page.IsBusy);
+        Assert.False(_window.Bus.Info.IsBusMonitor);
+        page.Cancel();
+        Until(() => !page.IsBusy);
+        // And so does a window that waits for answers.
+        InWindow<FormWindow>(() => Menu("Bus", "Find devices…"), w => { Below(w).OfType<TextBox>().First().Text = "1.1.2"; Press(Enter); });
+        var search = Application.Current.Windows.OfType<BusWindow>().Single();
+        Assert.Contains("Devices 1.1.2", Answer(true, () => Click(Telegrams.StartButton)));
+        Assert.False(_window.Bus.Info.IsBusMonitor);
+        search.Close();
+        Settle();
+        Click("Start");
+        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
+
+        // And while it runs, whoever wants to ask something is told what to do first.
+        Select("1.1.1");
+        Asked(DiagnosticsView.Check, "Check");
+        Assert.Contains("The Bus Monitor has the interface", Diagnosis.Answers!.State);
+    });
+
+    [Fact]
+    public void An_interface_without_a_bus_monitor_goes_on_as_before() => WithBus((bus, at) =>
+    {
+        at.HasBusMonitor = false;
+        HearSome(at);
+        GoToPage("Bus Monitor");
+        var told = Answer(true, () =>
+        {
+            Click("Start");
+            for (var i = 0; i < 300 && at.Layer != 0x80; i++) Settle(10);
+            Settle(100);
+        });
+        Assert.Contains("The interface has no bus monitor", told);
+        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: false });
+        GoToPage("Group Monitor");
+        at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
+        Until(() => Telegrams.Lines.Count == 4);
+    });
+
+    /// <summary>Nobody has to connect first: whoever starts a monitor wants to see the bus.</summary>
+    [Fact]
+    public void A_monitor_connects_by_itself() => WithBus((bus, at) =>
+    {
+        // It does not know yet which interface is meant.
+        _window.ShowDiagnostics(DiagnosticsView.GroupMonitor);
+        Settle();
+        InWindow<ConnectWindow>(() => Click("Start"), w =>
+        {
+            for (var i = 0; i < 100 && w.Found.Items.Count == 0; i++) { Thread.Sleep(5); Settle(); }
+            Press(Enter);
+        });
+        Until(() => _window.Bus.Info.IsOn);
+        HearSome(at);
+        _window.Bus.Close();
+        Until(() => Rows[^1] == "Stop Disconnected");
+        // From then on it takes the last one.
+        Click("Start");
+        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: false });
+        Until(() => Rows[^1] == "Start Connected to Lab as 1.1.250");
+        _window.Bus.Close();
+        Until(() => _window.Bus.Info.State == BusState.Off);
+
+        // The Bus Monitor leaves no connection behind when there was none.
+        GoToPage("Bus Monitor");
+        Click("Start");
+        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
+        Click("Stop");
+        Until(() => _window.Bus.Info.State == BusState.Off);
+        Assert.Equal("Stop Disconnected", Rows[^1]);
+    }, isOpen: false);
+
+    /// <summary>A panel only shows what is recorded. Whoever closes it has not stopped anything.</summary>
+    [Fact]
+    public void A_recording_outlives_the_panel_that_shows_it() => WithBus((bus, at) =>
+    {
+        HearSome(at);
+        Click("Stop");
+        _window.RemovePanel(_window.WorkPanels.Single(p => p.Diagnostics != null));
+        Settle();
+        at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
+        Until(() => _window.Bus.Last.Count == 4);
+        Watch();
+        Assert.Equal((3, "Stop By hand"), (Telegrams.Lines.Count, Rows[^1]));
+
+        // It is one recording, however many panels there are.
+        var first = Telegrams;
+        _window.OpenPanel("Diagnostics", Dock.Bottom);
+        Settle();
+        Assert.NotSame(first, Telegrams);
+        Assert.Equal(3, Telegrams.Lines.Count);
+        Click(Telegrams.StartButton);
+        at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
+        Until(() => Telegrams.Lines.Count == 4 && first.Lines.Count == 4);
+        // Each panel has its own filter.
+        Telegrams.Filter.Text = "1.1.9";
+        Settle();
+        Assert.Equal((1, 4), (Telegrams.Lines.Count, first.Lines.Count));
+    });
+
+    /// <summary>Everyone in a session has the same interface. When one of them starts the Bus Monitor, the others see why nothing else works.</summary>
+    [Fact]
+    public void All_in_a_session_see_the_bus_monitor() => WithBus((bus, at) =>
+    {
+        HearSome(at);
+        SessionServer? server = null;
+        _window.StartSession = (store, name) => server ??= new(store, name);
+        _window.Person = "Anna";
+        _window.BeginSession("sample");
+        using (server)
+        using (var other = Join("sample"))
+        {
+            Until(() => other.Bus.Info.IsOn && _window.Bus == _window.Session!.Bus && _window.Bus.Info.IsOn);
+            other.Bus.Open(other.Bus.Info.Way! with { IsBusMonitor = true });
+            Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
+            Assert.Equal("Bus monitor", _window.BusQuick.Content);
+            Assert.Equal("Stop The Bus Monitor takes the interface", Rows[^1]);
+            GoToPage("Bus Monitor");
+            at.Tell(OnTheLine(0x1102, 1, 1)).Wait();
+            Until(() => Telegrams.Lines.Count == 1);
+            // Whoever may connect can end it for all.
+            Click("Stop");
+            Until(() => other.Bus.Info is { IsOn: true, IsBusMonitor: false } && _window.Bus.Info is { IsOn: true, IsBusMonitor: false });
+            Assert.Equal([1], Task.Run(() => other.Bus.Link!.ReadGroup(1)).Result!.Value!);
+            Assert.True(_window.CloseProject());
+            Settle();
+        }
     });
 
     [Fact]
@@ -275,11 +497,16 @@ public sealed partial class WindowTests
         Settle();
         Assert.True(Diagnosis.Scanner!.IsVisible);
         var pages = Diagnosis;
+        var seen = pages.Monitor.Lines.Count;
         Assert.True(_window.CloseProject());
         Settle();
         Assert.Null(pages.Scanner);
         Assert.Empty(pages.AllTold);
-        Assert.Null(pages.Monitor.Station);
+        // What comes now is shown in the window, and the panel that is gone does not hear of it.
+        at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
+        Until(() => Telegrams.Lines.Count == seen + 1);
+        Assert.NotSame(pages, Diagnosis);
+        Assert.Equal(seen, pages.Monitor.Lines.Count);
     });
 
     /// <summary>They look at the bus, and not at what is selected: so they are no page beside the parameters.</summary>
@@ -391,17 +618,19 @@ public sealed partial class WindowTests
         Settle();
         Assert.True(_window.TablePage.IsSelected);
         Assert.Equal(DiagnosticsView.BusMonitor, panel.Diagnostics!.Page);
+        _window.ShowDiagnostics(DiagnosticsView.GroupMonitor);
         at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
         Until(() => panel.Monitor!.Lines.Count == 1);
-        panel.Monitor!.Telegrams.SelectedIndex = 0;
+        panel.Monitor!.Telegrams.SelectedIndex = 1;
         Settle();
-        Assert.Equal("Telegram 1", _window.PropertiesTitle.Text);
+        Assert.Equal("Telegram 2", _window.PropertiesTitle.Text);
         panel.Diagnostics.Show(DiagnosticsView.Values);
         Settle();
         Assert.True(panel.Diagnostics.Live!.IsVisible);
         CaptureDemo(_frame, "diagnostics-panel");
         _window.RemovePanel(panel);
-        Settle();
-        Assert.Null(panel.Monitor.Station);
+        at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
+        Until(() => _window.Diagnosis.Monitor.Lines.Count == 2);
+        Assert.Single(panel.Monitor.Lines);
     });
 }

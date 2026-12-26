@@ -16,6 +16,7 @@ SixSeven project.knxproj --bus 192.0.2.10:3681     another port
 | Connect | The button for the bus at the top of the window lists the interfaces that are known, plugged in, or answer in the network. A click on one of them connects, see [Connections](#connections) |
 | Only watch, and send nothing | **Listen only**, see [Reading and writing](#reading-and-writing) |
 | Watch telegrams | The panel **Diagnostics** (Ctrl+B): names of devices and groups from the project, values by their types. Search, stop, choice of columns, colours, statistics, a record into a folder. See the [Workbench guide](workbench.md#diagnostics-and-group-values) |
+| See every frame of the line with its acknowledgement | The page **Bus Monitor** (Ctrl+M). It has the interface for itself until you stop it |
 | Read a value | An address in the line above the list, or select addresses or objects in the project and press Ctrl+Shift+R |
 | Learn about a device | **Device Info** (Ctrl+I) for the devices that are chosen, or **Device info by address…** in the menu **Bus**: mask, manufacturer, serial number, program, state of the tables. It is done in turn with the downloads, and what a device has told is found in the **History** of the [pending operations](workbench.md#the-sidebar). The page **Device Info** reads the group addresses too |
 | Find devices | **Find devices**: a line `1.1`, part of a line `1.1.1 - 1.1.20`, an area `1` |

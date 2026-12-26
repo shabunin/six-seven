@@ -1,52 +1,33 @@
-using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Threading;
 using SixSeven.Bus;
 using SixSeven.Core;
 
 namespace SixSeven.Host;
 
-/// <summary>Which telegrams the monitor is for.</summary>
-internal enum MonitorMode
-{
-    /// <summary>Those to group addresses.</summary>
-    Groups,
-    /// <summary>All of them, as they come from the interface.</summary>
-    Bus,
-    /// <summary>What this program does on the bus itself, and what it is told.</summary>
-    Own,
-}
-
-/// <summary>The monitor of the bus: the telegrams in a table, and what can be done with one group address.</summary>
+/// <summary>Shows what a monitor has recorded in a table. That for group addresses can read and write one of them too.</summary>
 public sealed partial class BusView : UserControl
 {
     private static readonly ColumnSet Set = new("Telegrams", BusLine.Columns);
 
-    // Each station has one of its own, for the last of the former may still come when there is another already.
-    private ConcurrentQueue<Heard> _new = new();
-    private Action<Heard>? _hear;
+    private readonly Recording _recording;
+    private readonly Monitors? _monitors;
+    // What the filter lets through.
     private readonly ObservableCollection<BusLine> _shown = [];
-    // All that can be shown, also what the filter keeps away.
-    private readonly Queue<BusLine> _all = new();
     private readonly HashSet<DataGridRow> _rows = [];
-    private readonly Dictionary<ushort, BusLine> _last = [];
-    private readonly List<(DateTime Time, string Text)> _changes = [];
-    private DateTime? _first, _before;
-    private IBusStation? _station;
-    private BusState _was;
-    private int _isTaking, _sent, _received;
-    private long _known, _saved;
     private string[] _words = [];
-    private MonitorMode _mode;
-    private bool _isStopped, _isRecord, _hidesFunctions;
+    // The telegrams among those that are shown.
+    private int _count;
+    private bool _isMore, _hidesFunctions;
 
-    public BusView()
+    /// <param name="monitors">Null for the telegrams of a file: with them there is nothing to do on the bus.</param>
+    internal BusView(Recording recording, Monitors? monitors = null)
     {
+        (_recording, _monitors) = (recording, monitors);
         InitializeComponent();
         ShowColumns();
         GridColumns.ChooseColumnsAtHeadings(Telegrams, () => Set, ShowColumns);
@@ -60,18 +41,35 @@ public sealed partial class BusView : UserControl
         };
         Unloaded += (_, _) => { if (settings != null) settings.Changed -= Restyle; settings = null; };
         Looks.Follow(this, _ => { GridColumns.Resize(Telegrams); Restyle(); });
+        recording.Added += Take;
+        recording.Cleared += Sift;
+        if (monitors != null) { monitors.Changed += Follows; monitors.Renamed += Rename; }
         ShowMode();
+        Sift();
         ShowState();
     }
 
-    internal BusNames Names { get; } = new();
-    internal IReadOnlyList<BusLine> Selected => [.. Telegrams.SelectedItems.Cast<BusLine>().OrderBy(l => l.Heard.Number)];
-    /// <summary>What is seen now.</summary>
-    internal IReadOnlyList<BusLine> Lines => _shown;
+    /// <summary>It is not needed any more. The recording goes on.</summary>
+    internal void Close()
+    {
+        StopSending();
+        _recording.Added -= Take;
+        _recording.Cleared -= Sift;
+        if (_monitors != null) { _monitors.Changed -= Follows; _monitors.Renamed -= Rename; }
+    }
 
-    /// <summary>What the window does for this page.</summary>
-    internal Action? Connecting { get; set; }
-    internal Action? Disconnecting { get; set; }
+    internal MonitorMode Mode => _recording.Mode;
+    internal BusNames Names => _recording.Names;
+    private bool IsFile => Mode == MonitorMode.File;
+    private BusInfo Info => _monitors?.Info ?? BusInfo.None;
+    internal IReadOnlyList<BusLine> Selected => [.. Telegrams.SelectedItems.Cast<BusLine>().OrderBy(l => l.Number)];
+    /// <summary>The telegrams that are seen now.</summary>
+    internal IReadOnlyList<BusLine> Lines => [.. _shown.Where(l => l.Cut == null)];
+
+    /// <summary>What the window does for this page: it has the recording go on or end, and lets the user choose an interface below or above a button.</summary>
+    internal Action? Starting { get; set; }
+    internal Action? Stopping { get; set; }
+    internal Action<FrameworkElement>? Choosing { get; set; }
     /// <summary>Turns on or off that nothing is sent.</summary>
     internal Func<bool, bool>? Listening { get; set; }
     /// <summary>Does something with the bus, and shows what goes wrong with it.</summary>
@@ -81,67 +79,23 @@ public sealed partial class BusView : UserControl
     internal Func<IReadOnlyList<Heard>, bool>? Saving { get; set; }
     /// <summary>Told when the user has chosen a telegram.</summary>
     internal Action? Picked { get; set; }
-    /// <summary>Whether this is the one that writes what is heard into a file. There may be several monitors, and one file is enough.</summary>
-    internal bool IsRecorder { get; set; }
-
-    internal IBusStation? Station
-    {
-        get => _station;
-        set
-        {
-            StopSending();
-            if (_station != null) { _station.Heard -= _hear; _station.Changed -= Change; }
-            _station = value;
-            (_known, _saved, _isTaking, _sent, _received, _first, _before) = (0, 0, 0, 0, 0, null, null);
-            _all.Clear();
-            _last.Clear();
-            _changes.Clear();
-            EndRecord();
-            var queue = _new = new();
-            _was = value?.Info.State ?? BusState.Off;
-            if (value != null)
-            {
-                value.Heard += _hear = h => { queue.Enqueue(h); if (queue == _new && Interlocked.Exchange(ref _isTaking, 1) == 0) Dispatcher.BeginInvoke(DispatcherPriority.Background, Take); };
-                value.Changed += Change;
-                // What comes from now on is in the queue, or in both.
-                foreach (var h in value.Last) Keep(h);
-            }
-            Sift();
-            ShowState();
-        }
-    }
 
     // ------------------------------------------------------------ what it is for
-
-    /// <summary>Which telegrams it shows.</summary>
-    internal MonitorMode Mode
-    {
-        get => _mode;
-        set
-        {
-            if (_mode == value) return;
-            _mode = value;
-            ShowMode();
-            Sift();
-        }
-    }
 
     private static Visibility If(bool isSo) => isSo ? Visibility.Visible : Visibility.Collapsed;
 
     private void ShowMode()
     {
-        var hasFunctions = _mode == MonitorMode.Groups && !_isRecord;
+        var hasFunctions = Mode == MonitorMode.Groups;
         FunctionsButton.Visibility = If(hasFunctions);
         FunctionsButton.IsOn = !_hidesFunctions;
         One.Visibility = If(hasFunctions && !_hidesFunctions);
-        ReplayButton.Visibility = If(_mode == MonitorMode.Groups || _isRecord);
-        Interfaces.Visibility = If(_mode == MonitorMode.Own);
-        foreach (var e in new UIElement[] { StartButton, StopButton, ClearButton, OpenButton, ConnectButton, ListenBox, State }) e.Visibility = If(!_isRecord);
-        ShowHint();
-        ShowActivity();
+        ReplayButton.Visibility = If(hasFunctions || IsFile);
+        Interfaces.Visibility = If(Mode == MonitorMode.Own);
+        foreach (var e in new UIElement[] { StartButton, StopButton, ClearButton, OpenButton, InterfaceButton, State }) e.Visibility = If(!IsFile);
+        // The Bus Monitor sends nothing anyway.
+        ListenBox.Visibility = If(!IsFile && Mode != MonitorMode.Bus);
     }
-
-    private void ShowHint() => Hint.Visibility = If(_mode == MonitorMode.Bus && !_isRecord && _station?.Info is not { IsBusMonitor: true });
 
     private void ToggleFunctions(object sender, RoutedEventArgs e) { _hidesFunctions = !_hidesFunctions; ShowMode(); }
 
@@ -150,143 +104,105 @@ public sealed partial class BusView : UserControl
 
     private void ShowActivity()
     {
-        if (_mode != MonitorMode.Own) return;
-        var i = _station?.Info ?? BusInfo.None;
+        if (Mode != MonitorMode.Own || _monitors is not { } m) return;
+        var i = m.Info;
         var state = i.State switch { BusState.On => i.IsBusMonitor ? "Bus monitor" : i.ListensOnly ? "Listen only" : "Connected", BusState.Connecting => "Connecting…", _ => "Lost" };
         Interfaces.ItemsSource = i.State == BusState.Off ? null :
-            new[] { new Activity(i.Way?.Name ?? "", i.IsOn ? KnxAddress.Individual(i.Address) : "", state, _sent, _received, _before is { } last ? last.ToString("T", CultureInfo.CurrentCulture) : "–") };
+            new[] { new Activity(i.Way?.Name ?? "", i.IsOn ? KnxAddress.Individual(i.Address) : "", state, m.Sent, m.Got, m.Last is { } last ? last.ToString("T", CultureInfo.CurrentCulture) : "–") };
     }
 
     // ------------------------------------------------------------ the connection
 
-    private void Change(BusInfo info) => Dispatcher.BeginInvoke(() =>
+    /// <summary>Something has come, or the connection is another one.</summary>
+    private void Follows()
     {
-        if (info.State != _was)
-        {
-            _was = info.State;
-            var text = info.State switch
-            {
-                BusState.On => $"Connected to {info.Way?.Name} as {KnxAddress.Individual(info.Address)}",
-                BusState.Lost => $"The connection is lost{(info.Error is { } e ? $": {e}" : "")}",
-                BusState.Off => "Disconnected",
-                _ => "",
-            };
-            if (text.Length > 0) _changes.Add((DateTime.Now, text));
-        }
+        if (_isMore) ShowLast();
+        _isMore = false;
+        ShowCount();
+        ShowLastValue();
         ShowState();
-    });
+    }
 
     private void ShowState()
     {
-        var info = _station?.Info ?? BusInfo.None;
-        State.Text = TextOf(info);
+        var info = Info;
+        var (isOff, isOfBus) = (info.State == BusState.Off, info is { State: not BusState.Off, Way.IsBusMonitor: true });
+        State.Text = info.State switch
+        {
+            BusState.On => isOfBus ? "Connected, for the Bus Monitor alone" : $"Connected as {KnxAddress.Individual(info.Address)}{(info.ListensOnly ? ", listen only" : "")}",
+            BusState.Connecting => "Connecting…",
+            BusState.Lost => $"The connection is lost, and is tried again{(info.Error is { } e ? $": {e}" : "")}",
+            _ => "No connection to the bus",
+        };
         State.Ink = info.State == BusState.Lost ? Palette.Error : SystemColors.ControlTextBrushKey;
-        ConnectButton.Content = info.State == BusState.Off ? "_Connect…" : "Dis_connect";
+        var name = isOff ? "Choose an interface" : info.Way?.Name;
+        // A sign in its name is no key for it.
+        if (InterfaceButton.Content is not TextBlock { Text: var shown } || shown != name) InterfaceButton.Content = new TextBlock { Text = name };
         var canAsk = info.CanSend;
         ListenBox.IsChecked = info.ListensOnly;
         ReadButton.IsEnabled = WriteButton.IsEnabled = canAsk;
         WriteButton.Content = _sending == null ? "_Write" : "_Stop sending";
-        StartButton.IsEnabled = _isStopped || info.State == BusState.Off;
-        StopButton.IsEnabled = !_isStopped && info.State != BusState.Off;
-        ReplayButton.IsEnabled = _replaying == null && (_isRecord || canAsk);
+        // The Bus Monitor runs when the interface is there for it. The others run whenever they can, unless somebody has stopped them.
+        StartButton.IsEnabled = Mode == MonitorMode.Bus ? !isOfBus : isOff || isOfBus || !_recording.IsWanted;
+        StopButton.IsEnabled = Mode == MonitorMode.Bus ? isOfBus : !isOff && !isOfBus && _recording.IsWanted;
+        ReplayButton.IsEnabled = _replaying == null && (IsFile || canAsk);
         // There is no way to send it any more.
-        if (!_isRecord && !canAsk) StopSending();
-        ShowHint();
+        if (!IsFile && !canAsk) StopSending();
+        Hint.Visibility = If(Mode == MonitorMode.Bus && !isOfBus);
         ShowActivity();
     }
 
     internal static string TextOf(BusInfo i) => i.State switch
     {
-        BusState.On => i.IsBusMonitor ? $"{i.Way?.Name} (bus monitor, raw TP1)" : $"{i.Way?.Name} as {KnxAddress.Individual(i.Address)}{(i.ListensOnly ? ", listen only" : "")}",
+        BusState.On => i.IsBusMonitor ? $"{i.Way?.Name}, for the Bus Monitor alone" : $"{i.Way?.Name} as {KnxAddress.Individual(i.Address)}{(i.ListensOnly ? ", listen only" : "")}",
         BusState.Connecting => $"Connecting to {i.Way?.Name}…",
         BusState.Lost => $"The connection to {i.Way?.Name} is lost, and is tried again{(i.Error is { } e ? $": {e}" : "")}",
         _ => "No connection to the bus",
     };
 
-    /// <summary>Shows telegrams of a file, and nothing to do with the bus.</summary>
+    /// <summary>Shows the telegrams of a file, after those that are there already.</summary>
     internal void ShowRecord(IReadOnlyList<Heard> all, ProjectWorkspace? model)
     {
         Names.Use(model);
-        (_isRecord, _mode) = (true, MonitorMode.Bus);
-        foreach (var h in all) Keep(h);
         Follow.IsChecked = false;
-        ShowMode();
-        Sift();
-        ShowState();
+        foreach (var h in all) _recording.Add(h);
+        ShowCount();
     }
 
     // The box shows what is, and not what was wanted.
     private void ListenOnly(object sender, RoutedEventArgs e) { Listening?.Invoke(ListenBox.IsChecked == true); ShowState(); }
 
-    private void Connect(object sender, RoutedEventArgs e) { if (_station?.Info.State is null or BusState.Off) Connecting?.Invoke(); else Disconnecting?.Invoke(); }
-
-    private void Start(object sender, RoutedEventArgs e)
-    {
-        _isStopped = false;
-        Sift();
-        ShowState();
-        if (_station?.Info.State is null or BusState.Off) Connecting?.Invoke();
-    }
-
-    private void Stop(object sender, RoutedEventArgs e) { _isStopped = true; ShowState(); }
+    private void Choose(object sender, RoutedEventArgs e) => Choosing?.Invoke(InterfaceButton);
+    private void Start(object sender, RoutedEventArgs e) => Starting?.Invoke();
+    private void Stop(object sender, RoutedEventArgs e) => Stopping?.Invoke();
 
     // ------------------------------------------------------------ telegrams
 
-    private BusLine? Keep(Heard h)
+    private void Take(BusLine line, BusLine? gone)
     {
-        if (h.Number <= _known) return null;
-        _known = h.Number;
-        var line = new BusLine(h, Names) { First = _first ??= h.Time, Before = _before ?? h.Time };
-        _before = h.Time;
-        if (h.Telegram.IsOwn) _sent++; else _received++;
-        if (!line.IsRawMonitor && line.Telegram is { IsGroupValue: true, IsOwn: false, Value: not null } t) _last[t.Destination] = line;
-        _all.Enqueue(line);
-        if (_all.Count > BusMemory.Most && _all.Dequeue() is var old && _shown.Count > 0 && _shown[0] == old) _shown.RemoveAt(0);
-        return line;
+        if (gone != null && _shown.Count > 0 && _shown[0] == gone) { _shown.RemoveAt(0); if (gone.Cut == null) _count--; }
+        if (line.Matches(_words)) Show(line);
     }
 
-    internal event Action<Heard>? Received;
-
-    private void Take()
+    private void Show(BusLine line)
     {
-        _isTaking = 0;
-        var isMore = false;
-        // Not too many at once, so that the keys are still heard.
-        for (var n = 0; _new.TryDequeue(out var h); n++)
-        {
-            if (Keep(h) is { } line)
-            {
-                Received?.Invoke(h);
-                if (IsRecorder) Record(h);
-                if (!_isStopped && IsWanted(line)) { _shown.Add(line); isMore = true; }
-            }
-            if (n < 500) continue;
-            if (Interlocked.Exchange(ref _isTaking, 1) == 0) Dispatcher.BeginInvoke(DispatcherPriority.Background, Take);
-            break;
-        }
-        if (isMore) ShowLast();
-        ShowCount();
-        ShowLastValue();
-        ShowActivity();
+        _shown.Add(line);
+        if (line.Cut == null) _count++;
+        _isMore = true;
     }
 
-    private void ShowCount() => Count.Text = _shown.Count == _all.Count ? $"{_all.Count} telegrams" : $"{_shown.Count} of {_all.Count} telegrams";
+    private void ShowCount() => Count.Text = _count == _recording.Count ? $"{_count} telegrams" : $"{_count} of {_recording.Count} telegrams";
     private void ShowLast() { if (Follow.IsChecked == true && _shown.Count > 0) Telegrams.ScrollIntoView(_shown[^1]); }
-
-    private bool IsWanted(BusLine l) => l.Matches(_words) && _mode switch
-    {
-        MonitorMode.Groups => !l.IsRawMonitor && l.Telegram.IsGroupValue,
-        MonitorMode.Own => !l.IsRawMonitor && (l.Telegram.IsOwn || !l.Telegram.IsGroup && l.Telegram.Destination == _station?.Info.Address),
-        _ => true,
-    };
 
     /// <summary>Shows what is in the filter now.</summary>
     private void Sift()
     {
         var was = Telegrams.SelectedItem;
         _shown.Clear();
-        foreach (var l in _all) if (IsWanted(l)) _shown.Add(l);
+        _count = 0;
+        foreach (var l in _recording.Lines) if (l.Matches(_words)) Show(l);
         if (was != null && _shown.Contains(was)) Telegrams.SelectedItem = was;
+        _isMore = false;
         ShowLast();
         ShowCount();
     }
@@ -299,21 +215,13 @@ public sealed partial class BusView : UserControl
 
     private void Clear(object sender, RoutedEventArgs e)
     {
-        var count = _all.Count(l => l.Number > _saved);
-        if (count > 0 && Preferences.Current.WarnOnClear && _record == null && !Asks($"{count} telegrams are in no file yet. They go from the list now.", "Clear the telegrams")) return;
-        _all.Clear();
-        _shown.Clear();
-        _changes.Clear();
-        (_first, _before) = (null, null);
-        ShowCount();
+        if (_recording.Unsaved is > 0 and var count && Preferences.Current.WarnOnClear && _monitors is not { IsWritten: true } && !Asks($"{count} telegrams are in no file yet. They go from the list now.", "Clear the telegrams")) return;
+        _recording.Clear();
     }
 
-    /// <summary>The project is another one, or has changed.</summary>
-    internal void Renew(ProjectWorkspace? model)
+    private void Rename()
     {
-        if (model == null) StopSending();
-        if (!Names.Use(model)) return;
-        foreach (var l in _all) l.Renew();
+        if (!Names.HasProject) StopSending();
         foreach (var row in _rows) Paint(row);
         About.Text = "";
         Describe();
@@ -326,7 +234,7 @@ public sealed partial class BusView : UserControl
         {
             // Who looks at a line does not want it to run away.
             if (line != _shown[^1]) Follow.IsChecked = false;
-            if (line is { IsRawMonitor: false, Telegram.IsGroupValue: true }) Address.Text = line.To;
+            if (line is { HasTelegram: true, Telegram.IsGroupValue: true }) Address.Text = line.To;
         }
         Picked?.Invoke();
     }
@@ -344,7 +252,6 @@ public sealed partial class BusView : UserControl
         ShowColumns();
         foreach (var l in _shown) l.Renew();
         foreach (var row in _rows) Paint(row);
-        if (Preferences.Current.RecordFolder.Length == 0) EndRecord();
     }
 
     private void RowComes(object? sender, DataGridRowEventArgs e) { _rows.Add(e.Row); Paint(e.Row); }
@@ -354,7 +261,7 @@ public sealed partial class BusView : UserControl
     {
         if (row.Item is not BusLine line) return;
         if (line.Colour is { } back) row.Background = back; else row.ClearValue(BackgroundProperty);
-        if (line.IsFailed) row.Ink = Palette.Error; else if (line.IsOwn) row.Ink = Palette.Own; else row.ClearValue(ForegroundProperty);
+        if (line.Cut != null) row.Ink = Palette.Dim; else if (line.IsFailed) row.Ink = Palette.Error; else if (line.IsOwn) row.Ink = Palette.Own; else row.ClearValue(ForegroundProperty);
     }
 
     private static readonly Choice[] Times = [new("Time", "Time of day"), new("Date", "Date and time"), new("First", "Since the first telegram"), new("Before", "Since the telegram before it")];
@@ -399,41 +306,10 @@ public sealed partial class BusView : UserControl
 
     private void Save(object sender, RoutedEventArgs e)
     {
-        if (_shown.Count == 0) return;
-        var last = _shown[^1].Number;
-        if (Saving?.Invoke([.. _shown.Select(l => l.Heard)]) == true && _shown.Count == _all.Count) _saved = Math.Max(_saved, last);
+        if (Lines is not [.., var last] lines) return;
+        var isAll = _count == _recording.Count;
+        if (Saving?.Invoke([.. lines.Select(l => l.Heard)]) == true && isAll) _recording.HasSaved(last);
     }
-
-    private BusRecord.Running? _record;
-
-    /// <summary>Writes a telegram into the file of this connection, when the user wants one.</summary>
-    private void Record(Heard h)
-    {
-        var folder = Preferences.Current.RecordFolder;
-        if (folder.Length == 0) return;
-        try
-        {
-            if (_record == null)
-            {
-                Directory.CreateDirectory(folder);
-                var name = $"telegrams {DateTime.Now:yyyy-MM-dd HH-mm-ss}";
-                var path = Path.Combine(folder, name + ".xml");
-                for (var n = 2; File.Exists(path); n++) path = Path.Combine(folder, $"{name} ({n}).xml");
-                _record = new(path);
-                Log.Write("Bus", "INFO", $"Telegrams are written into {path}.");
-            }
-            _record.Add(h);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // It would fail with the next one too.
-            EndRecord();
-            Preferences.Current.RecordFolder = "";
-            Log.Write("Bus", "ERROR", $"Telegrams cannot be written into {folder} any more: {e.Message}");
-        }
-    }
-
-    private void EndRecord() { _record?.Dispose(); _record = null; }
 
     /// <summary>What a table on paper can hold and still be read.</summary>
     private const int MostOnPaper = 2000;
@@ -448,21 +324,20 @@ public sealed partial class BusView : UserControl
     {
         var s = new Sheets(page);
         s.Head("Telegrams", 0);
-        s.Text($"{lines[0].Heard.Time.ToString("G", CultureInfo.CurrentCulture)} – {lines[^1].Heard.Time.ToString("G", CultureInfo.CurrentCulture)}, {lines.Count} telegrams{(lines.Count > MostOnPaper ? $". Only the last {MostOnPaper} are here." : "")}");
+        s.Text($"{lines[0].Heard.Time.ToString("G", CultureInfo.CurrentCulture)} – {lines[^1].Heard.Time.ToString("G", CultureInfo.CurrentCulture)}, {lines.Count(l => l.Cut == null)} telegrams{(lines.Count > MostOnPaper ? $". Only the last {MostOnPaper} are here." : "")}");
         s.Table([1, .8, 1.6, .8, 2, 1, 1.6], ["Time", "Source", "Name", "Destination", "Name", "Type", "Info"],
-            lines.Skip(lines.Count - MostOnPaper).Select(l => new[] { l.When, l.From, l.FromName, l.To, l.ToName, l.What, l.Info }));
+            lines.Skip(lines.Count - MostOnPaper).Select(l => new[] { l.When, l.From, l.FromName, l.To, l.ToName, l.Cut != null ? l.Direction : l.What, l.Info }));
         return s.Document;
     }
 
     private void CountUp(object sender, RoutedEventArgs e) => ShowStatistics();
 
     /// <summary>Counts the telegrams that are shown.</summary>
-    internal void ShowStatistics() => new SheetsWindow(Around, "Statistics of the telegrams", new BusStatistics([.. _shown], Names, [.. _changes]).Document).ShowDialog();
+    internal void ShowStatistics() => new SheetsWindow(Around, "Statistics of the telegrams", new BusStatistics(Lines, Names, [.. _shown.Where(l => l.Cut != null).Select(l => (l.Heard.Time, $"{l.Direction}: {l.Info}"))]).Document).ShowDialog();
 
     // ------------------------------------------------------------ one group address
 
     private ushort? Typed => KnxAddress.TryGroup(Address.Text, out var a) && a > 0 ? a : null;
-    private string Title(ushort a) => $"{Names.Text(a)} {Names.NameOfGroup(a)}".TrimEnd();
     private BusValues Values => Names.Values ?? BusNames.Raw;
     private string? _usualType;
 
@@ -489,8 +364,8 @@ public sealed partial class BusView : UserControl
         ShowLastValue();
     }
 
-    private void ShowLastValue() => LastValue.Text = Typed is { } a && _last.TryGetValue(a, out var line)
-        ? $"Last received: {(Hexadecimal.IsChecked == true ? $"${Convert.ToHexString(line.Telegram.Value!)}" : Names.Value(line.Telegram, ChosenType))} ({line.Time[..8]}, {line.From})" : "";
+    private void ShowLastValue() => LastValue.Text = Typed is { } a && _monitors?.LastOf(a) is { Telegram: var t } h
+        ? $"Last received: {(Hexadecimal.IsChecked == true ? $"${Convert.ToHexString(t.Value!)}" : Names.Value(t, ChosenType))} ({h.Time.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}, {KnxAddress.Individual(t.Source)})" : "";
 
     /// <summary>Lets the user choose a group address of the project, and gives it back.</summary>
     internal Action<Action<ushort>>? Picking { get; set; }
@@ -501,15 +376,12 @@ public sealed partial class BusView : UserControl
     private void ValueKey(object sender, KeyEventArgs e) { if (e.Key == Key.Enter && WriteButton.IsEnabled && _sending == null && !Value.IsDropDownOpen) { e.Handled = true; Write(sender, e); } }
 
     private ushort Wanted => Typed ?? throw new ValueException("Type a group address first, like 1/0/1.");
-    private void Read(object sender, RoutedEventArgs e) => Do(async link => { var a = Wanted; About.Text = await ReadOne(link, a); });
-
-    /// <summary>Reads one, and tells the answer in words.</summary>
-    internal async Task<string> ReadOne(BusLink link, ushort address)
+    private void Read(object sender, RoutedEventArgs e) => Do(async link =>
     {
-        About.Text = $"{Title(address)}: …";
-        var answer = await Task.Run(() => link.ReadGroup(address));
-        return $"{Title(address)}: {(answer == null ? "no answer" : Names.Value(answer, address == Typed ? ChosenType : Names.TypeOf(address)))}";
-    }
+        var a = Wanted;
+        About.Text = $"{Names.Title(a)}: …";
+        About.Text = await Names.Read(link, a, ChosenType ?? "");
+    });
 
     /// <summary>The bytes of what is typed as a value, and whether they go within the first ones of a telegram.</summary>
     private (byte[] Value, bool IsShort) Bytes(bool isHexadecimal)
@@ -538,6 +410,9 @@ public sealed partial class BusView : UserControl
 
     private CancellationTokenSource? _sending, _replaying;
 
+    /// <summary>It sends again and again, or will do so later.</summary>
+    internal bool IsSending => _sending != null || _replaying != null;
+
     /// <summary>Ends what is sent again and again, or later.</summary>
     internal void StopSending() { _sending?.Cancel(); _replaying?.Cancel(); }
 
@@ -554,8 +429,8 @@ public sealed partial class BusView : UserControl
             var (delay, isAgain) = (DelayTime, Cyclic.IsChecked == true);
             if (isAgain && delay < TimeSpan.FromSeconds(1)) throw new ValueException("To send a value cyclically, give a delay of 1 second or more.");
             var t = Telegram.ToGroup(Service.GroupValueWrite, a, value, isShort);
-            var name = $"{Title(a)}: {Names.Value(t, ChosenType)}";
-            async Task<string> Send() => await Task.Run(() => link.Send(t)) ? $"{name} was written" : $"{Title(a)}: nobody has confirmed it";
+            var name = $"{Names.Title(a)}: {Names.Value(t, ChosenType)}";
+            async Task<string> Send() => await Task.Run(() => link.Send(t)) ? $"{name} was written" : $"{Names.Title(a)}: nobody has confirmed it";
             if (delay == TimeSpan.Zero) { About.Text = await Send(); return; }
             using var stop = _sending = new CancellationTokenSource();
             ShowState();
@@ -582,7 +457,7 @@ public sealed partial class BusView : UserControl
 
     /// <summary>The telegrams that can be sent again: those with or for values, each once.</summary>
     private static List<BusLine> Repeatable(IEnumerable<BusLine> lines) =>
-        [.. lines.Where(l => l is { IsRawMonitor: false, Telegram: { IsGroupValue: true, IsRepeated: false, IsFailed: false } }).OrderBy(l => l.Number)];
+        [.. lines.Where(l => l is { HasTelegram: true, Telegram: { IsGroupValue: true, IsRepeated: false, IsFailed: false } }).OrderBy(l => l.Number)];
 
     private void Replay(object sender, RoutedEventArgs e)
     {

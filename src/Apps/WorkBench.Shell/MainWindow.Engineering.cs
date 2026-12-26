@@ -17,7 +17,6 @@ public sealed partial class ProjectView
     private void BeginEngineering()
     {
         BeginPanels();
-        Monitor.Received += LiveTool.Observe;
         LiveTool.ShowValue = (address, value) =>
         {
             foreach (var panel in _panels) panel.Project?.UpdateValue(address, value);

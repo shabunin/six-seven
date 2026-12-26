@@ -272,7 +272,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         ShowTable();
         ShowSelection();
         ShowPeople();
-        Monitor.Renew(_model);
+        Monitors.Renew(_model);
         InvalidateSearch();
         UpdateEngineering();
         Refreshed();

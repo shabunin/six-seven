@@ -38,7 +38,7 @@ public sealed partial class ProjectView
         { CanSend: true } => null,
         { IsOn: false } => "Connect to the bus first",
         { ListensOnly: true } => "The program only listens to the bus. Turn off Listen only in the menu Bus",
-        _ => "The interface only listens to the bus",
+        _ => "The Bus Monitor has the interface. Stop it first",
     };
 
     private static string? NoOneProgram(Chosen c) => ProgramUpdate.CanUpdate(c.Things) ? null

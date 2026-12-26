@@ -48,6 +48,8 @@ public sealed partial class ProjectView
         internal CommissioningCenter? Scan;
         internal GroupEditor? Editor;
         internal LiveDiagnostics? Live;
+        /// <summary>What needs the bus in it just now, null when nothing does.</summary>
+        internal string? Busy => Diagnostics?.Busy ?? (Scan is { IsBusy: true } || Live is { IsBusy: true } ? Kind : null);
         internal TracingView? Tracing;
         internal CatalogView? Catalog;
         internal SearchView? Search;
@@ -185,8 +187,7 @@ public sealed partial class ProjectView
         {
             var d = panel.Diagnostics = new();
             Equip(d);
-            d.Monitor.Station = Bus;
-            d.Monitor.Renew(_model);
+            d.Monitors = Monitors;
             return d;
         }
         if (kind == "Group Editor")
@@ -609,7 +610,7 @@ public sealed partial class ProjectView
         if (panel.App is { } app) { CloseApp(app.Package); return; }
         if (panel.Agent is { Ending: null } agent) { ClosePanel(agent); return; }
         panel.Diagnostics?.Close();
-        if (panel.Live != null) { Monitor.Received -= panel.Live.Observe; panel.Live.Clear(); }
+        if (panel.Live != null) { Monitors.Received -= panel.Live.Observe; panel.Live.Clear(); }
         panel.Scan?.Clear();
         panel.Editor?.Clear();
         panel.Tracing?.Clear();
@@ -682,7 +683,6 @@ public sealed partial class ProjectView
     {
         foreach (var panel in _panels)
         {
-            if (panel.Monitor is { } view && view.Station != Bus) view.Station = Bus;
             panel.Scan?.Connection(Bus);
             panel.Live?.Connection(Bus);
         }
@@ -704,7 +704,7 @@ public sealed partial class ProjectView
         values.Bind(_model, _site, true);
         // What came before the page was opened is there too.
         values.TakeFrom(LiveTool);
-        Monitor.Received += values.Observe;
+        Monitors.Received += values.Observe;
         return values;
     }
 
@@ -723,7 +723,6 @@ public sealed partial class ProjectView
         foreach (var panel in _panels.ToArray())
         {
             panel.Project?.Refresh();
-            panel.Monitor?.Renew(_model);
             panel.Scan?.Bind(_model, _site, Target);
             panel.Editor?.Bind(_model, _site, Target);
             panel.Live?.Bind(_model, _site, true);

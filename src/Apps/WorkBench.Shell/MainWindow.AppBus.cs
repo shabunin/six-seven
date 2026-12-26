@@ -147,7 +147,7 @@ public sealed partial class ProjectView
     {
         if (isReused && _shown is { } shown)
         {
-            if (isReplaced) shown.Window.Content = shown.View = RecordView();
+            if (isReplaced) { shown.View.Close(); shown.Window.Content = shown.View = RecordView(); }
             shown.View.ShowRecord(BusRecord.Load(path), _model);
             shown.Window.Title = Path.GetFileName(path);
             shown.Window.Activate();

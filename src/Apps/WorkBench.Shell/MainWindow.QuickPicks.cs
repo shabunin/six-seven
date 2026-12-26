@@ -378,8 +378,8 @@ public sealed partial class ProjectView
 
     private QuickStep ValueStep(ushort address)
     {
-        var names = Monitor.Names;
-        var (type, title) = (names.TypeOf(address), $"{names.Text(address)} {names.NameOfGroup(address)}".TrimEnd());
+        var names = Names;
+        var (type, title) = (names.TypeOf(address), names.Title(address));
         var values = names.Values ?? BusNames.Raw;
         // What stands in a list is there with its name. Everything else is typed.
         var choices = values.Choices(type);
@@ -408,7 +408,7 @@ public sealed partial class ProjectView
             var (value, isShort) = Read(text);
             var t = Telegram.ToGroup(Service.GroupValueWrite, address, value, isShort);
             var isDone = await Task.Run(() => link.Send(t));
-            Word.Text = Monitor.About.Text = isDone ? $"{title}: {names.Value(t, type)} was written" : $"{title}: nobody has confirmed it";
+            TellOfGroup(isDone ? $"{title}: {names.Value(t, type)} was written" : $"{title}: nobody has confirmed it");
         });
     }
 
@@ -436,7 +436,7 @@ public sealed partial class ProjectView
             new("Address", t => TypedWay(t.Trim(), false)) { Does = "connect", When = QuickWhen.Nothing },
             new("More",
             [
-                new QuickLine("Connection settings…", () => AskToConnect()) { Icon = Icons.Settings, Details = "names, passwords and keys", Also = "secure keyring bus monitor raw other questions add remove test" },
+                new QuickLine("Connection settings…", () => AskToConnect()) { Icon = Icons.Settings, Details = "names, passwords and keys", Also = "secure keyring other questions add remove test" },
                 new QuickLine("Listen only", () => ListenOnly(!Bus.Info.ListensOnly)) { Icon = Icons.Monitor, Details = "nothing is sent to the bus", Note = Bus.Info.ListensOnly || Preferences.Current.ListenOnly ? "on" : "off" },
             ]) { Does = "do it" },
         ]) { Hint = "Which interface, or its network address" };

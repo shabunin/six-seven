@@ -25,7 +25,7 @@ internal sealed class BusStatistics
         Total = lines.Count;
         if (Total == 0) return;
         (From, To) = (lines.Min(l => l.Heard.Time), lines.Max(l => l.Heard.Time));
-        var all = lines.Where(l => !l.IsRawMonitor).Select(l => (l.Heard.Time, l.Telegram)).OrderBy(l => l.Time).ToList();
+        var all = lines.Where(l => l.HasTelegram).Select(l => (l.Heard.Time, l.Telegram)).OrderBy(l => l.Time).ToList();
         static bool IsBad(Telegram t) => t.IsRepeated || t.IsFailed;
         var bad = all.Where(l => IsBad(l.Telegram)).ToList();
         Bad = bad.Count;

@@ -23,10 +23,13 @@ public sealed partial class ProjectView
     private bool IsUsed(BusChoice c) => Bus.Info is { State: not BusState.Off, Way: { } way } && c.Way.IsLike(way);
 
     /// <summary>Lists the interfaces below the button that tells how it is with the bus. A click on one of them connects, also when another one is used now.</summary>
-    private void ShowInterfaces(object sender, RoutedEventArgs e)
+    private void ShowInterfaces(object sender, RoutedEventArgs e) => ShowInterfaces(BusQuick, PlacementMode.Bottom);
+
+    /// <summary>The same list beside another button.</summary>
+    private void ShowInterfaces(FrameworkElement button, PlacementMode where)
     {
         var all = Interfaces;
-        var menu = new ContextMenu { PlacementTarget = BusQuick, Placement = PlacementMode.Bottom };
+        var menu = new ContextMenu { PlacementTarget = button, Placement = where };
         var lines = new List<MenuItem>();
         var (apart, between, state) = (new Separator(), new Separator(), new MenuItem { IsEnabled = false });
         var ending = new List<Control>();
@@ -88,12 +91,20 @@ public sealed partial class ProjectView
     }
 
     /// <summary>Connects through one of the interfaces. For its password it asks only when nobody keeps that.</summary>
-    private void Connect(BusChoice c)
+    private void Connect(BusChoice c, bool isBusMonitor = false)
     {
         if (Bus.Info is { IsOn: true, Way: { } now } && c.Way.IsLike(now) && c.Name == now.Name) return;
         var way = Interfaces.Known.Whole(c.Way);
-        if ((c.IsSecure || way.WasSecure) && !way.IsSecure) AskToConnect(c);
-        else if (MayChangeConnection()) Connect(way);
+        if ((c.IsSecure || way.WasSecure) && !way.IsSecure) AskToConnect(c, isBusMonitor);
+        else if (MayChangeConnection()) Connect(way with { IsBusMonitor = isBusMonitor });
+    }
+
+    /// <summary>Connects through the interface that was used last. When none is known yet, the user is asked for one.</summary>
+    private void ConnectAgain(bool isBusMonitor)
+    {
+        if (NoConnection is { } why) Refuse(why);
+        else if (Interfaces.Before is [var last, ..]) Connect(last, isBusMonitor);
+        else AskToConnect(null, isBusMonitor);
     }
 
     private void Disconnect() { if (MayChangeConnection()) Bus.Close(); }
@@ -111,11 +122,12 @@ public sealed partial class ProjectView
 
     /// <summary>Opens the window with the connections and their settings.</summary>
     /// <param name="first">The interface that is wanted, when only its password is not known.</param>
-    private void AskToConnect(BusChoice? first)
+    /// <param name="isBusMonitor">It is for the Bus Monitor, which has the interface alone.</param>
+    private void AskToConnect(BusChoice? first, bool isBusMonitor = false)
     {
         var ask = new ConnectWindow(Frame, Interfaces, Bus.Info, Bus.Info.ListensOnly || Preferences.Current.ListenOnly, first) { IsElsewhere = _session is { Computer: not null } };
         if (ask.ShowDialog() != true || !MayChangeConnection() || !ListenOnly(ask.ListensOnly)) return;
         if (ask.LoadedKeyring is { } ring) Bus.Security.Add(ring);
-        Connect(ask.Way!);
+        Connect(ask.Way! with { IsBusMonitor = isBusMonitor });
     }
 }

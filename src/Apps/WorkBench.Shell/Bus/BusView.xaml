@@ -7,8 +7,8 @@
     <e:Band Kind="Tools" DockPanel.Dock="Top" Padding="4,2">
       <e:ToolRow>
         <e:SearchBox x:Name="Filter" DockPanel.Dock="Right" Hint="Search telegrams" MinWidth="{e:Size 120}" MaxWidth="{e:Size 200}" Margin="4,1,2,1" VerticalAlignment="Center" TextChanged="FilterTyped" ToolTip="Shows only telegrams with all of these words" />
-        <e:ToolButton x:Name="StartButton" Icon="{x:Static e:Icons.Play}" Content="Start" Click="Start" ToolTip="Show what comes from the bus. What came while it was stopped is shown too." />
-        <e:ToolButton x:Name="StopButton" Icon="{x:Static e:Icons.Stop}" Content="Stop" Click="Stop" ToolTip="Hold the list still. Nothing is lost." />
+        <e:ToolButton x:Name="StartButton" Icon="{x:Static e:Icons.Play}" Content="Start" Click="Start" ToolTip="Record what comes. Without a connection to the bus it is made first." />
+        <e:ToolButton x:Name="StopButton" Icon="{x:Static e:Icons.Stop}" Content="Stop" Click="Stop" ToolTip="Record nothing until it is started again. What is in the list stays there." />
         <e:ToolButton x:Name="ClearButton" Icon="{x:Static e:Icons.Delete}" Content="Clear" Click="Clear" />
         <e:ToolButton x:Name="OpenButton" Icon="{x:Static e:Icons.Open}" Content="Open…" Click="Open" ToolTip="Show telegrams of a file" />
         <e:ToolButton x:Name="SaveButton" Icon="{x:Static e:Icons.Save}" Content="Save…" Click="Save" ToolTip="Write the telegrams that are shown into a file" />
@@ -58,11 +58,11 @@
     </e:TableGrid>
 
     <TextBlock x:Name="Hint" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource Theme.Strip}" Foreground="{DynamicResource Theme.NoteText}" Padding="8,4" TextWrapping="Wrap"
-               Text="These are the telegrams that the interface passes on. To see every frame with its acknowledgement, connect again and choose the bus monitor mode." />
+               Text="Start takes the interface for the Bus Monitor alone. Then it passes on every frame of the line and every acknowledgement, and nothing can be sent or read. Stop gives it back." />
 
     <e:Band Kind="Status" DockPanel.Dock="Bottom" Padding="6,3">
       <DockPanel>
-        <e:PushButton x:Name="ConnectButton" DockPanel.Dock="Left" Content="_Connect…" Click="Connect" MinWidth="{e:Size 90}" Margin="0,0,8,0" />
+        <e:ToolButton x:Name="InterfaceButton" DockPanel.Dock="Left" HasList="True" Click="Choose" Padding="6,3" Margin="0,0,8,0" ToolTip="Choose the interface to the bus" />
         <CheckBox x:Name="ListenBox" DockPanel.Dock="Left" Content="L_isten only" Click="ListenOnly" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip="Show telegrams, but send nothing: no values, no questions to devices, no downloads. It stays on until it is turned off." />
         <CheckBox x:Name="Follow" DockPanel.Dock="Right" Content="_Follow" IsChecked="True" Click="ToggleFollow" VerticalAlignment="Center" Margin="12,0,2,0" ToolTip="The last telegram stays in sight" />
         <TextBlock x:Name="Count" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center" />

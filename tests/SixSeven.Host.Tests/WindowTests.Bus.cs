@@ -154,7 +154,7 @@ public sealed partial class WindowTests
         Assert.Contains("Pantry", Text);
 
         // The address of the line that is selected is the one to read.
-        Telegrams.Telegrams.SelectedIndex = 0;
+        Telegrams.Telegrams.SelectedItem = Telegrams.Lines[0];
         Settle();
         Assert.Equal("0/0/1", Telegrams.Address.Text);
         Assert.Contains("Pantry, 1.001", Text);
@@ -180,6 +180,28 @@ public sealed partial class WindowTests
         Settle();
         Assert.Equal(Telegrams.Lines.Select(l => string.Join("|", l.Cells)), ((BusView)record.Content).Lines.Select(l => string.Join("|", l.Cells)));
         record.Close();
+    });
+
+    /// <summary>An app may show several files in the same window, one after the other.</summary>
+    [Fact]
+    public void A_second_file_with_telegrams_comes_after_the_first() => WithBus((bus, at) =>
+    {
+        HearSome(at);
+        at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
+        Until(() => _window.Bus.Last.Count == 4);
+        var (first, second) = (Path.Combine(_folder, "first.xml"), Path.Combine(_folder, "second.xml"));
+        _window.Save(first, [.. _window.Bus.Last.Take(3)]);
+        _window.Save(second, [_window.Bus.Last[3]]);
+        var root = _window.Model!.Root;
+        root.DisplayMonitorFileAsync(first, true, false);
+        root.DisplayMonitorFileAsync(second, true, false);
+        Settle();
+        var window = Application.Current.Windows.OfType<Window>().Single(w => w.Title == "second.xml");
+        Assert.Equal([1, 2, 3, 4], ((BusView)window.Content).Lines.Select(l => l.Number));
+        root.DisplayMonitorFileAsync(second, true, true);
+        Settle();
+        Assert.Single(((BusView)window.Content).Lines);
+        window.Close();
     });
 
     [Fact]

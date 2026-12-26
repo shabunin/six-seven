@@ -75,6 +75,10 @@ public sealed partial class ProjectView
         internal FileStamp? OpenedFile;
         internal SessionClient? Session;
         internal BusWay? Way;
+        /// <summary>What was heard on the bus. It is the same in all windows.</summary>
+        internal readonly Monitors Monitors = new();
+        /// <summary>There was no connection before the Bus Monitor was started, so none is left when it is stopped.</summary>
+        internal bool HadNoBus;
         internal readonly NoticeList Notices = [];
         /// <summary>The break of the line to the session that the user was told of last.</summary>
         internal DateTime? AwayTold;

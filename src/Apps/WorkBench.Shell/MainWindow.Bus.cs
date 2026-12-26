@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using Knx.Ets.Common.Types;
 using Knx.Ets.Sdk;
@@ -15,43 +16,48 @@ public sealed partial class ProjectView
 {
     private BusStation _ownBus => _runtime.Bus;
     private BusInfo _busWas = BusInfo.None;
+    private Monitors? _usedMonitors;
     private bool _hasAsked;
 
     /// <summary>The connection to the bus: that of the session, or else one of this window.</summary>
     internal IBusStation Bus => _session?.Bus ?? (IBusStation)_ownBus;
     /// <summary>How interfaces are found. Tests have no network.</summary>
     internal InterfaceSearch? SearchInterfaces { get; set; }
+    /// <summary>What was heard on the bus. The panels only show it.</summary>
+    internal Monitors Monitors => _together.Monitors;
+    /// <summary>What the addresses on the bus are called in the project.</summary>
+    private BusNames Names => Monitors.Names;
 
     private void BeginBus()
     {
         BusMenu.SubmenuOpened += (_, e) => { if (e.OriginalSource == BusMenu) FillBusMenu(); };
         FillBusMenu();
         Equip(Diagnosis);
-        Monitor.IsRecorder = true;
         if (Preferences.Current.ListenOnly) _ownBus.ListenOnly(true);
         UseBus();
         Closed += (_, _) =>
         {
             // The interface is told, or it would keep the place for a while.
             if (_usedBus != null) _usedBus.Changed -= BusChanged;
+            Monitors.Use(null, goesOn: false);
             _runtime.Dispose();
         };
     }
 
-    /// <summary>The monitor that is always there and hears all. It is seen while no project is open; the panels have monitors of their own.</summary>
-    internal BusView Monitor => Diagnosis.Monitor;
-
     /// <summary>Gives a page of diagnostics what it needs from the window.</summary>
     private void Equip(DiagnosticsView d)
     {
-        Equip(d.Monitor);
-        (d.Monitor.Connecting, d.Monitor.Disconnecting, d.Monitor.Opening) = (AskToConnect, Disconnect, OpenTelegrams);
-        d.Monitor.Listening = ListenOnly;
-        d.Monitor.Picked = () => ApplyProperties(_inspected);
+        d.Equip = view =>
+        {
+            Equip(view);
+            (view.Starting, view.Stopping, view.Choosing) = (() => StartMonitor(view.Mode), () => StopMonitor(view.Mode), button => ShowInterfaces(button, PlacementMode.Top));
+            (view.Opening, view.Listening) = (OpenTelegrams, ListenOnly);
+            view.Picked = () => ApplyProperties(_inspected);
+        };
         d.Link = () => Bus.Link;
         (d.ReadDevice, d.WatchProgramming, d.CheckDevice) = (DeviceWork, ProgrammingWork, CheckWork);
         d.Suggested = () => DeviceOf(d.Monitor) ?? ((CurrentDevice ?? Selection.FirstOrDefault() as Device)?.IndividualAddress is { } a ? (ushort)a : null);
-        (d.MakeValues, d.MakeScanner, d.Leave) = (MakeValues, MakeScanner, values => Monitor.Received -= values.Observe);
+        (d.MakeValues, d.MakeScanner, d.Leave) = (MakeValues, MakeScanner, values => Monitors.Received -= values.Observe);
         d.Changed = () => { if (_model != null) ApplyProperties(_inspected); };
     }
 
@@ -64,8 +70,8 @@ public sealed partial class ProjectView
         [
             new("_Read this group address", () => Bus.Info is { CanSend: true } && GroupsOf(view).Count > 0, () => ReadValues(GroupsOf(view))),
             new("_Device info", () => Bus.Info is { CanSend: true } && DeviceOf(view) != null, () => DeviceInfo(DeviceOf(view)!.Value)),
-            new("_Go to it in the project", () => view.Selected is [{ IsRawMonitor: false } l] && ObjectOf(l) != null, () => GoTo(ObjectOf(view.Selected[0])!)),
-            new("_Only these", () => view.Selected is [{ IsRawMonitor: false, Telegram.IsGroup: true }], () => view.Filter.Text = view.Selected[0].To),
+            new("_Go to it in the project", () => view.Selected is [{ HasTelegram: true } l] && ObjectOf(l) != null, () => GoTo(ObjectOf(view.Selected[0])!)),
+            new("_Only these", () => view.Selected is [{ HasTelegram: true, Telegram.IsGroup: true }], () => view.Filter.Text = view.Selected[0].To),
             null,
             new("_Copy", () => view.Selected.Count > 0, () => Clipboard.SetText(string.Join(Environment.NewLine, view.Selected.Select(l => string.Join('\t', l.Cells))))),
         ];
@@ -77,13 +83,15 @@ public sealed partial class ProjectView
 
     /// <summary>The telegram that is chosen where the user is now, for the properties.</summary>
     private BusLine? ChosenTelegram =>
-        (_activePanel != null ? _activePanel.Diagnostics : BusPage.IsSelected ? Diagnosis : null) is { } d && d.Page is DiagnosticsView.GroupMonitor or DiagnosticsView.BusMonitor or DiagnosticsView.Activity && d.Monitor.Selected is [var line] ? line : null;
+        (_activePanel != null ? _activePanel.Diagnostics : BusPage.IsSelected ? Diagnosis : null) is { IsMonitor: true } d && d.Monitor.Selected is [{ Cut: null } line] ? line : null;
+    /// <summary>The page of a monitor where the user is now, null elsewhere.</summary>
+    private BusView? SeenMonitor => _activePanel != null ? _activePanel.Monitor : BusPage.IsSelected ? Diagnosis.Monitor : null;
 
     /// <summary>Everything about a telegram, one under the other, and the way to the statistics.</summary>
     private void ShowTelegram(BusLine line)
     {
         PropertiesTitle.Text = $"Telegram {line.Number}";
-        var view = _activePanel?.Monitor ?? Monitor;
+        var view = SeenMonitor ?? Diagnosis.Monitor;
         FormLine.Fit(_properties,
         [
             .. line.Details.Select(d => new TextLine($"telegram {d.Name}") { Label = d.Name, Value = d.Value, IsReadOnly = true }),
@@ -116,12 +124,19 @@ public sealed partial class ProjectView
     /// <summary>Takes the bus of the session, or that of the window again.</summary>
     private void UseBus()
     {
+        if (_usedMonitors != Monitors)
+        {
+            if (_usedMonitors != null) _usedMonitors.Received -= LiveTool.Observe;
+            (_usedMonitors = Monitors).Received += LiveTool.Observe;
+            Diagnosis.Monitors = Monitors;
+        }
         if (_usedBus == Bus) return;
         if (_usedBus != null) _usedBus.Changed -= BusChanged;
         _usedBus = Bus;
         _usedBus.Changed += BusChanged;
         _ownBus.Who = null;
-        Monitor.Station = _usedBus;
+        // A session is for the project that is open, and nothing of what was heard before goes with it.
+        Monitors.Use(_usedBus, goesOn: _model != null);
         ShowBusState();
     }
 
@@ -141,12 +156,14 @@ public sealed partial class ProjectView
     {
         var (was, now) = (_busWas, Bus.Info);
         _busWas = now;
+        // Whoever starts the Bus Monitor from here on, here or elsewhere in the session, gives the interface back.
+        if (now is { IsOn: true, IsBusMonitor: false }) _together.HadNoBus = false;
         UpdateConnection();
         BusQuick.Content = now.State switch
         {
             BusState.Connecting => "Connecting…",
             BusState.Lost => "Bus disconnected",
-            BusState.On when now.IsBusMonitor => "Passive monitor",
+            BusState.On when now.IsBusMonitor => "Bus monitor",
             BusState.On when now.ListensOnly => "Listen only",
             BusState.On => "Bus connected",
             _ => "Bus offline"
@@ -159,11 +176,20 @@ public sealed partial class ProjectView
         if (_hasAsked && now.State != BusState.Connecting)
         {
             _hasAsked = false;
-            if (now is { State: BusState.Off, Error: { } error }) Refuse($"There is no connection to {now.Way?.Name}: {error}");
+            if (now is { State: BusState.Off, Error: { } error, Way: var way })
+            {
+                if (way is not { IsBusMonitor: true }) Refuse($"There is no connection to {way?.Name}: {error}");
+                else
+                {
+                    // Everything else goes on as before, and then the user hears why this does not.
+                    if (!_together.HadNoBus) OpenAgain(isBusMonitor: false);
+                    Refuse($"The Bus Monitor cannot be started: {error}");
+                }
+            }
         }
         if (was.ListensOnly != now.ListensOnly && IsFirst) Log.Write("Bus", "INFO", now.ListensOnly ? "Listen only is on: nothing is sent to the bus." : "Listen only is off: telegrams can be sent again.");
         if (was.State == now.State || !IsFirst) return;
-        if (now.IsOn) Log.Write("Bus", "INFO", $"Connected to {now.Way?.Name} as {KnxAddress.Individual(now.Address)}.");
+        if (now.IsOn) Log.Write("Bus", "INFO", now.IsBusMonitor ? $"Connected to {now.Way?.Name} for the Bus Monitor alone." : $"Connected to {now.Way?.Name} as {KnxAddress.Individual(now.Address)}.");
         else if (now is { State: BusState.Lost, Error: { } why } && was.IsOn) Log.Write("Bus", "ERROR", $"The connection to {now.Way?.Name} is lost: {why}");
     }
 
@@ -182,7 +208,7 @@ public sealed partial class ProjectView
             new("C_onnection settings…", _ => AskToConnect()) { Also = "interface name password add remove", Lacks = _ => NoConnection },
             new("_Listen only", _ => ListenOnly(!Bus.Info.ListensOnly)) { IsOn = () => Bus.Info.ListensOnly, Lacks = _ => NoConnection },
             new("USB interface _info…", _ => ShowUsbInfo()) { Lacks = _ => usb != null ? null : "Only with a USB interface" },
-            new("Set USB _address…", _ => AskUsbAddress()) { Lacks = _ => usb is not { IsBusMonitor: false } ? "Only with a USB interface" : info.ListensOnly ? NoBus : null },
+            new("Set USB _address…", _ => AskUsbAddress()) { Lacks = _ => usb == null ? "Only with a USB interface" : NoBus },
             null,
             new("_Monitor", () => true, () => ShowBus(this, new()), "Ctrl+B") { Panel = "Diagnostics" },
             new("Load _keyring…", () => true, LoadKeyringFile),
@@ -273,18 +299,71 @@ public sealed partial class ProjectView
 
     internal void Connect(BusWay way)
     {
-        Interfaces.Known.Use(way);
+        Interfaces.Known.Use(way with { IsBusMonitor = false });
         // Where the user keeps its password is nobody else's business.
-        way = way with { Secret = null, IsKept = false };
+        Open(way with { Secret = null, IsKept = false });
+        // With a project everyone goes on where they are.
+        if (_model == null) Pages.SelectedItem = BusPage;
+    }
+
+    private void Open(BusWay way)
+    {
         // What was told before is not the answer to this.
         (_way, _hasAsked, _busWas) = (way, true, Bus.Info);
         // A session may have begun without it.
         if (Preferences.Current.ListenOnly) Bus.ListenOnly(true);
         Bus.Open(way);
-        // Raw frames are seen in the monitor for all telegrams only.
-        if (way.IsBusMonitor) ShowDiagnostics(DiagnosticsView.BusMonitor);
-        // With a project everyone goes on where they are.
-        else if (_model == null) Pages.SelectedItem = BusPage;
+    }
+
+    /// <summary>Connects anew through the same interface: for the Bus Monitor alone, or for everything else again.</summary>
+    private void OpenAgain(bool isBusMonitor)
+    {
+        // Somebody else in the session may have chosen another one since.
+        var way = Bus.Info is { State: not BusState.Off, Way: { } now } && _way?.IsLike(now) != true ? now : _way!;
+        Open(way with { IsBusMonitor = isBusMonitor });
+    }
+
+    // ------------------------------------------------------------ the monitors
+
+    /// <summary>Has a monitor record. When there is no connection yet it is made, through the interface that was used last.</summary>
+    private void StartMonitor(MonitorMode mode)
+    {
+        var info = Bus.Info;
+        var (isOff, isOfBus) = (info.State == BusState.Off, info is { State: not BusState.Off, Way.IsBusMonitor: true });
+        if (mode != MonitorMode.Bus)
+        {
+            if (isOfBus) { Refuse("The Bus Monitor has the interface, and it passes on nothing else in that time. Stop it first."); return; }
+            Monitors.Want(mode, true);
+            if (isOff) ConnectAgain(isBusMonitor: false);
+            return;
+        }
+        if (isOfBus) return;
+        if ((NoConnection ?? UserOfBus) is { } why) { Refuse(why); return; }
+        _together.HadNoBus = isOff;
+        if (isOff) ConnectAgain(isBusMonitor: true); else OpenAgain(isBusMonitor: true);
+    }
+
+    private void StopMonitor(MonitorMode mode)
+    {
+        if (mode != MonitorMode.Bus) { Monitors.Want(mode, false); return; }
+        // Somebody else in the session may have been faster.
+        if (Bus.Info is not { State: not BusState.Off, Way.IsBusMonitor: true }) return;
+        if (NoConnection is { } why) Refuse(why);
+        else if (_together.HadNoBus) Bus.Close();
+        else OpenAgain(isBusMonitor: false);
+    }
+
+    /// <summary>Who needs the interface just now, so that nobody else can have it alone. Null when nobody does.</summary>
+    private string? UserOfBus
+    {
+        get
+        {
+            if (Bus.Work is { } work) return $"{work}";
+            if (_operating?.Line is { } line) return $"{line.What} {line.Address} is not over yet. Wait for it, or cancel it in Pending Operations.";
+            var views = _together.Views;
+            return views.SelectMany(v => v._work).SelectMany(w => w.AllPanels).Select(p => p.Busy).Concat(views.Select(v => v.Diagnosis.Busy)).Concat(views.SelectMany(v => v._asking).Where(w => !w.IsOver).Select(w => w.Title))
+                .FirstOrDefault(what => what != null) is { } user ? $"The interface is in use: {user}. Stop that first." : null;
+        }
     }
 
     /// <summary>
@@ -331,7 +410,7 @@ public sealed partial class ProjectView
     {
         if (!path.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)) { BusRecord.Save(path, all); return; }
         static string Cell(string c) => c.AsSpan().IndexOfAny(";\"\r\n") >= 0 ? $"\"{c.Replace("\"", "\"\"", StringComparison.Ordinal)}\"" : c;
-        File.WriteAllLines(path, all.Select(h => new BusLine(h, Monitor.Names)).Select(l => string.Join(';', l.Cells.Skip(1).Prepend($"{l.Heard.Time:yyyy-MM-dd HH:mm:ss.fff}").Select(Cell))).Prepend("Time;From;Device;To;Name;What;Value;Bytes;By"), new System.Text.UTF8Encoding(true));
+        File.WriteAllLines(path, all.Select(h => new BusLine(h, Names)).Select(l => string.Join(';', l.Cells.Skip(1).Prepend($"{l.Heard.Time:yyyy-MM-dd HH:mm:ss.fff}").Select(Cell))).Prepend("Time;From;Device;To;Name;What;Value;Bytes;By"), new System.Text.UTF8Encoding(true));
     }
 
     private void OpenTelegrams()
@@ -347,14 +426,14 @@ public sealed partial class ProjectView
         var window = new Window { Title = Path.GetFileName(path), Owner = Frame, Width = Looks.Grow(1080), Height = Looks.Grow(600), WindowStartupLocation = WindowStartupLocation.CenterOwner };
         Dress(window);
         window.Content = view;
-        window.Closed += (_, _) => (window.Content as BusView)?.StopSending();
+        window.Closed += (_, _) => (window.Content as BusView)?.Close();
         window.Show();
         return window;
     }
 
     private BusView RecordView()
     {
-        var view = new BusView();
+        var view = new BusView(new(MonitorMode.File, new()));
         Equip(view);
         return view;
     }
@@ -373,17 +452,24 @@ public sealed partial class ProjectView
 
     /// <summary>The group addresses of what is chosen.</summary>
     private static IReadOnlyList<ushort> GroupsIn(Chosen c) => [.. c.Things.SelectMany(GroupsIn).Where(g => g != null).Select(g => g.Address).Distinct()];
-    private static IReadOnlyList<ushort> GroupsOf(BusView view) => [.. view.Selected.Where(l => !l.IsRawMonitor && l.Telegram.IsGroupValue).Select(l => l.Telegram.Destination).Distinct()];
-    private static ushort? DeviceOf(BusView view) => view.Selected is [{ IsRawMonitor: false } l] ? l.Telegram.IsOwn ? l.Telegram.IsGroup ? null : l.Telegram.Destination : l.Telegram.Source : null;
-    private ushort? DeviceToRead => (_activePanel?.Monitor ?? (BusPage.IsSelected ? Monitor : null)) is { } view && DeviceOf(view) is { } heard ? heard : (CurrentDevice ?? Selection.FirstOrDefault() as Device)?.IndividualAddress is { } a ? (ushort)a : null;
+    private static IReadOnlyList<ushort> GroupsOf(BusView view) => [.. view.Selected.Where(l => l.HasTelegram && l.Telegram.IsGroupValue).Select(l => l.Telegram.Destination).Distinct()];
+    private static ushort? DeviceOf(BusView view) => view.Selected is [{ HasTelegram: true } l] ? l.Telegram.IsOwn ? l.Telegram.IsGroup ? null : l.Telegram.Destination : l.Telegram.Source : null;
+    private ushort? DeviceToRead => SeenMonitor is { } view && DeviceOf(view) is { } heard ? heard : (CurrentDevice ?? Selection.FirstOrDefault() as Device)?.IndividualAddress is { } a ? (ushort)a : null;
     /// <summary>The line that is selected, or else the one where the interface is.</summary>
     private string LineToScan => (Workbench.Near<Line>(Target) ?? Workbench.Near<Device>(Target)?.Line) is { } l ? $"{l.Area.Address}.{l.Address}" : $"{Bus.Info.Address >> 12}.{Bus.Info.Address >> 8 & 15}";
-    private DomObject? ObjectOf(BusLine l) => l.Telegram.IsGroupValue ? Monitor.Names.Group(l.Telegram.Destination) : Monitor.Names.Device(l.Telegram.Source) ?? Monitor.Names.Device(l.Telegram.Destination);
+    private DomObject? ObjectOf(BusLine l) => l.Telegram.IsGroupValue ? Names.Group(l.Telegram.Destination) : Names.Device(l.Telegram.Source) ?? Names.Device(l.Telegram.Destination);
+
+    /// <summary>Tells what has become of a group address: below the window, and in the monitor where the user is.</summary>
+    private void TellOfGroup(string text)
+    {
+        Word.Text = text;
+        if (SeenMonitor is { } view) view.About.Text = text;
+    }
 
     private void ReadValues(IReadOnlyList<ushort> groups)
     {
-        if (groups is [var one]) { WithBus(async link => Word.Text = Monitor.About.Text = await Monitor.ReadOne(link, one)); return; }
-        var names = Monitor.Names;
+        if (groups is [var one]) { WithBus(async link => { TellOfGroup($"{Names.Title(one)}: …"); TellOfGroup(await Names.Read(link, one)); }); return; }
+        var names = Names;
         var all = groups.Order().Select(g => (Address: g, Text: names.Text(g), Name: names.NameOfGroup(g), Type: names.TypeOf(g))).ToList();
         var values = names.Values!;
         Ask("Values from the bus", 620, [("Address", 80), ("Name", 270), ("Value", 200)], async (window, link, cancel) =>
@@ -399,11 +485,15 @@ public sealed partial class ProjectView
         });
     }
 
+    private readonly List<BusWindow> _asking = [];
+
     /// <summary>Opens a window for an answer of several lines, which comes bit by bit.</summary>
     private BusWindow Ask(string title, double width, (string, double)[] columns, BusWork work)
     {
         var link = Bus.Link;
         var window = new BusWindow(Frame, title, width, columns, (w, cancel) => work(w, link ?? throw new BusException("There is no connection to the bus."), cancel));
+        _asking.Add(window);
+        window.Closed += (_, _) => _asking.Remove(window);
         window.Show();
         return window;
     }
@@ -420,7 +510,7 @@ public sealed partial class ProjectView
     private void DeviceInfo(ushort address)
     {
         if (_model == null) { Refuse(NeedsProject); return; }
-        Begin(new(Monitor.Names.Device(address), OnlineOperationType.DeviceInfo) { Destination = address });
+        Begin(new(Names.Device(address), OnlineOperationType.DeviceInfo) { Destination = address });
         ShowProgress();
     }
 
@@ -433,7 +523,7 @@ public sealed partial class ProjectView
     private DeviceReading DeviceWork(ushort address, bool isWithGroups)
     {
         if (_model is not { } m) throw new ValueException(NeedsProject);
-        var names = Monitor.Names;
+        var names = Names;
         var device = names.Device(address);
         // What the project would have loaded into it.
         var wanted = device?.ActiveComObjectInstanceRefs.Of<ComObjectInstanceRef>().Where(o => o.Connectors.Count > 0).DistinctBy(o => o.Number)
@@ -466,7 +556,7 @@ public sealed partial class ProjectView
     /// <summary>Finds out whether there is a device, or makes its lamp show where it is.</summary>
     private BusWork CheckWork(ushort address, Lamp lamp)
     {
-        var (name, master, key) = (Monitor.Names.NameOfDevice(address), _model?.File.Master, _model is { } m ? KeyOf(m) : null);
+        var (name, master, key) = (Names.NameOfDevice(address), _model?.File.Master, _model is { } m ? KeyOf(m) : null);
         if (lamp != Lamp.AsItIs && master == null) throw new ValueException(NeedsProject);
         return async (to, link, cancel) =>
         {
@@ -494,7 +584,7 @@ public sealed partial class ProjectView
 
     private void Scan(IReadOnlyList<ushort> addresses)
     {
-        var (names, master, own) = (Monitor.Names, _model?.File.Master, Bus.Info.Address);
+        var (names, master, own) = (Names, _model?.File.Master, Bus.Info.Address);
         var known = names.Devices.Intersect(addresses).ToDictionary(a => a, names.NameOfDevice);
         var where = addresses.Count == 1 ? KnxAddress.Individual(addresses[0]) : $"{KnxAddress.Individual(addresses[0])} – {KnxAddress.Individual(addresses[^1])}";
         Ask($"Devices {where}", 640, [("Address", 80), ("In the project", 250), ("On the bus", 260)], async (window, link, cancel) =>
@@ -510,7 +600,7 @@ public sealed partial class ProjectView
 
     private BusWork ProgrammingWork(byte hops)
     {
-        var names = Monitor.Names;
+        var names = Names;
         var known = names.Devices.ToDictionary(a => a, names.NameOfDevice);
         return async (window, link, cancel) =>
         {

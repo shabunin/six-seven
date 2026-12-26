@@ -56,6 +56,7 @@ public sealed partial class ProjectView
     {
         ShowTable();
         foreach (var p in _panels) p.Project?.Renew();
+        Monitors.CheckFile();
         SetKeeper();
     }
 

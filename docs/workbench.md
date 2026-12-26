@@ -646,22 +646,29 @@ Select one or more rows and use **Read device info** for serial numbers, manufac
 
 ### Diagnostics and group values
 
-**Diagnostics** on the toolbar (Ctrl+B) leads to one panel with a list of pages on the left. The button for the bus in the header is for the [connection](bus.md#connections). It opens where new panels open, and can be moved, put beside others or into a window of its own. What came in before it was opened is there too. A saved workspace remembers its page. To connect to the bus opens no panel, except for the bus monitor mode. **Listen only** at the bottom keeps the program from sending anything, see [bus.md](bus.md#reading-and-writing).
+**Diagnostics** on the toolbar (Ctrl+B) leads to one panel with a list of pages on the left. The button for the bus in the header is for the [connection](bus.md#connections). It opens where new panels open, and can be moved, put beside others or into a window of its own. What came in before it was opened is there too. A saved workspace remembers its page. To connect to the bus opens no panel. **Listen only** at the bottom keeps the program from sending anything, see [bus.md](bus.md#reading-and-writing).
 
 | Page | What it does |
 | --- | --- |
-| Group Monitor (Ctrl+Shift+M) | Shows the telegrams with group values. **Group Functions** reads and writes one address, also after a delay or again and again |
-| Bus Monitor (Ctrl+M) | Shows all that the connection passes on. To see each frame with its acknowledgement, connect again in the bus monitor mode |
-| Bus Activity | Shows the state of the interface, how much it sent and received, and what this program itself says on the bus |
+| Group Monitor (Ctrl+Shift+M) | Records all telegrams that the interface passes on, and all that the program sends. **Group Functions** reads and writes one address, also after a delay or again and again |
+| Bus Monitor (Ctrl+M) | Records every frame as it is on the line, with the acknowledgements. It needs the interface for itself |
+| Bus Activity | Shows the state of the interface, how much it sent and received, and records what this program itself says on the bus |
 | Group Values | Shows the last values and the watchlist |
 | Device Info | Asks a device what it is, by its address and also with its group addresses. What it tells gets an entry of its own below, to read, print, copy or save. It is kept until the project is closed |
 | Programming Mode | Watches for devices in programming mode, in the whole installation or in the line of the interface |
 | Address Check | Asks whether there is a device at an address. Its programming lamp can flash or be switched, so that you can find it in the house |
 | Line Scan | See above |
 
-The monitor pages have these tools:
+The three monitors are separate, and each has a list of its own. A small triangle in the list of pages marks those that record now.
 
-- **Start** and **Stop** let the list run or hold it still. What came in the meantime is shown at the next start.
+- The **Group Monitor** and **Bus Activity** record as long as there is a connection. After **Stop** nothing more is recorded until **Start**.
+- The **Bus Monitor** records when you start it. **Start** connects again in the bus monitor mode of the interface. Nothing can be sent or read in that time, and the Group Monitor stands still. **Stop** gives the interface back. While something works with the interface, such as a download, the Bus Monitor does not start. Some interfaces have no bus monitor, and routers never have one.
+- Without a connection **Start** connects through the interface that was used last. The button at the bottom has the same list of interfaces as the button for the bus in the header.
+- Rows in grey tell when a recording has begun and ended, and why.
+- All windows of a project show the same recordings. They go on when you close the panel. In a [session](sessions.md) everyone has recordings of their own, but the interface is the same for all: when one of them starts the Bus Monitor, it is there for the others too.
+
+The pages of the monitors have these tools:
+
 - The search box keeps the telegrams that have all of its words. A right click on the head of the table chooses the columns.
 - **Save…** and **Open…** write and read files with telegrams. An opened file gets a page of its own, and the bus goes on beside it.
 - **Print…** prints the chosen telegrams, or all that are shown.

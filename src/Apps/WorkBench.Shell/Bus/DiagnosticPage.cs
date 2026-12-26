@@ -115,7 +115,7 @@ internal sealed class DiagnosticPage : DockPanel, IBusAnswers
         try { what = work(); }
         catch (ValueException e) { Show(e.Message, true); return; }
         if (Link() is not { } link) { Show("There is no connection to the bus. Connect first.", true); return; }
-        if (link.IsBusMonitor) { Show("A bus monitor only listens. Connect to the interface in the usual way to ask devices.", true); return; }
+        if (link.IsBusMonitor) { Show("The Bus Monitor has the interface, and nothing can be asked in that time. Stop it first.", true); return; }
         if (!keeps) Lines.Clear();
         using var stop = _now = new CancellationTokenSource();
         Busy(true);

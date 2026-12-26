@@ -57,6 +57,7 @@ public partial class LiveDiagnostics : UserControl
     private IBusStation? _bus;
     private BusLink? _link;
     private CancellationTokenSource? _operation;
+    internal bool IsBusy => _operation != null;
     private LiveRow? CurrentRow => Groups.SelectedItem as LiveRow;
     private bool _visible, _dirty;
     private DateTime _since;

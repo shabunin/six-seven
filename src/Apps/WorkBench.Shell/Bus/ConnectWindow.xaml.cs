@@ -165,7 +165,6 @@ internal sealed partial class ConnectWindow : DialogWindow
         Kind.IsEnabled = Host.IsEnabled = Keep.IsEnabled = !IsUsb;
         User.IsEnabled = Password.IsEnabled = Code.IsEnabled = isTunnel;
         Backbone.IsEnabled = IsRouting;
-        BusMonitor.IsEnabled = !IsRouting;
         RemoveButton.IsEnabled = _shown is { } c && _interfaces.Known.All.Any(w => Connections.AreSame(w, c.Way));
         var why = IsElsewhere ? "The interface is at the other computer of the session. Connect to try it."
             : _now is { State: not BusState.Off, Way: { } used } && _shown?.Way.IsLike(used) == true ? "The bus is reached through this one now." : null;
@@ -177,16 +176,15 @@ internal sealed partial class ConnectWindow : DialogWindow
     /// <summary>What the form says.</summary>
     private BusWay Read()
     {
-        var (name, host, user, isMonitor) = (Called.Text.Trim(), Host.Text.Trim(), (byte)2, BusMonitor.IsChecked == true);
-        if (IsUsb) return Named(_shown!.Way) with { IsBusMonitor = isMonitor };
+        var (name, host, user) = (Called.Text.Trim(), Host.Text.Trim(), (byte)2);
+        if (IsUsb) return Named(_shown!.Way);
         if (host.Length == 0) throw new ValueException("Type where the interface is.");
         if (User.IsEnabled && (!byte.TryParse(User.Text.Trim(), out user) || user is < 1 or > 127)) throw new ValueException("The tunnel user is a number from 1 to 127.");
         var typed = WayTo(host) with { Kind = IsRouting ? BusKind.Routing : BusKind.Tunnel };
         if (IsRouting && (!IPAddress.TryParse(typed.Host, out var group) || group.GetAddressBytes()[0] is < 224 or > 239)) throw new ValueException($"{typed.Host} is no group of routers, like {Routers}.");
-        if (IsRouting && isMonitor) throw new ValueException("Bus monitor mode is only available over USB or IP tunnelling.");
         var (password, code, key) = (Typed(Password), Typed(Code), Typed(Backbone));
         // Whoever types nothing but the address means the one that is known there.
-        if (_shown == null && name.Length == 0 && Kind.SelectedIndex == 0 && user == 2 && password == null && _interfaces.Known.Meant(typed) is var known && known != typed) return _interfaces.Known.Whole(known) with { IsBusMonitor = isMonitor };
+        if (_shown == null && name.Length == 0 && Kind.SelectedIndex == 0 && user == 2 && password == null && _interfaces.Known.Meant(typed) is var known && known != typed) return _interfaces.Known.Whole(known);
         if (_shown is { Way: var way })
         {
             // What it has told of itself holds as long as it is still that one. At another address there is another one, and it has not told its name.
@@ -196,7 +194,7 @@ internal sealed partial class ConnectWindow : DialogWindow
         }
         return Named(typed) with
         {
-            IsTcp = Kind.SelectedIndex == 1, User = user, Password = password, Code = code, BackboneKey = key, LatencyTolerance = _latency, IsBusMonitor = isMonitor,
+            IsTcp = Kind.SelectedIndex == 1, User = user, Password = password, Code = code, BackboneKey = key, LatencyTolerance = _latency,
             // Without a password it is worth a try, unless there is one that only cannot be read now.
             WasSecure = typed.Secret != null && Remembers,
         };

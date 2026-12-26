@@ -42,6 +42,8 @@ internal sealed class BusNames
 
     public string NameOfDevice(ushort address) => Device(address) is { } d ? ProjectTree.NameOf(d) : "";
     public string NameOfGroup(ushort address) => Group(address)?.Name ?? "";
+    /// <summary>A group address with its name.</summary>
+    public string Title(ushort group) => $"{Text(group)} {NameOfGroup(group)}".TrimEnd();
 
     /// <summary>The address in the style of the project.</summary>
     public string Text(ushort group) => new GroupAddressValue(group).FormatAddress(_model?.Project.GroupAddressStyle ?? GroupAddressStyle.ThreeLevel);
@@ -61,5 +63,14 @@ internal sealed class BusNames
     public string Value(Telegram t) => Value(t, TypeOf(t.Destination));
     /// <summary>The same value as if it were of another type.</summary>
     public string Value(Telegram t, string? type) => t.Value is not { } v ? "" : (Values ?? Raw).Text(type, v, t.IsShortValue);
+
+    /// <summary>Reads a group address on the bus, and tells the answer in words.</summary>
+    /// <param name="type">What the value is to be read as. Without it, as the project says.</param>
+    public async Task<string> Read(BusLink link, ushort group, string? type = null)
+    {
+        var answer = await Task.Run(() => link.ReadGroup(group));
+        return $"{Title(group)}: {(answer == null ? "no answer" : Value(answer, type ?? TypeOf(group)))}";
+    }
+
     internal static readonly BusValues Raw = new(new System.Xml.Linq.XElement("MasterData"));
 }

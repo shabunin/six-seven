@@ -15,7 +15,10 @@ public sealed class DiagnosticsView : DockPanel
     internal const string GroupMonitor = "Group Monitor", BusMonitor = "Bus Monitor", Activity = "Bus Activity", Values = "Group Values",
         DeviceInfo = "Device Info", Programming = "Programming Mode", Check = "Address Check", Scan = "Line Scan";
 
-
+    private readonly Dictionary<MonitorMode, BusView> _monitors = [];
+    private Monitors? _recorded;
+    // The monitor that was seen last.
+    private MonitorMode _last;
     private readonly Dictionary<string, ToolButton> _entries = [];
     private readonly Dictionary<string, FrameworkElement> _pages = [];
     private readonly Border _place = new();
@@ -52,11 +55,45 @@ public sealed class DiagnosticsView : DockPanel
         SizeExtension.Set(all.ColumnDefinitions[0], ColumnDefinition.WidthProperty, 172);
         foreach (var part in new FrameworkElement[] { side, new Splitter(), _place }) { Grid.SetColumn(part, all.Children.Count); all.Children.Add(part); }
         Children.Add(all);
-        foreach (var page in new[] { GroupMonitor, BusMonitor, Activity }) _pages[page] = Monitor;
-        Show(GroupMonitor);
     }
 
-    internal BusView Monitor { get; } = new();
+    /// <summary>What the pages of the monitors show. It is there before any page is seen.</summary>
+    internal Monitors Monitors
+    {
+        get => _recorded!;
+        set
+        {
+            if (_recorded == value) return;
+            LeaveMonitors();
+            _monitors.Clear();
+            (_recorded = value).Changed += ShowRunning;
+            ShowRunning();
+            if (Page.Length == 0) Show(GroupMonitor); else if (ModeOf(Page) != null) Show(Page);
+        }
+    }
+
+    private void LeaveMonitors()
+    {
+        if (_recorded != null) _recorded.Changed -= ShowRunning;
+        foreach (var m in _monitors.Values) m.Close();
+    }
+
+    private static MonitorMode? ModeOf(string page) => page switch { GroupMonitor => MonitorMode.Groups, BusMonitor => MonitorMode.Bus, Activity => MonitorMode.Own, _ => null };
+
+    private BusView MonitorFor(MonitorMode mode)
+    {
+        if (_monitors.TryGetValue(mode, out var view)) return view;
+        Equip(view = _monitors[mode] = new(Monitors[mode], Monitors));
+        return view;
+    }
+
+    /// <summary>The page of the monitor that is seen, or was seen last.</summary>
+    internal BusView Monitor => MonitorFor(_last);
+    /// <summary>The page of a monitor is seen.</summary>
+    internal bool IsMonitor => ModeOf(Page) != null;
+
+    /// <summary>Marks the monitors that record now. One sees it from any page.</summary>
+    private void ShowRunning() { foreach (var (page, entry) in _entries) entry.Sign = ModeOf(page) is { } mode && Monitors[mode].IsRunning ? Icons.Play : null; }
     internal LiveDiagnostics? Live => _pages.GetValueOrDefault(Values) as LiveDiagnostics;
     internal CommissioningCenter? Scanner => _pages.GetValueOrDefault(Scan) as CommissioningCenter;
     internal string Page { get; private set; } = "";
@@ -68,6 +105,8 @@ public sealed class DiagnosticsView : DockPanel
 
     // ------------------------------------------------------------ what the window does for it
 
+    /// <summary>Gives the page of a monitor what it needs. It is made when somebody wants to see it.</summary>
+    internal Action<BusView> Equip { get; set; } = _ => { };
     internal Func<BusLink?> Link { get; set; } = () => null;
     internal Func<ushort, bool, DeviceReading> ReadDevice { get; set; } = (_, _) => throw new NotSupportedException();
     /// <summary>Watches for devices in programming mode. The number tells how many couplers the question goes through.</summary>
@@ -86,16 +125,21 @@ public sealed class DiagnosticsView : DockPanel
 
     internal bool Has(string? page) => page != null && _entries.ContainsKey(page);
 
+    /// <summary>The page that needs the bus just now, null when none does.</summary>
+    internal string? Busy => _pages.FirstOrDefault(p => p.Value is DiagnosticPage { IsBusy: true } or CommissioningCenter { IsBusy: true } or LiveDiagnostics { IsBusy: true }).Key
+        ?? (_monitors.Values.Any(m => m.IsSending) ? GroupMonitor : null);
+
     internal void Show(string page)
     {
-        if (!_pages.TryGetValue(page, out var content))
+        FrameworkElement? content;
+        if (ModeOf(page) is { } mode) content = MonitorFor(_last = mode);
+        else if (!_pages.TryGetValue(page, out content))
         {
             content = Make(page);
             // Without a project it is asked for again the next time.
             if (content is not TextBlock) _pages[page] = content;
         }
         Page = page;
-        if (content == Monitor) Monitor.Mode = page switch { BusMonitor => MonitorMode.Bus, Activity => MonitorMode.Own, _ => MonitorMode.Groups };
         See(content, _entries[page]);
         if (content is DiagnosticPage { Tag: TextBox { Text.Length: 0 } box } && Suggested() is { } device) box.Text = KnxAddress.Individual(device);
         Changed?.Invoke();
@@ -211,7 +255,7 @@ public sealed class DiagnosticsView : DockPanel
         if (Told != null) Show(DeviceInfo);
         _told.Clear();
         _toldList.Children.Clear();
-        Monitor.StopSending();
+        foreach (var m in _monitors.Values) m.StopSending();
         if (Live is { } live) { Leave?.Invoke(live); live.Clear(); }
         Scanner?.Clear();
         _pages.Remove(Values);
@@ -219,6 +263,6 @@ public sealed class DiagnosticsView : DockPanel
         if (Page is Values or Scan) Show(GroupMonitor);
     }
 
-    /// <summary>Is not needed any more.</summary>
-    internal void Close() { Clear(); Monitor.Station = null; }
+    /// <summary>Is not needed any more. What the monitors record goes on.</summary>
+    internal void Close() { Clear(); LeaveMonitors(); }
 }
