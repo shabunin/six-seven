@@ -190,6 +190,8 @@ public sealed partial class SessionServer : IDisposable
     private void Try(Guest g, Message m)
     {
         try { Hear(g, m); }
+        // It is over for the one who has said it, and only for that one.
+        catch (UnreadableException e) { No(g, $"The session {Name} has got something that it cannot read: {(e.InnerException ?? e).Message}"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             var why = $"The session could not write: {e.Message}";
@@ -434,8 +436,9 @@ public sealed partial class SessionServer : IDisposable
         if (!p.IsAgent && p.Right != Right.Work && g.KnowsRight) { No(g, $"You may not change the project of the session {Name}."); return; }
         var (turn, known, count) = (r.ReadInt32(), r.ReadInt64(), r.ReadInt32());
         var now = DateTime.UtcNow;
-        var all = new Entry[count];
-        for (var i = 0; i < count; i++) all[i] = Entry.Of((EntryKind)r.ReadByte(), now, p.Number, p.Name, r.ReadData());
+        var said = new List<Entry>();
+        for (; count > 0; count--) said.Add(Entry.Of((EntryKind)r.ReadByte(), now, p.Number, p.Name, r.ReadData()));
+        Entry[] all = [.. said];
         if (g.IsAway) { g.Line.Send(Message.Of(Say.Wait, w => w.Write(CannotAsk))); return; }
         // For an agent a new level counts at once.
         if ((p.IsAgent || g.IsApp) && WhyNotStep(g, p, all) is { } why) { g.Line.Send(Message.Of(Say.Refused, w => { w.Write(turn); w.Write(why); })); return; }

@@ -214,7 +214,7 @@ public sealed partial class SessionServer
                 case Say.Sync: break;
                 case Say.Ready: SetReady(g, p, r.ReadBoolean(), r.ReadString()); break;
                 // These take some time, and tell it themselves.
-                case Say.App: Apply(g, p, id, AppOrder.Of(r.ReadString())); return;
+                case Say.App: Apply(g, p, id, r.ReadJson<AppOrder>()); return;
                 case Say.Hold: Hold(g, p, id, r.ReadInt32(), r.ReadBoolean()); return;
                 case Say.Decide: Decide(g, p, id, r.ReadInt32(), (DraftState)r.ReadByte(), r.ReadString()); return;
                 case Say.End: EndBy(g, p); return;

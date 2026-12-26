@@ -173,7 +173,7 @@ public sealed partial class SessionServer
             case Say.BusAsk: Ask(g, p, r.ReadInt32(), r); break;
             case Say.BusFind: _ = Find(g, r.ReadInt32(), p.IsAgent ? g.IsApp ? WhyNotFromApp(BusDeed.Connect) : WhyNotOnBus(g, BusDeed.Connect) : null); break;
             case Say.BusOpen:
-                var way = JsonSerializer.Deserialize<BusWay>(r.ReadString())!;
+                var way = r.ReadJson<BusWay>();
                 // Who may not sees that nothing has changed.
                 if (WhyNotConnect(g, p, Rights.Connecting(way)) is { } why) g.Line.Send(StateOf(_bus.Info with { Error = why })); else _bus.Open(way, p.Name);
                 break;

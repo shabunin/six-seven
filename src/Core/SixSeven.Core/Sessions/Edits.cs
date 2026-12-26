@@ -54,8 +54,10 @@ public sealed record Batch(string Description, IReadOnlyList<Edit> Edits)
 
     internal static Batch Of(byte[] data)
     {
-        using var r = new BinaryReader(new MemoryStream(data, false));
-        return Read(r);
+        using var r = new MessageReader(data);
+        try { return Read(r); }
+        // Numbers that cannot be.
+        catch (ArgumentException e) { throw new UnreadableException(e); }
     }
 
     private void Write(BinaryWriter w)
@@ -93,9 +95,9 @@ public sealed record Batch(string Description, IReadOnlyList<Edit> Edits)
         var edits = new List<Edit>();
         for (var n = r.ReadInt32(); n > 0; n--)
         {
-            var (kind, file, path) = ((EditKind)r.ReadByte(), r.ReadString(), new int[r.Read7BitEncodedInt()]);
-            for (var i = 0; i < path.Length; i++) path[i] = r.Read7BitEncodedInt();
-            edits.Add(new(kind, file, path, r.ReadString(), r.ReadOptional(), r.ReadData()));
+            var (kind, file, path) = ((EditKind)r.ReadByte(), r.ReadString(), new List<int>());
+            for (var i = r.Read7BitEncodedInt(); i > 0; i--) path.Add(r.Read7BitEncodedInt());
+            edits.Add(new(kind, file, [.. path], r.ReadString(), r.ReadOptional(), r.ReadData()));
         }
         // In older versions nothing came after that.
         if (r.BaseStream.Position == r.BaseStream.Length) return new(description, edits);

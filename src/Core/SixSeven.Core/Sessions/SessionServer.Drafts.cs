@@ -75,13 +75,18 @@ public sealed partial class SessionServer
     {
         if (g.Seat is { } seat) return seat.There;
         using var r = m.Open();
-        if (r.ReadInt32() != Message.Version) return null;
-        var first = r.ReadString();
-        // Who comes back has a place here.
-        if (m.Kind == Say.Return) return _guests.Select(o => o.Seat!).Concat(_lost).FirstOrDefault(s => s.Token == first)?.There;
-        r.ReadString();
-        if (m.Kind == Say.Attach) r.ReadBoolean();
-        return r.ReadOptional();
+        try
+        {
+            if (r.ReadInt32() != Message.Version) return null;
+            var first = r.ReadString();
+            // Who comes back has a place here.
+            if (m.Kind == Say.Return) return _guests.Select(o => o.Seat!).Concat(_lost).FirstOrDefault(s => s.Token == first)?.There;
+            r.ReadString();
+            if (m.Kind == Say.Attach) r.ReadBoolean();
+            return r.ReadOptional();
+        }
+        // They hear of it when it is to be done.
+        catch (UnreadableException) { return null; }
     }
 
     private Known? Ask(string session, string token, int number)

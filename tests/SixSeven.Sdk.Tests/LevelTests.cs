@@ -569,6 +569,54 @@ public sealed class LevelTests : SeveralPeople
         Assert.Equal((before, null, true), (a.Contents, a.File.Password, a.Client.IsOpen));
     }
 
+    /// <summary>What cannot be read is a mistake of the one who has said it. For the others the session goes on, and so does the connection to the bus.</summary>
+    [Fact]
+    public void What_nobody_can_read_ends_it_only_for_the_one_who_says_it()
+    {
+        var server = Serve();
+        var a = Begin();
+        a.Client.Bus.Open(Lab);
+        a.Wait(() => a.Client.Bus.Info.IsOn);
+        var all = new (string What, Say Kind, Action<BinaryWriter> Write)[]
+        {
+            ("nothing", Say.Submit, _ => { }),
+            ("more steps than there can be", Say.Submit, w => { w.Write(1); w.Write(0L); w.Write(int.MaxValue); }),
+            ("a step that is longer than the message", Say.Submit, w => { w.Write(1); w.Write(0L); w.Write(1); w.Write((byte)EntryKind.Step); w.Write(int.MaxValue); }),
+            ("a text that is longer than the message", Say.NewDraft, w => w.Write((byte)200)),
+            ("a text without an end", Say.NewDraft, w => w.Write(new byte[] { 255, 255, 255, 255, 255, 255 })),
+            ("no interface", Say.BusOpen, w => w.Write("{")),
+        };
+        foreach (var (what, kind, write) in all)
+        {
+            using var odd = new Raw(_store, "Odd", "console", null);
+            // Fewer than none are none.
+            odd.Send(Say.Submit, w => { w.Write(1); w.Write(0L); w.Write(-1); });
+            odd.Send(kind, write);
+            using var r = odd.Next(Say.No).Open();
+            Assert.StartsWith("The session house has got something that it cannot read: ", r.ReadString());
+            Assert.False(server.End.IsCompleted, what);
+        }
+        a.Wait(() => a.Client.People.Count(p => p.Away == null) == 1);
+        Assert.True(a.Client.Bus.Info.IsOn);
+        a.Device(0).Name = "After it";
+        Assert.True(a.Client.Arrive());
+        Assert.Single(_servers);
+    }
+
+    /// <summary>Whoever comes to a draft is looked for in its session first, and even that needs something to be read.</summary>
+    [Fact]
+    public void Nor_does_it_end_a_draft_for_the_others()
+    {
+        var a = Anna();
+        var draft = a.Client.BeginDraft("Blinds");
+        using var line = _store.Connect(draft.Name, Cancel)!;
+        line.Send(new(Say.Attach, []));
+        var answer = line.Answer(Soon);
+        Assert.True(_store.IsRunning(draft.Name));
+        Assert.Equal(Say.No, answer?.Kind);
+        Assert.StartsWith($"The session {draft.Name} has got something that it cannot read: ", answer!.Open().ReadString());
+    }
+
     /// <summary>Some agents say that they are something else, or come from an older time.</summary>
     [Fact]
     public void An_agent_brings_no_project()

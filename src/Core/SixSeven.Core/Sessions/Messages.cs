@@ -134,7 +134,7 @@ internal sealed record Message(Say Kind, byte[] Data)
         return new(kind, m.ToArray());
     }
 
-    public BinaryReader Open() => new(new MemoryStream(Data, false));
+    public BinaryReader Open() => new MessageReader(Data);
 
     private const int Most = 1 << 30;
     /// <summary>What stands before the data: the kind and the length.</summary>
@@ -159,6 +159,28 @@ internal sealed record Message(Say Kind, byte[] Data)
     }
 
     internal void Write(Stream to) { to.Write([.. Head, .. Data]); to.Flush(); }
+}
+
+/// <summary>Somebody has said something that cannot be read. That is a mistake of theirs, and not one of those who listen.</summary>
+internal sealed class UnreadableException(Exception? why = null) : IOException("What was said cannot be read.", why);
+
+/// <summary>Reads a message. Anything can be in there, so what goes wrong with that is told apart from what goes wrong with doing it.</summary>
+internal sealed class MessageReader(byte[] data) : BinaryReader(new MemoryStream(data, false))
+{
+    /// <summary>There may be less than is said. Then no room is made for it either.</summary>
+    private void Need(int count) { if (count > BaseStream.Length - BaseStream.Position) throw new UnreadableException(); }
+
+    public override bool ReadBoolean() { Need(sizeof(bool)); return base.ReadBoolean(); }
+    public override byte ReadByte() { Need(sizeof(byte)); return base.ReadByte(); }
+    public override ushort ReadUInt16() { Need(sizeof(ushort)); return base.ReadUInt16(); }
+    public override int ReadInt32() { Need(sizeof(int)); return base.ReadInt32(); }
+    public override long ReadInt64() { Need(sizeof(long)); return base.ReadInt64(); }
+    public override byte[] ReadBytes(int count) { Need(count); return base.ReadBytes(count); }
+    public override string ReadString()
+    {
+        try { return base.ReadString(); }
+        catch (Exception e) when (e is IOException and not UnreadableException or FormatException) { throw new UnreadableException(e); }
+    }
 }
 
 /// <summary>One end of the line between a session and someone in it.</summary>
@@ -390,7 +412,12 @@ internal static class Binary
     };
 
     public static void WriteDraft(this BinaryWriter w, Draft d) => w.Write(JsonSerializer.Serialize(d));
-    public static Draft ReadDraft(this BinaryReader r) => JsonSerializer.Deserialize<Draft>(r.ReadString())!;
+    public static Draft ReadDraft(this BinaryReader r) => r.ReadJson<Draft>();
+    public static T ReadJson<T>(this BinaryReader r) where T : class
+    {
+        try { return JsonSerializer.Deserialize<T>(r.ReadString()) ?? throw new UnreadableException(); }
+        catch (JsonException e) { throw new UnreadableException(e); }
+    }
 
     public static SessionInfo ReadInfo(this BinaryReader r)
     {
