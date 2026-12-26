@@ -64,6 +64,8 @@ public partial class CommissioningCenter : UserControl, IWorkingPage
     private IBusStation? _bus;
     private BusLink? _link;
     private ushort? _local;
+    // The interface that told what is known of the bus.
+    private BusWay? _way;
     private CancellationTokenSource? _work;
     private HashSet<ushort> _checked = [];
     private Dictionary<ushort, FoundDevice> _found = [];
@@ -105,6 +107,7 @@ public partial class CommissioningCenter : UserControl, IWorkingPage
         _bus = null;
         _link = null;
         _local = null;
+        _way = null;
         Rows = [];
         _shown.Clear();
         Range.ItemsSource = null;
@@ -118,6 +121,8 @@ public partial class CommissioningCenter : UserControl, IWorkingPage
         var version = model?.Version ?? 0;
         if (_site == site && _version == version) return;
         var choices = LineChoice.AllOf(site);
+        // What the bus has told is as true as before when only the project has changed.
+        if (_site != site) ResetChecks();
         if (_site != site || _version < 0)
         {
             var line = Workbench.Near<Line>(target) ?? Workbench.Near<Device>(target)?.Line;
@@ -126,7 +131,6 @@ public partial class CommissioningCenter : UserControl, IWorkingPage
         }
         if (Range.ItemsSource is not List<LineChoice> now || !now.SequenceEqual(choices)) Keep(() => Range.ItemsSource = choices);
         (_site, _model, _version) = (site, model, version);
-        ResetChecks();
         Rebuild();
     }
 
@@ -157,7 +161,8 @@ public partial class CommissioningCenter : UserControl, IWorkingPage
         {
             (_bus, _link, _local) = (station, station.Link, local);
             if (Range.Text.Length == 0 && _site == null && local is { } own) Range.Text = LineChoice.TextOf(own);
-            ResetChecks();
+            // Another interface may be at another bus. The same one is only connected again, or not any more.
+            if (local != null && station.Info.Way is { } way && (_way == null || !_way.IsLike(way))) { ResetChecks(); _way = way; }
             Rebuild();
         }
         State.Text = BusView.TextOf(station.Info);
@@ -255,7 +260,7 @@ public partial class CommissioningCenter : UserControl, IWorkingPage
     private async void Run(Func<BusLink, CancellationToken, Task<string>> action)
     {
         if (_work != null) { _work.Cancel(); return; }
-        if (!Online || _model != null && _version != _model.Version) return;
+        if (!Online) return;
         using var run = _work = new();
         Progress.Value = 0;
         Buttons();

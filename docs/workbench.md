@@ -646,7 +646,9 @@ Connect to the intended interface. Choose a line of the project, or write one su
 - **Bus check** compares with the project. The serial number tells for sure whether it is the same device. When the project does not know it, only the mask version can be compared.
 - **Hops** is 6 for a device in the line of the interface, and one less for each coupler between them.
 
-Without a project the page shows the addresses and the mask versions. A new scan replaces the previous results.
+Without a project the page shows the addresses and the mask versions.
+
+The results stay until the next scan, also when the connection is closed. When you change the project, they are compared with it as it is now. Another interface begins with an empty list.
 
 Select one or more rows and use **Read device info** for more, such as the order number and the firmware. Read errors appear below the table. **Print…** and **Export report…** (tab-separated text) can contain project names and serial numbers. **Review selected** opens the separate device check described above. A scan writes nothing to the devices.
 
