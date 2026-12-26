@@ -306,6 +306,22 @@ public class ModelTests
         Assert.Equal("1.1.3", device.IndividualAddressString);
     }
 
+    /// <summary>A device and each of its tunnels have an address of their own in the line. So the tunnels of a copy cannot have those of its source.</summary>
+    [Fact]
+    public void The_tunnels_of_a_copy_get_addresses_of_their_own()
+    {
+        Second.AdditionalAddresses.Add([100, 101]);
+        var copies = House.AllDevices.Copy([Second], 2).ToList();
+        // The devices come first, so that no tunnel takes what a device wants. Then each tunnel gets the first address that is free.
+        Assert.Equal(["1.1.3", "1.1.4"], copies.Select(c => c.IndividualAddressString));
+        Assert.Equal(["5 6", "7 8"], copies.Select(c => string.Join(" ", c.AdditionalAddresses)));
+        Assert.Equal("100 101", string.Join(" ", Second.AdditionalAddresses));
+        // In another line nothing is in their way, and they stay what they were.
+        var garden = House.CurrentLine.Area.Lines.Add("Garden", 1).Single();
+        var there = House.AllDevices.Copy([Second], garden, 1).Single();
+        Assert.Equal(("1.2.1", "100 101"), (there.IndividualAddressString, string.Join(" ", there.AdditionalAddresses)));
+    }
+
     [Fact]
     public void Buildings_are_added_and_linked()
     {
