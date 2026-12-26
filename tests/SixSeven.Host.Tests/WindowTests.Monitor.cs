@@ -117,6 +117,38 @@ public sealed partial class WindowTests
         Until(() => Telegrams.Lines.Count == 1);
     });
 
+    /// <summary>The recording goes on without its page. When the page is opened, or comes back, it stands at the end as if it had been there.</summary>
+    [Fact]
+    public void A_page_of_a_monitor_opens_at_the_last_telegram() => WithBus((bus, at) =>
+    {
+        void Hear(int all)
+        {
+            var recording = _window.Monitors[MonitorMode.Groups];
+            while (recording.Count < all) { at.Tell(Group(0x1102, 1, 0, 0x81)).Wait(); var n = recording.Count; Until(() => recording.Count > n); }
+        }
+        ScrollViewer Rolled() => Below(Telegrams.Telegrams).OfType<ScrollViewer>().First();
+        Hear(80);
+        Watch();
+        Assert.Equal(80, Telegrams.Lines.Count);
+        Assert.True(Rolled().ScrollableHeight > 0);
+        Assert.Equal(Rolled().ScrollableHeight, Rolled().VerticalOffset);
+
+        GoToPage("Bus Monitor");
+        Hear(120);
+        GoToPage("Group Monitor");
+        Assert.Equal(120, Telegrams.Lines.Count);
+        Assert.Equal(Rolled().ScrollableHeight, Rolled().VerticalOffset);
+
+        // Who looks at an old one finds it where it was.
+        Click(Telegrams.Follow);
+        Telegrams.Telegrams.ScrollIntoView(Telegrams.Telegrams.Items[0]);
+        Settle();
+        GoToPage("Bus Monitor");
+        Hear(130);
+        GoToPage("Group Monitor");
+        Assert.Equal(0, Rolled().VerticalOffset);
+    });
+
     /// <summary>There are three as in ETS: for what the interface passes on, for the frames of the line, and for what the program does itself.</summary>
     [Fact]
     public void Each_monitor_records_for_itself() => WithBus((bus, at) =>

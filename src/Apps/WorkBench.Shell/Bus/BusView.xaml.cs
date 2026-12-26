@@ -39,6 +39,8 @@ public sealed partial class BusView : UserControl
             if (settings != null) settings.Changed -= Restyle;
             (settings = Preferences.Current).Changed += Restyle;
             Restyle();
+            // A table that nobody sees does not roll, and its telegrams go on.
+            ShowLast();
         };
         Unloaded += (_, _) => { if (settings != null) settings.Changed -= Restyle; settings = null; };
         Looks.Follow(this, _ => { GridColumns.Resize(Telegrams); Restyle(); });
