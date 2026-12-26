@@ -301,7 +301,7 @@ public sealed partial class WindowTests
         string[] Saved(int answer)
         {
             File.Delete(file);
-            Portable.Windows.HiddenHost.Answer = text => { Assert.Contains("only the 2 telegrams", text); return answer; };
+            Portable.Windows.HiddenHost.Answer = text => { Assert.Contains("only the 2 selected telegrams", text); return answer; };
             Portable.Windows.HiddenHost.Picker = _ => [file];
             try { Click("Save…"); } finally { (Portable.Windows.HiddenHost.Answer, Portable.Windows.HiddenHost.Picker) = (null, null); }
             return File.Exists(file) ? [.. BusRecord.Read(file).Select(e => e.Cut is { } c ? c.IsStart ? $"Start {c.Connection}" : "Stop" : KnxAddress.Individual(e.Heard!.Telegram.Source))] : [];
@@ -324,11 +324,11 @@ public sealed partial class WindowTests
         Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
         TellFrames(at, OnTheLine(0x1102, 1, 1), Acknowledged);
         Until(() => Telegrams.Lines is [{ Ack: "Ack" }]);
-        var asked = Answer(text => !text.StartsWith("The Bus Monitor", StringComparison.Ordinal), () => Assert.False(_window.CloseProject()));
+        var asked = Answer(text => !text.Contains("of the Bus Monitor"), () => Assert.False(_window.CloseProject()));
         Assert.Contains(asked, q => q.StartsWith("1 telegram of the Bus Monitor is not saved", StringComparison.Ordinal));
         Assert.NotNull(_window.Model);
         Click("Clear");
-        Assert.DoesNotContain(Answer(_ => true, () => Assert.True(_window.CloseProject())), q => q.StartsWith("The Bus Monitor", StringComparison.Ordinal));
+        Assert.DoesNotContain(Answer(_ => true, () => Assert.True(_window.CloseProject())), q => q.Contains("of the Bus Monitor"));
     });
 
     /// <summary>A line can carry about 50 of the shortest telegrams in a second, and then it is full.</summary>

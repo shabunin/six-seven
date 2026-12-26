@@ -527,7 +527,7 @@ public sealed partial class WindowTests
             // The window hears of it a moment later.
             Settle(100);
         });
-        Assert.Contains("There is no connection to Nowhere: 127.0.0.1:1 cannot be reached", told);
+        Assert.Contains("Connection to Nowhere failed: 127.0.0.1:1 cannot be reached", told);
         Assert.Contains("No connection to the bus", Text);
     }, false);
 }
