@@ -205,9 +205,40 @@ public sealed partial class WindowTests
     {
         Select("1.1.1");
         var info = Asked("Device Info", "Read");
-        Assert.Equal("2 group objects have other group addresses in the project", info.State);
-        Assert.Equal(["Device Info", "Individual address\t1.1.1", "Mask version\t07B0 (7.B0)"], info.AsText.Split(Environment.NewLine)[..3]);
+        // What it has told has a page of its own, below that where it was asked.
+        string[] Entries() => [.. Below(Diagnosis).OfType<ToolButton>().Where(b => b.IsVisible && b.Style == b.TryFindResource(Looks.Key("ListButton"))).Select(b => b.Content is TextBlock t ? t.Text : (string)b.Content).SkipWhile(e => e != "Device Info").TakeWhile(e => e != "Programming Mode")];
+        Assert.Equal(["Device Info", "1.1.1 Switch 2-fold"], Entries());
+        var told = Diagnosis.Told!;
+        Assert.Equal(["Device info of 1.1.1 Switch 2-fold", "General", "Individual address\t1.1.1", "Mask version\t07B0 (7.B0)"], told.AsText.Split(Environment.NewLine)[..4]);
+        Assert.Contains("Object 9\t0/0/2  (in the project: none)", told.AsText);
+        Assert.EndsWith("2 group objects have other group addresses in the project", told.AsText.TrimEnd());
+        // A layout still remembers the page, for the answer is gone with the project.
+        Assert.Equal("Device Info", Diagnosis.Page);
         CaptureDemo(_frame, "diagnostics-device");
+
+        // Another device gets another entry. A second answer of the same one takes the place of the first.
+        ((TextBox)info.Tag).Text = "1.1.7";
+        Asked("Device Info", "Read");
+        ((CheckBox)Below(info).OfType<CheckBox>().Single()).IsChecked = false;
+        ((TextBox)info.Tag).Text = "1.1.1";
+        Asked("Device Info", "Read");
+        Assert.Equal(["Device Info", "1.1.1 Switch 2-fold", "1.1.7"], Entries());
+        Assert.DoesNotContain("Object 9", Diagnosis.Told!.AsText);
+        // One can go back to the others, and take them away.
+        Click(Below(Diagnosis).OfType<ToolButton>().Single(b => b.Content is TextBlock { Text: "1.1.7" }));
+        Settle();
+        Assert.StartsWith("Device info of 1.1.7", Diagnosis.Told!.AsText);
+        Click(Below(Diagnosis).OfType<ToolButton>().Single(b => Equals(b.Content, "_Close")));
+        Settle();
+        Assert.Equal(["Device Info", "1.1.1 Switch 2-fold"], Entries());
+        Assert.Same(info, Diagnosis.Answers);
+
+        // Why there is no answer is said where it was asked.
+        ((TextBox)info.Tag).Text = "1.1.2";
+        Asked("Device Info", "Read");
+        Assert.Equal("1.1.2 does not answer: there is no such device on the bus, or it is off.", info.State);
+        Assert.Equal(["Device Info", "1.1.1 Switch 2-fold"], Entries());
+        CaptureDemo(_frame, "diagnostics-device-silent");
 
         var check = Asked("Address Check", "Check");
         Assert.Equal("It is there: 07B0 (7.B0)", check.State);
@@ -247,6 +278,7 @@ public sealed partial class WindowTests
         Assert.True(_window.CloseProject());
         Settle();
         Assert.Null(pages.Scanner);
+        Assert.Empty(pages.AllTold);
         Assert.Null(pages.Monitor.Station);
     });
 

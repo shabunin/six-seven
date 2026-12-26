@@ -19,6 +19,9 @@ public sealed class DiagnosticsView : DockPanel
     private readonly Dictionary<string, ToolButton> _entries = [];
     private readonly Dictionary<string, FrameworkElement> _pages = [];
     private readonly Border _place = new();
+    // What devices have told of themselves. Each has an entry below that of the page where they were asked.
+    private readonly List<(ushort Address, ToolButton Entry, SheetsPage Page)> _told = [];
+    private readonly StackPanel _toldList = new();
 
     public DiagnosticsView()
     {
@@ -39,6 +42,7 @@ public sealed class DiagnosticsView : DockPanel
         foreach (var page in new[] { GroupMonitor, BusMonitor, Activity, Values }) Entry(page);
         Heading("Diagnostics");
         Entry(DeviceInfo);
+        list.Children.Add(_toldList);
         Heading("Individual Addresses", 6);
         foreach (var page in new[] { Programming, Check, Scan }) Entry(page, 12);
 
@@ -58,6 +62,9 @@ public sealed class DiagnosticsView : DockPanel
     internal string Page { get; private set; } = "";
     /// <summary>The page with answers that is seen, null for another one.</summary>
     internal DiagnosticPage? Answers => _place.Child as DiagnosticPage;
+    /// <summary>What a device has told of itself, when that is seen.</summary>
+    internal SheetsPage? Told => _place.Child as SheetsPage;
+    internal IReadOnlyList<SheetsPage> AllTold => [.. _told.Select(t => t.Page)];
 
     // ------------------------------------------------------------ what the window does for it
 
@@ -89,10 +96,15 @@ public sealed class DiagnosticsView : DockPanel
         }
         Page = page;
         if (content == Monitor) Monitor.Mode = page switch { BusMonitor => MonitorMode.Bus, Activity => MonitorMode.Own, _ => MonitorMode.Groups };
-        if (_place.Child != content) _place.Child = content;
-        foreach (var (name, b) in _entries) b.IsOn = name == page;
+        See(content, _entries[page]);
         if (content is DiagnosticPage { Tag: TextBox { Text.Length: 0 } box } && Suggested() is { } device) box.Text = KnxAddress.Individual(device);
         Changed?.Invoke();
+    }
+
+    private void See(FrameworkElement content, ToolButton entry)
+    {
+        if (_place.Child != content) _place.Child = content;
+        foreach (var b in _entries.Values.Concat(_told.Select(t => t.Entry))) b.IsOn = b == entry;
     }
 
     private FrameworkElement Make(string page) => page switch
@@ -118,7 +130,7 @@ public sealed class DiagnosticsView : DockPanel
 
     private DiagnosticPage MakeDeviceInfo()
     {
-        var p = new DiagnosticPage("Device Info", "", ("Property", 1), ("Value", 2.4)) { Link = () => Link() };
+        var p = new DiagnosticPage("Device Info", "Asks a device what it is. What it tells is kept in the list on the left until the project is closed.") { Link = () => Link() };
         TextBox box = null!;
         CheckBox groups = null!;
         BusWork Work()
@@ -127,8 +139,8 @@ public sealed class DiagnosticsView : DockPanel
             return async (to, link, cancel) =>
             {
                 var answer = await read(link, new Told(to.Tell), cancel);
-                foreach (var (name, value) in answer.Parts.SelectMany(p => p.Lines)) to.Add(name, value);
-                return answer.Groups;
+                await Dispatcher.InvokeAsync(() => { if (!cancel.IsCancellationRequested) Keep(answer); });
+                return "";
             };
         }
         box = AddressBox(p, () => p.Start(Work));
@@ -136,6 +148,35 @@ public sealed class DiagnosticsView : DockPanel
         p.Offer("Read", Icons.Info, Work);
         p.OfferStop();
         return p;
+    }
+
+    /// <summary>Gives an answer an entry of its own. What the same device has told before is not needed any more.</summary>
+    private void Keep(DeviceAnswer answer)
+    {
+        var page = new SheetsPage(answer.Title, answer.Document, () => { Forget(answer.Address); Show(DeviceInfo); });
+        // The name of a device may have an underscore, and that is no key here.
+        var b = new ToolButton { Content = new TextBlock { Text = answer.Device, TextTrimming = TextTrimming.CharacterEllipsis }, ToolTip = answer.Title, Look = Looks.Key("ListButton"), Padding = new(26, 4, 3, 4) };
+        b.Click += (_, _) => SeeTold();
+        var at = _told.FindIndex(t => t.Address == answer.Address);
+        if (at < 0) at = _told.Count; else Forget(answer.Address);
+        _told.Insert(at, (answer.Address, b, page));
+        _toldList.Children.Insert(at, b);
+        // Whoever has gone on to another page stays there.
+        if (Page == DeviceInfo) SeeTold();
+
+        void SeeTold()
+        {
+            Page = DeviceInfo;
+            See(page, b);
+            Changed?.Invoke();
+        }
+    }
+
+    private void Forget(ushort device)
+    {
+        var at = _told.FindIndex(t => t.Address == device);
+        _told.RemoveAt(at);
+        _toldList.Children.RemoveAt(at);
     }
 
     private DiagnosticPage MakeProgramming()
@@ -167,6 +208,9 @@ public sealed class DiagnosticsView : DockPanel
     internal void Clear()
     {
         foreach (var p in _pages.Values.OfType<DiagnosticPage>()) { p.Cancel(); p.Lines.Clear(); }
+        if (Told != null) Show(DeviceInfo);
+        _told.Clear();
+        _toldList.Children.Clear();
         Monitor.StopSending();
         if (Live is { } live) { Leave?.Invoke(live); live.Clear(); }
         Scanner?.Clear();

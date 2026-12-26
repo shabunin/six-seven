@@ -107,7 +107,7 @@ public sealed partial class ProjectView
         // Someone may have opened a panel with just this page.
         var kind = _panels.All(p => p.Diagnostics == null) && _panels.Any(p => p.Kind == page) ? page : "Diagnostics";
         var panel = ShowTool(kind);
-        if (panel.Diagnostics is { } d && d.Page != page) d.Show(page);
+        panel.Diagnostics?.Show(page);
         return panel;
     }
 

@@ -25,7 +25,7 @@ internal delegate Task<string> BusWork(IBusAnswers to, BusLink link, Cancellatio
 /// <summary>Passes on how far something is, on the thread that says it.</summary>
 internal sealed class Told(Action<string> tell) : IProgress<string> { public void Report(string value) => tell(value); }
 
-/// <summary>A page of the diagnostics: what to ask above, the answers in a table, and below how far it is.</summary>
+/// <summary>A page of the diagnostics: what to ask above, the answers in a table, and below how far it is. Without a table the answers go elsewhere.</summary>
 internal sealed class DiagnosticPage : DockPanel, IBusAnswers
 {
     private readonly WrapPanel _bar = new() { VerticalAlignment = VerticalAlignment.Center };
@@ -48,12 +48,18 @@ internal sealed class DiagnosticPage : DockPanel, IBusAnswers
 
         _stop = Command("Stop", Icons.Stop, () => _now?.Cancel());
         _stop.IsEnabled = false;
+        Grid = new TableGrid { SelectionMode = DataGridSelectionMode.Extended, ItemsSource = Lines };
+        if (columns.Length == 0)
+        {
+            (_state.VerticalAlignment, _state.Margin) = (VerticalAlignment.Top, new Thickness(8, 5, 8, 5));
+            Children.Add(_state);
+            return;
+        }
         var below = new DockPanel();
         foreach (var b in new[] { Command("Copy", null, () => { if (Lines.Count > 0) Clipboard.SetText(AsText); }), Command("Print…", Icons.Print, Print) }) { SetDock(b, Dock.Right); below.Children.Add(b); }
         below.Children.Add(_state);
         Put(new Band { Kind = BandKind.Status, Padding = new(8, 3, 6, 3), Child = below }, Dock.Bottom);
 
-        Grid = new TableGrid { SelectionMode = DataGridSelectionMode.Extended, ItemsSource = Lines };
         for (var i = 0; i < columns.Length; i++)
             Grid.Columns.Add(new DataGridTextColumn { Header = columns[i].Header, Binding = new Binding($"[{i}]") { Mode = BindingMode.OneWay }, Width = new DataGridLength(columns[i].Width, DataGridLengthUnitType.Star) });
         Children.Add(Grid);

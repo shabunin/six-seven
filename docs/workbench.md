@@ -654,7 +654,7 @@ Select one or more rows and use **Read device info** for serial numbers, manufac
 | Bus Monitor (Ctrl+M) | Shows all that the connection passes on. To see each frame with its acknowledgement, connect again in the bus monitor mode |
 | Bus Activity | Shows the state of the interface, how much it sent and received, and what this program itself says on the bus |
 | Group Values | Shows the last values and the watchlist |
-| Device Info | Reads a device by its address |
+| Device Info | Asks a device what it is, by its address and also with its group addresses. What it tells gets an entry of its own below, to read, print, copy or save. It is kept until the project is closed |
 | Programming Mode | Watches for devices in programming mode, in the whole installation or in the line of the interface |
 | Address Check | Asks whether there is a device at an address. Its programming lamp can flash or be switched, so that you can find it in the house |
 | Line Scan | See above |
