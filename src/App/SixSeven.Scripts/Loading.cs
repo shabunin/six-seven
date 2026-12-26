@@ -54,7 +54,7 @@ internal static class Loading
         DeviceTask.Address or DeviceTask.AddressBySerial => "Download individual address",
         DeviceTask.Overwrite => "Overwrite individual address",
         DeviceTask.Unload => "Unload application",
-        DeviceTask.UnloadAll => "Unload address and application",
+        DeviceTask.UnloadAll => "Unload application and address",
         _ => "Compare device",
     };
 

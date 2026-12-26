@@ -366,8 +366,8 @@ The other commands of the menu **Download** do not require this review. They are
 | Download Application | Ctrl+Shift+Alt+D |
 | Download Parameters | |
 | Download Group Addresses | |
-| Unload Application… | Ctrl+U |
-| Unload Address and Application… | |
+| Unload Application… | |
+| Unload Application and Address… | Ctrl+U |
 | Master Reset… | |
 | Restart Device | Ctrl+R |
 | Compare Device | |

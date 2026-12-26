@@ -47,11 +47,12 @@ public sealed partial class WindowTests
         var download = Item(menu, "Download");
         Assert.Equal(["Download", "Download All", "Download Partial", "Download Individual Address", "Individual Address by Serial Number", "Overwrite Individual Address…",
             "Download Application", "Download Parameters", "Download Group Addresses"], Headers(download));
-        Assert.Equal(["Unload Application…", "Unload Address and Application…", "Master Reset…"], Headers(Item(menu, "Unload")));
+        Assert.Equal(["Unload Application…", "Unload Application and Address…", "Master Reset…"], Headers(Item(menu, "Unload")));
         Assert.Equal(["Device Info", "Check Devices…"], Headers(Item(menu, "Info")));
         Assert.Equal(["Ctrl+D", "Ctrl+Shift+L", "Ctrl+Shift+I", "Ctrl+Shift+Alt+I", "Ctrl+Shift+Alt+D"],
             new[] { "Download", "Download All", "Download Individual Address", "Overwrite Individual Address…", "Download Application" }.Select(h => Item(download, h).InputGestureText));
-        Assert.Equal(("Ctrl+U", "Ctrl+R"), (Item(Item(menu, "Unload"), "Unload Application…").InputGestureText, Item(menu, "Restart Device").InputGestureText));
+        Assert.Equal(["", "Ctrl+U", ""], Item(menu, "Unload").Items.OfType<MenuItem>().Select(i => i.InputGestureText ?? ""));
+        Assert.Equal("Ctrl+R", Item(menu, "Restart Device").InputGestureText);
 
         // The parameters of the device of the row.
         Click(Item(menu, "Edit Parameters"));

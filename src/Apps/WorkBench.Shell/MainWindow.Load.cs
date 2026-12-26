@@ -32,8 +32,8 @@ public sealed partial class ProjectView
             With("Download Para_meters", d => Load(DeviceTask.Parameters, d), isLoaded: d => d.ParametersLoaded),
             With("Download _Group Addresses", d => Load(DeviceTask.Groups, d), isLoaded: d => d.CommunicationPartLoaded),
             null,
-            With("_Unload Application…", d => Load(DeviceTask.Unload, d), "Ctrl+U", Key.U, ModifierKeys.Control, also: "erase remove program"),
-            With("Unload Address a_nd Application…", d => Load(DeviceTask.UnloadAll, d), also: "erase remove program"),
+            With("_Unload Application…", d => Load(DeviceTask.Unload, d), also: "erase remove program"),
+            With("Unload Application a_nd Address…", d => Load(DeviceTask.UnloadAll, d), "Ctrl+U", Key.U, ModifierKeys.Control, also: "erase remove program"),
             With("Master R_eset…", MasterReset, also: "factory"),
             null,
             With("_Restart Device", d => { foreach (var one in d) Begin(new(one, OnlineOperationType.ResetDevice)); }, "Ctrl+R", Key.R, ModifierKeys.Control, also: "reset reboot"),
@@ -126,7 +126,7 @@ public sealed partial class ProjectView
         DeviceTask.Address or DeviceTask.AddressBySerial => "Download individual address",
         DeviceTask.Overwrite => "Overwrite individual address",
         DeviceTask.Unload => "Unload application",
-        DeviceTask.UnloadAll => "Unload address and application",
+        DeviceTask.UnloadAll => "Unload application and address",
         _ => "Compare device",
     };
 
