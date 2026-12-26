@@ -305,6 +305,32 @@ public class Pictures : Desk
         Assert.Equal(255, middle[0] >> 24 & 255);
     });
 
+    /// <summary>
+    /// An icon is a picture of its own. Most apps make one of a bitmap for a window or for the tray, and put the bitmap
+    /// away at once: the icon has to stay as it was made.
+    /// </summary>
+    [Fact]
+    public void An_icon_keeps_its_points_when_its_bitmap_is_gone()
+    {
+        nint icon;
+        using (var b = Draw(16, 16, g => g.Clear(Color.Red)))
+        {
+            icon = b.GetHicon();
+            // The bitmap may also change after that.
+            using var g = Graphics.FromImage(b);
+            g.Clear(Color.Blue);
+        }
+        // Others come after it. They are as large, so one of them gets the memory that the bitmap had.
+        var others = Enumerable.Range(0, 300).Select(_ => Draw(16, 16, g => g.Clear(Color.Blue))).ToList();
+        try
+        {
+            using (var all = Draw(16, 16, g => others.ForEach(o => g.DrawImage(o, 0, 0)))) At(all, Blue, (8, 8));
+            using var back = Bitmap.FromHicon(icon);
+            At(back, Red, (0, 0), (8, 8), (15, 15));
+        }
+        finally { others.ForEach(o => o.Dispose()); }
+    }
+
     [Fact]
     public void Drawing_behind_the_scene_comes_out_at_once()
     {

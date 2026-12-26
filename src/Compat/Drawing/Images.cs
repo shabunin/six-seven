@@ -266,7 +266,8 @@ internal sealed unsafe class GpBitmap : Picture, IGround, IDisposable
     {
         if (!_own) return base.ToImage();
         _image ??= base.ToImage();
-        // The one who asks puts it away after use.
+        // It looks into the points that are kept here, which go when the bitmap changes or is put away. So the one who asks
+        // puts it away after use, and takes a copy of the points if they are wanted for longer.
         return SKImage.FromPixels(_image.PeekPixels());
     }
 

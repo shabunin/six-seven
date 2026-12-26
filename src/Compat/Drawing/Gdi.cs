@@ -206,7 +206,14 @@ internal static class Gui
         return s.Snapshot();
     }
 
-    public static nint IconOf(GpBitmap b) => Handles.Add(new Cursor { Picture = b.ToImage() });
+    /// <summary>An icon with the points of a bitmap as they are now.</summary>
+    public static nint IconOf(GpBitmap b)
+    {
+        // The image of a bitmap looks into memory that changes and goes with the bitmap. An icon lives longer, so it gets points of its own.
+        using var now = b.ToImage();
+        using var points = now.PeekPixels();
+        return Handles.Add(new Cursor { Picture = SKImage.FromPixelCopy(points) });
+    }
     /// <summary>The points of an icon, not multiplied with their alpha.</summary>
     public static unsafe GpBitmap PointsOf(SKImage icon, int format)
     {
