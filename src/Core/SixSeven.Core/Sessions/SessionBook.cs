@@ -238,7 +238,15 @@ internal sealed class SessionBook : IDisposable
     /// <summary>Whether there are steps that are not in the file of the project, when nobody has the session open.</summary>
     public static bool HasSteps(string name, BookNote note) => note.First + StepFile.Count(LogFile(name, note.Log)) > note.Saved;
 
-    public static void Delete(string name, BookNote note) { foreach (var f in new[] { ProjectFile(name, note.Part), LogFile(name, note.Log), DamagedFile(name) }) SharedFile.Delete(f); }
+    /// <summary>Removes the files of a session. One that somebody else has just now does not keep the others.</summary>
+    /// <exception cref="IOException">Not all of them could be removed.</exception>
+    public static void Delete(string name, BookNote note)
+    {
+        Exception? kept = null;
+        foreach (var f in new[] { ProjectFile(name, note.Part), LogFile(name, note.Log), DamagedFile(name) })
+            try { SharedFile.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { kept ??= e; }
+        if (kept != null) throw new IOException(kept.Message, kept);
+    }
 
     /// <summary>A file that is on the disk when this comes back.</summary>
     internal static void Write(string path, ReadOnlySpan<byte> data)

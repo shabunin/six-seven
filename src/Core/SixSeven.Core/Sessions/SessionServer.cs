@@ -299,7 +299,9 @@ public sealed partial class SessionServer : IDisposable
             lock (_lock)
             {
                 if (_stopping || _alone != now || !CanSuspend) return;
-                if (_isBackground && !_book!.IsChanged && _drafts.Count == 0) { Finish(DraftState.Gone, "Everybody has left."); return; }
+                // When it cannot be removed now, it only goes to sleep, as any other session does.
+                if (_isBackground && !_book!.IsChanged && _drafts.Count == 0)
+                    try { Finish(DraftState.Gone, "Everybody has left."); return; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }
             TrySuspend();
         });
@@ -394,12 +396,16 @@ public sealed partial class SessionServer : IDisposable
     /// <param name="state">What has become of it, when it is a draft.</param>
     /// <param name="why">Who has ended it, and why.</param>
     /// <param name="by">Who has asked for that without being in it.</param>
+    /// <exception cref="IOException">The session cannot be removed now. Nothing has happened to it, and it goes on.</exception>
     private void Finish(DraftState state, string why, Guest? by = null)
     {
+        // Without its note the session is gone for everybody, so that goes first, while all is as it was. Behind this line
+        // nothing may keep the process from going: one that has stopped half cannot be reached, and cannot be ended either.
+        _store.Forget(Name);
         _stopping = true;
         _new.Writer.TryComplete();
         _book!.Dispose();
-        _store.Forget(Name, NoteWith(_book.Note));
+        _store.Clear(Name, NoteWith(_book.Note));
         // They have to hear it before the process is gone.
         var guests = _guests.ToList();
         if (by != null) guests.Add(by);

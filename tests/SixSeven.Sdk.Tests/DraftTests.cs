@@ -242,6 +242,25 @@ public sealed class DraftTests : SeveralPeople
         Assert.Equal(["Claude (Anna) has withdrawn it.", "Claude (Anna) has withdrawn it."], a.Client.FormerDrafts.Skip(1).Select(x => x.Words));
     }
 
+    /// <summary>
+    /// A draft is thrown away from its session. While another program has its note, that cannot be done. Then the draft
+    /// stays as it is, and it can be thrown away later.
+    /// </summary>
+    [Fact]
+    public void A_draft_that_cannot_be_removed_now_can_be_removed_later()
+    {
+        // Elsewhere a file that somebody has open can be removed.
+        if (!OperatingSystem.IsWindows()) return;
+        var (a, c) = Two();
+        var draft = c.Client.BeginDraft("Heating");
+        using (new FileStream(Path.Combine(_store.Folder, draft.Name + ".session"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            Assert.Throws<NotAllowedException>(() => c.Client.ThrowAway(draft));
+        Assert.Contains(draft.Name + ".session", Files(draft.Name));
+        c.Client.ThrowAway(draft);
+        Assert.Equal("Claude (Anna) has withdrawn it.", Only(a, DraftState.Gone).Words);
+        Assert.Empty(Files(draft.Name));
+    }
+
     [Fact]
     public void An_agent_changes_only_its_own_proposals()
     {

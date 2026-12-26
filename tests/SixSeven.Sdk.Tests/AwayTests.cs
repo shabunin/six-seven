@@ -262,6 +262,58 @@ public sealed class AwayTests : SeveralPeople
         Assert.Equal("The session house has ended, and another one has its name now.", d.Heard[^1]);
     }
 
+    /// <summary>
+    /// Another program may have a file of the session just now: an agent reads its invitation, a scanner looks at the log.
+    /// The session ends all the same, and its process goes. Only that file stays, and nobody reads it any more.
+    /// </summary>
+    [Fact]
+    public async Task A_session_ends_while_another_program_has_one_of_its_files()
+    {
+        // Elsewhere a file that somebody has open can be removed.
+        if (!OperatingSystem.IsWindows()) return;
+        var server = Serve();
+        var (a, b) = (Begin(), Attach());
+        Same(a, b);
+        var log = Directory.GetFiles(_store.Folder, "*.log").Single();
+        using (new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            a.Client.End();
+            await server.End.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            b.Wait(() => !b.Client.IsOpen);
+            Assert.Equal([log], Directory.GetFiles(_store.Folder));
+        }
+        // The name is free, and what was left does not get into the next session.
+        Serve();
+        var (c, d) = (Begin("Clara"), Attach("Dora"));
+        Same(c, d);
+        c.Client.End();
+        await _servers[1].End.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Empty(Directory.GetFiles(_store.Folder));
+    }
+
+    /// <summary>
+    /// Without its note a session is gone for everybody. While another program has the note, the session cannot be ended:
+    /// the one who asked hears that, nothing of the session is lost, and it goes on.
+    /// </summary>
+    [Fact]
+    public async Task A_session_whose_note_another_program_has_goes_on()
+    {
+        // Elsewhere a file that somebody has open can be removed.
+        if (!OperatingSystem.IsWindows()) return;
+        var server = Serve();
+        var (a, b) = (Begin(), Attach());
+        Same(a, b);
+        using (new FileStream(Path.Combine(_store.Folder, "house.session"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            Assert.StartsWith("The session cannot be ended now:", Assert.Throws<NotAllowedException>(a.Client.End).Message, StringComparison.Ordinal);
+        Assert.False(server.End.IsCompleted);
+        a.Device(0).Name = "Still here";
+        Same(a, b);
+        Assert.Equal("Still here", b.Device(0).Name);
+        a.Client.End();
+        await server.End.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Empty(Directory.GetFiles(_store.Folder));
+    }
+
     /// <summary>The disk is full when the steps are taken, or when they are written out.</summary>
     [Theory, InlineData(1), InlineData(2)]
     public void There_is_no_room_on_the_disk(int when)

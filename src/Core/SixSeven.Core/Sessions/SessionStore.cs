@@ -445,21 +445,29 @@ public sealed partial class SessionStore(string folder)
 
     internal void ForgetReport(string name) => File.Delete(FileOf(name, ErrorKind));
 
-    /// <summary>Removes all that is kept of a session.</summary>
-    internal void Forget(string name, Note note)
+    /// <summary>
+    /// Takes a session away. Its note goes first and alone: without it the session is gone for everybody, and as long as it is
+    /// there nothing of the session is missing. What else is kept of it is removed with <see cref="Clear"/> then.
+    /// </summary>
+    /// <exception cref="IOException">Somebody else has the note just now. The session is as it was.</exception>
+    internal void Forget(string name) => SharedFile.Delete(FileOf(name, NoteKind));
+
+    /// <summary>
+    /// Removes what is left of a session that is forgotten. What somebody else has just now stays on the disk: nobody reads it
+    /// any more, and the one who ends a session must not wait for it.
+    /// </summary>
+    internal void Clear(string name, Note note)
     {
-        Disinvite(name);
-        ForgetReport(name);
-        SessionBook.Delete(FilesOf(name), note.Main);
-        SharedFile.Delete(FileOf(name, NoteKind));
-        File.Delete(SocketOf(name));
+        // A note that could not be put in its place lies beside it.
+        foreach (var remove in new Action[] { () => File.Delete(FileOf(name, NoteKind + ".new")), () => Disinvite(name), () => ForgetReport(name), () => SessionBook.Delete(FilesOf(name), note.Main), () => File.Delete(SocketOf(name)) })
+            try { remove(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>The last thing that is done when a session does not run any more.</summary>
+    /// <summary>The last thing that is done when a session does not run any more. A lock file that cannot be removed is no lock any more.</summary>
     internal void Release(string name, FileStream held, bool isOver)
     {
         held.Dispose();
-        if (isOver) SharedFile.Delete(FileOf(name, "lock"));
+        if (isOver) try { SharedFile.Delete(FileOf(name, "lock")); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     // ------------------------------------------------------------ drafts
@@ -507,8 +515,10 @@ public sealed partial class SessionStore(string folder)
         // It need not be started for that. Nobody else may start it meanwhile.
         if (Read<Note>(draft.Name, NoteKind) is not { } note) return;
         var held = new FileStream(FileOf(draft.Name, "lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        Forget(draft.Name, note);
-        Release(draft.Name, held, true);
+        // When the draft cannot be removed now, it stays. The lock goes all the same: no process is there that anybody could wait for.
+        var isGone = false;
+        try { Forget(draft.Name); Clear(draft.Name, note); isGone = true; }
+        finally { Release(draft.Name, held, isGone); }
         Tell(draft.Session, Message.Of(Say.DraftIs, w => { w.WriteDraft(draft with { State = state, Since = DateTime.Now, Words = words }); w.WriteOptional(key); }));
     }
 

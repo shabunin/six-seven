@@ -222,5 +222,7 @@ public sealed partial class SessionServer
             Result(g, id, null, value);
         }
         catch (NotAllowedException e) { Result(g, id, e.Message); }
+        // The one who ends the session waits until it is over. So they hear at once when it cannot be now, and it goes on.
+        catch (Exception e) when (kind == Say.End && e is IOException or UnauthorizedAccessException) { Result(g, id, $"The session cannot be ended now: {e.Message}"); }
     }
 }
