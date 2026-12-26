@@ -399,6 +399,8 @@ internal sealed class VirtualLink : BusLink
     private readonly VirtualBus _bus;
     // The devices here start at once, unless a test wants something else.
     public VirtualLink(VirtualBus bus, int maxApdu = 15, ushort address = 0x11FA) => (_bus, Address, MaxApdu, Name, StartTime) = (bus, address, maxApdu, "virtual", TimeSpan.Zero);
+    /// <summary>How long a device thinks before it answers. It acknowledges at once.</summary>
+    public TimeSpan AnswerTime { get; init; }
 
     protected override async Task<bool> Transmit(Telegram t, CancellationToken cancel)
     {

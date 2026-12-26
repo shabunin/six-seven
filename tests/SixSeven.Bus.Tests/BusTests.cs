@@ -743,6 +743,21 @@ public class BusTests
         Assert.Contains("0103 F60000013A100105", reports.Said);
     }
 
+    /// <summary>One that verifies tells after each writing what it has now. Also when nobody wants to check that, the next question waits for it, or the two would meet on the way.</summary>
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task Nobody_asks_on_before_a_device_has_told_what_it_has(bool isChecked)
+    {
+        var (bus, device) = House();
+        device.Set(0, 14, 2, 1, 0);
+        await using var link = new VirtualLink(bus) { AnswerTime = TimeSpan.FromMilliseconds(50) };
+        var all = new List<Service>();
+        link.Received += t => { if (t.Service is Service.MemoryWrite or Service.MemoryResponse or Service.MemoryRead) lock (all) all.Add(t.Service.Value); };
+        await using var d = new BusDevice(link, 0x1105);
+        await d.Verify(true, Cancel);
+        await d.WriteMemory(0x4000, new byte[20], isChecked, null, Cancel);
+        lock (all) Assert.Equal([Service.MemoryWrite, Service.MemoryResponse, Service.MemoryWrite, Service.MemoryResponse], all);
+    }
+
     /// <summary>A device that starts again hears nothing for a while. Whoever asks it something right after that waits, and others do not.</summary>
     [Theory, InlineData(false), InlineData(true)]
     public async Task A_device_gets_time_to_start_again(bool isReset)

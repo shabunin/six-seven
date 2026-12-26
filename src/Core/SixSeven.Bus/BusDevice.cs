@@ -614,7 +614,8 @@ public sealed class BusDevice : IAsyncDisposable
             {
                 byte[] place = [(byte)(from >> 8), (byte)from];
                 var write = Telegram.To(Address, Service.MemoryWrite, part.Length, [.. place, .. part]);
-                if (isChecked && IsVerifying)
+                // It tells it also when nobody wants to know, and the next question must not meet that on the way.
+                if (IsVerifying)
                 {
                     try { isSame = (await Ask(write, t => t.Service == Service.MemoryResponse && t.Data.Length >= 2 && t.Data[..2].SequenceEqual(place), cancel)).Data[2..].SequenceEqual(part); }
                     // It has not said it after all; then it is asked.
