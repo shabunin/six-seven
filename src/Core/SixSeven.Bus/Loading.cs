@@ -144,6 +144,8 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
     private const uint Control = 0x0104, States = 0xB6EA;
     private readonly Dictionary<(byte, byte), byte[]?> _kept = [];
     private readonly Dictionary<(ushort, int), byte> _places = [];
+    /// <summary>Where the rooms of the objects are, as long as nothing is told to a load state machine.</summary>
+    private readonly Dictionary<byte, uint> _rooms = [];
     private bool _isConnected, _isLeft, _isStarting;
     private bool? _hasProgram;
     private bool _needsProgram;
@@ -217,6 +219,7 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
                 break;
             case MachineStep s:
                 HasBegun = true;
+                _rooms.Clear();
                 await Tell(s, cancel);
                 break;
             case MemoryStep { IsProgram: true } when _hasProgram == true: break;
@@ -234,6 +237,7 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
                 break;
             case ResetStep s:
                 HasBegun = true;
+                _rooms.Clear();
                 await device.Reset(s.What, s.Channel, cancel);
                 // It starts again for that, so the steps behind it need another connection.
                 (_isConnected, _isLeft, _isStarting) = (false, true, true);
@@ -354,8 +358,9 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
     /// <summary>Where the room of an object is.</summary>
     private async Task<uint> Room(byte index, CancellationToken cancel)
     {
+        if (_rooms.TryGetValue(index, out var known)) return known;
         var at = (await device.Property(index, TableReference, 1, 1, null, cancel)).Aggregate(0u, (n, b) => n << 8 | b);
-        return at != 0 ? at : throw new BusException($"{Who} has no room for {LoadPart.NameOf(index)}.");
+        return _rooms[index] = at != 0 ? at : throw new BusException($"{Who} has no room for {LoadPart.NameOf(index)}.");
     }
 
     // ------------------------------------------------------------ the load state machines
@@ -403,7 +408,6 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
         await Connect(cancel);
         var all = new List<LoadDifference>();
         long done = 0, size = parts.Sum(p => (long)p.Data.Length);
-        var rooms = new Dictionary<byte, uint>();
         foreach (var part in parts)
         {
             var (p, before) = (part, done);
@@ -419,10 +423,9 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
                 if (p.Kind is { } kind) p = p with { Object = await Place(kind, p.Occurrence, cancel) };
                 // Reading begins with opening it, and that alone would make an unloaded one a loaded one.
                 if (p.IsRouterFilter && await FilterState(options.FilterObject ?? 1, cancel) is { } state and not 1) throw new RefusedException($"{Who} has no filter table: it is {(state < Names.Length ? Names[state] : $"{state}")}.");
-                if (p.Object is { } o && p.Property == 0 && !rooms.ContainsKey(o)) rooms[o] = await Room(o, cancel);
                 var got = p.IsRouterFilter ? await device.RouterMemory(true, (ushort)p.Address, p.Data.Length, new Part(n => progress?.Report(new(before + (long)p.Data.Length * n / 100, size, $"Read {p.Name}"))), cancel)
                     : p.Property != 0 ? await device.Property(p.Object!.Value, p.Property, 1, 1, null, cancel)
-                    : await device.Memory((p.Object is { } i ? rooms[i] : 0) + p.Address, p.Data.Length, new Part(n => progress?.Report(new(before + (long)p.Data.Length * n / 100, size, $"Read {p.Name}"))), cancel);
+                    : await device.Memory((p.Object is { } i ? await Room(i, cancel) : 0) + p.Address, p.Data.Length, new Part(n => progress?.Report(new(before + (long)p.Data.Length * n / 100, size, $"Read {p.Name}"))), cancel);
                 if (!got.AsSpan().SequenceEqual(p.Data)) all.Add(new(p, got, null));
             }
             catch (BusException e) when (!e.IsNoBus && device.IsOpen) { all.Add(new(p, [], e.Message)); }

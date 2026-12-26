@@ -98,6 +98,22 @@ public sealed partial class LoadStepTests
         Assert.Equal("It has what the project has", await b.Do(DeviceTask.Compare));
     }
 
+    /// <summary>Each question takes its time. The place stays the same as long as nobody makes room anew.</summary>
+    [Fact]
+    public async Task The_place_of_a_part_is_asked_once()
+    {
+        using var b = new Bench($"""<LoadProcedure MergeId="2">{Room}</LoadProcedure>{Write}""", code: [9, 9, 9, 9, 9, 9, 9, 9]);
+        int Asked() => b.Said.Count(t => t.Service == Service.PropertyValueRead && t.Data[0] == 4 && t.Data[1] == 7);
+        Assert.Equal("Loaded", await b.Do(DeviceTask.Program));
+        // The parameters and the code are written on their own.
+        Assert.True(b.Said.Count(t => t.Service == Service.MemoryWrite && t.Data[0] == 0x40) > 1);
+        Assert.Equal(1, Asked());
+        // The next time it is somewhere else.
+        b.Device.IsMoving = true;
+        Assert.Equal("Loaded", await b.Do(DeviceTask.Program));
+        Assert.Equal(("0205090909090909", 2), (Convert.ToHexString(b.Device.Memory.AsSpan(0x4800, 8)), Asked()));
+    }
+
     /// <summary>With a reset the device may lose its program. The version that it had before does not tell that it is still there.</summary>
     [Fact]
     public async Task The_program_itself_is_written_after_a_reset()
