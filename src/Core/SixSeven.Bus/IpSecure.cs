@@ -179,6 +179,7 @@ internal sealed class SecureWire : Wire
     private SecureWire(Wire wire, byte[] key, ushort session) => (_wire, _key, _session) = (wire, key, session);
 
     public override bool IsTcp => _wire.IsTcp;
+    public override byte[] Here => _wire.Here;
 
     /// <param name="code">The authentication code of the interface; without one it is not checked that it is the right one.</param>
     public static async Task<SecureWire> Open(Wire wire, byte user, string password, string? code, CancellationToken cancel)
@@ -189,7 +190,7 @@ internal sealed class SecureWire : Wire
         {
             var own = RandomNumberGenerator.GetBytes(32);
             var shown = IpSecure.PublicOf(own);
-            await wire.Send(Packet.Make(IpService.SessionRequest, Packet.Endpoint(wire.IsTcp), shown), over.Token);
+            await wire.Send(Packet.Make(IpService.SessionRequest, wire.Here, shown), over.Token);
             byte[] answer;
             while (true)
             {

@@ -433,6 +433,10 @@ internal sealed class VirtualInterface : IDisposable
     public bool HasBusMonitor { get; set; } = true;
     /// <summary>What was asked for with the last connection: 0x02 for telegrams, 0x80 for the frames.</summary>
     public byte Layer { get; private set; }
+    /// <summary>Over UDP it wants to be told where to answer. Without an address in the question it only tells what it is.</summary>
+    public bool WantsAddress { get; set; }
+    /// <summary>It is behind a router: an answer to the address that stands in the question does not arrive.</summary>
+    public bool IsFarAway { get; set; }
 
     public VirtualInterface(VirtualBus bus, string? password = null)
     {
@@ -444,7 +448,17 @@ internal sealed class VirtualInterface : IDisposable
                 try
                 {
                     var r = await _udp.ReceiveAsync(_over.Token);
-                    if (Packet.Read(r.Buffer) is { } p) await Take(p, async b => await _udp.SendAsync(b, r.RemoteEndPoint), false);
+                    if (Packet.Read(r.Buffer) is not { } p) continue;
+                    // Where to answer stands at the beginning, or behind the number of the connection.
+                    var told = p.Service switch
+                    {
+                        IpService.DescriptionRequest or IpService.ConnectRequest => Packet.EndpointOf(p.Body),
+                        IpService.StateRequest or IpService.DisconnectRequest => Packet.EndpointOf(p.Body.AsSpan(2)),
+                        _ => null,
+                    };
+                    var isOfConnection = p.Service is IpService.ConnectRequest or IpService.StateRequest or IpService.DisconnectRequest;
+                    if (told == null ? isOfConnection && WantsAddress : IsFarAway) continue;
+                    await Take(p, async b => await _udp.SendAsync(b, told ?? r.RemoteEndPoint), false);
                 }
                 catch (Exception e) when (e is SocketException or OperationCanceledException or ObjectDisposedException) { }
         });
@@ -519,6 +533,12 @@ internal sealed class VirtualInterface : IDisposable
                 if (Layer == 0x80 && !HasBusMonitor) { await back(Packet.Make(IpService.ConnectResponse, [0, 0x29])); break; }
                 (_client, _out) = (back, 0);
                 await back(Packet.Make(IpService.ConnectResponse, [9, 0], Packet.Endpoint(isTcp), [4, 4, 0x11, 0xFA]));
+                break;
+            case IpService.DescriptionRequest:
+                var about = new byte[54];
+                (about[0], about[1], about[2], about[4]) = (54, 1, 2, 0x11);
+                "Virtual"u8.CopyTo(about.AsSpan(24));
+                await back(Packet.Make(IpService.DescriptionResponse, about, [8, 2, 2, 1, 3, 1, 4, 1]));
                 break;
             case IpService.StateRequest: StatesAsked++; await back(Packet.Make(IpService.StateResponse, [b[0], (byte)(RefuseStates-- > 0 ? 0x26 : 0)])); break;
             case IpService.DisconnectRequest: IsClosed = true; await back(Packet.Make(IpService.DisconnectResponse, [b[0], 0])); break;

@@ -186,7 +186,7 @@ public sealed class TunnelLink : ConfirmingLink
             if (!string.IsNullOrEmpty(o.Password)) wire = await SecureWire.Open(wire, o.User, o.Password, string.IsNullOrEmpty(o.Code) ? null : o.Code, cancel);
             var layer = (byte)(o.IsBusMonitor ? 0x80 : 0x02);
             byte[] wanted = o.Tunnel is { } a ? [6, 4, layer, 0, (byte)(a >> 8), (byte)a] : [4, 4, layer, 0];
-            var request = Packet.Make(IpService.ConnectRequest, Packet.Endpoint(wire.IsTcp), Packet.Endpoint(wire.IsTcp), wanted);
+            var request = Packet.Make(IpService.ConnectRequest, wire.Here, wire.Here, wanted);
             using var time = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             time.CancelAfter(TimeSpan.FromSeconds(10));
             byte[] b;
@@ -260,7 +260,7 @@ public sealed class TunnelLink : ConfirmingLink
     private async Task GiveUp(string why)
     {
         if (!IsLost)
-            try { await _wire.Send(Packet.Make(IpService.DisconnectRequest, [_channel, 0], Packet.Endpoint(_wire.IsTcp)), _over.Token).AsTask().WaitAsync(AckTime); }
+            try { await _wire.Send(Packet.Make(IpService.DisconnectRequest, [_channel, 0], _wire.Here), _over.Token).AsTask().WaitAsync(AckTime); }
             catch (Exception e) when (e is TimeoutException or SocketException or IOException or OperationCanceledException or ObjectDisposedException) { }
         Fail(why);
     }
@@ -317,7 +317,7 @@ public sealed class TunnelLink : ConfirmingLink
                 {
                     string why;
                     var state = _state = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                    await _wire.Send(Packet.Make(IpService.StateRequest, [_channel, 0], Packet.Endpoint(_wire.IsTcp)), _over.Token);
+                    await _wire.Send(Packet.Make(IpService.StateRequest, [_channel, 0], _wire.Here), _over.Token);
                     try
                     {
                         if (await state.Task.WaitAsync(StateTime, _over.Token) is 0) break;
@@ -340,7 +340,7 @@ public sealed class TunnelLink : ConfirmingLink
             try
             {
                 var closed = _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                await _wire.Send(Packet.Make(IpService.DisconnectRequest, [_channel, 0], Packet.Endpoint(_wire.IsTcp)), _over.Token);
+                await _wire.Send(Packet.Make(IpService.DisconnectRequest, [_channel, 0], _wire.Here), _over.Token);
                 await closed.Task.WaitAsync(AckTime);
             }
             catch (Exception e) when (e is TimeoutException or SocketException or IOException or OperationCanceledException or ObjectDisposedException) { }

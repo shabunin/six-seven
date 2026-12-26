@@ -343,6 +343,24 @@ public class BusTests
         Assert.True(await Soon(() => at.IsClosed));
     }
 
+    /// <summary>One interface opens a connection only when it is told where to answer, and from behind a router no answer comes to our address.</summary>
+    [Theory]
+    [InlineData(true, false)] [InlineData(false, true)]
+    public async Task It_finds_out_where_an_interface_sends_its_answers(bool wantsAddress, bool isFarAway)
+    {
+        var (bus, _) = House();
+        using var at = new VirtualInterface(bus) { WantsAddress = wantsAddress, IsFarAway = isFarAway };
+        var about = await IpInterface.Describe(new(System.Net.IPAddress.Loopback, at.Port), Cancel);
+        Assert.Equal(("Virtual", true), (about?.Name, about?.HasTunnels));
+
+        var link = await TunnelLink.Open(new("127.0.0.1", at.Port) { StateEach = TimeSpan.FromMilliseconds(100) }, Cancel);
+        Assert.NotNull(await link.ReadGroup(0x0801, cancel: Cancel));
+        Assert.True(await Soon(() => at.StatesAsked >= 2));
+        Assert.False(link.IsLost);
+        await link.DisposeAsync();
+        Assert.True(at.IsClosed);
+    }
+
     [Fact]
     public async Task Where_nobody_is_it_says_so()
     {
