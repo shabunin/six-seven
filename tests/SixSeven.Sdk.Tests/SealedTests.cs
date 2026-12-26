@@ -150,6 +150,66 @@ public sealed class SealedTests : SeveralPeople
         Same(a, b, Attach("Clara", "from Boris"));
     }
 
+    /// <summary>A program in the session that says what the one here would never say.</summary>
+    private sealed class Odd : IDisposable
+    {
+        private readonly Core.Sessions.Line _line;
+
+        public Odd(SessionStore store, bool hasPassword)
+        {
+            _line = store.Connect("house")!;
+            _line.Send(Message.Of(Say.Attach, w => { w.Write(Message.Version); w.Write("Odd"); w.Write("console"); w.Write(hasPassword); w.WriteOptional(null); }));
+        }
+
+        /// <summary>Hands in a step of some kind, as the first one of the session.</summary>
+        /// <returns>Why the session wants to hear nothing more of this one. Null when it takes the step.</returns>
+        public async Task<string?> Submit(EntryKind kind, byte[] data)
+        {
+            _line.Send(Message.Of(Say.Submit, w =>
+            {
+                w.Write(1);
+                w.Write(0L);
+                w.Write(1);
+                w.Write((byte)kind);
+                w.WriteData(data);
+            }));
+            while (true)
+            {
+                var m = await _line.Read().WaitAsync(TimeSpan.FromSeconds(10)) ?? throw new IOException("The line is broken.");
+                if (m.Kind == Say.Done) return null;
+                if (m.Kind != Say.No) continue;
+                using var r = m.Open();
+                return r.ReadString();
+            }
+        }
+
+        public void Dispose() => _line.Dispose();
+    }
+
+    /// <summary>
+    /// What a step is, the session says, and not whoever hands it in. With a password every step is sealed, and without one none
+    /// is: else the others could not read it, or anybody could. Another password comes its own way, where it is looked at who may give one.
+    /// </summary>
+    [Theory]
+    [InlineData(null, (byte)EntryKind.Sealed)] [InlineData(null, (byte)EntryKind.Lock)] [InlineData(null, (byte)9)]
+    [InlineData(Password, (byte)EntryKind.Step)] [InlineData(Password, (byte)EntryKind.Lock)]
+    public async Task A_step_of_another_kind_is_not_taken(string? password, byte kind)
+    {
+        using var server = Serve();
+        var a = Begin(model: Project(password));
+        using var odd = new Odd(_store, password != null);
+        // As a step of its own kind it would give the project another password.
+        var data = (EntryKind)kind == EntryKind.Lock ? Message.Of(Say.Lock, w => { w.WriteOptional(SessionSeal.NewSalt()); w.WriteOptional("stolen"); }).Data : new Batch(Mark, []).ToBytes();
+        Assert.Contains("no step", await odd.Submit((EntryKind)kind, data) ?? "The session has taken it.");
+        // Nothing of it is kept, and the others go on as before.
+        a.Device(0).Name = "After it";
+        Assert.True(a.Client.Arrive());
+        Assert.Equal((true, password, "Anna"), (a.Client.IsOpen, a.File.Password, string.Join(" ", a.Client.Steps.Select(s => s.By))));
+        Assert.Empty(Files(Mark));
+        Assert.Empty(Files("stolen"));
+        Same(a, Attach("Boris", password));
+    }
+
     /// <summary>An older version of the program did not seal anything. The first who knows the password does it.</summary>
     [Fact]
     public void An_older_log_is_sealed()

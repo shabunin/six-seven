@@ -437,6 +437,11 @@ public sealed partial class SessionServer : IDisposable
         if (_hold != null) { g.Line.Send(Message.Of(Say.Wait, w => w.Write("Somebody decides on the draft just now."))); return; }
         // Only what was done to the project as it is now fits to it.
         if (known != book.Count) { Late(g, turn, book); return; }
+        // What a step is, the session says, and not whoever hands it in. With a password every step is sealed, and without
+        // one none is: else the others could not read it, or anybody could. Another password comes its own way, where it is
+        // looked at who may give one. Only one that knows the project as it is now knows which of the two it is.
+        var kind = book.Note.Salt == null ? EntryKind.Step : EntryKind.Sealed;
+        if (Array.Exists(all, e => e.Kind != kind)) { No(g, $"The session {Name} takes no step of this kind."); return; }
         _store.Writing?.Invoke();
         book.Add(all);
         g.Lates = 0;
