@@ -95,6 +95,8 @@ public sealed record LoadPart(string Name, byte? Object, byte Property, uint Add
     /// <summary>The kind of the object, where its place has to be looked up in the device.</summary>
     public ushort? Kind { get; init; }
     public int Occurrence { get; init; } = 1;
+    /// <summary>What the load state machine of the object says. When it does not say that the object is loaded, the rest of it means nothing.</summary>
+    public bool IsState { get; init; }
     /// <summary>For the IP settings, which are read in their own way.</summary>
     public IpSetting? Setting { get; init; }
     /// <summary>The machines have these places in every system; a fifth one is for a second program.</summary>
@@ -365,7 +367,11 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
 
     // ------------------------------------------------------------ the load state machines
 
+    /// <summary>The state in which an object is used.</summary>
+    public const byte Loaded = 1;
     private static readonly string[] Names = ["unloaded", "loaded", "loading", "in error", "unloading", "being completed"];
+    /// <summary>What a load state machine says, in words.</summary>
+    public static string NameOf(byte state) => state < Names.Length ? Names[state] : $"{state}";
 
     private async Task Tell(MachineStep s, CancellationToken cancel)
     {
@@ -395,7 +401,7 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
             await Task.Delay(pause, cancel);
             state = await State();
         }
-        if (state != wanted) throw new BusException($"{Who} does not do it: {s.Name} should be {Names[wanted]} now, and is {(state < Names.Length ? Names[state] : $"{state}")}.");
+        if (state != wanted) throw new BusException($"{Who} does not do it: {s.Name} should be {NameOf(wanted)} now, and is {NameOf(state)}.");
 
         async Task<byte> State() => options.IsMemoryMapped ? (await device.Memory(States + s.Machine - 1, 1, null, cancel))[0] : (await device.Property(s.Machine, StateControl, 1, 1, null, cancel))[0];
     }
@@ -408,6 +414,7 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
         await Connect(cancel);
         var all = new List<LoadDifference>();
         long done = 0, size = parts.Sum(p => (long)p.Data.Length);
+        var unloaded = new HashSet<byte>();
         foreach (var part in parts)
         {
             var (p, before) = (part, done);
@@ -421,8 +428,16 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
                     continue;
                 }
                 if (p.Kind is { } kind) p = p with { Object = await Place(kind, p.Occurrence, cancel) };
+                if (p.IsState)
+                {
+                    // One that does not tell it is not judged by it.
+                    if (await device.TryProperty(p.Object!.Value, StateControl, 1, 1, cancel) is [not Loaded and var now, ..] && unloaded.Add(p.Object.Value)) all.Add(new(p, [now], null));
+                    done += p.Data.Length;
+                    continue;
+                }
+                if (p.Object is { } o && unloaded.Contains(o)) { done += p.Data.Length; continue; }
                 // Reading begins with opening it, and that alone would make an unloaded one a loaded one.
-                if (p.IsRouterFilter && await FilterState(options.FilterObject ?? 1, cancel) is { } state and not 1) throw new RefusedException($"{Who} has no filter table: it is {(state < Names.Length ? Names[state] : $"{state}")}.");
+                if (p.IsRouterFilter && await FilterState(options.FilterObject ?? 1, cancel) is { } state and not Loaded) throw new RefusedException($"{Who} has no filter table: it is {NameOf(state)}.");
                 var got = p.IsRouterFilter ? await device.RouterMemory(true, (ushort)p.Address, p.Data.Length, new Part(n => progress?.Report(new(before + (long)p.Data.Length * n / 100, size, $"Read {p.Name}"))), cancel)
                     : p.Property != 0 ? await device.Property(p.Object!.Value, p.Property, 1, 1, null, cancel)
                     : await device.Memory((p.Object is { } i ? await Room(i, cancel) : 0) + p.Address, p.Data.Length, new Part(n => progress?.Report(new(before + (long)p.Data.Length * n / 100, size, $"Read {p.Name}"))), cancel);

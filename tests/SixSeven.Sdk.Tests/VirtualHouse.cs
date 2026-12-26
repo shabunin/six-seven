@@ -81,8 +81,9 @@ internal sealed class VirtualHouse
             var who = $"{(string?)d.Attribute("Id")} at {KnxAddress.Individual(job.Address)} with {Marks(d)}";
             if (Bus.Devices.Find(v => v.Address == job.Address) is not { } device) { wrong.Add($"{who}: nobody is there"); continue; }
             await job.Run(Link, cancel: Cancel);
-            var parts = job.Differences.Select(x => DownloadPlan.PartOf(x.Part)).ToHashSet();
-            for (byte i = 1; i <= 4; i++) if (!Runs(device, i)) parts.Add(i == 4 ? DeviceParts.Parameters : DeviceParts.Groups);
+            // What was stopped halfway does not run. The usual download sees that, and loads all of the program then.
+            var parts = job.Differences.Select(x => x.Part is { IsState: true, Object: 4 } ? DeviceParts.Parameters : DownloadPlan.PartOf(x.Part)).ToHashSet();
+            for (byte i = 1; i <= 4; i++) if (!Runs(device, i)) Assert.Contains(job.Differences, x => x.Part.IsState && x.Part.Object == i);
             if (Marks(d).Contains('-', StringComparison.Ordinal))
                 parts.ExceptWith(new DeviceJob(file, d, DeviceTask.Partial).Plan!.Kind switch
                 {

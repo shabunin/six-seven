@@ -35,6 +35,8 @@ An AI agent can load devices too, when [its level](sessions.md#what-an-agent-may
 
 Under the list are the differences of the chosen device: the object or the parameter, the value in the project and the value in the device. The list can be printed.
 
+A device of System B also tells of each part whether it is loaded. A part that is not does not work, even if all of its memory is right: a download may have stopped just before its end. So that is a difference too, and the rest of this part is not compared then.
+
 **Program State** shows where the marks in the project are wrong: `+Par` for a part that the device has and the project does not know of, `-Grp` for a part that is loaded by the mark only. **Update Programming State** puts these marks right. This writes nothing to the device, and cannot be undone, like all marks of what is loaded. If a device was loaded or changed in the project since then, its result is too old, and it has to be compared again.
 
 ### What protects from mistakes

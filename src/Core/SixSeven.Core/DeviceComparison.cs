@@ -98,7 +98,7 @@ internal sealed class DeviceDifferences(KnxProject file, DownloadPlan plan, IRea
     public IReadOnlyList<DeviceFinding> Findings()
     {
         var found = new List<DeviceFinding>();
-        foreach (var d in all.Where(d => DownloadPlan.PartOf(d.Part) == DeviceParts.Program)) found.Add(new(DeviceParts.Program, d.Part.Data.Length == 5 ? "Application program" : Name(d), d.Error != null ? "" : Program(d.Part.Data), d.Error ?? Program(d.Got)));
+        foreach (var d in all.Where(d => DownloadPlan.PartOf(d.Part) == DeviceParts.Program)) found.Add(d.Part.IsState ? State(d, DeviceParts.Program, "Application program") : new(DeviceParts.Program, d.Part.Data.Length == 5 ? "Application program" : Name(d), d.Error != null ? "" : Program(d.Part.Data), d.Error ?? Program(d.Got)));
         // Where the program is another one, its memory means something else.
         foreach (var d in found.Count > 0 ? [] : all.Where(d => DownloadPlan.PartOf(d.Part) is DeviceParts.Parameters or DeviceParts.Settings))
         {
@@ -119,13 +119,17 @@ internal sealed class DeviceDifferences(KnxProject file, DownloadPlan plan, IRea
         return string.Join(' ', list.Take(8).Select(i => i < from.Length ? $"{from[i]:X2}" : "–")) + (list.Count > 8 ? " …" : "");
     }
 
+    private static string Title(LoadPart p) => $"{char.ToUpperInvariant(p.Name[0])}{p.Name[1..]}";
+
     private static string Name(LoadDifference d)
     {
         var places = d.Places.ToList();
-        return $"{char.ToUpperInvariant(d.Part.Name[0])}{d.Part.Name[1..]}{(d.Error == null && places.Count > 0 ? $": {(places.Count == 1 ? "byte" : $"{places.Count} bytes from")} {d.Part.Address + places[0]}" : "")}";
+        return $"{Title(d.Part)}{(d.Error == null && places.Count > 0 ? $": {(places.Count == 1 ? "byte" : $"{places.Count} bytes from")} {d.Part.Address + places[0]}" : "")}";
     }
 
     private static DeviceFinding Bytes(LoadDifference d, DeviceParts part) => new(part, Name(d), d.Error == null ? Some(d.Part.Data, d.Places) : "", d.Error ?? Some(d.Got, d.Places));
+
+    private static DeviceFinding State(LoadDifference d, DeviceParts part, string name) => new(part, name, Loader.NameOf(d.Part.Data[0]), Loader.NameOf(d.Got[0]));
 
     // ------------------------------------------------------------ group objects
 
@@ -159,7 +163,7 @@ internal sealed class DeviceDifferences(KnxProject file, DownloadPlan plan, IRea
             if (wanted.Priority != got.Priority) yield return new(DeviceParts.Groups, "Priority", Priority(wanted.Priority), Priority(got.Priority), n);
         }
         // When the device does not give its tables as such, the bytes have to do.
-        foreach (var d in raw) if (d.Error == null && DownloadPlan.IsFilter(d.Part)) yield return Filter(d); else if (d.Error != null || groups == null && !(isFlags && d.Part.Object == 3)) yield return Bytes(d, DeviceParts.Groups);
+        foreach (var d in raw) if (d.Part.IsState) yield return State(d, DeviceParts.Groups, Title(d.Part)); else if (d.Error == null && DownloadPlan.IsFilter(d.Part)) yield return Filter(d); else if (d.Error != null || groups == null && !(isFlags && d.Part.Object == 3)) yield return Bytes(d, DeviceParts.Groups);
     }
 
     /// <summary>What a coupler lets through that it should not, and the other way round.</summary>

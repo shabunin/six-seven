@@ -214,7 +214,7 @@ public sealed class DeviceJob
                 Differences = await new Loader(device, _plan!.Options).Compare(_plan.Parts, progress, cancel);
             }
             _isCompared = true;
-            if (Differences.Any(d => d.Error == null && !DownloadPlan.IsFilter(d.Part) && DownloadPlan.PartOf(d.Part) == DeviceParts.Groups))
+            if (Differences.Any(d => d is { Error: null, Part.IsState: false } && !DownloadPlan.IsFilter(d.Part) && DownloadPlan.PartOf(d.Part) == DeviceParts.Groups))
                 try
                 {
                     progress?.Report(new(0, 0, "Read the group addresses"));
@@ -234,7 +234,8 @@ public sealed class DeviceJob
             throw;
         }
         var error = Differences.FirstOrDefault(d => d.Error != null)?.Error;
-        return Differences.Count == 0 ? "It has what the project has" : error ?? $"{Differences.Sum(d => d.Places.Count())} bytes are different: {string.Join(", ", Differences.Select(d => d.Part.Name).Distinct())}";
+        var unloaded = Differences.Where(d => d.Part.IsState).Select(d => d.Part.Name).ToList();
+        return Differences.Count == 0 ? "It has what the project has" : error ?? (unloaded.Count > 0 ? $"Not loaded: {string.Join(", ", unloaded)}" : $"{Differences.Sum(d => d.Places.Count())} bytes are different: {string.Join(", ", Differences.Select(d => d.Part.Name).Distinct())}");
     }
 
     /// <summary>What has come out, in words. It is made where the project may be read.</summary>

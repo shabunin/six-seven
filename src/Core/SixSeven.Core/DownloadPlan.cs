@@ -621,8 +621,15 @@ public sealed class DownloadPlan
         }
         else if (Image.Model == "SystemB")
         {
-            for (byte i = 1; i <= 3; i++) if (Kind != DownloadKind.Parameters) yield return new(Tables[i], i, 0, 0, Image.Table(i));
+            // What was not completed does not run, even if all of its memory is right.
+            static LoadPart State(string name, byte index) => new(name, index, 5, 0, [Loader.Loaded]) { IsState = true };
+            for (byte i = 1; i <= 3 && Kind != DownloadKind.Parameters; i++)
+            {
+                yield return State(Tables[i], i);
+                yield return new(Tables[i], i, 0, 0, Image.Table(i));
+            }
             if (Kind == DownloadKind.Groups) yield break;
+            yield return State("the program", 4);
             foreach (var p in Image.Parts.Where(p => p.IsRelative))
                 // The code of a program is long, and the version tells enough of it.
                 foreach (var r in Ranges(p, 0, uint.MaxValue, false)) yield return new("the parameters", p.Machine, 0, r.Address, r.Data);
