@@ -78,7 +78,7 @@ public sealed class UsbLink : ConfirmingLink
         if (await Feature(3, cancel) is [0, ..]) throw new BusException($"{Name} has no connection to the bus.") { IsNoBus = true };
         if (_emi == Emi2)
         {
-            if (isBusMonitor) throw new BusException($"{Name} does not support cEMI bus monitor mode (EMI2 only).") { IsNoBus = true };
+            if (isBusMonitor) throw new BusException($"{Name} has no bus monitor that this program can use: it knows EMI2 only.") { IsNoBus = true };
             await Write(Tunnel, Emi2, [0xA9, 0, 0x18, 0x34, 0x56, 0x78, 0x0A], cancel);
             if (await Ask(Tunnel, Emi2, [Identify], (p, _, b) => p == Tunnel && b is [Identified, _, _, ..], 1000, cancel) is { } own) Address = BinaryPrimitives.ReadUInt16BigEndian(own.AsSpan(1));
             return;
@@ -91,16 +91,19 @@ public sealed class UsbLink : ConfirmingLink
         if (await Property(0, 70, cancel) is { Length: 2 or 6 } domain) DomainAddress = domain;
         // Set cEMI server communication mode (Object 8, PID 52): 0 = Data Link Layer, 1 = Busmonitor.
         var wantedMode = (byte)(isBusMonitor ? 1 : 0);
+        var isSet = true;
         if (await Property(8, 52, cancel) is [var currentMode, ..] && currentMode != wantedMode)
         {
             _modeBefore = currentMode;
-            await SetMode(wantedMode, cancel);
+            isSet = await SetMode(wantedMode, cancel) != null;
         }
         else if (isBusMonitor)
         {
             _modeBefore = 0;
-            await SetMode(1, cancel);
+            isSet = await SetMode(1, cancel) != null;
         }
+        // It would go on in silence, and look like a bus where nothing happens.
+        if (isBusMonitor && !isSet) throw new BusException($"{Name} has no bus monitor.") { IsNoBus = true };
         IsBusMonitor = isBusMonitor;
     }
 

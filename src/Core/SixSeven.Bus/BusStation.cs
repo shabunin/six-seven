@@ -56,7 +56,7 @@ public sealed record BusWay(BusKind Kind, string Name)
     public async Task<BusLink> Connect(CancellationToken cancel = default) => Kind switch
     {
         BusKind.Tunnel => await TunnelLink.Open(new(Host, Port) { IsTcp = IsTcp || !string.IsNullOrEmpty(Password), User = User, Password = Password, Code = Code, Tunnel = Address, MaxApdu = MaxApdu, Name = Name, IsBusMonitor = IsBusMonitor }, cancel),
-        BusKind.Routing => IsBusMonitor ? throw new BusException("Bus monitor mode is only available over USB or IP tunnelling.") { IsNoBus = true } : await Route(cancel),
+        BusKind.Routing => IsBusMonitor ? throw new BusException("Routers have no bus monitor. An interface at USB or with tunnels may have one.") { IsNoBus = true } : await Route(cancel),
         _ => await UsbLink.Open(UsbInterface.All().FirstOrDefault(u => u.Path == Path) ?? UsbInterface.All().FirstOrDefault(u => u.Name == Model) ?? throw new BusException($"{Name} is not plugged in.") { IsNoBus = true }, IsBusMonitor, cancel),
     };
 
@@ -248,6 +248,8 @@ public sealed class BusStation : BusMemory, IBusStation, IAsyncDisposable
     private BusLink? _link;
     private Seat? _seat;
     private CancellationTokenSource? _over;
+    // What was opened last, with its password. Nobody outside gets to see that.
+    private BusWay? _open;
     private Task _working = Task.CompletedTask;
     private long _number;
 
@@ -265,10 +267,17 @@ public sealed class BusStation : BusMemory, IBusStation, IAsyncDisposable
     // ------------------------------------------------------------ the connection
 
     public void Open(BusWay way) => Open(way, Who);
+    /// <summary>
+    /// Opens a connection in the place of the one before. When it is the same one in another way, such as for the bus monitor, it needs
+    /// no password: whoever asks for that has only seen the connection, and cannot know it.
+    /// </summary>
     public void Open(BusWay way, string? by)
     {
         lock (_gate)
         {
+            if (way is { WasSecure: true, IsSecure: false } && _open is { IsSecure: true } now && now.User == way.User && now.IsLike(way))
+                way = way with { Password = now.Password, Code = now.Code, BackboneKey = now.BackboneKey };
+            _open = way;
             var before = Stop();
             var over = _over = new();
             Set(new(BusState.Connecting, way.WithoutSecrets(), By: by));
@@ -281,6 +290,7 @@ public sealed class BusStation : BusMemory, IBusStation, IAsyncDisposable
     {
         lock (_gate)
         {
+            _open = null;
             if (_over == null) return;
             _working = Stop();
             Set(new(BusState.Off, Info.Way, By: by));

@@ -208,7 +208,7 @@ public sealed class TunnelLink : ConfirmingLink
                 {
                     // A secure interface answers so to a tunnel without a password.
                     0x22 when string.IsNullOrEmpty(o.Password) => "The interface has no open tunnels: if it is a secure one, it wants a password.",
-                    0x22 or 0x23 or 0x29 => "The interface has no tunnels of this kind.",
+                    0x22 or 0x23 or 0x29 => o.IsBusMonitor ? "The interface has no bus monitor." : "The interface has no tunnels of this kind.",
                     0x24 => "All tunnels of the interface are in use.",
                     0x25 or 0x2E => "The tunnel is in use.",
                     0x28 => "The interface wants a password for its tunnels.",

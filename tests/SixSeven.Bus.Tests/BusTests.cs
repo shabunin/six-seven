@@ -431,6 +431,54 @@ public class BusTests
         await GoesOnAfter(new(BusKind.Tunnel, "Rude") { Host = "127.0.0.1", Port = rude.Port, IsTcp = true });
     }
 
+    /// <summary>Nobody is told the password of a connection that is open. All the same it can become a bus monitor, and be as before again.</summary>
+    [Fact]
+    public async Task A_connection_is_opened_in_another_way_without_its_password()
+    {
+        var (bus, _) = House();
+        using var at = new VirtualInterface(bus, "secret");
+        await using var station = new BusStation();
+        station.Open(new(BusKind.Tunnel, "Attic") { Host = "127.0.0.1", Port = at.TcpPort, Password = "secret" });
+        Assert.True(await Soon(() => station.Info.IsOn), $"{station.Info}");
+        var way = station.Info.Way!;
+        Assert.Equal((null, true, 0x02), (way.Password, way.WasSecure, at.Layer));
+
+        station.Open(way with { IsBusMonitor = true });
+        Assert.True(await Soon(() => station.Info is { IsOn: true, IsBusMonitor: true }), $"{station.Info}");
+        Assert.Equal((null, 0x80), (station.Info.Way!.Password, at.Layer));
+        // It is there after a failure too, or nobody could go back.
+        at.HasBusMonitor = false;
+        station.Open(way with { IsBusMonitor = true });
+        Assert.True(await Soon(() => station.Info.State == BusState.Off), $"{station.Info}");
+        station.Open(way);
+        Assert.True(await Soon(() => station.Info is { IsOn: true, IsBusMonitor: false }), $"{station.Info}");
+
+        // It is not for another tunnel, and whoever has disconnected has to know it for the next time.
+        station.Open(way with { User = 3 });
+        Assert.True(await Soon(() => station.Info.State == BusState.Off), $"{station.Info}");
+        station.Open(new(BusKind.Tunnel, "Attic") { Host = "127.0.0.1", Port = at.TcpPort, Password = "secret" });
+        Assert.True(await Soon(() => station.Info.IsOn), $"{station.Info}");
+        station.Close();
+        station.Open(way);
+        Assert.True(await Soon(() => station.Info.State == BusState.Off), $"{station.Info}");
+    }
+
+    /// <summary>The number of an error tells nobody that it is the interface that cannot do this.</summary>
+    [Fact]
+    public async Task An_interface_without_a_bus_monitor_says_so()
+    {
+        var (bus, _) = House();
+        using var at = new VirtualInterface(bus) { HasBusMonitor = false };
+        var e = await Assert.ThrowsAsync<BusException>(() => TunnelLink.Open(new("127.0.0.1", at.Port) { IsBusMonitor = true }, Cancel));
+        Assert.Equal("The interface has no bus monitor.", e.Message);
+        var reports = new FakeReports(bus, isOld: false) { HasBusMonitor = false };
+        await using var link = new UsbLink(reports) { Name = "USB" };
+        Assert.Equal("USB has no bus monitor.", (await Assert.ThrowsAsync<BusException>(() => link.Begin(isBusMonitor: true, Cancel))).Message);
+        var old = new FakeReports(bus, isOld: true);
+        await using var other = new UsbLink(old) { Name = "USB" };
+        Assert.Equal("USB has no bus monitor that this program can use: it knows EMI2 only.", (await Assert.ThrowsAsync<BusException>(() => other.Begin(isBusMonitor: true, Cancel))).Message);
+    }
+
     /// <summary>The examples of AN159 and of RFC 7748.</summary>
     [Fact]
     public void The_cryptography_is_the_one_of_the_standard()
@@ -472,6 +520,7 @@ public class BusTests
         private readonly System.Threading.Channels.Channel<byte[]> _back = System.Threading.Channels.Channel.CreateUnbounded<byte[]>();
         private readonly UsbLink.Joiner _joiner = new();
         public List<string> Said { get; } = [];
+        public bool HasBusMonitor { get; init; } = true;
         private void Say(byte protocol, byte service, byte[] body) { foreach (var r in UsbLink.Split(protocol, service, body)) _back.Writer.TryWrite(r); }
 
         public void Inject(byte protocol, byte service, byte[] body) => Say(protocol, service, body);
@@ -489,6 +538,8 @@ public class BusTests
                 case (0x0F, 1, [3]): Say(0x0F, 2, [3, 1]); break;
                 case (1, 2, [0xA7]): Say(1, 2, [0xA8, 0x11, 0xFA, 1, 2, 3, 4, 5, 6]); break;
                 case (1, 3, [0xFC, 0, 8, 1, 52, ..]): Say(1, 3, [0xFB, 0, 8, 1, 52, 0x10, 1, 1]); break;
+                // Nothing is written, and the last byte tells why.
+                case (1, 3, [0xF6, 0, 8, 1, 52, _, _, 1]) when !HasBusMonitor: Say(1, 3, [0xF5, 0, 8, 1, 52, 0, 1, 6]); break;
                 case (1, 3, [0xF6, 0, var objType, 1, var pid, ..]): Say(1, 3, [0xF5, 0, objType, 1, pid, 0x10, 1]); break;
                 case (1, 3, [0xFC, 0, 0, 1, var id, ..]): Say(1, 3, [0xFB, 0, 0, 1, id, 0x10, 1, .. id switch { 11 => new byte[] { 0x00, 0xFA, 1, 2, 3, 4 }, 12 => [0x00, 0xFA], 57 => [0x11], 58 => [0xFA], _ => [0, 55] }]); break;
                 case (1, _, [0x11, ..]):

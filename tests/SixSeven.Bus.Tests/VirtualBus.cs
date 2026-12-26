@@ -429,6 +429,10 @@ internal sealed class VirtualInterface : IDisposable
     public int RefuseStates { get; set; }
     public int StatesAsked { get; private set; }
     public bool IsClosed { get; private set; }
+    /// <summary>Whether it can pass on the frames as they are on the line.</summary>
+    public bool HasBusMonitor { get; set; } = true;
+    /// <summary>What was asked for with the last connection: 0x02 for telegrams, 0x80 for the frames.</summary>
+    public byte Layer { get; private set; }
 
     public VirtualInterface(VirtualBus bus, string? password = null)
     {
@@ -496,6 +500,8 @@ internal sealed class VirtualInterface : IDisposable
                     else await Take(inner, secure, true);
                 }
                 else if (_password == null) await Take(p, plain, true);
+                // A secure one has no tunnels for those who come without a password, and says so.
+                else if (p.Service == IpService.ConnectRequest) await plain(Packet.Make(IpService.ConnectResponse, [0, 0x22]));
             }
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException) { }
@@ -508,6 +514,9 @@ internal sealed class VirtualInterface : IDisposable
         switch (p.Service)
         {
             case IpService.ConnectRequest:
+                // It stands behind the two addresses of who asks.
+                Layer = b[18];
+                if (Layer == 0x80 && !HasBusMonitor) { await back(Packet.Make(IpService.ConnectResponse, [0, 0x29])); break; }
                 (_client, _out) = (back, 0);
                 await back(Packet.Make(IpService.ConnectResponse, [9, 0], Packet.Endpoint(isTcp), [4, 4, 0x11, 0xFA]));
                 break;
