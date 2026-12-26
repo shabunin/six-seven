@@ -196,8 +196,9 @@ internal sealed class SecureWire : Wire
                 if (await wire.Read(over.Token) is not { } p) throw new BusException("The interface has closed the connection: it may have no secure tunnels.") { IsNoBus = true };
                 if (p.Service == IpService.SessionResponse) { answer = p.Body; break; }
             }
-            var session = BinaryPrimitives.ReadUInt16BigEndian(answer);
-            if (session == 0 || answer.Length < 50) throw new BusException("The interface has no free secure session.") { IsNoBus = true };
+            // An answer that is too short has no session either.
+            var session = answer.Length < 50 ? (ushort)0 : BinaryPrimitives.ReadUInt16BigEndian(answer);
+            if (session == 0) throw new BusException("The interface has no free secure session.") { IsNoBus = true };
             var other = answer[2..34];
             var both = shown.Zip(other, (a, b) => (byte)(a ^ b)).ToArray();
             if (code != null && !CryptographicOperations.FixedTimeEquals(answer.AsSpan(34, 16), IpSecure.Prove(IpSecure.DeviceKey(code), [6, 0x10, 9, 0x52, 0, 0x38, answer[0], answer[1], .. both])))
@@ -213,6 +214,8 @@ internal sealed class SecureWire : Wire
                 }
         }
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new BusException("The interface does not answer: it may have no secure tunnels.") { IsNoBus = true }; }
+        // Over TCP it is the stream that tells of the network.
+        catch (IOException e) when (e is not BusException) { throw new BusException($"The interface has closed the connection: {(e.InnerException ?? e).Message}", e) { IsNoBus = true }; }
     }
 
     private byte[] About(int length)

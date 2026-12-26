@@ -201,6 +201,8 @@ public sealed class TunnelLink : ConfirmingLink
             }
             catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new BusException($"{at} does not answer.") { IsNoBus = true }; }
             catch (SocketException e) { throw new BusException($"{at} cannot be reached: {e.Message}", e) { IsNoBus = true }; }
+            // Over TCP it is the stream that tells of the network.
+            catch (IOException e) when (e is not BusException) { throw new BusException($"{at} has closed the connection: {(e.InnerException ?? e).Message}", e) { IsNoBus = true }; }
             if (b[1] != 0 || b.Length < 14)
                 throw new BusException(b[1] switch
                 {

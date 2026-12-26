@@ -318,8 +318,9 @@ public sealed class BusStation : BusMemory, IBusStation, IAsyncDisposable
         {
             BusLink link;
             try { link = await way.Connect(over); }
-            catch (OperationCanceledException) { return; }
-            catch (Exception e) when (e is BusException or FormatException or System.Net.Sockets.SocketException)
+            catch (OperationCanceledException) when (over.IsCancellationRequested) { return; }
+            // Whatever it is, this connection has failed. That is told, and the next one can still be tried.
+            catch (Exception e) when (e is not OutOfMemoryException)
             {
                 lock (_gate)
                 {
@@ -354,7 +355,9 @@ public sealed class BusStation : BusMemory, IBusStation, IAsyncDisposable
                 (_link, _seat) = (null, null);
                 if (!over.IsCancellationRequested) Set(new(BusState.Lost, way.WithoutSecrets(), Error: why?.Message, By: by, IsBusMonitor: link.IsBusMonitor));
             }
-            await link.DisposeAsync();
+            // An interface that cannot be let go of properly is gone all the same.
+            try { await link.DisposeAsync(); }
+            catch (Exception e) when (e is not OutOfMemoryException) { System.Diagnostics.Trace.WriteLine(e); }
             if (why != null) try { await Task.Delay(TimeSpan.FromSeconds(1), over); } catch (OperationCanceledException) { }
         }
     }

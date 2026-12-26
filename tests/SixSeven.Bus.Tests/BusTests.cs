@@ -330,6 +330,91 @@ public class BusTests
         Assert.Equal([1], (await link.ReadGroup(0x0801, cancel: Cancel))!.Value!);
     }
 
+    /// <summary>Something in the network that takes a connection over TCP, and then does what a test wants.</summary>
+    private sealed class Stranger : IDisposable
+    {
+        private readonly System.Net.Sockets.TcpListener _tcp = new(System.Net.IPAddress.Loopback, 0);
+        public int Port => ((System.Net.IPEndPoint)_tcp.LocalEndpoint).Port;
+
+        public Stranger(Func<System.Net.Sockets.TcpClient, Task> does)
+        {
+            _tcp.Start();
+            _ = Task.Run(async () =>
+            {
+                while (true)
+                {
+                    System.Net.Sockets.TcpClient c;
+                    try { c = await _tcp.AcceptTcpClientAsync(); }
+                    catch (Exception e) when (e is System.Net.Sockets.SocketException or ObjectDisposedException) { return; }
+                    try { await does(c); }
+                    catch (IOException) { }
+                    finally { c.Dispose(); }
+                }
+            });
+        }
+
+        /// <summary>It closes the connection without a word, so the other side is told that it was reset.</summary>
+        public static Stranger Rude() => new(c => { c.LingerState = new(true, 0); return Task.CompletedTask; });
+
+        public void Dispose() => _tcp.Dispose();
+    }
+
+    /// <summary>Over TCP an interface can break the connection in the middle of the first words. That is said as plainly as when nobody is there.</summary>
+    [Theory]
+    [InlineData(null)] [InlineData("secret")]
+    public async Task An_interface_that_hangs_up_at_once_is_told_in_plain_words(string? password)
+    {
+        using var rude = Stranger.Rude();
+        var e = await Assert.ThrowsAsync<BusException>(() => TunnelLink.Open(new("127.0.0.1", rude.Port) { IsTcp = true, Password = password }, Cancel));
+        Assert.True(e.IsNoBus);
+        Assert.Contains("closed the connection", e.Message);
+    }
+
+    /// <summary>The answer that opens a session has a certain length. One that is shorter opens none.</summary>
+    [Fact]
+    public async Task A_session_that_is_answered_too_short_is_refused()
+    {
+        using var odd = new Stranger(async c =>
+        {
+            var s = c.GetStream();
+            var head = new byte[6];
+            await s.ReadExactlyAsync(head, Cancel);
+            await s.ReadExactlyAsync(new byte[System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(head.AsSpan(4)) - 6], Cancel);
+            await s.WriteAsync(Packet.Make(IpService.SessionResponse, [0]), Cancel);
+            // Until the other side has read it and is gone.
+            await s.ReadAtLeastAsync(new byte[1], 1, false, Cancel);
+        });
+        var e = await Assert.ThrowsAsync<BusException>(() => TunnelLink.Open(new("127.0.0.1", odd.Port) { IsTcp = true, Password = "secret" }, Cancel));
+        Assert.Contains("no free secure session", e.Message);
+    }
+
+    // ------------------------------------------------------------ the station
+
+    /// <summary>Whatever goes wrong with one connection, it is told, and the next one is tried as if nothing had been.</summary>
+    private static async Task GoesOnAfter(BusWay odd)
+    {
+        await using var station = new BusStation();
+        station.Open(odd);
+        Assert.True(await Soon(() => station.Info.State == BusState.Off), $"{station.Info}");
+        Assert.False(string.IsNullOrEmpty(station.Info.Error));
+        var (bus, _) = House();
+        using var at = new VirtualInterface(bus);
+        station.Open(new(BusKind.Tunnel, "Lab") { Host = "127.0.0.1", Port = at.Port });
+        Assert.True(await Soon(() => station.Info.IsOn), $"{station.Info}");
+        Assert.Equal([1], (await station.Link!.ReadGroup(0x0801, cancel: Cancel))!.Value!);
+    }
+
+    /// <summary>Nothing can be made of a port that no network has. That is a failure like any other, and not the end of the station.</summary>
+    [Fact]
+    public Task The_station_goes_on_after_a_way_that_nothing_can_be_made_of() => GoesOnAfter(new(BusKind.Tunnel, "Typo") { Host = "127.0.0.1", Port = 70000 });
+
+    [Fact]
+    public async Task The_station_goes_on_after_an_interface_that_hangs_up()
+    {
+        using var rude = Stranger.Rude();
+        await GoesOnAfter(new(BusKind.Tunnel, "Rude") { Host = "127.0.0.1", Port = rude.Port, IsTcp = true });
+    }
+
     /// <summary>The examples of AN159 and of RFC 7748.</summary>
     [Fact]
     public void The_cryptography_is_the_one_of_the_standard()
