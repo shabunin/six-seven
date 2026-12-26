@@ -661,11 +661,11 @@ Select one or more rows and use **Read device info** for more, such as the order
 | Bus Activity | Shows the state of the interface, how much it sent and received, and records what this program itself says on the bus |
 | Group Values | Shows the last values and the watchlist |
 | Device Info | Asks a device what it is, by its address and also with its group addresses. What it tells gets an entry of its own below, to read, print, copy or save. It is kept until the project is closed |
-| Programming Mode | Watches for devices in programming mode, in the whole installation or in the line of the interface |
+| Programming Mode | Watches for devices in programming mode until you stop it: in the whole installation, only in the line of the interface, or no further than a line of the project. **Hops** is 6 for a device in the line of the interface, and one less for each coupler between them |
 | Address Check | Asks whether there is a device at an address. Its programming lamp can flash or be switched, so that you can find it in the house |
 | Line Scan | See above |
 
-The three monitors are separate, and each has a list of its own. A small triangle in the list of pages marks those that record now.
+The three monitors are separate, and each has a list of its own. A small triangle in the list of pages marks those that record now. A round arrow marks a page that is still at work.
 
 - The **Group Monitor** and **Bus Activity** record as long as there is a connection. After **Stop** nothing more is recorded until **Start**.
 - The **Bus Monitor** records when you start it. **Start** connects again in the bus monitor mode of the interface. Nothing can be sent or read in that time, and the Group Monitor stands still. **Stop** gives the interface back. While something works with the interface, such as a download, the Bus Monitor does not start. Some interfaces have no bus monitor, and routers never have one.

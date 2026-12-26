@@ -366,17 +366,32 @@ public sealed partial class WindowTests
         Assert.Equal("1.1.2 does not answer: there is no such device on the bus, or it is off.", second.Jobs.Lines[1].State);
     });
 
+    /// <summary>The menu leads to the page that does it, with the line where the user is.</summary>
     [Fact]
     public void Devices_are_looked_for() => WithBus((bus, at) =>
     {
+        _window.Model!.Project.DefaultInstallation.Areas.Of<Area>().Single().Lines.Add("Garden", 1);
+        Settle();
         Select("1.1.1");
+        Menu("Bus", "Find devices…");
+        Settle();
+        var scanner = Diagnosis.Scanner!;
+        Assert.Equal((DiagnosticsView.Scan, "1.1"), (Diagnosis.Page, scanner.Range.Text));
         // What is typed takes the place of what is proposed.
-        InWindow<FormWindow>(() => Menu("Bus", "Find devices…"), w => { Type("1"); Press(0xBE); Type("1"); Assert.Equal("11", Below(w).OfType<TextBox>().First().Text.Replace(".", "", StringComparison.Ordinal)); Below(w).OfType<TextBox>().First().Text = "1.1.1 - 1.1.9"; Press(Enter); });
-        var found = Result(w => w.IsOver);
-        Assert.Equal(["Devices 1.1.1 – 1.1.9", "1.1.1\tSwitch 2-fold\t07B0 (7.B0)", "1.1.2\tTwo channels\t– no answer –", "1.1.7\t– not there –\t07B0 (7.B0)"], LinesOf(found));
-        Assert.Equal("2 devices have answered, 1 of the 2 in the project", found.State);
-        found.Close();
+        Type("1");
+        Assert.Equal("1", scanner.Range.Text);
+        scanner.Range.Text = "1.1.1 - 1.1.9";
+        Press(Enter);
+        Until(() => scanner.Rows.Length == 3 && !scanner.IsBusy, 3000);
+        Assert.Equal(["1.1.1 Mask matched", "1.1.2 No response", "1.1.7 Outside project"], scanner.Rows.Select(r => $"{r.Address} {r.Result}"));
         Assert.Empty(bus.Changes);
+
+        // Another line is proposed when the user is there.
+        Select("1.2  Garden");
+        Menu("Bus", "Find devices…");
+        Settle();
+        Assert.Same(scanner, Diagnosis.Scanner);
+        Assert.Equal("1.2", scanner.Range.Text);
     });
 
     /// <summary>Apps ask the program to do something with a device, and hear how it goes on.</summary>

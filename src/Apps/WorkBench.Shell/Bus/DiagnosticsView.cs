@@ -92,8 +92,12 @@ public sealed class DiagnosticsView : DockPanel
     /// <summary>The page of a monitor is seen.</summary>
     internal bool IsMonitor => ModeOf(Page) != null;
 
-    /// <summary>Marks the monitors that record now. One sees it from any page.</summary>
-    private void ShowRunning() { foreach (var (page, entry) in _entries) entry.Sign = ModeOf(page) is { } mode && Monitors[mode].IsRunning ? Icons.Play : null; }
+    /// <summary>Marks the monitors that record now, and the pages that are at work. One sees it from any page.</summary>
+    private void ShowRunning()
+    {
+        foreach (var (page, entry) in _entries)
+            entry.Sign = ModeOf(page) is { } mode ? Monitors[mode].IsRunning ? Icons.Play : null : _pages.GetValueOrDefault(page) is IWorkingPage { IsBusy: true } ? Icons.Refresh : null;
+    }
     internal LiveDiagnostics? Live => _pages.GetValueOrDefault(Values) as LiveDiagnostics;
     internal CommissioningCenter? Scanner => _pages.GetValueOrDefault(Scan) as CommissioningCenter;
     internal string Page { get; private set; } = "";
@@ -109,8 +113,10 @@ public sealed class DiagnosticsView : DockPanel
     internal Action<BusView> Equip { get; set; } = _ => { };
     internal Func<BusLink?> Link { get; set; } = () => null;
     internal Func<ushort, bool, DeviceReading> ReadDevice { get; set; } = (_, _) => throw new NotSupportedException();
-    /// <summary>Watches for devices in programming mode. The number tells how many couplers the question goes through.</summary>
-    internal Func<byte, BusWork> WatchProgramming { get; set; } = _ => throw new NotSupportedException();
+    /// <summary>Watches for devices in programming mode: in the whole installation, or only as far as the line with this address.</summary>
+    internal Func<ushort?, BusWork> WatchProgramming { get; set; } = _ => throw new NotSupportedException();
+    /// <summary>The lines of the project.</summary>
+    internal Func<IReadOnlyList<LineChoice>> Lines { get; set; } = () => [];
     internal Func<ushort, Lamp, BusWork> CheckDevice { get; set; } = (_, _) => throw new NotSupportedException();
     /// <summary>The device that the user is likely to ask about.</summary>
     internal Func<ushort?> Suggested { get; set; } = () => null;
@@ -126,7 +132,7 @@ public sealed class DiagnosticsView : DockPanel
     internal bool Has(string? page) => page != null && _entries.ContainsKey(page);
 
     /// <summary>The page that needs the bus just now, null when none does.</summary>
-    internal string? Busy => _pages.FirstOrDefault(p => p.Value is DiagnosticPage { IsBusy: true } or CommissioningCenter { IsBusy: true } or LiveDiagnostics { IsBusy: true }).Key
+    internal string? Busy => _pages.FirstOrDefault(p => p.Value is IWorkingPage { IsBusy: true }).Key
         ?? (_monitors.Values.Any(m => m.IsSending) ? GroupMonitor : null);
 
     internal void Show(string page)
@@ -138,11 +144,20 @@ public sealed class DiagnosticsView : DockPanel
             content = Make(page);
             // Without a project it is asked for again the next time.
             if (content is not TextBlock) _pages[page] = content;
+            if (content is IWorkingPage p) p.WorkChanged = ShowRunning;
         }
+        (content as DiagnosticPage)?.Refresh();
         Page = page;
         See(content, _entries[page]);
         if (content is DiagnosticPage { Tag: TextBox { Text.Length: 0 } box } && Suggested() is { } device) box.Text = KnxAddress.Individual(device);
         Changed?.Invoke();
+    }
+
+    /// <summary>Shows a page, and has it begin what it is for.</summary>
+    internal void Begin(string page)
+    {
+        Show(page);
+        Answers?.Begin();
     }
 
     private void See(FrameworkElement content, ToolButton entry)
@@ -225,9 +240,20 @@ public sealed class DiagnosticsView : DockPanel
 
     private DiagnosticPage MakeProgramming()
     {
-        var p = new DiagnosticPage("Programming Mode", "Shows the devices whose programming button is pressed, until it is stopped.", ("Address", .6), ("In the project", 1.6), ("Seen", .7)) { Link = () => Link() };
-        var where = p.Ask("Look in:", new ComboBox { MinWidth = Looks.Grow(190), ItemsSource = new[] { "The whole installation", "The line of the interface" }, SelectedIndex = 0 });
-        p.Offer("Start", Icons.Play, () => WatchProgramming(where.SelectedIndex == 1 ? (byte)0 : (byte)6));
+        var p = new DiagnosticPage("Programming Mode", "Shows the devices whose programming button is pressed, until it is stopped.", ("Address", .6), ("In the project", 1.6), ("Hops", .4), ("Seen", .7)) { Link = () => Link() };
+        var where = p.Ask("Look in:", new ComboBox { MinWidth = Looks.Grow(190) });
+        IReadOnlyList<LineChoice> lines = [];
+        void Fill()
+        {
+            var was = where.SelectedItem;
+            lines = Lines();
+            where.ItemsSource = (string[])["The whole installation", "The line of the interface", .. lines.Select(l => $"Also in line {l.Title}")];
+            where.SelectedItem = was;
+            if (where.SelectedIndex < 0) where.SelectedIndex = 0;
+        }
+        (p.Refresh, p.Tag) = (Fill, where);
+        where.DropDownOpened += (_, _) => Fill();
+        p.Offer("Start", Icons.Play, () => WatchProgramming(where.SelectedIndex switch { 0 => null, 1 => Link()?.Address, var i => lines[i - 2].Address }));
         p.OfferStop();
         return p;
     }
@@ -251,7 +277,7 @@ public sealed class DiagnosticsView : DockPanel
     /// <summary>Lets go of the project: the tools for it are made again with the next one.</summary>
     internal void Clear()
     {
-        foreach (var p in _pages.Values.OfType<DiagnosticPage>()) { p.Cancel(); p.Lines.Clear(); }
+        foreach (var p in _pages.Values.OfType<DiagnosticPage>()) { p.Cancel(); p.Lines.Clear(); p.Refresh(); }
         if (Told != null) Show(DeviceInfo);
         _told.Clear();
         _toldList.Children.Clear();
@@ -261,6 +287,7 @@ public sealed class DiagnosticsView : DockPanel
         _pages.Remove(Values);
         _pages.Remove(Scan);
         if (Page is Values or Scan) Show(GroupMonitor);
+        ShowRunning();
     }
 
     /// <summary>Is not needed any more. What the monitors record goes on.</summary>

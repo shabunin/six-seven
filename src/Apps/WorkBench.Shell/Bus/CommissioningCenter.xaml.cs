@@ -3,6 +3,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Knx.Ets.Sdk.Project;
 using Microsoft.Win32;
 using SixSeven.Bus;
@@ -41,9 +42,17 @@ internal sealed record CommissionRow(Device? Device, ushort? Number, string Name
 }
 
 /// <summary>A line of the project that can be looked through.</summary>
-internal sealed record LineChoice(string Range, string Title);
+/// <param name="Address">That of the coupler above it.</param>
+internal sealed record LineChoice(ushort Address, string Title)
+{
+    public string Range => TextOf(Address);
+    /// <summary>The line that an address is in, as one writes it.</summary>
+    internal static string TextOf(ushort address) => $"{address >> 12}.{address >> 8 & 15}";
+    internal static LineChoice Of(Line l) { var a = (ushort)(l.Area.Address << 12 | l.Address << 8); return new(a, $"{TextOf(a)} {l.Name}".TrimEnd()); }
+    internal static List<LineChoice> AllOf(Installation? site) => site?.Areas.Of<Area>().SelectMany(a => a.Lines.Of<Line>()).Select(Of).OrderBy(l => l.Address).ToList() ?? [];
+}
 
-public partial class CommissioningCenter : UserControl
+public partial class CommissioningCenter : UserControl, IWorkingPage
 {
     internal Action? Connect;
     internal Action<Knx.Ets.Sdk.DomObject>? Visit;
@@ -71,7 +80,10 @@ public partial class CommissioningCenter : UserControl
         Devices.ItemsSource = _shown;
     }
 
-    internal bool IsBusy => _work != null;
+    public bool IsBusy => _work != null;
+    Action? IWorkingPage.WorkChanged { get => _workChanged; set => _workChanged = value; }
+    private Action? _workChanged;
+    private bool _wasBusy;
     private bool Online => _link != null && _bus?.Link == _link && _bus.Info is { CanSend: true };
     private CommissionRow[] Picked => [.. Devices.SelectedItems.Cast<CommissionRow>()];
 
@@ -105,21 +117,27 @@ public partial class CommissioningCenter : UserControl
     {
         var version = model?.Version ?? 0;
         if (_site == site && _version == version) return;
-        var lines = site?.Areas.Of<Area>().SelectMany(a => a.Lines.Of<Line>()).ToList() ?? [];
+        var choices = LineChoice.AllOf(site);
         if (_site != site || _version < 0)
         {
             var line = Workbench.Near<Line>(target) ?? Workbench.Near<Device>(target)?.Line;
-            if (line == null || model == null || Workbench.InstallationOf(line, model) != site) line = lines.FirstOrDefault();
-            Range.Text = line != null ? RangeOf(line) : _local is { } own ? $"{own >> 12}.{own >> 8 & 15}" : "";
+            var isHere = line != null && model != null && Workbench.InstallationOf(line, model) == site;
+            Range.Text = (isHere ? LineChoice.Of(line!) : choices.FirstOrDefault())?.Range ?? (_local is { } own ? LineChoice.TextOf(own) : "");
         }
-        var choices = lines.Select(l => new LineChoice(RangeOf(l), $"{RangeOf(l)} {l.Name}".TrimEnd())).ToList();
         if (Range.ItemsSource is not List<LineChoice> now || !now.SequenceEqual(choices)) Keep(() => Range.ItemsSource = choices);
         (_site, _model, _version) = (site, model, version);
         ResetChecks();
         Rebuild();
     }
 
-    private static string RangeOf(Line l) => $"{l.Area.Address}.{l.Address}";
+    /// <summary>Is ready to look there. What the user types takes its place.</summary>
+    internal void Propose(string range)
+    {
+        if (IsBusy) return;
+        Range.Text = range;
+        // A menu gives the keys back to where they were, and does that only now.
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () => Range.Focus());
+    }
 
     /// <summary>What is written in the box stays, whatever is chosen from its list.</summary>
     private void Keep(Action what)
@@ -138,7 +156,7 @@ public partial class CommissioningCenter : UserControl
         if (_link != station.Link || _bus != station || local != _local)
         {
             (_bus, _link, _local) = (station, station.Link, local);
-            if (Range.Text.Length == 0 && _site == null && local is { } own) Range.Text = $"{own >> 12}.{own >> 8 & 15}";
+            if (Range.Text.Length == 0 && _site == null && local is { } own) Range.Text = LineChoice.TextOf(own);
             ResetChecks();
             Rebuild();
         }
@@ -229,6 +247,9 @@ public partial class CommissioningCenter : UserControl
         Details.Text = selection is [var row] ? string.Join("    /    ", new[] { row.Address, row.Name, row.Result,
             row.Manufacturer, row.Fact("Order number"), row.Fact("Firmware version"), row.Application }.Where(t => t.Length > 0)) :
             $"{Devices.Items.Count} shown    /    {selection.Length} selected    /    Ctrl-click to select multiple devices";
+        if (_wasBusy == busy) return;
+        _wasBusy = busy;
+        _workChanged?.Invoke();
     }
 
     private async void Run(Func<BusLink, CancellationToken, Task<string>> action)

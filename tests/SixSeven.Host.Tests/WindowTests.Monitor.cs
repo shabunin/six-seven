@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using Knx.Ets.Sdk.Project;
 using SixSeven.Bus;
 using SixSeven.Bus.Tests;
 using SixSeven.Core;
@@ -310,11 +311,13 @@ public sealed partial class WindowTests
         page.Cancel();
         Until(() => !page.IsBusy);
         // And so does a window that waits for answers.
-        InWindow<FormWindow>(() => Menu("Bus", "Find devices…"), w => { Below(w).OfType<TextBox>().First().Text = "1.1.2"; Press(Enter); });
-        var search = Application.Current.Windows.OfType<BusWindow>().Single();
-        Assert.Contains("Devices 1.1.2", Answer(true, () => Click(Telegrams.StartButton)));
+        Select("0/0 ");
+        _window.FocusPanel(null);
+        Chord('R', ControlKey, ShiftKey);
+        var values = Application.Current.Windows.OfType<BusWindow>().Single();
+        Assert.Contains("Values from the bus", Answer(true, () => Click(Telegrams.StartButton)));
         Assert.False(_window.Bus.Info.IsBusMonitor);
-        search.Close();
+        values.Close();
         Settle();
         Click("Start");
         Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
@@ -592,7 +595,7 @@ public sealed partial class WindowTests
         for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.Elapsed < TimeSpan.FromSeconds(10) && !programming.State.StartsWith("One device", StringComparison.Ordinal);) { Thread.Sleep(5); Settle(); }
         Assert.StartsWith("One device", programming.State);
         Assert.Single(programming.Lines);
-        Assert.Equal(("1.1.1", "Switch 2-fold"), (programming.Lines[0][0], programming.Lines[0][1]));
+        Assert.Equal(("1.1.1", "Switch 2-fold", "6"), (programming.Lines[0][0], programming.Lines[0][1], programming.Lines[0][2]));
         CaptureDemo(_frame, "diagnostics-programming");
         Click(ButtonOf(programming, "Stop"));
         Until(() => !programming.IsBusy);
@@ -613,6 +616,55 @@ public sealed partial class WindowTests
         Until(() => Telegrams.Lines.Count == seen + 1);
         Assert.NotSame(pages, Diagnosis);
         Assert.Equal(seen, pages.Monitor.Lines.Count);
+    });
+
+    /// <summary>Whoever goes to another page still sees that this one works.</summary>
+    [Fact]
+    public void Devices_in_programming_mode_are_watched_from_the_menu() => WithBus((bus, at) =>
+    {
+        string Marked() => string.Join(", ", Below(Diagnosis).OfType<ToolButton>().Where(b => b.Sign == Icons.Refresh).Select(b => b.Content));
+        byte Hops() { byte Last() => bus.Said.LastOrDefault(t => t.Service == Service.IndividualAddressRead)?.Hops ?? 99; Until(() => Last() != 99); return Last(); }
+        _window.Model!.Project.DefaultInstallation.Areas.Of<Area>().Single().Lines.Add("Garden", 1);
+        Settle();
+        Menu("Bus", "Devices in _programming mode…");
+        Settle();
+        var page = Diagnosis.Answers!;
+        // It has begun already, and looks everywhere.
+        Assert.Equal((DiagnosticsView.Programming, true, "Programming Mode"), (Diagnosis.Page, page.IsBusy, Marked()));
+        Assert.Equal(6, Hops());
+        CaptureDemo(_frame, "programming-mode");
+        GoToPage("Group Monitor");
+        Assert.Equal("Programming Mode", Marked());
+        // Whoever asks for it again gets the same page, which goes on.
+        Menu("Bus", "Devices in _programming mode…");
+        Settle();
+        Assert.Same(page, Diagnosis.Answers);
+        Click(ButtonOf(page, "Stop"));
+        Until(() => !page.IsBusy);
+        Assert.Equal("", Marked());
+
+        // A question need not go through the whole house.
+        var where = (ComboBox)page.Tag;
+        where.IsDropDownOpen = true;
+        Settle();
+        Assert.Equal(["The whole installation", "The line of the interface", "Also in line 1.1 Living", "Also in line 1.2 Garden"], where.Items.Cast<string>());
+        where.IsDropDownOpen = false;
+        foreach (var (at2, hops) in new[] { (1, 0), (3, 2) })
+        {
+            lock (bus.All) bus.All.Clear();
+            where.SelectedIndex = at2;
+            Click(ButtonOf(page, "Start"));
+            Assert.Equal(hops, Hops());
+            Click(ButtonOf(page, "Stop"));
+            Until(() => !page.IsBusy);
+        }
+        // The lines are those of the project, and go with it.
+        Portable.Windows.HiddenHost.Answer = _ => 7;
+        try { Assert.True(_window.CloseProject()); Settle(); }
+        finally { Portable.Windows.HiddenHost.Answer = null; }
+        _window.ShowDiagnostics(DiagnosticsView.Programming);
+        Settle();
+        Assert.Equal(["The whole installation", "The line of the interface"], ((ComboBox)Diagnosis.Answers!.Tag).Items.Cast<string>());
     });
 
     /// <summary>They look at the bus, and not at what is selected: so they are no page beside the parameters.</summary>

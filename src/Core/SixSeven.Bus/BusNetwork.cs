@@ -49,10 +49,24 @@ public static class BusNetwork
 
     /// <summary>The devices whose programming button is pressed. New ones have all the same address: then it is there several times.</summary>
     /// <param name="hops">How many couplers the question may go through: 0 for the line of the interface only.</param>
-    public static async Task<IReadOnlyList<ushort>> Programming(this BusLink link, CancellationToken cancel = default, byte hops = 6)
+    public static async Task<IReadOnlyList<ushort>> Programming(this BusLink link, CancellationToken cancel = default, int hops = 6) => [.. (await link.InProgrammingMode(hops, cancel)).Select(d => d.Address)];
+
+    /// <summary>The same, and with each how many couplers its answer could still have gone through, see <see cref="FoundDevice"/>.</summary>
+    public static async Task<IReadOnlyList<(ushort Address, int Hops)>> InProgrammingMode(this BusLink link, int hops, CancellationToken cancel = default)
     {
         var seen = new HashSet<ushort>();
-        return [.. (await link.AskAll(Telegram.ToAll(Service.IndividualAddressRead, hops: hops), t => t.Service == Service.IndividualAddressResponse, TimeSpan.FromSeconds(3), cancel: cancel)).Where(t => seen.Add(t.Source) || !t.IsRepeated).Select(t => t.Source).Order()];
+        var question = Telegram.ToAll(Service.IndividualAddressRead, hops: (byte)Math.Clamp(hops, 0, 7));
+        return [.. (await link.AskAll(question, t => t.Service == Service.IndividualAddressResponse, TimeSpan.FromSeconds(3), cancel: cancel)).Where(t => seen.Add(t.Source) || !t.IsRepeated).Select(t => (t.Source, (int)t.Hops)).OrderBy(d => d.Source)];
+    }
+
+    /// <summary>How many couplers a telegram goes through from the line of one address to that of another. Lines hang on the main line of their area, and the main lines on the backbone.</summary>
+    public static int CouplersBetween(ushort from, ushort to)
+    {
+        if (from >> 8 == to >> 8) return 0;
+        // The way up to the main line, and from there to the backbone.
+        static (int ToMain, int ToBackbone) Up(ushort a) => ((a >> 8 & 15) != 0 ? 1 : 0, a >> 12 != 0 ? 1 : 0);
+        var (one, two) = (Up(from), Up(to));
+        return one.ToMain + two.ToMain + (from >> 12 == to >> 12 ? 0 : one.ToBackbone + two.ToBackbone);
     }
 
     /// <summary>The address of a device that was never given one, or that has lost it.</summary>

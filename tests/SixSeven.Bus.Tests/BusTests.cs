@@ -202,6 +202,30 @@ public class BusTests
         Assert.Equal([new FoundDevice(0x1105, 0x07B0, Hops: 6), new FoundDevice(0x110A, 0x0012, Hops: 6)], found);
     }
 
+    /// <summary>A question that may go through no coupler asks only the own line. An answer tells through how many it came.</summary>
+    [Fact]
+    public async Task Devices_in_programming_mode_are_looked_for_as_far_as_wanted()
+    {
+        var (main, sub) = (new VirtualBus(), new VirtualBus());
+        _ = new VirtualCoupler(0x0912, 0x1200, main, sub);
+        main.Devices.Add(new VirtualDevice(0x1005) { IsProgramming = true });
+        sub.Devices.Add(new VirtualDevice(0x1207) { IsProgramming = true });
+        await using var link = new VirtualLink(main, address: 0x10FA);
+        Assert.Equal([(ushort)0x1005], await link.Programming(Cancel, hops: 0));
+        Assert.Equal([((ushort)0x1005, 6), ((ushort)0x1207, 5)], await link.InProgrammingMode(BusNetwork.CouplersBetween(link.Address, 0x1200), Cancel));
+        Assert.Equal((6, 5), ((await link.Ping(0x1005, Cancel))!.Hops, (await link.Ping(0x1207, Cancel))!.Hops));
+    }
+
+    /// <summary>Lines hang on the main line of their area, and the main lines on the backbone.</summary>
+    [Theory]
+    [InlineData("1.1.250", "1.1.0", 0)] [InlineData("1.1.250", "1.0.0", 1)] [InlineData("1.0.250", "1.1.0", 1)] [InlineData("1.1.250", "1.2.0", 2)] [InlineData("1.1.250", "0.0.0", 2)]
+    [InlineData("1.1.250", "2.0.0", 3)] [InlineData("1.1.250", "2.1.0", 4)] [InlineData("0.0.250", "2.1.0", 2)] [InlineData("0.1.250", "1.1.0", 3)] [InlineData("0.1.250", "0.0.0", 1)]
+    public void The_couplers_between_two_lines_are_known(string from, string to, int count)
+    {
+        static ushort Of(string text) => KnxAddress.TryIndividual(text, out var a) ? a : throw new FormatException(text);
+        Assert.Equal(count, BusNetwork.CouplersBetween(Of(from), Of(to)));
+    }
+
     // ------------------------------------------------------------ the network
 
     [Theory]

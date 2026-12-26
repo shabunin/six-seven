@@ -19,8 +19,8 @@ SixSeven project.knxproj --bus 192.0.2.10:3681     another port
 | See every frame of the line with its acknowledgement | The page **Bus Monitor** (Ctrl+M). It has the interface for itself until you stop it |
 | Read a value | An address in the line above the list, or select addresses or objects in the project and press Ctrl+Shift+R |
 | Learn about a device | **Device Info** (Ctrl+I) for the devices that are chosen, or **Device info by address…** in the menu **Bus**: mask, manufacturer, serial number, program, state of the tables. It is done in turn with the downloads, and what a device has told is found in the **History** of the [pending operations](workbench.md#the-sidebar). The page **Device Info** reads the group addresses too |
-| Find devices | **Find devices**: a line `1.1`, part of a line `1.1.1 - 1.1.20`, an area `1`. The page **Line Scan** also compares them with the project, see the [Workbench guide](workbench.md#line-scan-and-commissioning) |
-| Who is in programming mode | **Devices in programming mode**, or the page **Programming Mode**, which goes on watching |
+| Find devices | **Find devices…** opens the page **Line Scan** with the line where you are. It takes a line `1.1`, part of a line `1.1.1 - 1.1.20` or an area `1`, and compares what it finds with the project, see the [Workbench guide](workbench.md#line-scan-and-commissioning) |
+| Who is in programming mode | **Devices in programming mode…** opens the page **Programming Mode**, which goes on watching until you stop it |
 | Is somebody at an address, and where is it | The page **Address Check**. The programming lamp of the device can flash |
 | Send telegrams again | **Replay…** in the monitor, for a file or for what was heard. It asks first |
 | Write a value | The address and the value in the line above the list, then **Write** |

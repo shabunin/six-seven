@@ -56,6 +56,7 @@ public sealed partial class ProjectView
         };
         d.Link = () => Bus.Link;
         (d.ReadDevice, d.WatchProgramming, d.CheckDevice) = (DeviceWork, ProgrammingWork, CheckWork);
+        d.Lines = () => LineChoice.AllOf(_site);
         d.Suggested = () => DeviceOf(d.Monitor) ?? ((CurrentDevice ?? Selection.FirstOrDefault() as Device)?.IndividualAddress is { } a ? (ushort)a : null);
         (d.MakeValues, d.MakeScanner, d.Leave) = (MakeValues, MakeScanner, values => Monitors.Received -= values.Observe);
         d.Changed = () => { if (_model != null) ApplyProperties(_inspected); };
@@ -218,8 +219,8 @@ public sealed partial class ProjectView
             _readValue,
             _writeValue,
             new("Device info by _address…", _ => AskFor("Device info", "Read", "Address of the device", DeviceToRead is { } d ? KnxAddress.Individual(d) : "", null, t => DeviceInfo(KnxAddress.TryIndividual(t, out var a) ? a : throw new ValueException($"{t} is no address of a device, like 1.1.5.")))) { Lacks = _ => NoBus },
-            new("_Find devices…", _ => AskFor("Find devices", "Find", "Where", LineToScan, "1.1 for a line, 1.1.1 - 1.1.20 for a part of it, 1 for an area", t => Scan(BusNetwork.Addresses(t) ?? throw new ValueException($"{t} is no line, like 1.1.")))) { Lacks = _ => NoBus, Also = "scan line" },
-            new("Devices in _programming mode…", _ => Programming()) { Lacks = _ => NoBus, Also = "button" },
+            new("_Find devices…", _ => FindDevices()) { Lacks = _ => NoBus, Also = "scan line" },
+            new("Devices in _programming mode…", _ => WatchProgramming()) { Lacks = _ => NoBus, Also = "button" },
         ]));
         Check(BusMenu.Items, Here);
     }
@@ -461,7 +462,7 @@ public sealed partial class ProjectView
     private static ushort? DeviceOf(BusView view) => view.Selected is [{ HasTelegram: true } l] ? l.Telegram.IsOwn ? l.Telegram.IsGroup ? null : l.Telegram.Destination : l.Telegram.Source : null;
     private ushort? DeviceToRead => SeenMonitor is { } view && DeviceOf(view) is { } heard ? heard : (CurrentDevice ?? Selection.FirstOrDefault() as Device)?.IndividualAddress is { } a ? (ushort)a : null;
     /// <summary>The line that is selected, or else the one where the interface is.</summary>
-    private string LineToScan => (Workbench.Near<Line>(Target) ?? Workbench.Near<Device>(Target)?.Line) is { } l ? $"{l.Area.Address}.{l.Address}" : $"{Bus.Info.Address >> 12}.{Bus.Info.Address >> 8 & 15}";
+    private string LineToScan => (Workbench.Near<Line>(Target) ?? Workbench.Near<Device>(Target)?.Line) is { } l ? LineChoice.Of(l).Range : LineChoice.TextOf(Bus.Info.Address);
     private DomObject? ObjectOf(BusLine l) => l.Telegram.IsGroupValue ? Names.Group(l.Telegram.Destination) : Names.Device(l.Telegram.Source) ?? Names.Device(l.Telegram.Destination);
 
     /// <summary>Tells what has become of a group address: below the window, and in the monitor where the user is.</summary>
@@ -585,35 +586,29 @@ public sealed partial class ProjectView
         };
     }
 
-    private sealed class Counted(Action<int> tell) : IProgress<int> { public void Report(int value) => tell(value); }
-
-    private void Scan(IReadOnlyList<ushort> addresses)
+    /// <summary>The page that looks for devices, ready for the line where the user is.</summary>
+    private void FindDevices()
     {
-        var (names, master, own) = (Names, _model?.File.Master, Bus.Info.Address);
-        var known = names.Devices.Intersect(addresses).ToDictionary(a => a, names.NameOfDevice);
-        var where = addresses.Count == 1 ? KnxAddress.Individual(addresses[0]) : $"{KnxAddress.Individual(addresses[0])} – {KnxAddress.Individual(addresses[^1])}";
-        Ask($"Devices {where}", 640, [("Address", 80), ("In the project", 250), ("On the bus", 260)], async (window, link, cancel) =>
-        {
-            var found = await link.Scan(addresses, d => window.Insert(d.Address, KnxAddress.Individual(d.Address), known.GetValueOrDefault(d.Address) ?? "– not there –", d.Mask is { } mask ? DeviceReader.NameOf(master, mask) : d.Error ?? "is there"),
-                new Counted(n => window.Tell($"{n} of {addresses.Count} addresses")), cancel);
-            foreach (var a in known.Keys.Except(found.Select(d => d.Address)).Where(a => a != own)) window.Insert(a, KnxAddress.Individual(a), known[a], "– no answer –");
-            return $"{found.Count} devices have answered{(known.Count > 0 ? $", {known.Keys.Intersect(found.Select(d => d.Address)).Count()} of the {known.Count} in the project" : "")}";
-        });
+        var panel = ShowDiagnostics(DiagnosticsView.Scan);
+        (panel == null ? Diagnosis.Scanner : panel.Scan ?? panel.Diagnostics?.Scanner)?.Propose(LineToScan);
     }
 
-    private void Programming() => Ask("Devices in programming mode", 520, [("Address", 80), ("In the project", 250), ("Seen", 120)], ProgrammingWork(6));
+    /// <summary>The page that watches for devices in programming mode. It begins at once.</summary>
+    private void WatchProgramming() => (ShowDiagnostics(DiagnosticsView.Programming)?.Diagnostics ?? Diagnosis).Begin(DiagnosticsView.Programming);
 
-    private BusWork ProgrammingWork(byte hops)
+    /// <param name="line">The address of a line. The question goes no further than to there. Null for the whole installation.</param>
+    private BusWork ProgrammingWork(ushort? line)
     {
         var names = Names;
         var known = names.Devices.ToDictionary(a => a, names.NameOfDevice);
         return async (window, link, cancel) =>
         {
+            var hops = line is { } to ? BusNetwork.CouplersBetween(link.Address, to) : 6;
             // Until it is stopped, for the buttons are pressed one after the other.
             while (true)
             {
-                var now = await link.Programming(cancel, hops);
-                foreach (var a in now) window.Insert(a, KnxAddress.Individual(a), known.GetValueOrDefault(a) ?? "– not there –", $"{DateTime.Now:T}");
+                var now = await link.InProgrammingMode(hops, cancel);
+                foreach (var d in now) window.Insert(d.Address, KnxAddress.Individual(d.Address), known.GetValueOrDefault(d.Address) ?? "– not there –", $"{d.Hops}", $"{DateTime.Now:T}");
                 window.Tell(now.Count switch { 0 => "No device is in programming mode. Press the button of one.", 1 => "One device is in programming mode", _ => $"{now.Count} devices are in programming mode" });
             }
         };
