@@ -123,3 +123,4 @@ The library is built like tiny-knx-go. Tests run on a virtual bus inside the pro
 
 1. Check Data Secure and Secure Routing on real hardware.
 2. Try line couplers on real hardware (`0912`, `091A`, `2920`), and the IP settings of a router. Try secure routing with the key that we write into it.
+3. Read in the specification how long an interface keeps a secure session that says nothing, and whether something of the session has to be sent for that. While a secure tunnel is silent, we only ask for the state of the connection, every 60 seconds, and send nothing of the session itself. Our gateway and the virtual bus end no session for silence, so it did not show whether a real interface does.
