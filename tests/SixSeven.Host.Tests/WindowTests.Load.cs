@@ -385,7 +385,7 @@ public sealed partial class WindowTests
         Assert.Equal("2 done", list.About.Text);
         Click(list.ClearButton);
         Assert.Empty(_window.Jobs.Lines);
-        Assert.Equal("Nothing is loaded now", list.About.Text);
+        Assert.Equal("Nothing is done with devices now", list.About.Text);
         Click(_window.TablePage);
 
         // The arrow beside it has the whole list, with the keys that other KNX tools have.

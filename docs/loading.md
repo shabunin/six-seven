@@ -18,7 +18,7 @@ Connect to the bus ([bus.md](bus.md)), select a device, a line, a room or severa
 | Restart, Master reset… | Restart, or a master reset after confirmation. Before that it is checked [who the device is](#what-protects-from-mistakes). The reset sends the erase code 2, "Factory Reset" in the KNX specification (Management Procedures, table 4). The device loses its address. What else it loses is up to the device, so the project counts nothing in it as loaded any more, and the next download is a whole one |
 | Unload the program, …and the address | Removes the program, and in the second case the address too: the device gets 15.15.255 |
 
-What is being done and how it ended is seen under **Pending Operations**: in the sidebar, or in a panel with the whole list (**View** → **Pending Operations**). Devices are downloaded one by one, the queue is shared with apps. In a session only one works with devices at a time, also when it is an AI agent; the others are told who it is. Any line can be stopped. In the meantime you can go on working with the project.
+What is being done and how it ended is seen under **Pending Operations**: in the sidebar, or in a panel with the whole list (**View** → **Pending Operations**). Devices are downloaded one by one, the queue is shared with apps and with **Device Info**. In a session only one works with devices at a time, also when it is an AI agent; the others are told who it is. Any line can be stopped. In the meantime you can go on working with the project.
 
 An AI agent can load devices too, when [its level](sessions.md#what-an-agent-may-do) allows it. It looks first what would be done, and the window asks you before it begins, unless you have given it full access. See [scripting.md](scripting.md#downloads).
 

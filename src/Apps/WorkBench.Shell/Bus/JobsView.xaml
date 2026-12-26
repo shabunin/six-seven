@@ -7,9 +7,10 @@
       <e:PushButton x:Name="ClearButton" DockPanel.Dock="Right" Content="C_lear" Click="ClearOver" Margin="8,0,0,0" MinWidth="{e:Size 90}" ToolTip="Takes out of the list what is over" />
       <e:PushButton x:Name="AllButton" DockPanel.Dock="Right" Content="Stop _all" Click="StopAll" Margin="8,0,0,0" MinWidth="{e:Size 90}" />
       <e:PushButton x:Name="OneButton" DockPanel.Dock="Right" Content="_Stop" Click="StopOne" Margin="8,0,0,0" MinWidth="{e:Size 90}" ToolTip="Ends what is selected, or what is done now" />
+      <e:PushButton x:Name="OpenButton" DockPanel.Dock="Right" Content="Open _Result" Click="OpenOne" Margin="8,0,0,0" MinWidth="{e:Size 90}" ToolTip="Shows what a device has told of itself. A double click on the line does the same" />
       <TextBlock x:Name="About" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
     </DockPanel></e:Band>
-    <ListView x:Name="Jobs" SelectionMode="Extended" SelectionChanged="Chosen">
+    <ListView x:Name="Jobs" SelectionMode="Extended" SelectionChanged="Chosen" MouseDoubleClick="Pressed">
       <ListView.ItemContainerStyle>
         <Style TargetType="ListViewItem" BasedOn="{StaticResource {x:Type ListViewItem}}">
           <Setter Property="HorizontalContentAlignment" Value="Stretch" />

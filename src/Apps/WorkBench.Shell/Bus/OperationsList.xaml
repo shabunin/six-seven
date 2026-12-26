@@ -27,7 +27,11 @@
                     <TextBlock DockPanel.Dock="Right" x:Name="Time" Text="{Binding Time, Mode=OneWay}" Foreground="{DynamicResource Theme.Faint}" VerticalAlignment="Center" />
                     <TextBlock TextTrimming="CharacterEllipsis" FontWeight="SemiBold" VerticalAlignment="Center"><Run Text="{Binding Address, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding Name, Mode=OneWay}" /></TextBlock>
                   </DockPanel>
-                  <TextBlock Text="{Binding What, Mode=OneWay}" Foreground="{DynamicResource Theme.Dim}" Margin="0,2,0,4" />
+                  <DockPanel Margin="0,2,0,4">
+                    <e:Fold DockPanel.Dock="Left" Margin="-4,0,2,0" VerticalAlignment="Center" IsChecked="{Binding IsOpen}" ToolTip="Details" />
+                    <e:ToolButton DockPanel.Dock="Right" Icon="{x:Static e:Icons.Info}" Padding="3,1" Click="OpenOne" ToolTip="Open the result" Visibility="{Binding HasResult, Mode=OneWay, Converter={StaticResource Seen}}" />
+                    <TextBlock Text="{Binding What, Mode=OneWay}" Foreground="{DynamicResource Theme.Dim}" VerticalAlignment="Center" />
+                  </DockPanel>
                   <ProgressBar x:Name="Bar" Value="{Binding Percent, Mode=OneWay}" Height="5" BorderThickness="0" Background="{DynamicResource Theme.Track}" Foreground="{DynamicResource Theme.AccentOver}" Margin="0,0,0,4" />
                   <TextBlock x:Name="State" Text="{Binding State, Mode=OneWay}" TextWrapping="Wrap" />
                   <StackPanel x:Name="Button" Visibility="{Binding IsSerialPossible, Converter={StaticResource Seen}}" Margin="0,5,0,0">
@@ -35,6 +39,19 @@
                             ToolTip="The project knows the serial number of this device, so nobody has to go to it" />
                     <CheckBox Margin="0,5,0,0" Content="Try this for all remaining devices" IsChecked="{Binding IsForAll}" />
                   </StackPanel>
+                  <ItemsControl ItemsSource="{Binding Details, Mode=OneWay}" Visibility="{Binding IsOpen, Mode=OneWay, Converter={StaticResource Seen}}" Focusable="False" Margin="0,5,0,0">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <StackPanel>
+                          <TextBlock x:Name="Head" Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" Margin="0,5,0,2" Visibility="{Binding IsHead, Mode=OneWay, Converter={StaticResource Seen}}" />
+                          <TextBlock x:Name="Line" TextWrapping="Wrap" Margin="0,0,0,2"><Run Text="{Binding Name, Mode=OneWay}" Foreground="{DynamicResource Theme.Dim}" /><Run Text="  " /><Run Text="{Binding Value, Mode=OneWay}" /></TextBlock>
+                        </StackPanel>
+                        <DataTemplate.Triggers>
+                          <DataTrigger Binding="{Binding IsHead, Mode=OneWay}" Value="True"><Setter TargetName="Line" Property="Visibility" Value="Collapsed" /></DataTrigger>
+                        </DataTemplate.Triggers>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
                 </StackPanel>
               </e:Relief>
               <DataTemplate.Triggers>

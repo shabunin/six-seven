@@ -2,15 +2,25 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace SixSeven.Host;
+
+/// <summary>One thing more that is to be known of an operation.</summary>
+/// <param name="Value">Null when the name is a heading for those that follow.</param>
+public sealed record JobDetail(string Name, string? Value = null)
+{
+    public bool IsHead => Value == null;
+}
 
 /// <summary>Something that is done with a device, that waits for it, or that was done.</summary>
 public sealed class JobLine(string address, string name, string what) : Observable
 {
     private string _state = "Waits";
     private int _percent;
-    private bool _isRunning, _isFailed, _isOver, _waitsForButton, _isSerialPossible;
+    private bool _isRunning, _isFailed, _isOver, _waitsForButton, _isSerialPossible, _isOpen;
+    private DateTime? _begun, _ended;
+    private DeviceAnswer? _answer;
 
     public string Time { get; } = DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
     public string Address => address;
@@ -18,18 +28,43 @@ public sealed class JobLine(string address, string name, string what) : Observab
     public string What => what;
     public string State { get => _state; internal set => Set(ref _state, value); }
     public int Percent { get => _percent; internal set => Set(ref _percent, value); }
-    public bool IsRunning { get => _isRunning; internal set => Set(ref _isRunning, value); }
+    public bool IsRunning { get => _isRunning; internal set { if (value) _begun ??= DateTime.Now; if (Set(ref _isRunning, value)) Raise(nameof(Details)); } }
     public bool IsFailed { get => _isFailed; internal set => Set(ref _isFailed, value); }
-    public bool IsOver { get => _isOver; internal set => Set(ref _isOver, value); }
+    public bool IsOver { get => _isOver; internal set { if (value) _ended ??= DateTime.Now; if (Set(ref _isOver, value)) Raise(nameof(Details)); } }
     /// <summary>Somebody has to press the programming button of the device.</summary>
     public bool WaitsForButton { get => _waitsForButton; internal set => Set(ref _waitsForButton, value); }
     /// <summary>It waits for the button, and the serial number would do as well.</summary>
     public bool IsSerialPossible { get => _isSerialPossible; internal set => Set(ref _isSerialPossible, value); }
     /// <summary>What is chosen for this device is for all that come after it.</summary>
     public bool IsForAll { get; set; }
+
+    /// <summary>Through which interface it goes.</summary>
+    internal string Connection { get; init; } = "";
+    /// <summary>What the device has told of itself, when it was asked for that.</summary>
+    internal DeviceAnswer? Answer { get => _answer; set { if (!Set(ref _answer, value)) return; Raise(nameof(HasResult)); Raise(nameof(Details)); } }
+    /// <summary>There is a report of it that can be opened.</summary>
+    public bool HasResult => _answer != null;
+    /// <summary>The details are seen.</summary>
+    public bool IsOpen { get => _isOpen; set => Set(ref _isOpen, value); }
+
+    /// <summary>All that is known of it, one under the other: what the device has told, through what, and when.</summary>
+    public IReadOnlyList<JobDetail> Details
+    {
+        get
+        {
+            var all = new List<JobDetail>();
+            foreach (var part in _answer?.Parts ?? []) all.AddRange([new(part.Head), .. part.Lines.Select(l => new JobDetail(l.Name, l.Value))]);
+            if (_answer != null) all.Add(new("Operation"));
+            if (Connection.Length > 0) all.Add(new("Connection", Connection));
+            // One that was taken out before its turn has no beginning.
+            if (_begun is { } from) all.Add(new("Start", from.ToString("G", CultureInfo.CurrentCulture)));
+            if (_ended is { } to) all.Add(new("End", to.ToString("G", CultureInfo.CurrentCulture)));
+            return all;
+        }
+    }
 }
 
-/// <summary>What is loaded into devices: one after the other, with how far it is and how it ended. The panel and the sidebar show the same list.</summary>
+/// <summary>What is done with devices: one after the other, with how far it is and how it ended. The panel and the sidebar show the same list.</summary>
 public sealed class JobList
 {
     public JobList() => Lines.CollectionChanged += (_, _) => Changed?.Invoke();
@@ -37,6 +72,8 @@ public sealed class JobList
     public ObservableCollection<JobLine> Lines { get; } = [];
     /// <summary>Ends one that waits or that is done now.</summary>
     internal Action<JobLine>? Stop { get; set; }
+    /// <summary>Shows what has come out of one.</summary>
+    internal Action<JobLine>? Open { get; set; }
     /// <summary>Something has come, has begun, or is over.</summary>
     internal event Action? Changed;
 
@@ -51,7 +88,7 @@ public sealed class JobList
     internal void ClearThoseOver() { foreach (var l in Lines.Where(l => l.IsOver).ToList()) Lines.Remove(l); }
 }
 
-/// <summary>Shows the list of what is loaded into devices.</summary>
+/// <summary>Shows the list of what is done with devices.</summary>
 public partial class JobsView : UserControl
 {
     private JobList? _jobs;
@@ -82,12 +119,18 @@ public partial class JobsView : UserControl
         AllButton.IsEnabled = waiting > 0;
         OneButton.IsEnabled = Wanted.Any();
         ClearButton.IsEnabled = done + failed > 0;
-        About.Text = Lines.Count == 0 ? "Nothing is loaded now" : string.Join(", ", new[] { (waiting, "to do"), (done, "done"), (failed, "not done") }.Where(c => c.Item1 > 0).Select(c => $"{c.Item1} {c.Item2}"));
+        OpenButton.IsEnabled = Result != null;
+        About.Text = Lines.Count == 0 ? "Nothing is done with devices now" : string.Join(", ", new[] { (waiting, "to do"), (done, "done"), (failed, "not done") }.Where(c => c.Item1 > 0).Select(c => $"{c.Item1} {c.Item2}"));
     }
 
     private IEnumerable<JobLine> Wanted => Jobs.SelectedItems.OfType<JobLine>().Where(l => !l.IsOver) is var chosen && chosen.Any() ? chosen : Lines.Where(l => l.IsRunning);
 
+    /// <summary>The one that is selected, when something has come out of it that can be opened.</summary>
+    private JobLine? Result => Jobs.SelectedItems.Count == 1 && Jobs.SelectedItem is JobLine { HasResult: true } line ? line : null;
+
     private void Chosen(object sender, SelectionChangedEventArgs e) => Check();
+    private void OpenOne(object sender, RoutedEventArgs e) { if (Result is { } line) _jobs?.Open?.Invoke(line); }
+    private void Pressed(object sender, MouseButtonEventArgs e) { if (e.ChangedButton == MouseButton.Left && (e.OriginalSource as FrameworkElement)?.DataContext is JobLine) OpenOne(sender, e); }
     private void StopOne(object sender, RoutedEventArgs e) { foreach (var l in Wanted.ToList()) _jobs?.Stop?.Invoke(l); }
     private void StopAll(object sender, RoutedEventArgs e) => _jobs?.StopThemAll();
     private void ClearOver(object sender, RoutedEventArgs e) => _jobs?.ClearThoseOver();

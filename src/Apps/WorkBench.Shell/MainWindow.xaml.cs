@@ -164,6 +164,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         var path = _session == null ? model.File.Path : null;
         var goesOn = _runtime.IsShared;
         if (!MayEndLoading() || !goesOn && !MayEndAgentApps() || !_runtime.CloseProject(Confirm)) return false;
+        LeaveJobs(goesOn);
         if (goesOn) { _keeper?.Stop(); LeaveOthers(); }
         else
         {

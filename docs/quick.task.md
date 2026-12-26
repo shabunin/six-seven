@@ -70,7 +70,7 @@ While the field is empty, the first lines are what can be done with the chosen t
 | Write Value | group address, group objects, function and its group addresses | one |
 | Download and its parts, Compare, Restart, Unload, Master Reset | device, and all that has devices in it | many |
 | Check Devices, Print Labels | the same | many |
-| Device Info | device | one |
+| Device Info | device | many |
 | Put into Room, Park, Update Application Program, Replace Device, Add to Device Templates | devices | many |
 | Preview Filter Table | coupler | one |
 | Split Project | areas and lines, or parts of buildings, or trades | many |

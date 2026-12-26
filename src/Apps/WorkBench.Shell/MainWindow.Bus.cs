@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Knx.Ets.Common.Types;
 using Knx.Ets.Sdk;
 using Knx.Ets.Sdk.Project;
 using Microsoft.Win32;
@@ -62,7 +63,7 @@ public sealed partial class ProjectView
         Act?[] acts =
         [
             new("_Read this group address", () => Bus.Info is { CanSend: true } && GroupsOf(view).Count > 0, () => ReadValues(GroupsOf(view))),
-            new("_Device info…", () => Bus.Info is { CanSend: true } && DeviceOf(view) != null, () => DeviceInfo(DeviceOf(view)!.Value)),
+            new("_Device info", () => Bus.Info is { CanSend: true } && DeviceOf(view) != null, () => DeviceInfo(DeviceOf(view)!.Value)),
             new("_Go to it in the project", () => view.Selected is [{ IsRawMonitor: false } l] && ObjectOf(l) != null, () => GoTo(ObjectOf(view.Selected[0])!)),
             new("_Only these", () => view.Selected is [{ IsRawMonitor: false, Telegram.IsGroup: true }], () => view.Filter.Text = view.Selected[0].To),
             null,
@@ -413,12 +414,20 @@ public sealed partial class ProjectView
         return window;
     }
 
-    private BusWindow? DeviceInfo(ushort address, bool isWithGroups = true)
+    /// <summary>Has devices tell what they are, one after the other and behind what is to be done already.</summary>
+    private void DeviceInfo(IReadOnlyList<Device> devices)
     {
-        BusWork work;
-        try { work = DeviceWork(address, isWithGroups); }
-        catch (ValueException e) { Refuse(e.Message); return null; }
-        return Ask($"{KnxAddress.Individual(address)} {Monitor.Names.NameOfDevice(address)}".TrimEnd(), 680, [("", 190), ("", 440)], work);
+        if (devices.Count == 0) return;
+        foreach (var d in devices) Begin(new(d, OnlineOperationType.DeviceInfo));
+        ShowProgress();
+    }
+
+    /// <summary>The same for a device of which only the address is known. The project may have it all the same.</summary>
+    private void DeviceInfo(ushort address)
+    {
+        if (_model == null) { Refuse(NeedsProject); return; }
+        Begin(new(Monitor.Names.Device(address), OnlineOperationType.DeviceInfo) { Destination = address });
+        ShowProgress();
     }
 
     private const string NeedsProject = "Open a project first: what is where in a device is told by the data of KNX in it.";
@@ -427,7 +436,7 @@ public sealed partial class ProjectView
     private static uint? KeyOf(ProjectWorkspace m) => uint.TryParse(m.Project.DefaultInstallation.Read("BCUKey"), out var k) && k != uint.MaxValue ? k : null;
 
     /// <summary>Reads what a device tells of itself, and compares its group addresses with the project.</summary>
-    private BusWork DeviceWork(ushort address, bool isWithGroups)
+    private DeviceReading DeviceWork(ushort address, bool isWithGroups)
     {
         if (_model is not { } m) throw new ValueException(NeedsProject);
         var names = Monitor.Names;
@@ -436,16 +445,17 @@ public sealed partial class ProjectView
         var wanted = device?.ActiveComObjectInstanceRefs.Of<ComObjectInstanceRef>().Where(o => o.Connectors.Count > 0).DistinctBy(o => o.Number)
             .ToDictionary(o => (int)o.Number, o => (Name: string.Join(": ", new[] { o.Text, o.FunctionText }.Where(t => !string.IsNullOrEmpty(t))), Groups: o.Connectors.Of<Connector>().Select(c => c.GroupAddress.Address).ToList()));
         var (master, key) = (m.File.Master, KeyOf(m));
+        var name = names.NameOfDevice(address);
         string List(IEnumerable<ushort> groups) => string.Join(", ", groups.Select(names.Text));
-        return async (window, link, cancel) =>
+        return async (link, progress, cancel) =>
         {
             await using var d = new BusDevice(link, address, toolKey: link.Security?.ToolKey(address));
             if (key is { } those) await d.Authorize(those, cancel);
-            var report = await DeviceReader.Report(master, d, isWithGroups, new Told(window.Tell), cancel);
-            foreach (var f in report.Facts) window.Add(f.Name, f.Value);
-            if (!isWithGroups) return "";
-            if (report.Groups is not { } groups) return "It does not tell its group addresses";
+            var report = await DeviceReader.Report(master, d, isWithGroups, progress, cancel);
+            if (!isWithGroups) return DeviceAnswer.Of(report, name, [], "");
+            if (report.Groups is not { } groups) return DeviceAnswer.Of(report, name, [], "It does not tell its group addresses");
             var there = groups.ToDictionary(g => g.Object, g => g.Addresses);
+            var objects = new List<(string, string)>();
             var others = 0;
             foreach (var n in there.Keys.Concat(wanted?.Keys ?? Enumerable.Empty<int>()).Distinct().Order())
             {
@@ -453,9 +463,9 @@ public sealed partial class ProjectView
                 // Their order says only which of them is sent to.
                 var isSame = wanted == null || should?.Groups is { } g && g.Order().SequenceEqual(has.Order());
                 if (!isSame) others++;
-                window.Add($"Object {n}{(should?.Name is { Length: > 0 } name ? $" {name}" : "")}", $"{(has.Count == 0 ? "no group address" : List(has))}{(isSame ? "" : $"  (in the project: {(should?.Groups is { Count: > 0 } p ? List(p) : "none")})")}");
+                objects.Add(($"Object {n}{(should?.Name is { Length: > 0 } called ? $" {called}" : "")}", $"{(has.Count == 0 ? "no group address" : List(has))}{(isSame ? "" : $"  (in the project: {(should?.Groups is { Count: > 0 } p ? List(p) : "none")})")}"));
             }
-            return wanted == null ? "The device is not in the project" : others == 0 ? "The group addresses are those of the project" : $"{others} group objects have other group addresses in the project";
+            return DeviceAnswer.Of(report, name, objects, wanted == null ? "The device is not in the project" : others == 0 ? "The group addresses are those of the project" : $"{others} group objects have other group addresses in the project");
         };
     }
 
@@ -486,7 +496,6 @@ public sealed partial class ProjectView
         };
     }
 
-    private sealed class Told(Action<string> tell) : IProgress<string> { public void Report(string value) => tell(value); }
     private sealed class Counted(Action<int> tell) : IProgress<int> { public void Report(int value) => tell(value); }
 
     private void Scan(IReadOnlyList<ushort> addresses)

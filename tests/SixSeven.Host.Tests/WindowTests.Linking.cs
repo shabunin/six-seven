@@ -241,7 +241,7 @@ public sealed partial class WindowTests
         Assert.Contains("The device is 1.1.2 now", Text);
         Click(_window.SidebarOperations.ActiveButton);
         Settle();
-        Assert.Contains("Nothing is loaded now.", Text);
+        Assert.Contains("Nothing is done with devices now.", Text);
         Click(_window.SidebarOperations.HistoryButton);
         Settle();
         Click(_window.SidebarOperations.ClearHistoryButton);

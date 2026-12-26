@@ -17,7 +17,7 @@ SixSeven project.knxproj --bus 192.0.2.10:3681     another port
 | Only watch, and send nothing | **Listen only**, see [Reading and writing](#reading-and-writing) |
 | Watch telegrams | The panel **Diagnostics** (Ctrl+B): names of devices and groups from the project, values by their types. Search, stop, choice of columns, colours, statistics, a record into a folder. See the [Workbench guide](workbench.md#diagnostics-and-group-values) |
 | Read a value | An address in the line above the list, or select addresses or objects in the project and press Ctrl+Shift+R |
-| Learn about a device | **Device info** (Ctrl+I): mask, manufacturer, serial number, program, state of the tables, group addresses |
+| Learn about a device | **Device Info** (Ctrl+I) for the devices that are chosen, or **Device info by address…** in the menu **Bus**: mask, manufacturer, serial number, program, state of the tables. It is done in turn with the downloads, and what a device has told is found in the **History** of the [pending operations](workbench.md#the-sidebar). The page **Device Info** reads the group addresses too |
 | Find devices | **Find devices**: a line `1.1`, part of a line `1.1.1 - 1.1.20`, an area `1` |
 | Who is in programming mode | **Devices in programming mode**, or the page **Programming Mode**, which goes on watching |
 | Is somebody at an address, and where is it | The page **Address Check**. The programming lamp of the device can flash |
@@ -39,7 +39,7 @@ A connection reads and writes from the start, for you, for apps and for everyone
 
 The program still talks with the interface, to keep the connection. That is not seen on the bus. The interface itself is a device like others and may acknowledge telegrams to its own address. That does not come from this program.
 
-The program itself asks before it replays telegrams, unloads a device, resets it, or downloads into more than one device. For one device it asks when a part of the download [was never tried on real devices](loading.md#what-protects-from-mistakes). The search for devices, **Device info** and **Compare** only read. The tests check that they send nothing that changes a device.
+The program itself asks before it replays telegrams, unloads a device, resets it, or downloads into more than one device. For one device it asks when a part of the download [was never tried on real devices](loading.md#what-protects-from-mistakes). The search for devices, **Device Info** and **Compare** only read. The tests check that they send nothing that changes a device.
 
 ### In a session
 

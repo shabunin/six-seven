@@ -209,7 +209,7 @@ Each of these is one step for Undo.
 
 - **Groups** lists the addresses by their numbers, by the functions of the rooms, or those that were linked last. Drag from here onto the table of any device. A double click or Enter goes to the address.
 - **Todo Items** is a list of what is still to be done. It is kept in the project file.
-- **Pending Operations** shows the downloads that wait or run, and what is over. **Cancel All** stops them. When a download waits for the programming button and the project knows the serial number, **Use Serial Number** goes on without the button. This part opens by itself when a download begins. It changes to **History** when all is over, so you see how it ended. **Dock Panel** opens the same list as a panel with a table.
+- **Pending Operations** shows what is done with devices: downloads, resets and device infos. **Active** has what waits or runs, and **Cancel All** stops it. When a download waits for the programming button and the project knows the serial number, **Use Serial Number** goes on without the button. This part opens by itself when something begins. It changes to **History** when all is over, so you see how it ended. The arrow of a card shows more: through which interface it went, when it began and ended, and what a device has told of itself. The button at the right of a device info opens a report of it, to print, copy or save. **Dock Panel** opens the same list as a panel with a table. The list is kept until the project is closed.
 
 ## Work with a KNX project
 

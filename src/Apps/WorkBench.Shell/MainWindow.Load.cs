@@ -79,14 +79,14 @@ public sealed partial class ProjectView
     /// <summary>The usual download: a device that never got its address gets it and all the rest, the others get what has changed.</summary>
     private void LoadNeeded(IReadOnlyList<Device> devices) => Load(DeviceTask.Partial, devices, each: d => d.IndividualAddressLoaded ? DeviceTask.Partial : DeviceTask.All);
 
-    /// <summary>What is loaded into devices, for the panel and the sidebar.</summary>
+    /// <summary>What is done with devices, for the panel and the sidebar.</summary>
     internal JobList Jobs { get; } = new();
 
     private void BeginLoading()
     {
         FillMenu(LoadMenu.Items, _loading);
         LoadMenu.SubmenuOpened += (_, e) => { if (e.OriginalSource == LoadMenu) Check(LoadMenu.Items, Here); };
-        Jobs.Stop = Stop;
+        (Jobs.Stop, Jobs.Open) = (Stop, ShowAnswer);
         SidebarOperations.SerialWanted = UseSerial;
         SidebarOperations.Show(Jobs);
     }
@@ -252,12 +252,13 @@ public sealed partial class ProjectView
     private async Task<string> Reset(Operation o, BusLink link, ushort address)
     {
         if (address == link.Address) throw new BusException($"{KnxAddress.Individual(address)} is the address of the interface itself. It is not touched.");
-        if (!o.Round!.ContainsKey(o.Device))
+        var device = o.Device!;
+        if (!o.Round!.ContainsKey(device))
         {
             await LookThrough(o, link);
             ValidateTarget(o);
         }
-        var (who, error) = o.Round[o.Device];
+        var (who, error) = o.Round[device];
         if (error != null) throw new BusException(error);
         o.Line!.State = "Resets it";
         await using var d = new BusDevice(link, address, toolKey: link.Security?.ToolKey(address));
@@ -268,7 +269,7 @@ public sealed partial class ProjectView
         var wait = await d.Reset(BusDevice.FactoryReset, 0, o.Over.Token);
         if (model != null && _model == model)
         {
-            DeviceJob.NoteReset(model.File, o.Device.Element());
+            DeviceJob.NoteReset(model.File, device.Element());
             Refresh();
         }
         return $"It resets itself{(wait > TimeSpan.Zero ? $", which takes up to {(int)wait.TotalSeconds} s" : "")}. Nothing is loaded in it any more";
@@ -287,19 +288,21 @@ public sealed partial class ProjectView
         foreach (var o in all)
         {
             // It may be stopped in the meantime. What else stands against it is told when its turn comes.
-            if (o.Line!.IsOver || o.Destination is not { } address || address == link.Address) continue;
+            if (o.Line!.IsOver || o.Device is not { } device || o.Destination is not { } address || address == link.Address) continue;
             first.Line!.State = $"Asks {o.Line.Address} who it is";
             try
             {
                 await using var d = new BusDevice(link, address, toolKey: link.Security?.ToolKey(address));
-                found[o.Device] = (await DeviceIdentity.Ask(d, first.Over.Token), null);
+                found[device] = (await DeviceIdentity.Ask(d, first.Over.Token), null);
             }
-            catch (BusException e) when (!e.IsNoBus) { found[o.Device] = (null, e.Message); }
+            catch (BusException e) when (!e.IsNoBus) { found[device] = (null, e.Message); }
         }
         all.RemoveAll(o => o.Line!.IsOver);
-        List<string> others = [.. all.Where(o => o.Device.Element().Document != null && found.GetValueOrDefault(o.Device).Who != null)
-            .Select(o => (o.Line, What: DeviceIdentity.Of(o.Device.Workspace().File, o.Device.Element()).Differences(found[o.Device].Who!))).Where(o => o.What.Count > 0)
-            .Select(o => $"{o.Line!.Address} {o.Line.Name}".TrimEnd() + $": {string.Join("; ", o.What)}.")];
+        var others = new List<string>();
+        foreach (var o in all)
+            if (o.Device is { } device && device.Element().Document != null && found.GetValueOrDefault(device).Who is { } who
+                && DeviceIdentity.Of(device.Workspace().File, device.Element()).Differences(who) is { Count: > 0 } what)
+                others.Add($"{o.Line!.Address} {o.Line.Name}".TrimEnd() + $": {string.Join("; ", what)}.");
         const int most = 12;
         var names = string.Join("\n", others.Take(most)) + (others.Count > most ? $"\nand {others.Count - most} more" : "");
         if (others.Count > 0 && MessageBox.Show(Frame, all.Count == 1 ? $"Another device than the one of the project has answered.\n{names}\n\nIt may belong to another building. Reset it all the same?"
@@ -314,7 +317,7 @@ public sealed partial class ProjectView
     }
 
     /// <summary>
-    /// How far a download is and how it ends is to be seen: in the panel for that when there is one, and else in the sidebar.
+    /// How far an operation is and how it ends is to be seen: in the panel for that when there is one, and else in the sidebar.
     /// The user goes on where they are, so no panel is opened for it and none is made the active one.
     /// </summary>
     private void ShowProgress()
@@ -331,9 +334,13 @@ public sealed partial class ProjectView
     private void Begin(Operation o)
     {
         o.Connection = Bus.Link;
-        o.Destination = o.Device.IndividualAddress;
-        o.Line = new(o.Device.IndividualAddressString, ProjectTree.NameOf(o.Device), o.Task is { } task ? NameOf(task) : o.Round != null ? "Master reset" : o.Type == OnlineOperationType.ResetDevice ? "Restart device" : "Device info");
-        if (o.Task != null || o.Type == OnlineOperationType.ResetDevice) Jobs.Add(o.Line);
+        if (o.Device is { } device) o.Destination = device.IndividualAddress;
+        o.Line = new(o.Destination is { } at ? KnxAddress.Individual(at) : o.Device?.IndividualAddressString ?? "", o.Device is { } known ? ProjectTree.NameOf(known) : "",
+            o.Task is { } task ? NameOf(task) : o.Round != null ? "Master reset" : o.Type == OnlineOperationType.ResetDevice ? "Restart device" : "Device info")
+        {
+            Connection = Bus.Info is { IsOn: true } info ? $"{KnxAddress.Individual(info.Address)} {info.Way?.Name}".TrimEnd() : "",
+        };
+        Jobs.Add(o.Line);
         _operations.Add(o);
         o.Tell(OnlineOperationState.Waiting);
         if (_operating == null) RunOperations();
@@ -366,13 +373,13 @@ public sealed partial class ProjectView
     private static void End(Operation o, OnlineOperationState state, string text, string? error = null)
     {
         var line = o.Line!;
-        // What was done to a device belongs to the log of its project, however it ended.
-        if (o.Device.Element().Document != null) o.Device.Workspace().File.Tracing.Note($"{line.What}: {line.Address} {line.Name}".TrimEnd(), text);
+        // What was done to a device belongs to the log of its project, however it ended. To look at one is no work on the project.
+        if (!o.IsOnlyLooking && o.Device is { } device && device.Element().Document != null) device.Workspace().File.Tracing.Note($"{line.What}: {line.Address} {line.Name}".TrimEnd(), text);
         (line.IsRunning, line.IsFailed, line.State) = (false, state != OnlineOperationState.Finished, text);
         if (state == OnlineOperationState.Finished) { line.Percent = 100; o.Percent?.Invoke(100); }
         (line.WaitsForButton, line.IsSerialPossible) = (false, false);
         line.IsOver = true;
-        o.Compared?.End(o.Device, text);
+        o.Compared?.End(o.Device!, text);
         o.Tell(state, error);
     }
 
@@ -380,15 +387,15 @@ public sealed partial class ProjectView
     private async Task<string> Run(Operation o, DeviceTask task)
     {
         var link = Bus.Link ?? throw new BusException("There is no connection to the bus.");
-        if (_model is not { } model || o.Device.Workspace() != model || o.Device.Element().Document == null) throw new BusException("The device is not in the project any more.");
+        if (_model is not { } model || o.Device is not { } device || device.Workspace() != model || device.Element().Document == null) throw new BusException("The device is not in the project any more.");
         var line = o.Line!;
         line.State = "Prepares";
         // It is seen before the program is looked through, which may take a moment.
         await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
         o.Over.Token.ThrowIfCancellationRequested();
         ValidateTarget(o);
-        o.Compared?.Tell(o.Device, "Compares");
-        var job = new DeviceJob(model.File, o.Device.Element(), task, o.From);
+        o.Compared?.Tell(device, "Compares");
+        var job = new DeviceJob(model.File, device.Element(), task, o.From);
         job.WaitsForButton += isSo => Dispatcher.BeginInvoke(() => (line.WaitsForButton, line.IsSerialPossible) = (isSo && !line.IsOver, isSo && !line.IsOver && job.KnowsSerial));
         o.UseSerial = job.UseSerial;
         // Where the project knows the number, nobody has to go to the device.
@@ -406,11 +413,11 @@ public sealed partial class ProjectView
             if (task != DeviceTask.Compare) return text;
             var result = job.Comparison();
             // An app may have wanted it. Its users see what is different too.
-            if (o.Compared == null && result.Match != DeviceMatch.Same) o.Compared = ShowCompared([o.Device]);
-            o.Compared?.Show(o.Device, result);
+            if (o.Compared == null && result.Match != DeviceMatch.Same) o.Compared = ShowCompared([device]);
+            o.Compared?.Show(device, result);
             return result.Text;
         }
-        catch (BusException) when (o.Compared != null) { o.Compared.Show(o.Device, job.Comparison()); throw; }
+        catch (BusException) when (o.Compared != null) { o.Compared.Show(device, job.Comparison()); throw; }
         finally
         {
             // Also when it has stopped halfway, or was taken out of the project meanwhile: the device is not what it was.
@@ -428,6 +435,16 @@ public sealed partial class ProjectView
     }
 
     private sealed class Doing(Action<LoadProgress> tell) : IProgress<LoadProgress> { public void Report(LoadProgress value) => tell(value); }
+
+    /// <summary>The project is not shown here any more, and the next one begins with a list of its own.</summary>
+    /// <param name="goesOn">Another window has the project too. What is not over is seen there from now on.</param>
+    private void LeaveJobs(bool goesOn)
+    {
+        // What a download does was asked for by then, see below. A device that is only looked at needs no question.
+        if (!goesOn) ((IShellCallbacks)this).CancelOperations();
+        else foreach (var line in Jobs.Lines.Where(l => !l.IsOver).ToList()) Beside.First().Jobs.Add(line);
+        Jobs.Lines.Clear();
+    }
 
     /// <summary>A device that is loaded just now must not be forgotten in the middle.</summary>
     /// <returns>False: the user wants it to go on.</returns>

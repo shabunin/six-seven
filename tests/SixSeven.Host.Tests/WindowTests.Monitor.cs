@@ -206,7 +206,7 @@ public sealed partial class WindowTests
         Select("1.1.1");
         var info = Asked("Device Info", "Read");
         Assert.Equal("2 group objects have other group addresses in the project", info.State);
-        Assert.Equal(["Device Info", "Mask version\t07B0 (7.B0)"], info.AsText.Split(Environment.NewLine)[..2]);
+        Assert.Equal(["Device Info", "Individual address\t1.1.1", "Mask version\t07B0 (7.B0)"], info.AsText.Split(Environment.NewLine)[..3]);
         CaptureDemo(_frame, "diagnostics-device");
 
         var check = Asked("Address Check", "Check");

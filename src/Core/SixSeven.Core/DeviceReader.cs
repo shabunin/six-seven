@@ -6,8 +6,11 @@ using SixSeven.Bus;
 
 namespace SixSeven.Core;
 
+/// <summary>What something is about that a device tells of itself.</summary>
+public enum DevicePart { General, Program, Groups }
+
 /// <summary>One thing that a device has told of itself.</summary>
-public sealed record DeviceFact(string Name, string Value);
+public sealed record DeviceFact(string Name, string Value, DevicePart Part = DevicePart.General);
 
 /// <summary>What a device has told.</summary>
 /// <param name="Groups">The group addresses of each of its group objects, by the numbers of the objects.</param>
@@ -128,10 +131,10 @@ public sealed class DeviceReader
         var mask = await device.Descriptor(cancel);
         var r = new DeviceReader(master, device, mask);
         var facts = new List<DeviceFact> { new("Mask version", NameOf(master, mask)) };
-        async Task Add(string name, string resource, Func<byte[], string, string?> text)
+        async Task Add(string name, string resource, Func<byte[], string, string?> text, DevicePart part = DevicePart.General)
         {
             progress?.Report(name);
-            if (await r.Read(resource, null, cancel) is var (data, flavour) && text(data, flavour) is { } value) facts.Add(new(name, value));
+            if (await r.Read(resource, null, cancel) is var (data, flavour) && text(data, flavour) is { } value) facts.Add(new(name, value, part));
         }
         await Add("Manufacturer", "DeviceManufacturerId", (b, _) => r.Manufacturer((int)Whole(b)));
         await Add("Serial number", "DeviceSerialNumber", (b, _) =>
@@ -144,15 +147,15 @@ public sealed class DeviceReader
         await Add("Order number", "DeviceOrderId", (b, _) => Letters(b));
         await Add("Hardware type", "HardwareType", (b, _) => Convert.ToHexString(b));
         await Add("Firmware version", "FirmwareVersion", (b, _) => b.Length < 2 ? null : $"[{b[0] >> 3}] {(b[0] & 7) << 2 | b[1] >> 6}.{b[1] & 63}");
-        await Add("Application program", "ApplicationId", (b, _) => r.Program(b));
-        await Add("Application program 2", "PeiprogId", (b, _) => b.All(x => x == 0) ? null : r.Program(b));
+        await Add("Application program", "ApplicationId", (b, _) => r.Program(b), DevicePart.Program);
+        await Add("Application program 2", "PeiprogId", (b, _) => b.All(x => x == 0) ? null : r.Program(b), DevicePart.Program);
         await Add("Programming mode", "ProgrammingMode", (b, _) => (b[0] & 1) != 0 ? "On" : "Off");
-        foreach (var (name, resource) in new[] { ("Address table", "GroupAddressTableLoadStatus"), ("Association table", "GroupAssociationTableLoadStatus"), ("Group object table", "GroupObjectTableLoadStatus"), ("Application", "ApplicationLoadStatus"), ("Application 2", "PeiprogLoadStatus") })
-            await Add(name, resource, (b, _) => (b[0] & 15) < Loads.Length ? Loads[b[0] & 15] : $"{b[0]:X2}");
+        foreach (var (name, resource, part) in new[] { ("Address table", "GroupAddressTableLoadStatus", DevicePart.Groups), ("Association table", "GroupAssociationTableLoadStatus", DevicePart.Groups), ("Group object table", "GroupObjectTableLoadStatus", DevicePart.Groups), ("Application", "ApplicationLoadStatus", DevicePart.Program), ("Application 2", "PeiprogLoadStatus", DevicePart.Program) })
+            await Add(name, resource, (b, _) => (b[0] & 15) < Loads.Length ? Loads[b[0] & 15] : $"{b[0]:X2}", part);
         foreach (var (name, resource) in new[] { ("Application state", "ApplicationRunStatus"), ("Application 2 state", "PeiprogRunStatus") })
-            await Add(name, resource, (b, f) => f != "RunControl_Bcu1" && (b[0] & 15) < Runs.Length ? Runs[b[0] & 15] : null);
+            await Add(name, resource, (b, f) => f != "RunControl_Bcu1" && (b[0] & 15) < Runs.Length ? Runs[b[0] & 15] : null, DevicePart.Program);
         // The bits are set when all is well.
-        await Add("Errors", "RunError", (b, _) => b[0] == 0xFF ? "None" : $"{(byte)~b[0]:X2}");
+        await Add("Errors", "RunError", (b, _) => b[0] == 0xFF ? "None" : $"{(byte)~b[0]:X2}", DevicePart.Program);
         await Add("Bus voltage", "DeviceBusVoltage", (b, _) => r.IsFirst ? $"{Whole(b) * 0.15:0.0} V" : null);
         IReadOnlyList<(int, IReadOnlyList<ushort>)>? groups = null;
         if (isWithGroups)

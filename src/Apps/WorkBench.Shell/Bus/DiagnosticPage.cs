@@ -22,6 +22,9 @@ internal interface IBusAnswers
 /// <summary>Some work on the bus. What it gives back is said when it is over.</summary>
 internal delegate Task<string> BusWork(IBusAnswers to, BusLink link, CancellationToken cancel);
 
+/// <summary>Passes on how far something is, on the thread that says it.</summary>
+internal sealed class Told(Action<string> tell) : IProgress<string> { public void Report(string value) => tell(value); }
+
 /// <summary>A page of the diagnostics: what to ask above, the answers in a table, and below how far it is.</summary>
 internal sealed class DiagnosticPage : DockPanel, IBusAnswers
 {

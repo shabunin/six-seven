@@ -11,9 +11,10 @@ namespace SixSeven.Host;
 public sealed partial class ProjectView
 {
     /// <summary>Something that is to be done with a device.</summary>
+    /// <param name="Device">Null when the project does not have it. Then it can only be asked what it is.</param>
     /// <param name="Task">What is to be loaded, when it is that.</param>
     /// <param name="From">The address that the device has now, when it gets another.</param>
-    private sealed record Operation(Device Device, OnlineOperationType Type)
+    private sealed record Operation(Device? Device, OnlineOperationType Type)
     {
         public DeviceTask? Task { get; init; }
         public ushort? From { get; init; }
@@ -25,7 +26,10 @@ public sealed partial class ProjectView
         public CancellationTokenSource Over { get; } = new();
         public JobLine? Line { get; set; }
         public BusLink? Connection { get; set; }
+        /// <summary>Where the device is on the bus.</summary>
         public ushort? Destination { get; set; }
+        /// <summary>Nothing is changed in the device, nor in the project.</summary>
+        public bool IsOnlyLooking => Type == OnlineOperationType.DeviceInfo;
         /// <summary>Where the result is shown, when the device is compared.</summary>
         public CompareWindow? Compared { get; set; }
         /// <summary>Finds the device by its serial number, when it waits for the button of it.</summary>
@@ -39,7 +43,12 @@ public sealed partial class ProjectView
     IBusStation? IShellCallbacks.Bus => Bus;
 
     void IShellCallbacks.Operate(Device device, OnlineOperationType type, bool isWithGroups, DeviceTask? task, ushort? from, Action<OnlineOperationState, string?> state, Action<uint> percent) =>
-        Dispatcher.BeginInvoke(() => Begin(new(device, type) { Task = task, From = from, IsWithGroups = isWithGroups, State = state, Percent = percent }));
+        Dispatcher.BeginInvoke(() =>
+        {
+            Begin(new(device, type) { Task = task, From = from, IsWithGroups = isWithGroups, State = state, Percent = percent });
+            // What the device tells is for the user, and it is found there.
+            if (type == OnlineOperationType.DeviceInfo) ShowProgress();
+        });
 
     void IShellCallbacks.CancelOperations() => Dispatcher.BeginInvoke(() =>
     {
@@ -55,9 +64,9 @@ public sealed partial class ProjectView
     // A queued operation must never follow an edited address or a replacement connection.
     private void ValidateTarget(Operation operation)
     {
-        if (_model == null || operation.Device.Workspace() != _model || operation.Device.Element().Document == null)
+        if (_model == null || operation.Device is { } device && (device.Workspace() != _model || device.Element().Document == null))
             throw new BusException("The selected device is no longer in this project.");
-        if (operation.Destination != operation.Device.IndividualAddress)
+        if (operation.Device != null && operation.Destination != operation.Device.IndividualAddress)
             throw new BusException("The device address changed while waiting. Check it again.");
         if (Bus.Info is { IsOn: true, ListensOnly: true }) throw BusInfo.OnlyListening();
         if (operation.Connection == null || Bus.Link != operation.Connection || !Bus.Info.CanSend)
@@ -80,7 +89,7 @@ public sealed partial class ProjectView
             {
                 ValidateTarget(o);
                 // Someone else in the session, or an agent, may work with devices just now.
-                if (o.Task != null || o.Type == OnlineOperationType.ResetDevice) turn = await Bus.Begin(DeedOf(o), $"{o.Line.What} {o.Line.Address}", o.Over.Token);
+                if (!o.IsOnlyLooking) turn = await Bus.Begin(DeedOf(o), $"{o.Line.What} {o.Line.Address}", o.Over.Token);
                 var text = o.Task is { } task ? await Run(o, task) : o.Type == OnlineOperationType.ResetDevice ? await Restart(o) : await Inform(o);
                 End(o, OnlineOperationState.Finished, text);
             }
@@ -98,22 +107,36 @@ public sealed partial class ProjectView
 
     private static BusDeed DeedOf(Operation o) => o.Task is { } task ? DeviceJob.DeedOf(task) : BusDeed.Reset;
 
-    /// <summary>Shows what a device tells of itself, as an app wants it.</summary>
+    private const string NoAddress = "The device has no address.";
+
+    /// <summary>Has a device tell what it is.</summary>
     private async Task<string> Inform(Operation o)
     {
-        if (DeviceInfo((ushort)(o.Device.IndividualAddress ?? throw new BusException("The device has no address.")), o.IsWithGroups) is not { } window) throw new BusException("There is no project.");
+        var (link, line) = (Bus.Link ?? throw new BusException("There is no connection to the bus."), o.Line!);
+        var read = DeviceWork(o.Destination ?? throw new BusException(NoAddress), o.IsWithGroups);
         // How much a device will tell is not known before; it is about this many things.
         const int about = 20;
         var told = 0;
-        window.Told += () => Dispatcher.BeginInvoke(() => Tell(() => o.Percent?.Invoke((uint)Math.Min(99, ++told * 100 / about))));
-        using var stop = o.Over.Token.Register(() => Dispatcher.BeginInvoke(window.Close));
-        return await window.Ended is { } error ? throw new BusException(error) : "";
+        var progress = new Told(what => Dispatcher.BeginInvoke(() =>
+        {
+            if (line.IsOver || o.Over.IsCancellationRequested) return;
+            (line.State, line.Percent) = ($"Reads: {what}", Math.Min(99, ++told * 100 / about));
+            Tell(() => o.Percent?.Invoke((uint)line.Percent));
+        }));
+        line.Answer = await Task.Run(() => read(link, progress, o.Over.Token));
+        return line.Answer.Groups is { Length: > 0 } groups ? groups : "Finished";
+    }
+
+    /// <summary>Opens what a device has told of itself.</summary>
+    private void ShowAnswer(JobLine line)
+    {
+        if (line.Answer is { } answer) new SheetsWindow(Frame, answer.Title, answer.Document).Show();
     }
 
     private async Task<string> Restart(Operation o)
     {
         var link = Bus.Link ?? throw new BusException("There is no connection to the bus.");
-        var address = (ushort)(o.Device.IndividualAddress ?? throw new BusException("The device has no address."));
+        var address = o.Destination ?? throw new BusException(NoAddress);
         if (o.Round != null) return await Reset(o, link, address);
         await using var d = new BusDevice(link, address, toolKey: link.Security?.ToolKey(address));
         await d.Restart(o.Over.Token);

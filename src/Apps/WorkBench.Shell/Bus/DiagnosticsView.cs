@@ -62,7 +62,7 @@ public sealed class DiagnosticsView : DockPanel
     // ------------------------------------------------------------ what the window does for it
 
     internal Func<BusLink?> Link { get; set; } = () => null;
-    internal Func<ushort, bool, BusWork> ReadDevice { get; set; } = (_, _) => throw new NotSupportedException();
+    internal Func<ushort, bool, DeviceReading> ReadDevice { get; set; } = (_, _) => throw new NotSupportedException();
     /// <summary>Watches for devices in programming mode. The number tells how many couplers the question goes through.</summary>
     internal Func<byte, BusWork> WatchProgramming { get; set; } = _ => throw new NotSupportedException();
     internal Func<ushort, Lamp, BusWork> CheckDevice { get; set; } = (_, _) => throw new NotSupportedException();
@@ -121,7 +121,16 @@ public sealed class DiagnosticsView : DockPanel
         var p = new DiagnosticPage("Device Info", "", ("Property", 1), ("Value", 2.4)) { Link = () => Link() };
         TextBox box = null!;
         CheckBox groups = null!;
-        BusWork Work() => ReadDevice(Device(box), groups.IsChecked == true);
+        BusWork Work()
+        {
+            var read = ReadDevice(Device(box), groups.IsChecked == true);
+            return async (to, link, cancel) =>
+            {
+                var answer = await read(link, new Told(to.Tell), cancel);
+                foreach (var (name, value) in answer.Parts.SelectMany(p => p.Lines)) to.Add(name, value);
+                return answer.Groups;
+            };
+        }
         box = AddressBox(p, () => p.Start(Work));
         groups = p.Ask("", new CheckBox { Content = "With its group addresses", IsChecked = true });
         p.Offer("Read", Icons.Info, Work);

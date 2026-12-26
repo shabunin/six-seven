@@ -153,7 +153,7 @@ public sealed partial class ProjectView
 
     /// <summary>What people do most with a thing. It always stands in this order, so the fingers can learn it. The rest follows as in the menus.</summary>
     private static readonly string[] Mostly =
-        ["Edit Parameters", "Link with…", "Link in Order", "Unlink", "Open", "Read Value", "Write Value…", "Download", "Put into Room…", "Device Info…", "Copy", "Delete", "Properties"];
+        ["Edit Parameters", "Link with…", "Link in Order", "Unlink", "Open", "Read Value", "Write Value…", "Download", "Put into Room…", "Device Info", "Copy", "Delete", "Properties"];
 
     /// <summary>All that is there for things, wherever they were found. What cannot be done right now comes last.</summary>
     private IEnumerable<Way> ActionsFor(Chosen c)

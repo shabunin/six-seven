@@ -105,9 +105,9 @@ public sealed partial class ProjectView
             Of = Thing.GroupAddress | Thing.GroupObject | Thing.Function | Thing.FunctionAddress, One = Thing.Things, Wants = "a group address", Also = "send set switch",
             Lacks = c => NoBus ?? (GroupsIn(c).Count == 0 ? "There is no group address in it" : null), Asks = WriteStep,
         },
-        new("Device I_nfo…", c => DeviceInfo((ushort)((Device)c.Things[0]).IndividualAddress!), "Ctrl+I", Key.I, ModifierKeys.Control)
+        new("Device I_nfo", c => DeviceInfo(ToLoad(c)), "Ctrl+I", Key.I, ModifierKeys.Control)
         {
-            Icon = Icons.Info, Of = Thing.Device, One = Thing.Device, Also = "read mask serial", Lacks = c => NoBus ?? (c.Things is [Device { IndividualAddress: not null }] ? null : "It has no address yet"),
+            Icon = Icons.Info, Of = Thing.Device, Also = "read mask serial", Lacks = c => NoBus ?? (ToLoad(c).Count > 0 ? null : c.Things.Count == 1 ? "It has no address yet" : "They have no address yet"),
         },
         null,
         _delete = new("_Delete", Delete, "Del", Key.Delete) { Icon = Icons.Delete, Changes = true, Of = Thing.Things, Also = "remove", Lacks = NotToDelete, Tells = c => c.Kinds == Thing.GroupObject ? "the links" : null },
@@ -225,7 +225,7 @@ public sealed partial class ProjectView
         var parts = new List<List<Act?>> { new() };
         foreach (var a in _loading) if (a == null) parts.Add([]); else parts[^1].Add(a);
         Act?[] Those(params string[] headers) => [.. headers.Select(h => _acts.Single(a => a?.Header == h))];
-        const string info = "Device I_nfo…", filter = "Preview _Filter Table…", labels = "Print La_bels…";
+        const string info = "Device I_nfo", filter = "Preview _Filter Table…", labels = "Print La_bels…";
         var load = Sub("Do_wnload", Icons.Download, parts[0]);
         var unload = Sub("Unloa_d", null, parts[1]);
         var about = Sub("_Info", Icons.Info, [.. Those(info), .. parts[3]]);
