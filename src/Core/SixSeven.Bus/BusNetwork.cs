@@ -292,13 +292,17 @@ public static class BusNetwork
     public static async Task<IReadOnlyList<FoundDevice>> Scan(this BusLink link, IReadOnlyList<ushort> addresses, Action<FoundDevice>? found = null, IProgress<int>? progress = null, CancellationToken cancel = default)
     {
         var (all, done) = (new ConcurrentBag<FoundDevice>(), 0);
-        // Confirming links (USB / IP tunnel over TP1) serialize frames on a 9600 bps bus and fail absent addresses immediately,
-        // so probing sequentially avoids transport-layer queue timeouts; multicast routing needs parallelism because absent addresses time out.
-        await Parallel.ForEachAsync(addresses, new ParallelOptions { MaxDegreeOfParallelism = link.IsConfirming ? 1 : 8, CancellationToken = cancel }, async (a, c) =>
+        foreach (var line in addresses.GroupBy(a => a >> 8))
         {
-            if (a != link.Address && await link.Ping(a, c) is { } d) { all.Add(d); found?.Invoke(d); }
-            progress?.Report(Interlocked.Increment(ref done));
-        });
+            // Where nobody acknowledges for an address without a device, that is known at once: then one after the other is best, for the line is slow.
+            // Among routers, and where a coupler or an interface acknowledges everything, each has to be waited for. There several are asked at the same time.
+            var hasToWait = !link.IsConfirming || line.Count() > 8 && await AcknowledgesAll(link, line.First(), cancel);
+            await Parallel.ForEachAsync(line, new ParallelOptions { MaxDegreeOfParallelism = hasToWait ? 8 : 1, CancellationToken = cancel }, async (a, c) =>
+            {
+                if (a != link.Address && await link.Ping(a, c) is { } d) { all.Add(d); found?.Invoke(d); }
+                progress?.Report(Interlocked.Increment(ref done));
+            });
+        }
         return [.. all.OrderBy(d => d.Address)];
     }
 

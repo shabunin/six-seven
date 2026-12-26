@@ -526,6 +526,19 @@ public class SecureTests
         Assert.All(bus.All.Skip(asked), t => Assert.Equal(0x110B, t.Destination));
     }
 
+    /// <summary>Behind a coupler every address is acknowledged, and one without a device is only known by its silence. Nobody waits for that 256 times.</summary>
+    [Fact]
+    public async Task Where_every_address_is_acknowledged_several_are_asked_at_the_same_time()
+    {
+        var bus = new VirtualBus { AcknowledgesAll = true, Devices = { new VirtualDevice(0x1109), new VirtualDevice(0x1118) } };
+        await using var link = new VirtualLink(bus);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var found = await link.Scan([.. Enumerable.Range(0x1100, 32).Select(a => (ushort)a)], cancel: Cancel);
+        Assert.Equal([0x1109, 0x1118], found.Select(d => (int)d.Address));
+        // One after the other it takes more than a minute.
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 30);
+    }
+
     [Fact]
     public async Task A_device_that_has_just_talked_to_another_tool_gets_its_address_too()
     {
