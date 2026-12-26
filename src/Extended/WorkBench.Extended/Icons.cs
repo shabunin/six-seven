@@ -125,6 +125,7 @@ public static class Icons
     public static ImageSource Close { get; } = Icon("M4,4 L12,12 M12,4 L4,12", ink: Soft);
     public static ImageSource ChevronRight { get; } = Icon("M5.5,2.5 L11,8 L5.5,13.5", ink: Soft);
     public static ImageSource ChevronDown { get; } = Icon("M2.5,5.5 L8,11 L13.5,5.5", ink: Soft);
+    public static ImageSource ChevronDownLight { get; } = Icon("M2.5,5.5 L8,11 L13.5,5.5", ink: Brushes.White);
     public static ImageSource More { get; } = Icon("M2,8 A1,1 0 1 1 4,8 A1,1 0 1 1 2,8 Z M7,8 A1,1 0 1 1 9,8 A1,1 0 1 1 7,8 Z M12,8 A1,1 0 1 1 14,8 A1,1 0 1 1 12,8 Z", ink: Soft);
     public static ImageSource Project { get; } = Icon("M2,14 V3 H10 V14 M10,7 H14 V14 M1,14 H15", "M5,6 H7 M5,9 H7 M5,12 H7");
     public static ImageSource Save { get; } = Icon("M2,2 H11 L14,5 V14 H2 Z M5,14 V9 H11 V14", "M5,2 V6 H10 V2");
@@ -194,7 +195,7 @@ public static class Icons
         [Brand] = "◇", [Overview] = "⌂", [MenuLight] = "≡", [BusLight] = "↔", [CommandLight] = ">_",
         [Back] = "←", [Forward] = "→", [Add] = "+", [AddLight] = "+", [Delete] = "×", [Download] = "↓",
         [Undo] = "↶", [Redo] = "↷", [Settings] = "⚙", [SettingsLight] = "⚙", [Comments] = "✉", [Info] = "i",
-        [Warning] = "!", [People] = "☺", [Person] = "☺", [History] = "↺", [Help] = "?", [Highlight] = "★", [Filter] = "⧩", [Collapse] = "›", [Expand] = "‹", [ChevronRight] = "›", [ChevronDown] = "⌄", [More] = "…", [Close] = "×",
+        [Warning] = "!", [People] = "☺", [Person] = "☺", [History] = "↺", [Help] = "?", [Highlight] = "★", [Filter] = "⧩", [Collapse] = "›", [Expand] = "‹", [ChevronRight] = "›", [ChevronDown] = "⌄", [ChevronDownLight] = "⌄", [More] = "…", [Close] = "×",
         [Project] = "▤", [Save] = "↓", [Search] = "⌕", [ZoomIn] = "+", [ZoomOut] = "−", [Check] = "✓",
         [Bus] = "↔", [Panels] = "▦", [Command] = ">_", [Parameters] = "≡", [Objects] = "⇄",
         [Properties] = "▤", [Groups] = "⊞", [Jobs] = "▷", [Catalog] = "▥", [Monitor] = "∿",

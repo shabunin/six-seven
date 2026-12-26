@@ -103,8 +103,8 @@ public sealed partial class ProjectView
     // ------------------------------------------------------------ the bus there
 
     /// <summary>Looks for interfaces from where the bus is reached.</summary>
-    private Func<CancellationToken, Task<IReadOnlyList<BusChoice>>> InterfaceSearch => _session is { Computer: not null } s ? s.Bus.Search
-        : SearchInterfaces ?? (c => BusChoice.Search(told: t => Log.Write("Bus", "INFO", t), cancel: c));
+    private InterfaceSearch InterfaceSearch => _session is { Computer: not null } s ? (_, c) => s.Bus.Search(c)
+        : SearchInterfaces ?? ((soFar, c) => BusChoice.Search(told: t => Log.Write("Bus", "INFO", t), soFar: soFar, cancel: c));
 
     /// <summary>The interfaces that were used before are remembered for each computer. An address of one network means nothing in another one.</summary>
     internal string WaysFile => Path.Combine(_settings.Folder, Computer is { } c ? $"bus of {string.Concat(c.Select(l => char.IsLetterOrDigit(l) || l is '.' or '-' ? l : '_'))}.json" : "bus.json");

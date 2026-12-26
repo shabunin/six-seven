@@ -71,6 +71,7 @@ public sealed partial class BusView : UserControl
 
     /// <summary>What the window does for this page.</summary>
     internal Action? Connecting { get; set; }
+    internal Action? Disconnecting { get; set; }
     /// <summary>Turns on or off that nothing is sent.</summary>
     internal Func<bool, bool>? Listening { get; set; }
     /// <summary>Does something with the bus, and shows what goes wrong with it.</summary>
@@ -217,7 +218,7 @@ public sealed partial class BusView : UserControl
     // The box shows what is, and not what was wanted.
     private void ListenOnly(object sender, RoutedEventArgs e) { Listening?.Invoke(ListenBox.IsChecked == true); ShowState(); }
 
-    private void Connect(object sender, RoutedEventArgs e) { if (_station?.Info.State is null or BusState.Off) Connecting?.Invoke(); else _station.Close(); }
+    private void Connect(object sender, RoutedEventArgs e) { if (_station?.Info.State is null or BusState.Off) Connecting?.Invoke(); else Disconnecting?.Invoke(); }
 
     private void Start(object sender, RoutedEventArgs e)
     {

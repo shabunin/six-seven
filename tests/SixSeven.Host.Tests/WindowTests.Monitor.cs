@@ -298,7 +298,7 @@ public sealed partial class WindowTests
         [
             (() => Menu("View", "Line Scan"), DiagnosticsView.Scan), (() => Menu("View", "Group Values"), DiagnosticsView.Values),
             (() => _window.ShowDiagnostics(DiagnosticsView.Check), DiagnosticsView.Check), (() => Chord('M', ControlKey, ShiftKey), DiagnosticsView.GroupMonitor),
-            (() => Press('M', true), DiagnosticsView.BusMonitor), (() => Press('B', true), DiagnosticsView.BusMonitor), (() => Click(_window.BusQuick), DiagnosticsView.BusMonitor),
+            (() => Press('M', true), DiagnosticsView.BusMonitor), (() => Press('B', true), DiagnosticsView.BusMonitor),
         ];
         foreach (var (open, page) in ways)
         {

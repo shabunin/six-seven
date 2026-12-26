@@ -20,7 +20,7 @@ public sealed partial class ProjectView
     /// <summary>The connection to the bus: that of the session, or else one of this window.</summary>
     internal IBusStation Bus => _session?.Bus ?? (IBusStation)_ownBus;
     /// <summary>How interfaces are found. Tests have no network.</summary>
-    internal Func<CancellationToken, Task<IReadOnlyList<BusChoice>>>? SearchInterfaces { get; set; }
+    internal InterfaceSearch? SearchInterfaces { get; set; }
 
     private void BeginBus()
     {
@@ -45,7 +45,7 @@ public sealed partial class ProjectView
     private void Equip(DiagnosticsView d)
     {
         Equip(d.Monitor);
-        (d.Monitor.Connecting, d.Monitor.Opening) = (AskToConnect, OpenTelegrams);
+        (d.Monitor.Connecting, d.Monitor.Disconnecting, d.Monitor.Opening) = (AskToConnect, Disconnect, OpenTelegrams);
         d.Monitor.Listening = ListenOnly;
         d.Monitor.Picked = () => ApplyProperties(_inspected);
         d.Link = () => Bus.Link;
@@ -151,6 +151,7 @@ public sealed partial class ProjectView
             BusState.On => "Bus connected",
             _ => "Bus offline"
         };
+        BusQuick.ToolTip = now.State == BusState.Off ? "Choose the interface to the bus" : $"{BusView.TextOf(now)}. Choose another interface, or disconnect";
         BusWord.Text = now.State == BusState.Off ? "" : $"Bus: {BusView.TextOf(now)}{(_session != null && now.By is { Length: > 0 } by && by != Person ? $" ({by})" : "")}";
         BusWord.Visibility = BusWord.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (ReferenceEquals(was, now)) return;
@@ -177,7 +178,8 @@ public sealed partial class ProjectView
         var usb = _session == null ? _ownBus.ActiveUsb : null;
         Refill(BusMenu, () => FillMenu(BusMenu.Items,
         [
-            info.State == BusState.Off ? new("_Connect…", _ => AskToConnect()) { Asks = _ => ConnectStep(), Also = "interface", Lacks = _ => NoConnection } : new("Dis_connect", _ => Bus.Close()) { Lacks = _ => NoConnection },
+            info.State == BusState.Off ? new("_Connect…", _ => AskToConnect()) { Asks = _ => ConnectStep(), Also = "interface", Lacks = _ => NoConnection } : new("Dis_connect", _ => Disconnect()) { Lacks = _ => NoConnection },
+            new("C_onnection settings…", _ => AskToConnect()) { Also = "interface name password add remove", Lacks = _ => NoConnection },
             new("_Listen only", _ => ListenOnly(!Bus.Info.ListensOnly)) { IsOn = () => Bus.Info.ListensOnly, Lacks = _ => NoConnection },
             new("USB interface _info…", _ => ShowUsbInfo()) { Lacks = _ => usb != null ? null : "Only with a USB interface" },
             new("Set USB _address…", _ => AskUsbAddress()) { Lacks = _ => usb is not { IsBusMonitor: false } ? "Only with a USB interface" : info.ListensOnly ? NoBus : null },
@@ -250,17 +252,6 @@ public sealed partial class ProjectView
         void Validate(string text) { if (text.Length == 0) throw new ValueException($"{label}: this is needed."); if (BusNetwork.Addresses(text) == null) throw new ValueException($"{text} is no such address."); }
     }
 
-    private void AskToConnect() => AskToConnect(null);
-
-    /// <param name="first">The interface that is wanted, when only its password is not known.</param>
-    private void AskToConnect(BusChoice? first)
-    {
-        var ask = new ConnectWindow(Frame, ConnectWindow.Remembered(WaysFile), InterfaceSearch, Bus.Info.ListensOnly || Preferences.Current.ListenOnly, first);
-        if (ask.ShowDialog() != true || !ListenOnly(ask.ListensOnly)) return;
-        if (ask.LoadedKeyring is { } ring) Bus.Security.Add(ring);
-        Connect(ask.Way!);
-    }
-
     private void LoadKeyringFile()
     {
         var ask = new OpenFileDialog { Filter = "KNX Keyring (*.knxkeys)|*.knxkeys|All files (*.*)|*.*" };
@@ -277,11 +268,14 @@ public sealed partial class ProjectView
         Log.Write("Bus", "INFO", $"Loaded keyring {Path.GetFileName(ask.FileName)}: {ring.GroupAddresses.Count} group keys, {ring.Devices.Count} devices.");
     }
 
-    internal void Connect(string address) => Try(() => { if (Bus.Info.State == BusState.Off) Connect(ConnectWindow.WayTo(address)); });
+    /// <summary>Connects to the interface at an address. The one that is known there has a name, and maybe a password.</summary>
+    internal void Connect(string address) => Try(() => { if (Bus.Info.State == BusState.Off) Connect(BusChoice.Before(Interfaces.Known.Meant(ConnectWindow.WayTo(address)))); });
 
     internal void Connect(BusWay way)
     {
-        ConnectWindow.Remember(WaysFile, way);
+        Interfaces.Known.Use(way);
+        // Where the user keeps its password is nobody else's business.
+        way = way with { Secret = null, IsKept = false };
         // What was told before is not the answer to this.
         (_way, _hasAsked, _busWas) = (way, true, Bus.Info);
         // A session may have begun without it.

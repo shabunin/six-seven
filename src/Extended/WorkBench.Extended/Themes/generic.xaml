@@ -212,6 +212,7 @@
             <Border x:Name="Frame" Margin="{e:Theme TopRoom}" CornerRadius="{e:Theme RadiusTop}" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
               <DockPanel HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
                 <e:Glyph x:Name="Picture" DockPanel.Dock="Left" Source="{TemplateBinding Icon}" Width="15" Height="15" Margin="0,0,5,0" VerticalAlignment="Center" />
+                <e:Glyph x:Name="Arrow" DockPanel.Dock="Right" Source="{x:Static e:Icons.ChevronDownLight}" Width="8" Height="8" Margin="5,1,0,0" VerticalAlignment="Center" Visibility="Collapsed" />
                 <ContentPresenter x:Name="Word" VerticalAlignment="Center" RecognizesAccessKey="True" />
               </DockPanel>
             </Border>
@@ -219,6 +220,7 @@
           <ControlTemplate.Triggers>
             <Trigger Property="Icon" Value="{x:Null}"><Setter TargetName="Picture" Property="Visibility" Value="Collapsed" /></Trigger>
             <Trigger Property="HasContent" Value="False"><Setter TargetName="Picture" Property="Margin" Value="0" /></Trigger>
+            <Trigger Property="HasList" Value="True"><Setter TargetName="Arrow" Property="Visibility" Value="Visible" /></Trigger>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme TopOver}" /></Trigger>
             <Trigger Property="IsOn" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme TopDown}" /></Trigger>
             <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme TopDown}" /></Trigger>

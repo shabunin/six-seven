@@ -13,7 +13,7 @@ SixSeven project.knxproj --bus 192.0.2.10:3681     another port
 
 | What | How |
 |---|---|
-| Connect | **Connect…** looks for interfaces in the network and at USB, and also shows those used before. An address can be typed by hand |
+| Connect | The button for the bus at the top of the window lists the interfaces that are known, plugged in, or answer in the network. A click on one of them connects, see [Connections](#connections) |
 | Only watch, and send nothing | **Listen only**, see [Reading and writing](#reading-and-writing) |
 | Watch telegrams | The panel **Diagnostics** (Ctrl+B): names of devices and groups from the project, values by their types. Search, stop, choice of columns, colours, statistics, a record into a folder. See the [Workbench guide](workbench.md#diagnostics-and-group-values) |
 | Read a value | An address in the line above the list, or select addresses or objects in the project and press Ctrl+Shift+R |
@@ -25,13 +25,28 @@ SixSeven project.knxproj --bus 192.0.2.10:3681     another port
 | Write a value | The address and the value in the line above the list, then **Write** |
 | Save telegrams | XML in the format of ETS (not checked in ETS itself) or a CSV table with names and values |
 
+### Connections
+
+The button at the top says how it is with the bus, such as **Bus offline** or **Bus connected**, and opens a list. First come the connections that are known, then the interfaces that have only answered now. The one in use has a tick. A click on another one changes to that one. While a device is loaded, the program asks first. The quick menu has the same list at **Connect…**, and there an address can be typed too.
+
+**Connection settings…** at the end of the list opens the window **Connections**. It is also in the menu **Bus**. In this window you can:
+
+- give a connection a name of your own and keep it with **Save**. It stays in the list until you remove it, also when it does not answer. Of the others, the program knows the last five that were used.
+- set up a connection that the search does not find. **New** empties the fields for it: the address, UDP or TCP, or routing with the address of its group.
+- type what a secure interface wants: the tunnel user, the password and the authentication code, or the backbone key for secure routing. **Keyring…** takes them out of a `.knxkeys` file.
+- see with **Test** whether an interface answers. The program connects for a moment, and no telegram goes out.
+
+**Remember the password on this computer** is on until you turn it off. The system keeps the password then, in the same place as [those of projects](workbench.md#passwords), and a click on the connection is enough. Without it the program asks each time. When you remove a connection, its password goes too.
+
+A USB interface is known by what it calls itself, so it can be plugged in at another port.
+
 ### Reading and writing
 
 A connection reads and writes from the start, for you, for apps and for everyone in a session who [may do more than look](sessions.md#who-may-do-what). So look at which interface you connect to: an app can write as soon as there is a connection.
 
 **Listen only** turns that off. Then telegrams are shown and recorded as always, but the program sends none: no values, no questions to devices, no downloads. Use it where you only want to look, for example in a building that is in use.
 
-- It is in the menu **Bus**, in the window **Connect to the bus**, and below the list of telegrams. The top bar then says **Listen only** instead of **Bus connected**.
+- It is in the list below the button for the bus, in the menu **Bus**, in the window **Connections**, and below the list of telegrams. The button then says **Listen only** instead of **Bus connected**.
 - It holds for the windows, the apps, the scripts and the agents, because the connection itself refuses to send. Who tries gets an error that says why.
 - It holds for all open projects. It stays on when the connection is lost or changed, and at the next start, until you turn it off.
 - In a session it holds for everyone, and everyone who may do more than look can turn it on or off. A session of another project is not changed.
@@ -74,7 +89,7 @@ Then `sudo udevadm control --reload` and `sudo udevadm trigger --subsystem-match
 | Serial port (FT1.2, TP-UART) | no | |
 | Data Secure, `.knxkeys` files | works | `.knxkeys` files, secured group telegrams, secured talk with devices (also for apps). Matches the examples of the specification and recorded downloads of the original tool; not yet tested on hardware. Needs an interface that takes long telegrams |
 
-The passwords of tunnels and keyrings are not saved anywhere. Those of projects can be [remembered](workbench.md#passwords).
+The program writes no password into a file of its own. The system can keep those of [connections](#connections) and [projects](workbench.md#passwords). Those of keyrings are not kept anywhere.
 
 ## Checks on real devices
 

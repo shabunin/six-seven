@@ -30,7 +30,7 @@ public sealed partial class WindowTests
         System.Globalization.CultureInfo.CurrentCulture = new("en-US");
         var bus = House();
         using var at = new VirtualInterface(bus);
-        _window.SearchInterfaces = _ => Task.FromResult<IReadOnlyList<BusChoice>>([new(new(BusKind.Tunnel, "Lab") { Host = "127.0.0.1", Port = at.Port }, "Lab", $"127.0.0.1:{at.Port}", "1.1.0", "Tunnels")]);
+        _window.SearchInterfaces = (_, _) => Task.FromResult<IReadOnlyList<BusChoice>>([new(new(BusKind.Tunnel, "Lab") { Host = "127.0.0.1", Port = at.Port }, "Lab", $"127.0.0.1:{at.Port}", "1.1.0", "Tunnels")]);
         if (isOpen) { Open(); Connect(); }
         try { test(bus, at); }
         finally { _window.Bus.Close(); }
@@ -68,16 +68,6 @@ public sealed partial class WindowTests
     {
         if (_window.WorkPanels.All(p => p.Diagnostics == null)) _window.ShowDiagnostics(DiagnosticsView.GroupMonitor);
         Settle();
-    }
-
-    [Fact]
-    public void An_interface_keeps_its_name_when_only_its_address_is_typed()
-    {
-        var file = Path.Combine(_folder, "ways.json");
-        ConnectWindow.Remember(file, new(BusKind.Tunnel, "Lab") { Host = "10.0.0.7" });
-        ConnectWindow.Remember(file, ConnectWindow.WayTo("10.0.0.8"));
-        ConnectWindow.Remember(file, ConnectWindow.WayTo("10.0.0.7"));
-        Assert.Equal(["Lab", "10.0.0.8"], ConnectWindow.Remembered(file).Select(w => w.Name));
     }
 
     [Fact]

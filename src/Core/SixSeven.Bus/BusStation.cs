@@ -28,26 +28,36 @@ public sealed record BusWay(BusKind Kind, string Name)
     public int MaxApdu { get; init; } = 15;
     /// <summary>Where it is plugged in.</summary>
     public string Path { get; init; } = "";
+    /// <summary>What a USB interface calls itself. By this it is found again at another port, whatever name the user has given to the connection.</summary>
+    public string Product { get; init; } = "";
     /// <summary>When true, connects in passive raw TP1 bus monitor mode (USB or IP tunnel).</summary>
     public bool IsBusMonitor { get; init; }
 
     /// <summary>The address to send with among the routers, when none was chosen.</summary>
     public const ushort UsualAddress = 0xFFFA;
 
-    /// <summary>It was used with a password or a key. These are never kept, so they have to be asked for again.</summary>
+    /// <summary>It was used with a password or a key, and does not work without. These are not in here when it is written down.</summary>
     public bool WasSecure { get; init; }
+    /// <summary>The name under which the system of the user keeps its password and its keys. Null when they are asked for each time.</summary>
+    public string? Secret { get; init; }
+    /// <summary>The user has set it up under its name. So it stays until the user removes it.</summary>
+    public bool IsKept { get; init; }
 
     /// <summary>The same without what nobody else has to know.</summary>
     public BusWay WithoutSecrets() => this with { Password = null, Code = null, BackboneKey = null, WasSecure = WasSecure || IsSecure };
     // It must not tell them in a log either.
     public override string ToString() => $"{Kind} {Name}";
     [JsonIgnore] public bool IsSecure => !string.IsNullOrEmpty(Password) || !string.IsNullOrEmpty(BackboneKey);
+    /// <summary>What a USB interface calls itself, also when it was written down before that was kept apart from the name.</summary>
+    [JsonIgnore] public string Model => Product.Length > 0 ? Product : Name;
+    /// <summary>Whether two lead to the same interface.</summary>
+    public bool IsLike(BusWay other) => (Kind, Kind == BusKind.Usb ? Path : Host, Port) == (other.Kind, other.Kind == BusKind.Usb ? other.Path : other.Host, other.Port);
 
     public async Task<BusLink> Connect(CancellationToken cancel = default) => Kind switch
     {
         BusKind.Tunnel => await TunnelLink.Open(new(Host, Port) { IsTcp = IsTcp || !string.IsNullOrEmpty(Password), User = User, Password = Password, Code = Code, Tunnel = Address, MaxApdu = MaxApdu, Name = Name, IsBusMonitor = IsBusMonitor }, cancel),
         BusKind.Routing => IsBusMonitor ? throw new BusException("Bus monitor mode is only available over USB or IP tunnelling.") { IsNoBus = true } : await Route(cancel),
-        _ => await UsbLink.Open(UsbInterface.All().FirstOrDefault(u => u.Path == Path) ?? UsbInterface.All().FirstOrDefault(u => u.Name == Name) ?? throw new BusException($"{Name} is not plugged in.") { IsNoBus = true }, IsBusMonitor, cancel),
+        _ => await UsbLink.Open(UsbInterface.All().FirstOrDefault(u => u.Path == Path) ?? UsbInterface.All().FirstOrDefault(u => u.Name == Model) ?? throw new BusException($"{Name} is not plugged in.") { IsNoBus = true }, IsBusMonitor, cancel),
     };
 
     private async Task<RoutingLink> Route(CancellationToken cancel)
@@ -72,7 +82,7 @@ public sealed record BusWay(BusKind Kind, string Name)
         if (i.IsRouter) yield return new(BusKind.Routing, $"{(i.Secured.Contains(5) ? "Secure routing" : "Routing")} {i.Multicast}") { Host = $"{i.Multicast}", Port = Packet.Port, Local = i.Local?.ToString() };
     }
 
-    public static BusWay To(UsbInterface u) => new(BusKind.Usb, u.Name) { Path = u.Path };
+    public static BusWay To(UsbInterface u) => new(BusKind.Usb, u.Name) { Path = u.Path, Product = u.Name };
 }
 
 public enum BusState { Off, Connecting, On, Lost }

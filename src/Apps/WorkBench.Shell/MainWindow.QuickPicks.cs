@@ -425,39 +425,29 @@ public sealed partial class ProjectView
     /// <summary>Asks for the interface to the bus. Those that were used before are there at once, and what answers in the network follows.</summary>
     private QuickStep ConnectStep()
     {
-        var all = ConnectWindow.Remembered(WaysFile).Select(BusChoice.Before).ToList();
-        string? state = "Looking for interfaces…";
+        var all = Interfaces;
         _ = Search();
         return new("Connect to", () =>
         [
-            new("Interfaces", all.Select(LineOf)) { Does = "connect", Most = 12 },
+            new("Interfaces", all.All.Select(LineOf)) { Does = "connect", Most = 12 },
             new("Address", t => TypedWay(t.Trim(), true)) { Does = "connect", Weight = 1.2 },
             // With nothing to choose yet the first that answers takes this place, and Enter is for that one.
-            new("", state == null ? [] : [new QuickLine(state) { Off = "" }]) { When = QuickWhen.Empty, Now = all.Count == 0 ? 0 : -1 },
+            new("", all.State is not { } state ? [] : [new QuickLine(state) { Off = "" }]) { When = QuickWhen.Empty, Now = all.All.Count == 0 ? 0 : -1 },
             new("Address", t => TypedWay(t.Trim(), false)) { Does = "connect", When = QuickWhen.Nothing },
             new("More",
             [
-                new QuickLine("With a password or a key…", () => AskToConnect()) { Icon = Icons.Shield, Details = "in a window", Also = "secure keyring bus monitor raw other questions" },
+                new QuickLine("Connection settings…", () => AskToConnect()) { Icon = Icons.Settings, Details = "names, passwords and keys", Also = "secure keyring bus monitor raw other questions add remove test" },
                 new QuickLine("Listen only", () => ListenOnly(!Bus.Info.ListensOnly)) { Icon = Icons.Monitor, Details = "nothing is sent to the bus", Note = Bus.Info.ListensOnly || Preferences.Current.ListenOnly ? "on" : "off" },
             ]) { Does = "do it" },
         ]) { Hint = "Which interface, or its network address" };
 
         async Task Search()
         {
-            try
-            {
-                var found = await Task.Run(() => InterfaceSearch(CancellationToken.None));
-                // What has answered tells more than what is remembered of it.
-                foreach (var c in found) if (all.FindIndex(x => x.IsLike(c)) is >= 0 and var at) all[at] = c; else all.Add(c);
-                state = all.Count == 0 ? "None has answered" : null;
-            }
-            catch (Exception e) when (e is BusException or System.Net.Sockets.SocketException) { state = e.Message; }
-            ShowWords();
+            all.Changed += ShowWords;
+            try { await all.Search(); }
+            finally { all.Changed -= ShowWords; }
         }
-        QuickLine LineOf(BusChoice c) => new(c.Name, () => { if (c.IsSecure || c.Way.WasSecure) AskToConnect(c); else Connect(c.Way); })
-        {
-            Icon = Icons.Bus, Details = Join(c.Where, c.Address, c.About), Also = c.Way.Kind.ToString(), Note = c.IsSecure || c.Way.WasSecure ? "password…" : c.Tunnels > 0 && c.FreeTunnels == 0 ? "no free tunnel" : null,
-        };
+        QuickLine LineOf(BusChoice c) => new(c.Name, () => Connect(c)) { Icon = Icons.Bus, Details = Join(c.Where, c.Address, c.About), Also = c.Way.Kind.ToString(), Note = NoteOf(c) };
         // A number of the network is surely meant so. A name may be the beginning of anything.
         IEnumerable<QuickLine> TypedWay(string text, bool isNumber)
         {
@@ -465,7 +455,7 @@ public sealed partial class ProjectView
             BusWay? way = null;
             var why = Refusal(() => way = ConnectWindow.WayTo(text));
             // It is among the others with its name, and there one also knows whether it wants a password.
-            if (way != null && all.Any(BusChoice.Before(way).IsLike)) yield break;
+            if (way != null && all.All.Any(c => c.Way.IsLike(way))) yield break;
             yield return new($"The interface at {text}", () => Connect(way!)) { Icon = Icons.Bus, Off = why };
         }
     }

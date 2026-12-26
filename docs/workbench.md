@@ -326,7 +326,7 @@ The program does not write a password into a file of its own. The system keeps i
 
 When the place is locked or does not answer, the program asks for the password and says why. It stays remembered. Over `ssh` Windows does not give out passwords at all.
 
-Whoever can use your account can open these projects. **Settings** → **Passwords** lists them. **Forget** takes a password away and does not change the project. A copy of a project is opened with the password of the original if it fits. The passwords of the bus and of keyrings are not remembered.
+Whoever can use your account can open these projects. **Settings** → **Passwords** lists them. **Forget** takes a password away and does not change the project. A copy of a project is opened with the password of the original if it fits. Passwords of interfaces to the bus are kept in the same place, and are taken away in the window [Connections](bus.md#connections). Those of keyrings are not remembered.
 
 Tried on Windows, and on Linux with the keyring of GNOME. The code for macOS has not been run yet.
 
@@ -646,7 +646,7 @@ Select one or more rows and use **Read device info** for serial numbers, manufac
 
 ### Diagnostics and group values
 
-**Diagnostics** on the toolbar and the button for the bus in the header (Ctrl+B) lead to one panel with a list of pages on the left. It opens where new panels open, and can be moved, put beside others or into a window of its own. What came in before it was opened is there too. A saved workspace remembers its page. To connect to the bus opens no panel, except for the bus monitor mode. **Listen only** at the bottom keeps the program from sending anything, see [bus.md](bus.md#reading-and-writing).
+**Diagnostics** on the toolbar (Ctrl+B) leads to one panel with a list of pages on the left. The button for the bus in the header is for the [connection](bus.md#connections). It opens where new panels open, and can be moved, put beside others or into a window of its own. What came in before it was opened is there too. A saved workspace remembers its page. To connect to the bus opens no panel, except for the bus monitor mode. **Listen only** at the bottom keeps the program from sending anything, see [bus.md](bus.md#reading-and-writing).
 
 | Page | What it does |
 | --- | --- |

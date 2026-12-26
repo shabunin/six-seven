@@ -619,14 +619,14 @@ public sealed partial class WindowTests
         Assert.Equal("Connect…", ChosenOf(QuickNow));
         Press(EnterKey);
         Until(() => LinesOf(QuickNow).Contains("*Lab"));
-        Assert.Equal(["Interfaces:", "*Lab", "More:", "With a password or a key…", "Listen only"], LinesOf(QuickNow));
+        Assert.Equal(["Interfaces:", "*Lab", "More:", "Connection settings…", "Listen only"], LinesOf(QuickNow));
         Assert.Equal($"127.0.0.1:{at.Port} · 1.1.0 · Tunnels", Told("Lab").Details);
         Take();
         Until(() => _window.Bus.Info.IsOn);
         _window.Bus.Close();
         Settle();
         // An address is taken as it is typed. The one before is there at once, also when nothing answers any more.
-        _window.SearchInterfaces = _ => Task.FromResult<IReadOnlyList<BusChoice>>([]);
+        _window.SearchInterfaces = (_, _) => Task.FromResult<IReadOnlyList<BusChoice>>([]);
         Assert.Contains("*Lab", StepTo("Connect…"));
         Assert.Equal(["Address:", "*The interface at 127.0.0.1:1"], Now("127.0.0.1:1"));
         Now("127.0.0.1:99999");
@@ -654,7 +654,7 @@ public sealed partial class WindowTests
     public void Quick_leaves_passwords_to_the_window() => With(() =>
     {
         // The secret of an interface is typed into a field that hides it, and never into this menu.
-        _window.SearchInterfaces = _ => Task.FromResult<IReadOnlyList<BusChoice>>([new(new(BusKind.Tunnel, "Vault") { Host = "127.0.0.1", Port = 3671, IsTcp = true }, "Vault", "127.0.0.1:3671", "1.1.0", "Secure tunnels") { IsSecure = true }]);
+        _window.SearchInterfaces = (_, _) => Task.FromResult<IReadOnlyList<BusChoice>>([new(new(BusKind.Tunnel, "Vault") { Host = "127.0.0.1", Port = 3671, IsTcp = true }, "Vault", "127.0.0.1:3671", "1.1.0", "Secure tunnels") { IsSecure = true }]);
         StepTo("Connect…");
         Until(() => LinesOf(QuickNow).Contains("*Vault"));
         Assert.Equal("password…", Told("Vault").Note);

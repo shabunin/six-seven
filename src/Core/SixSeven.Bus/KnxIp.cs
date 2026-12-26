@@ -133,9 +133,11 @@ public sealed record IpInterface
     private static readonly byte[] Wanted = [8, 4, 1, 2, 6, 7, 8, 0];
 
     /// <summary>Looks for the interfaces in the networks of this computer.</summary>
-    public static async Task<IReadOnlyList<IpInterface>> Search(TimeSpan time, CancellationToken cancel = default)
+    /// <param name="soFar">Is told all that have answered by now, each time one of them has told something. It must not wait for anything.</param>
+    public static async Task<IReadOnlyList<IpInterface>> Search(TimeSpan time, Action<IReadOnlyList<IpInterface>>? soFar = null, CancellationToken cancel = default)
     {
         var found = new Dictionary<string, IpInterface>();
+        IReadOnlyList<IpInterface> InOrder() => [.. found.Values.OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(i => $"{i.Endpoint}")];
         var sockets = new List<UdpClient>();
         foreach (var local in Locals())
             try
@@ -167,7 +169,12 @@ public sealed record IpInterface
                         var i = Read(at, p.Body.AsSpan(8)) with { Local = ((IPEndPoint)u.Client.LocalEndPoint!).Address };
                         // One with several networks answers in each of them: it is one all the same.
                         var key = i.SerialNumber.AsSpan().IndexOfAnyExcept((byte)0) < 0 ? $"{at}" : $"{Convert.ToHexString(i.SerialNumber)} {at.Port}";
-                        lock (found) if (p.Service == IpService.ExtendedSearchResponse || !found.ContainsKey(key)) found[key] = i;
+                        lock (found)
+                            if (p.Service == IpService.ExtendedSearchResponse || !found.ContainsKey(key))
+                            {
+                                found[key] = i;
+                                soFar?.Invoke(InOrder());
+                            }
                     }
                 }
                 catch (Exception e) when (e is OperationCanceledException or SocketException) { }
@@ -175,7 +182,7 @@ public sealed record IpInterface
         }
         finally { foreach (var u in sockets) u.Dispose(); }
         cancel.ThrowIfCancellationRequested();
-        return [.. found.Values.OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(i => $"{i.Endpoint}")];
+        return InOrder();
     }
 
     internal static IEnumerable<IPAddress> Locals() => NetworkInterface.GetAllNetworkInterfaces()

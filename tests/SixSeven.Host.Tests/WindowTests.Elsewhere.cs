@@ -410,7 +410,7 @@ public sealed partial class WindowTests
     public void Interfaces_are_looked_for_on_the_other_computer() => Elsewhere(there =>
     {
         there.Interfaces = [BusChoice.Before(new BusWay(BusKind.Tunnel, "Interface in the house") { Host = "192.168.7.10", Port = 3671 }) with { Tunnels = 4, FreeTunnels = 3 }];
-        _window.SearchInterfaces = _ => throw new InvalidOperationException("Not from here.");
+        _window.SearchInterfaces = (_, _) => throw new InvalidOperationException("Not from here.");
         using var other = there.Begin();
         Assert.True(_window.Attach("house@there"));
         Settle();
