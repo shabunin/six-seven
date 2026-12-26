@@ -743,6 +743,27 @@ public class BusTests
         Assert.Contains("0103 F60000013A100105", reports.Said);
     }
 
+    /// <summary>A device that starts again hears nothing for a while. Whoever asks it something right after that waits, and others do not.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task A_device_gets_time_to_start_again(bool isReset)
+    {
+        var (bus, device) = House();
+        await using var link = new VirtualLink(bus) { StartTime = TimeSpan.FromSeconds(2) };
+        (device.StartTime, device.ResetTime) = (1500, 2);
+        await using (var d = new BusDevice(link, 0x1105)) if (isReset) await d.Reset(1, 0, Cancel); else await d.Restart(Cancel);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        await using var other = new BusDevice(link, 0x110A);
+        Assert.Equal(0x0012, await other.Descriptor(Cancel));
+        Assert.True(device.IsStarting && watch.ElapsedMilliseconds < 1000);
+        await using var again = new BusDevice(link, 0x1105);
+        Assert.Equal(0x07B0, await again.Descriptor(Cancel));
+        // Once it has had its time, nobody waits any more.
+        await again.Close();
+        watch.Restart();
+        Assert.Equal(0x07B0, await again.Descriptor(Cancel));
+        Assert.True(watch.ElapsedMilliseconds < 1000);
+    }
+
     // ------------------------------------------------------------ loading
 
     /// <summary>The older ones are told in their memory what to do, and not in properties.</summary>

@@ -101,6 +101,7 @@ public sealed class BusDevice : IAsyncDisposable
     {
         lock (_gate) if (_isOpen && Environment.TickCount64 - _last < Forgotten) return;
         if (_isOpen) await Hang(cancel);
+        await _link.BeforeStart(Address, cancel);
         // Another part of the program that holds a connection lets go of it when it has its answer.
         while (_link.Talking.GetOrAdd(Address, this) is var other && other != this) await other.Close();
         if (!await _link.Send(Telegram.Control(Address, TransportKind.Connect), cancel)) throw Absent();
@@ -680,6 +681,7 @@ public sealed class BusDevice : IAsyncDisposable
     {
         IsVerifying = false;
         await Tell(Telegram.To(Address, Service.Restart), true, cancel);
+        _link.NoteStart(Address, _link.StartTime);
         lock (_gate) _isOpen = false;
     }
 
@@ -691,8 +693,16 @@ public sealed class BusDevice : IAsyncDisposable
     public async Task<TimeSpan> Reset(byte what, byte channel, CancellationToken cancel = default)
     {
         var a = await Ask(Service.Restart, 1, [what, channel], Service.Restart, t => (t.Short & 0x20) != 0, cancel);
-        lock (_gate) _isOpen = false;
+        // It starts again now, and knows nothing of a connection then.
+        IsVerifying = false;
+        await Close();
         if (a.Data.Length >= 1 && a.Data[0] != 0) throw new RefusedException($"{Who} does not reset itself (error {a.Data[0]:X2}).");
-        return a.Data.Length >= 3 ? TimeSpan.FromSeconds(a.Data[1] << 8 | a.Data[2]) : TimeSpan.Zero;
+        var time = a.Data.Length >= 3 ? TimeSpan.FromSeconds(a.Data[1] << 8 | a.Data[2]) : TimeSpan.Zero;
+        // Nobody waits for hours when that is nonsense.
+        _link.NoteStart(Address, time > MostToStart ? MostToStart : time < LeastToStart ? LeastToStart : time);
+        return time;
     }
+
+    /// <summary>So long a device gets after a reset, whatever it says of the time that it needs.</summary>
+    private static readonly TimeSpan LeastToStart = TimeSpan.FromSeconds(1), MostToStart = TimeSpan.FromSeconds(30);
 }

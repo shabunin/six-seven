@@ -57,6 +57,8 @@ public sealed partial class WindowTests
             Press(Enter);
         });
         Until(() => _window.Bus.Info.IsOn);
+        // The devices here start at once.
+        _window.Bus.Link!.StartTime = TimeSpan.Zero;
     }
 
     /// <summary>The diagnostics that are seen: in their panel, or without a project in the window.</summary>

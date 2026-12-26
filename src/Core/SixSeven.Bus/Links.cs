@@ -18,6 +18,14 @@ public abstract class BusLink : IAsyncDisposable
     internal Task BeforeSync(ushort device, CancellationToken cancel) =>
         _synced.TryGetValue(device, out var at) && at + 1100 - Environment.TickCount64 is > 0 and var rest ? Task.Delay((int)rest, cancel) : Task.CompletedTask;
 
+    /// <summary>Until when devices start again. Before that they hear nothing.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ushort, long> _starting = new();
+    /// <summary>How long a device gets to start again, before something is sent to it. ETS waits as long.</summary>
+    public TimeSpan StartTime { get; set; } = TimeSpan.FromSeconds(3);
+    internal void NoteStart(ushort device, TimeSpan time) => _starting[device] = Environment.TickCount64 + (long)time.TotalMilliseconds;
+    internal Task BeforeStart(ushort device, CancellationToken cancel) =>
+        _starting.TryGetValue(device, out var until) && until - Environment.TickCount64 is > 0 and var rest ? Task.Delay((int)rest, cancel) : Task.CompletedTask;
+
     /// <summary>What it is called for people.</summary>
     public string Name { get; init; } = "";
     /// <summary>The address that telegrams are sent with.</summary>

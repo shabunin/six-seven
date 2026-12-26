@@ -43,6 +43,12 @@ internal sealed class VirtualDevice(ushort address)
     public int Restarts { get; private set; }
     /// <summary>What it was asked to put back to what it was when it was made, and in which channel.</summary>
     public (int What, int Channel) LastReset { get; private set; }
+    /// <summary>How long it says that takes, in seconds.</summary>
+    public byte ResetTime { get; set; } = 5;
+    /// <summary>How long it takes to start again, in milliseconds. Until then it hears nothing.</summary>
+    public int StartTime { get; set; }
+    public bool IsStarting => Environment.TickCount64 < _awake;
+    private long _awake;
     /// <summary>The next thing for a load state machine ends in an error.</summary>
     public bool IsBroken { get; set; }
     /// <summary>It puts what is loaded next somewhere else than before.</summary>
@@ -196,6 +202,7 @@ internal sealed class VirtualDevice(ushort address)
 
     public IEnumerable<Telegram> Hear(Telegram t)
     {
+        if (IsStarting) yield break;
         if (t.IsGroup && t.Destination == 0 && ToolKey is { } toolKey)
         {
             if (Sync(toolKey, t, null) is { } numbers) { yield return numbers; yield break; }
@@ -295,9 +302,11 @@ internal sealed class VirtualDevice(ushort address)
             case Service.Restart:
                 if ((t.Short & 1) != 0) LastReset = (d[0], d[1]);
                 Restarts++;
-                (_peer, IsProgramming) = (null, false);
+                (_peer, IsProgramming, _awake) = (null, false, Environment.TickCount64 + StartTime);
                 if (Properties.TryGetValue((0, 54), out var mode)) mode.Data[0] = 0;
-                return (t.Short & 1) != 0 ? Say(Service.Restart, 0x21, 0, 0, 5) : null;
+                // Nor does it verify any more.
+                if (Properties.TryGetValue((0, 14), out var usual)) usual.Data[0] &= 0xFB;
+                return (t.Short & 1) != 0 ? Say(Service.Restart, 0x21, 0, 0, ResetTime) : null;
             case Service.MemoryWrite:
                 d.AsSpan(2).CopyTo(Memory.AsSpan(d[0] << 8 | d[1]));
                 // The machines of BIM M112: which one and what is in one byte, and its state is elsewhere.
@@ -361,7 +370,7 @@ internal sealed class VirtualBus
         lock (All)
         {
             All.Add(t);
-            var heard = AcknowledgesAll || t.IsGroup || Devices.Any(d => d.Address == t.Destination);
+            var heard = AcknowledgesAll || t.IsGroup || Devices.Any(d => d.Address == t.Destination && !d.IsStarting);
             var answers = Devices.Where(d => !d.IsMute).SelectMany(d => d.Hear(t)).ToList();
             All.AddRange(answers);
             foreach (var c in Couplers.Where(c => c != from))
@@ -388,7 +397,8 @@ internal sealed class VirtualLink : BusLink
 {
     public override bool IsConfirming => true;
     private readonly VirtualBus _bus;
-    public VirtualLink(VirtualBus bus, int maxApdu = 15, ushort address = 0x11FA) => (_bus, Address, MaxApdu, Name) = (bus, address, maxApdu, "virtual");
+    // The devices here start at once, unless a test wants something else.
+    public VirtualLink(VirtualBus bus, int maxApdu = 15, ushort address = 0x11FA) => (_bus, Address, MaxApdu, Name, StartTime) = (bus, address, maxApdu, "virtual", TimeSpan.Zero);
 
     protected override async Task<bool> Transmit(Telegram t, CancellationToken cancel)
     {
