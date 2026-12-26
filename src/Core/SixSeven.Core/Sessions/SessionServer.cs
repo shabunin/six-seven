@@ -616,6 +616,8 @@ public sealed partial class SessionServer : IDisposable
         if (_lost.Find(s => s.Token == token) is not { } seat) { No(g, $"The session {Name} has gone on without you for too long."); return; }
         if (known > book.Count) { No(g, $"The log of the session {Name} was damaged, and the project here has more than the session now."); return; }
         if (known < book.Note.First) { No(g, $"The session {Name} does not have the steps any more that were done meanwhile."); return; }
+        // The log does not have the first password of a project, see Lock.
+        if (known < book.Count && book[known].IsSilent) { No(g, $"The project of the session {Name} has got a password meanwhile. Come into the session again with it."); return; }
         _lost.Remove(seat);
         g.Told = known;
         Come(g, seat.IsAgent && _own == null ? ComeBack(seat) : seat with { Left = null, Name = FreeName(seat.Name) });

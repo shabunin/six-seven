@@ -10,7 +10,7 @@ namespace SixSeven.Sdk.Tests;
 /// <summary>What a session keeps of a project with a password can only be read with it.</summary>
 public sealed class SealedTests : SeveralPeople
 {
-    private const string Password = "one two three", Mark = "Quicksilver";
+    private const string Password = "one two three", First = "Heliotrope 77", Mark = "Quicksilver";
 
     private static Model Project(string? password)
     {
@@ -96,6 +96,54 @@ public sealed class SealedTests : SeveralPeople
         KnxProject.Open(path, after).Dispose();
     }
 
+    /// <summary>
+    /// A project gets its first password in a session. Nothing was sealed before, so the log could only have it in a way
+    /// that anybody can read. The session tells it to those who are there, and keeps it nowhere.
+    /// </summary>
+    [Fact]
+    public void The_first_password_is_in_no_file()
+    {
+        var server = Serve();
+        var (a, b) = (Begin(model: Project(null)), Attach("Boris", null));
+        a.Device(0).Name = Mark;
+        Same(a, b);
+        // Both work while it is given.
+        b.Device(1).Name = Mark + " of Boris";
+        a.File.Password = First;
+        b.Device(1).Description = Mark + " once more";
+        Same(a, b);
+        Assert.Equal((First, First), (a.File.Password, b.File.Password));
+        Assert.Equal((Mark + " of Boris", Mark + " once more"), (a.Device(1).Name, a.Device(1).Description));
+        Assert.Empty(Files(Mark));
+        Assert.Empty(Files(First));
+        // It holds after the process has gone, too.
+        server.Dispose();
+        using var next = Serve();
+        a.Device(0).Description = "After it";
+        Same(a, b, Attach("Clara", First));
+        Assert.Empty(Files(First));
+    }
+
+    /// <summary>
+    /// Somebody was away when the project got its first password. The session has not kept it, so it cannot tell it to
+    /// them. They hear that there is one now, and come in again with it.
+    /// </summary>
+    [Fact]
+    public void Who_was_away_has_to_know_the_first_password()
+    {
+        using var server = Serve();
+        var (a, b) = (Begin(model: Project(null)), Attach("Boris", null));
+        Same(a, b);
+        b.Client.Cut();
+        b.Device(1).Name = "From Boris";
+        a.File.Password = First;
+        a.Device(0).Description = "After it";
+        b.Wait(() => !b.Client.IsOpen);
+        Assert.Equal("The project of the session house has got a password meanwhile. Come into the session again with it.", b.Heard[^1]);
+        Assert.Empty(Files(First));
+        Same(a, Attach("Boris", First));
+    }
+
     /// <summary>Somebody was away when the password was changed, and knows only the old one.</summary>
     [Theory, InlineData(false), InlineData(true)]
     public void Who_was_away_hears_of_the_other_password(bool isLate)
@@ -136,16 +184,18 @@ public sealed class SealedTests : SeveralPeople
     }
 
     /// <summary>Two choose another one at the same moment. The last one counts, for both.</summary>
-    [Fact]
-    public void Two_change_it_at_once()
+    [Theory, InlineData(null), InlineData(Password)]
+    public void Two_change_it_at_once(string? before)
     {
         using var server = Serve();
-        var (a, b) = (Begin(model: Project(Password)), Attach("Boris", Password));
+        var (a, b) = (Begin(model: Project(before)), Attach("Boris", before));
         Same(a, b);
         a.File.Password = "from Anna";
         b.File.Password = "from Boris";
         Same(a, b);
         Assert.Equal(("from Boris", "from Boris"), (a.File.Password, b.File.Password));
+        // Neither of the two can be read anywhere, also when there was none before.
+        Assert.Empty(Files("from Anna").Concat(Files("from Boris")));
         a.Device(0).Name = "After it";
         Same(a, b, Attach("Clara", "from Boris"));
     }
@@ -233,9 +283,12 @@ public sealed class SealedTests : SeveralPeople
         var a = new Someone(Keep(SessionClient.Attach(_store, "house", "Anna", "window", later.Enqueue, Password)));
         Assert.Equal(Mark, a.Device(0).Name);
         while (later.TryDequeue(out var next)) next();
+        // The password is not what the new log begins with.
+        Assert.Empty(Files(Password));
         Assert.Empty(Files(Mark));
         a.Device(1).Name = Mark;
         Same(a, Attach("Boris", Password));
+        Assert.Empty(Files(Password));
         Assert.Empty(Files(Mark));
     }
 }

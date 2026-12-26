@@ -47,6 +47,11 @@ internal sealed class Entry
     public int Person { get; }
     public string By { get; }
     public ReadOnlySpan<byte> Contents => All.AsSpan(_at);
+    /// <summary>It says that the project has got a password, and not which one. See <see cref="Silent"/>.</summary>
+    public bool IsSilent => Kind == EntryKind.Lock && _at == All.Length;
+
+    /// <summary>The same step without what it tells, for a log that anybody can read.</summary>
+    public Entry Silent() => Of(Kind, Time, Person, By, []);
 }
 
 /// <summary>What is known of a project in a session, besides the steps.</summary>

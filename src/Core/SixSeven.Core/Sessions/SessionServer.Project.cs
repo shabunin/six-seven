@@ -135,8 +135,17 @@ public sealed partial class SessionServer
         RandomAccess.FlushToDisk(book.Written.File);
         book.Keep(book.Count);
         foreach (var one in _guests) Tell(one, book);
-        book.Lock(project, Entry.Of(EntryKind.Lock, DateTime.UtcNow, p.Number, p.Name, secret), book.Note with { Salt = salt, Highest = highest }, Keep);
-        foreach (var one in _guests) Tell(one, book);
+        var step = Entry.Of(EntryKind.Lock, DateTime.UtcNow, p.Number, p.Name, secret);
+        // The others open another password with the one that they know. A first one comes as anybody can read it, for
+        // nothing was sealed before. The log would have it so for as long as it is kept. So the log only says then that
+        // there is a password now, and those who are here are told which. Who was away comes in again, and has to know it.
+        var isFirst = book.Note.Salt == null && salt != null;
+        book.Lock(project, isFirst ? step.Silent() : step, book.Note with { Salt = salt, Highest = highest }, Keep);
+        foreach (var one in _guests)
+        {
+            if (isFirst && one.Seat!.Number != p.Number) { one.Line.Send(new(Say.Came, step.All)); one.Told++; }
+            Tell(one, book);
+        }
         g.Lates = 0;
         if (_first == g) GoOn();
     }
