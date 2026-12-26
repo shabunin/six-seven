@@ -156,8 +156,13 @@ public class BusTests
         await using var d = new BusDevice(link, 0x1105, patience: new(TimeSpan.FromMilliseconds(100), 3, TimeSpan.FromSeconds(1)));
         Assert.Equal(0x07B0, await d.Descriptor(Cancel));
         Assert.Equal(2, bus.All.Count(t => t.Service == Service.DeviceDescriptorRead));
+        // Nobody has to look whether it is there at all, and what it did not like may be the reason.
         device.Deaf = 9;
-        Assert.Contains("does not answer", (await Assert.ThrowsAsync<SilentException>(() => d.Descriptor(Cancel))).Message);
+        Assert.Equal("1.1.5 has stopped answering. The last that it was told: Device descriptor read, type 0.", (await Assert.ThrowsAsync<SilentException>(() => d.Descriptor(Cancel))).Message);
+        await using (var none = new BusDevice(link, 0x1109))
+            Assert.Equal("1.1.9 does not answer: there is no such device on the bus, or it is off.", (await Assert.ThrowsAsync<SilentException>(() => none.Descriptor(Cancel))).Message);
+        // It tells where something was written, but not what: that may be a key.
+        Assert.Equal("1.1.5 has stopped answering. The last that it was told: Property value write, object 4, property 13 (program version).", (await Assert.ThrowsAsync<SilentException>(() => d.WriteProperty(4, 13, 1, 1, [0, 0xFA, 0, 1, 0x10], Cancel))).Message);
         // And it is there again later.
         device.Deaf = 0;
         Assert.Equal(0x07B0, await d.Descriptor(Cancel));

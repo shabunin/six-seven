@@ -52,6 +52,9 @@ public static class DeviceTalk
         };
     }
 
+    /// <summary>The same without what is written or read there. That may be a key too.</summary>
+    public static string PlaceOf(Telegram t) => Of(t) is var all && all.IndexOf(": $", StringComparison.Ordinal) is >= 0 and var end ? all[..end] : all;
+
     private static ushort Word(ReadOnlySpan<byte> d) => BinaryPrimitives.ReadUInt16BigEndian(d);
     private static string With(string what, ReadOnlySpan<byte> data) => data.Length == 0 ? what : $"{what}: ${Convert.ToHexString(data)}";
     private static string Bytes(int count) => count == 1 ? "1 byte" : $"{count} bytes";

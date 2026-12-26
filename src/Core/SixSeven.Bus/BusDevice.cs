@@ -176,6 +176,8 @@ public sealed class BusDevice : IAsyncDisposable
     public const ushort SecurityObject = 17;
 
     private SilentException Absent() => new($"{Who} does not answer: there is no such device on the bus, or it is off.");
+    /// <summary>One that has answered before is there, and what it was told last may be the reason: another device than the one of the project, for example.</summary>
+    private SilentException Absent(Telegram told) => Last == null ? Absent() : new($"{Who} has stopped answering. The last that it was told: {told.Text}{(DeviceTalk.PlaceOf(told) is { Length: > 0 } place ? $", {place}" : "")}.");
 
     private async Task Hang(CancellationToken cancel)
     {
@@ -279,7 +281,7 @@ public sealed class BusDevice : IAsyncDisposable
         }
         if (IsConnectionless)
         {
-            if (!await _link.Send(Prepare(t), cancel)) throw Absent();
+            if (!await _link.Send(Prepare(t), cancel)) throw Absent(t);
             return;
         }
         // What is repeated is the same telegram, also when it is secured.
@@ -301,7 +303,7 @@ public sealed class BusDevice : IAsyncDisposable
             catch (TimeoutException) { }
         }
         await Hang(cancel);
-        throw Absent();
+        throw Absent(t);
     }
 
     /// <summary>Sends something that needs no answer.</summary>
