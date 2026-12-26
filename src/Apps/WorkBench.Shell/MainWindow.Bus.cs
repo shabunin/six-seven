@@ -533,14 +533,14 @@ public sealed partial class ProjectView
         // What the project would have loaded into it.
         var wanted = device?.ActiveComObjectInstanceRefs.Of<ComObjectInstanceRef>().Where(o => o.Connectors.Count > 0).DistinctBy(o => o.Number)
             .ToDictionary(o => (int)o.Number, o => (Name: string.Join(": ", new[] { o.Text, o.FunctionText }.Where(t => !string.IsNullOrEmpty(t))), Groups: o.Connectors.Of<Connector>().Select(c => c.GroupAddress.Address).ToList()));
-        var (master, key) = (m.File.Master, KeyOf(m));
+        var (file, key) = (m.File, KeyOf(m));
         var name = names.NameOfDevice(address);
         string List(IEnumerable<ushort> groups) => string.Join(", ", groups.Select(names.Text));
         return async (link, progress, cancel) =>
         {
             await using var d = new BusDevice(link, address, toolKey: link.Security?.ToolKey(address));
             if (key is { } those) await d.Authorize(those, cancel);
-            var report = await DeviceReader.Report(master, d, isWithGroups, progress, cancel);
+            var report = await DeviceReader.Report(file, d, isWithGroups, progress, cancel);
             if (!isWithGroups) return DeviceAnswer.Of(report, name, [], "");
             if (report.Groups is not { } groups) return DeviceAnswer.Of(report, name, [], "It does not tell its group addresses");
             var there = groups.ToDictionary(g => g.Object, g => g.Addresses);

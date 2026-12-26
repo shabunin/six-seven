@@ -104,8 +104,8 @@ public sealed partial class ProjectView
 
     private void UpdateConnection()
     {
-        if (_site == null) return;
         ConnectPanels();
+        if (_site == null) return;
         LiveTool.Connection(Bus);
         if (Bus.Info.IsOn && _model is { } model) LiveTool.Bind(model, _site, false);
         foreach (var panel in _panels) panel.Project?.RefreshValues();

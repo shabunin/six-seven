@@ -5,7 +5,8 @@ using System.Diagnostics;
 namespace SixSeven.Bus;
 
 /// <summary>A device that has answered. Without a mask it was there, but did not tell what it is.</summary>
-public sealed record FoundDevice(ushort Address, ushort? Mask, string? Error = null);
+/// <param name="Hops">How many couplers its answer could still have gone through: 6 in the line of the interface, and one less for each coupler between them.</param>
+public sealed record FoundDevice(ushort Address, ushort? Mask, string? Error = null, int? Hops = null);
 
 /// <summary>What is asked of the whole bus, and not of one device.</summary>
 public static class BusNetwork
@@ -232,12 +233,12 @@ public static class BusNetwork
     private static async Task<FoundDevice?> PingNow(BusLink link, ushort address, byte[]? toolKey, CancellationToken cancel)
     {
         await using var d = new BusDevice(link, address, patience: Patience.Short, toolKey: toolKey ?? link.Security?.ToolKey(address)) { Security = link.Security };
-        try { return new(address, await d.Descriptor(cancel)); }
+        try { return new(address, await d.Descriptor(cancel), Hops: d.Last?.Hops); }
         // It has said something, or acknowledged T_Connect on Layer 2 (e.g. a Data Secure device without key): it is there.
-        catch (RefusedException e) { return new(address, null, e.Message); }
+        catch (RefusedException e) { return new(address, null, e.Message, d.Last?.Hops); }
         catch (BusException e) when (!e.IsNoBus && e is not NotSentException)
         {
-            if (d.Last != null) return new(address, null, e.Message);
+            if (d.Last is { } last) return new(address, null, e.Message, last.Hops);
             return link.IsConfirming && d.WasConnected && !await AcknowledgesAll(link, address, cancel)
                 ? new(address, null, "Present on the bus, did not answer descriptor read (Data Secure or locked).") : null;
         }

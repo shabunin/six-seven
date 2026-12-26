@@ -4,11 +4,13 @@
   <e:Band Kind="Tools" DockPanel.Dock="Top" Padding="4,2">
    <e:ToolRow>
     <e:ToolButton DockPanel.Dock="Right" Icon="{x:Static e:Icons.Save}" Content="Export report…" Click="Export" />
+    <e:ToolButton x:Name="PrintButton" DockPanel.Dock="Right" Icon="{x:Static e:Icons.Print}" Content="Print…" Click="Print" />
     <e:ToolButton x:Name="ConnectButton" Icon="{x:Static e:Icons.Bus}" Content="Connect…" Click="ConnectBus" />
     <TextBlock Text="Line Scan" FontWeight="SemiBold" Margin="7,0,20,0" VerticalAlignment="Center" />
     <TextBlock x:Name="State" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
    </e:ToolRow>
   </e:Band>
+  <ProgressBar x:Name="Progress" DockPanel.Dock="Top" Height="3" BorderThickness="0" Foreground="{DynamicResource Theme.AccentOver}" Background="Transparent" Visibility="Hidden" />
   <e:Band Kind="Status" DockPanel.Dock="Bottom"><WrapPanel>
    <TextBlock Text="Project" Margin="9,4,5,4" /><TextBlock x:Name="Total" Margin="0,4,20,4" />
    <TextBlock Text="Responded" Margin="0,4,5,4" /><TextBlock x:Name="Responded" Margin="0,4,20,4" />
@@ -21,8 +23,9 @@
     <ComboBoxItem Content="Outside project" /><ComboBoxItem Content="No response" /><ComboBoxItem Content="Pending download" />
    </ComboBox>
    <TextBlock Text="Line or range" VerticalAlignment="Center" Margin="0,0,8,0" />
-   <TextBox x:Name="Range" Width="{e:Size 177}" Padding="4,2" VerticalAlignment="Center" ToolTip="Enter 1.1 or 1.1.1 - 1.1.20" />
-   <e:PushButton x:Name="ScanButton" Content="Scan line" Margin="6,0,14,0" VerticalAlignment="Center" Click="Scan" />
+   <ComboBox x:Name="Range" Width="{e:Size 177}" VerticalAlignment="Center" IsEditable="True" IsTextSearchEnabled="False" DisplayMemberPath="Title" TextSearch.TextPath="Range"
+     DropDownOpened="ShowLines" PreviewKeyDown="RangeKey" ToolTip="A line of the project, or something like 1.1, 1.1.1 - 1.1.20 or 1 for a whole area" />
+   <e:PushButton x:Name="ScanButton" Content="Scan" MinWidth="{e:Size 60}" Margin="6,0,14,0" VerticalAlignment="Center" Click="Scan" />
    <e:SearchBox x:Name="Find" Hint="Search devices" MinWidth="{e:Size 120}" MaxWidth="{e:Size 420}" Margin="0,1,8,1" VerticalAlignment="Center" TextChanged="Filter" />
   </e:ToolRow></e:Band>
   <e:Band Kind="Strap" DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" Padding="8,5">
@@ -38,15 +41,19 @@
   </e:Band>
   <e:TableGrid x:Name="Devices" SelectionMode="Extended" SelectionChanged="Selected">
    <DataGrid.Columns>
-    <DataGridTextColumn Header="Address" Binding="{Binding Address}" Width="{e:Size 85}" />
+    <DataGridTextColumn Binding="{Binding Sign, Mode=OneWay}" Width="{e:Size 30}" />
+    <DataGridTextColumn Header="Address" Binding="{Binding Address, Mode=OneWay}" SortMemberPath="Number" Width="{e:Size 85}" />
     <DataGridTextColumn Header="Project device" Binding="{Binding Name}" Width="1.5*" />
-    <DataGridTextColumn Header="Room" Binding="{Binding Room}" Width="*" />
-    <DataGridTextColumn Header="Bus check" Binding="{Binding Result}" Width="1.4*" />
-    <DataGridTextColumn Header="Expected" Binding="{Binding Expected}" Width="{e:Size 83}" />
-    <DataGridTextColumn Header="Observed" Binding="{Binding Mask}" Width="{e:Size 83}" />
-    <DataGridTextColumn Header="Serial number" Binding="{Binding Serial}" Width="1.15*" />
-    <DataGridTextColumn Header="Application on device" Binding="{Binding Application}" Width="1.4*" />
-    <DataGridTextColumn Header="Load flags" Binding="{Binding Flags}" Width="0.9*" />
+    <DataGridTextColumn Header="Room" Binding="{Binding Room, Mode=OneWay}" Width="*" />
+    <DataGridTextColumn Header="Bus check" Binding="{Binding Result, Mode=OneWay}" Width="1.2*" />
+    <DataGridTextColumn Binding="{Binding Hops, Mode=OneWay}" Width="{e:Size 58}">
+     <DataGridTextColumn.Header><TextBlock Text="Hops" ToolTip="How many couplers the answer could still have gone through: 6 in the line of the interface, and one less for each coupler between them" /></DataGridTextColumn.Header>
+    </DataGridTextColumn>
+    <DataGridTextColumn Header="Mask" Binding="{Binding Mask, Mode=OneWay}" Width="{e:Size 62}" />
+    <DataGridTextColumn Header="Serial number" Binding="{Binding Serial, Mode=OneWay}" Width="1.2*" />
+    <DataGridTextColumn Header="Manufacturer" Binding="{Binding Manufacturer, Mode=OneWay}" Width="1.3*" />
+    <DataGridTextColumn Header="Application program" Binding="{Binding Application, Mode=OneWay}" Width="1.8*" />
+    <DataGridTextColumn Header="Load flags" Binding="{Binding Flags, Mode=OneWay}" Width="0.8*" />
    </DataGrid.Columns>
   </e:TableGrid>
  </DockPanel>

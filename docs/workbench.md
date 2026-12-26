@@ -640,9 +640,15 @@ The forms were made from open descriptions and are tested with our own files. Th
 
 ### Line scan and commissioning
 
-Connect to the intended interface and enter a line such as `1.1` or a range within it such as `1.1.1 - 1.1.20`. **Scan line** reads descriptors and skips the local interface. A completed scan shows replies, project devices that did not respond and addresses outside the project. A silent device may still exist. Addresses outside the completed range remain unchecked. A new scan replaces the previous results.
+Connect to the intended interface. Choose a line of the project, or write one such as `1.1`, a part of it such as `1.1.1 - 1.1.20`, or an area such as `1`. **Scan** asks at each address except that of the interface itself. A device is in the table as soon as it has answered. At the end each of them is asked for its manufacturer, its serial number and its program. **Stop** keeps what was found.
 
-Select one or more rows and use **Read device info** for serial numbers, manufacturer, firmware and application data when available. Read errors appear below the table. **Export report** saves all rows as tab-separated text. A report can contain project names and serial numbers. **Review selected** opens the separate device check described above. A scan writes nothing to the devices.
+- A tick is a device that has answered. A cross is a device of the project that has not, and this is only known after the whole range is done. A silent device may still exist. Addresses outside the range remain unchecked.
+- **Bus check** compares with the project. The serial number tells for sure whether it is the same device. When the project does not know it, only the mask version can be compared.
+- **Hops** is 6 for a device in the line of the interface, and one less for each coupler between them.
+
+Without a project the page shows the addresses and the mask versions. A new scan replaces the previous results.
+
+Select one or more rows and use **Read device info** for more, such as the order number and the firmware. Read errors appear below the table. **Print…** and **Export report…** (tab-separated text) can contain project names and serial numbers. **Review selected** opens the separate device check described above. A scan writes nothing to the devices.
 
 ### Diagnostics and group values
 

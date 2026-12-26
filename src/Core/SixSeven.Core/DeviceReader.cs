@@ -26,10 +26,12 @@ public sealed class DeviceReader
     private readonly XNamespace _ns;
     private readonly XElement? _mask;
     private readonly BusDevice _device;
+    private readonly Func<int, int, int, string?>? _programs;
 
-    public DeviceReader(XElement master, BusDevice device, ushort mask)
+    /// <param name="programs">Tells what a program is called by its manufacturer, its number and its version. Null when nobody knows.</param>
+    public DeviceReader(XElement master, BusDevice device, ushort mask, Func<int, int, int, string?>? programs = null)
     {
-        (_master, _ns, _device, Mask) = (master, master.Name.Namespace, device, mask);
+        (_master, _ns, _device, _programs, Mask) = (master, master.Name.Namespace, device, programs, mask);
         _mask = _master.Element(_ns + "MaskVersions")?.Elements().FirstOrDefault(m => Read(m, "Id") == $"MV-{mask:X4}");
     }
 
@@ -123,31 +125,60 @@ public sealed class DeviceReader
 
     private static readonly string[] Loads = ["Unloaded", "Loaded", "Loading", "Error", "Unloading", "Load completing"], Runs = ["Halted", "Running", "Ready", "Terminated", "Starting", "Shutting down"];
 
-    /// <summary>All that a device tells of itself.</summary>
+    /// <summary>Asks for one thing after the other, and keeps what the device has told.</summary>
+    private sealed class Asking(DeviceReader reader, IProgress<string>? progress, CancellationToken cancel)
+    {
+        public List<DeviceFact> Facts { get; } = [new("Mask version", NameOf(reader._master, reader.Mask))];
+
+        public async Task Add(string name, string resource, Func<byte[], string, string?> text, DevicePart part = DevicePart.General)
+        {
+            progress?.Report(name);
+            if (await reader.Read(resource, null, cancel) is var (data, flavour) && text(data, flavour) is { } value) Facts.Add(new(name, value, part));
+        }
+
+        /// <summary>Who has made it, and which one of all it is.</summary>
+        public async Task AddMaker()
+        {
+            await Add("Manufacturer", "DeviceManufacturerId", (b, _) => reader.Manufacturer((int)Whole(b)));
+            await Add("Serial number", "DeviceSerialNumber", (b, _) =>
+            {
+                if (b.Length < 6) return null;
+                // It begins with who has made it, for those that do not tell it otherwise.
+                if (Facts.All(f => f.Name != "Manufacturer")) Facts.Add(new("Manufacturer", reader.Manufacturer(b[0] << 8 | b[1])));
+                return $"{Convert.ToHexString(b, 0, 2)}:{Convert.ToHexString(b, 2, 4)}";
+            });
+        }
+
+        public Task AddProgram() => Add("Application program", "ApplicationId", (b, _) => reader.Program(b), DevicePart.Program);
+    }
+
+    /// <summary>Only what one needs to know a device again: who has made it, its serial number and its program. It takes a moment, where a whole report takes seconds.</summary>
+    /// <param name="mask">What it has answered already to who looked for it.</param>
+    public static async Task<DeviceReport> Identity(KnxProject project, BusDevice device, ushort mask, CancellationToken cancel = default)
+    {
+        var all = new Asking(new(project.Master, device, mask, project.NameOfProgram), null, cancel);
+        await all.AddMaker();
+        await all.AddProgram();
+        return new(device.Address, mask, all.Facts, null);
+    }
+
+    /// <summary>All that a device tells of itself, with the names that the project knows.</summary>
     /// <param name="isWithGroups">True to read which group addresses it has too.</param>
-    public static async Task<DeviceReport> Report(XElement master, BusDevice device, bool isWithGroups, IProgress<string>? progress = null, CancellationToken cancel = default)
+    public static Task<DeviceReport> Report(KnxProject project, BusDevice device, bool isWithGroups, IProgress<string>? progress = null, CancellationToken cancel = default) =>
+        Report(project.Master, device, isWithGroups, progress, project.NameOfProgram, cancel);
+
+    internal static async Task<DeviceReport> Report(XElement master, BusDevice device, bool isWithGroups, IProgress<string>? progress, Func<int, int, int, string?>? programs, CancellationToken cancel)
     {
         progress?.Report("Mask version");
         var mask = await device.Descriptor(cancel);
-        var r = new DeviceReader(master, device, mask);
-        var facts = new List<DeviceFact> { new("Mask version", NameOf(master, mask)) };
-        async Task Add(string name, string resource, Func<byte[], string, string?> text, DevicePart part = DevicePart.General)
-        {
-            progress?.Report(name);
-            if (await r.Read(resource, null, cancel) is var (data, flavour) && text(data, flavour) is { } value) facts.Add(new(name, value, part));
-        }
-        await Add("Manufacturer", "DeviceManufacturerId", (b, _) => r.Manufacturer((int)Whole(b)));
-        await Add("Serial number", "DeviceSerialNumber", (b, _) =>
-        {
-            if (b.Length < 6) return null;
-            // It begins with who has made it, for those that do not tell it otherwise.
-            if (facts.All(f => f.Name != "Manufacturer")) facts.Add(new("Manufacturer", r.Manufacturer(b[0] << 8 | b[1])));
-            return $"{Convert.ToHexString(b, 0, 2)}:{Convert.ToHexString(b, 2, 4)}";
-        });
+        var r = new DeviceReader(master, device, mask, programs);
+        var all = new Asking(r, progress, cancel);
+        Task Add(string name, string resource, Func<byte[], string, string?> text, DevicePart part = DevicePart.General) => all.Add(name, resource, text, part);
+        await all.AddMaker();
         await Add("Order number", "DeviceOrderId", (b, _) => Letters(b));
         await Add("Hardware type", "HardwareType", (b, _) => Convert.ToHexString(b));
         await Add("Firmware version", "FirmwareVersion", (b, _) => b.Length < 2 ? null : $"[{b[0] >> 3}] {(b[0] & 7) << 2 | b[1] >> 6}.{b[1] & 63}");
-        await Add("Application program", "ApplicationId", (b, _) => r.Program(b), DevicePart.Program);
+        await all.AddProgram();
         await Add("Application program 2", "PeiprogId", (b, _) => b.All(x => x == 0) ? null : r.Program(b), DevicePart.Program);
         await Add("Programming mode", "ProgrammingMode", (b, _) => (b[0] & 1) != 0 ? "On" : "Off");
         foreach (var (name, resource, part) in new[] { ("Address table", "GroupAddressTableLoadStatus", DevicePart.Groups), ("Association table", "GroupAssociationTableLoadStatus", DevicePart.Groups), ("Group object table", "GroupObjectTableLoadStatus", DevicePart.Groups), ("Application", "ApplicationLoadStatus", DevicePart.Program), ("Application 2", "PeiprogLoadStatus", DevicePart.Program) })
@@ -163,7 +194,7 @@ public sealed class DeviceReader
             progress?.Report("Group addresses");
             groups = await r.Groups(cancel);
         }
-        return new(device.Address, mask, facts, groups);
+        return new(device.Address, mask, all.Facts, groups);
     }
 
     // The scale of the measurement is known for these.
@@ -181,13 +212,14 @@ public sealed class DeviceReader
     private string Manufacturer(int number) =>
         _master.Element(_ns + "Manufacturers")?.Elements().FirstOrDefault(m => Read(m, "Id") == $"M-{number:X4}") is { } m && Read(m, "Name") is { } name ? $"{name} ({number:X4})" : $"{number:X4}";
 
-    private string? Program(byte[] b) => b.Length switch
+    private string? Program(byte[] b)
     {
-        _ when b.All(x => x == 0) || b.All(x => x == 255) => null,
-        >= 5 => $"M-{b[0]:X2}{b[1]:X2}, {b[2]:X2}{b[3]:X2} V{b[4] >> 4}.{b[4] & 15}",
-        4 => $"M-00{b[0]:X2}, {b[1]:X2}{b[2]:X2} V{b[3] >> 4}.{b[3] & 15}",
-        _ => null,
-    };
+        // The older ones have one byte for the manufacturer.
+        if (b.Length < 4 || b.All(x => x == 0) || b.All(x => x == 255)) return null;
+        var (maker, number, version) = b.Length > 4 ? (b[0] << 8 | b[1], b[2] << 8 | b[3], b[4]) : (b[0], b[1] << 8 | b[2], b[3]);
+        var numbers = $"M-{maker:X4}, {number:X4} V{version >> 4}.{version & 15}";
+        return _programs?.Invoke(maker, number, version) is { Length: > 0 } name ? $"{name} ({numbers})" : numbers;
+    }
 
     // ------------------------------------------------------------ group addresses
 

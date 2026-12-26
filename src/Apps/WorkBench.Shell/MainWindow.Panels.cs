@@ -197,7 +197,7 @@ public sealed partial class ProjectView
             return panel.Editor;
         }
         if (kind == "Group Values") return panel.Live = MakeValues()!;
-        if (kind == "Line Scan") return panel.Scan = MakeScanner()!;
+        if (kind == "Line Scan") return panel.Scan = MakeScanner();
         if (kind == "Project Tracing") return panel.Tracing = new(_model!.File);
         if (kind == CatalogKind)
         {
@@ -708,12 +708,12 @@ public sealed partial class ProjectView
         return values;
     }
 
-    private CommissioningCenter? MakeScanner()
+    /// <summary>Whoever has no project can look for devices too, and sees their addresses and what kind they are.</summary>
+    private CommissioningCenter MakeScanner()
     {
-        if (_model == null || _site == null) return null;
         var scanner = new CommissioningCenter { Connect = AskToConnect, Visit = VisitFromPanel, Review = devices => { if (_model is { } m) ReviewDevices(m, devices); } };
         scanner.Connection(Bus);
-        scanner.Bind(_model, _site, Target);
+        scanner.Bind(_model, _model == null ? null : _site, Target);
         return scanner;
     }
 

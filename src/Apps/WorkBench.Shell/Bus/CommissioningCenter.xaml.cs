@@ -1,6 +1,8 @@
+using System.Collections.ObjectModel;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Knx.Ets.Sdk.Project;
 using Microsoft.Win32;
 using SixSeven.Bus;
@@ -16,28 +18,40 @@ internal sealed record CommissionRow(Device? Device, ushort? Number, string Name
     public string Mask => Info?.Mask.ToString("X4") ?? Found?.Mask?.ToString("X4") ?? "";
     public string Fact(string name) => Info?.Facts.FirstOrDefault(f => f.Name == name)?.Value ?? "";
     public string Serial => Fact("Serial number");
+    public string Manufacturer => Fact("Manufacturer");
     public string Application => Fact("Application program");
+    public string Hops => Found?.Hops?.ToString() ?? "";
+    /// <summary>A tick for one that has answered, and a cross for one of the project that has not.</summary>
+    public string Sign => Responded ? "✓" : Result == "No response" ? "×" : "";
     public string Flags => Device == null ? "" : Device.ApplicationProgramLoaded && Device.ParametersLoaded &&
         Device.CommunicationPartLoaded ? "Loaded" : "Pending";
-    internal bool WrongSerial => Serial.Length > 0 && Device?.SerialNumber is { Length: 6 } expected &&
-        expected.Any(b => b != 0) && !Serial.Replace(":", "").Equals(Convert.ToHexString(expected), StringComparison.OrdinalIgnoreCase);
+    /// <summary>Whether it has the serial number that the project has. Null while one of them is not known.</summary>
+    private bool? HasSerial => Serial.Length > 0 && Device?.SerialNumber is { Length: 6 } expected && expected.Any(b => b != 0) ?
+        Serial.Replace(":", "").Equals(Convert.ToHexString(expected), StringComparison.OrdinalIgnoreCase) : null;
+    internal bool WrongSerial => HasSerial == false;
+    private bool HasMask => Expected.Length > 0 && Mask == Expected;
     public string Result => Local ? "Local interface" : ReadFailed ? "Info read failed" : Issue ?? (Device == null ? "Outside project" :
-        WrongSerial ? "Serial mismatch" : !Checked ? "Not checked" : Found == null && Info == null ? "No response" :
+        WrongSerial ? "Serial mismatch" : !Responded ? Checked ? "No response" : "Not checked" :
         Mask.Length == 0 ? Found?.Error ?? "Mask unavailable" : Expected.Length == 0 ? "Unknown target mask" :
-        Mask == Expected ? "Mask matched" : "Mask mismatch");
-    internal bool Reviewable => Device != null && !Local && Issue == null && !WrongSerial && !ReadFailed &&
-        (!Checked || Result == "Mask matched");
+        !HasMask ? "Mask mismatch" : HasSerial == true ? "Serial matched" : "Mask matched");
+    internal bool Reviewable => Device != null && !Local && Issue == null && !WrongSerial && !ReadFailed && (Responded ? HasMask : !Checked);
     internal bool Responded => Found != null || Info != null;
+    /// <summary>The same place in the table, whatever is known of it now.</summary>
+    internal bool IsSame(CommissionRow other) => Device == other.Device && Number == other.Number;
 }
+
+/// <summary>A line of the project that can be looked through.</summary>
+internal sealed record LineChoice(string Range, string Title);
 
 public partial class CommissioningCenter : UserControl
 {
     internal Action? Connect;
     internal Action<Knx.Ets.Sdk.DomObject>? Visit;
     internal Action<IReadOnlyList<Device>>? Review;
+    // Without a project there is only what the bus tells.
     private Installation? _site;
     private ProjectWorkspace? _model;
-    private int _version;
+    private int _version = -1;
     private IBusStation? _bus;
     private BusLink? _link;
     private ushort? _local;
@@ -47,8 +61,15 @@ public partial class CommissioningCenter : UserControl
     private readonly Dictionary<ushort, DeviceReport> _info = [];
     private readonly HashSet<ushort> _readErrors = [];
     internal CommissionRow[] Rows { get; private set; } = [];
+    // What the table shows of them. It keeps its place and its order while more and more is known.
+    private readonly ObservableCollection<CommissionRow> _shown = [];
 
-    public CommissioningCenter() => InitializeComponent();
+    public CommissioningCenter()
+    {
+        InitializeComponent();
+        ((DataGridTextColumn)Devices.Columns[0]).ElementStyle = GridColumns.InTheMiddle;
+        Devices.ItemsSource = _shown;
+    }
 
     internal bool IsBusy => _work != null;
     private bool Online => _link != null && _bus?.Link == _link && _bus.Info is { CanSend: true };
@@ -62,37 +83,54 @@ public partial class CommissioningCenter : UserControl
         _found.Clear();
         _info.Clear();
         _readErrors.Clear();
-        Status.Text = "Scan one line or a range of up to 256 addresses. Only a separate review can start a download.";
+        Status.Text = "Looks for devices in a line, in a part of it or in an area, and asks each what it is. Nothing is written into them.";
     }
 
     internal void Clear()
     {
         ResetChecks();
-        _model = null;
-        _site = null;
+        (_model, _site, _version) = (null, null, -1);
         _bus = null;
         _link = null;
         _local = null;
         Rows = [];
-        Devices.ItemsSource = null;
+        _shown.Clear();
+        Range.ItemsSource = null;
+        Range.Text = "";
         Find.Clear();
         Scope.SelectedIndex = 0;
     }
 
-    internal void Bind(ProjectWorkspace model, Installation site, object? target)
+    internal void Bind(ProjectWorkspace? model, Installation? site, object? target)
     {
-        if (_site == site && _version == model.Version) return;
-        if (_site != site)
+        var version = model?.Version ?? 0;
+        if (_site == site && _version == version) return;
+        var lines = site?.Areas.Of<Area>().SelectMany(a => a.Lines.Of<Line>()).ToList() ?? [];
+        if (_site != site || _version < 0)
         {
             var line = Workbench.Near<Line>(target) ?? Workbench.Near<Device>(target)?.Line;
-            if (line == null || Workbench.InstallationOf(line, model) != site)
-                line = site.Areas.Of<Area>().SelectMany(a => a.Lines.Of<Line>()).FirstOrDefault();
-            Range.Text = line == null ? "" : $"{line.Area.Address}.{line.Address}";
+            if (line == null || model == null || Workbench.InstallationOf(line, model) != site) line = lines.FirstOrDefault();
+            Range.Text = line != null ? RangeOf(line) : _local is { } own ? $"{own >> 12}.{own >> 8 & 15}" : "";
         }
-        (_site, _model, _version) = (site, model, model.Version);
+        var choices = lines.Select(l => new LineChoice(RangeOf(l), $"{RangeOf(l)} {l.Name}".TrimEnd())).ToList();
+        if (Range.ItemsSource is not List<LineChoice> now || !now.SequenceEqual(choices)) Keep(() => Range.ItemsSource = choices);
+        (_site, _model, _version) = (site, model, version);
         ResetChecks();
         Rebuild();
     }
+
+    private static string RangeOf(Line l) => $"{l.Area.Address}.{l.Address}";
+
+    /// <summary>What is written in the box stays, whatever is chosen from its list.</summary>
+    private void Keep(Action what)
+    {
+        var text = Range.Text;
+        what();
+        Range.Text = text;
+    }
+
+    private void ShowLines(object? sender, EventArgs e) => Keep(() => Range.SelectedItem = Range.Items.OfType<LineChoice>().FirstOrDefault(l => l.Range == Range.Text.Trim()));
+    private void RangeKey(object sender, KeyEventArgs e) { if (e.Key == Key.Enter && _work == null) { e.Handled = true; Scan(sender, e); } }
 
     internal void Connection(IBusStation station)
     {
@@ -100,6 +138,7 @@ public partial class CommissioningCenter : UserControl
         if (_link != station.Link || _bus != station || local != _local)
         {
             (_bus, _link, _local) = (station, station.Link, local);
+            if (Range.Text.Length == 0 && _site == null && local is { } own) Range.Text = $"{own >> 12}.{own >> 8 & 15}";
             ResetChecks();
             Rebuild();
         }
@@ -110,8 +149,7 @@ public partial class CommissioningCenter : UserControl
 
     private void Rebuild()
     {
-        if (_site == null) return;
-        var devices = _site.AllDevices.Of<Device>().ToArray();
+        var devices = _site?.AllDevices.Of<Device>().ToArray() ?? [];
         var duplicates = SearchHit.Duplicates(devices);
         var known = devices.Select(d => d.IndividualAddress).OfType<ushort>().ToHashSet();
         var rows = new List<CommissionRow>();
@@ -125,19 +163,22 @@ public partial class CommissioningCenter : UserControl
                 a == null ? null : _info.GetValueOrDefault(a.Value), a != null && a == _local, a != null && _readErrors.Contains(a.Value)));
         }
         foreach (var (a, found) in _found.Where(p => !known.Contains(p.Key)))
-            rows.Add(new(null, a, "—", null, "", true, found, _info.GetValueOrDefault(a), false, _readErrors.Contains(a)));
+            rows.Add(new(null, a, "—", _site == null ? "Responded" : null, "", true, found, _info.GetValueOrDefault(a), false, _readErrors.Contains(a)));
         Rows = [.. rows.OrderBy(r => r.Number)];
         Total.Text = devices.Length.ToString();
-        Responded.Text = _checked.Count == 0 ? "—" : Rows.Where(r => r.Responded).Select(r => r.Number).Distinct().Count().ToString();
+        var isBegun = _checked.Count + _found.Count > 0;
+        Responded.Text = !isBegun ? "—" : Rows.Where(r => r.Responded).Select(r => r.Number).Distinct().Count().ToString();
+        // Who has not answered is only known at the end.
         Missing.Text = _checked.Count == 0 ? "—" : Rows.Count(r => r.Result == "No response").ToString();
-        Extra.Text = _checked.Count == 0 ? "—" : Rows.Count(r => r.Device == null).ToString();
+        Extra.Text = !isBegun ? "—" : Rows.Count(r => r.Device == null).ToString();
         Filter(this, new());
     }
 
     private void Filter(object sender, RoutedEventArgs e)
     {
-        if (_site == null) return;
-        var previous = Picked.Select(r => (r.Device, r.Number)).ToHashSet();
+        // The boxes tell of themselves while the page is made.
+        if (_version < 0) return;
+        var previous = Picked;
         var text = Find.Text.Trim();
         var shown = Rows.Where(r => Scope.SelectedIndex switch
         {
@@ -147,11 +188,28 @@ public partial class CommissioningCenter : UserControl
             4 => r.Result == "No response",
             5 => r.Flags == "Pending",
             _ => true
-        }).Where(r => text.Length == 0 || $"{r.Address} {r.Name} {r.Room} {r.Result} {r.Serial} {r.Application} {r.Mask}"
+        }).Where(r => text.Length == 0 || $"{r.Address} {r.Name} {r.Room} {r.Result} {r.Serial} {r.Manufacturer} {r.Application} {r.Mask}"
             .Contains(text, StringComparison.CurrentCultureIgnoreCase)).ToArray();
-        Devices.ItemsSource = shown;
-        foreach (var row in shown.Where(r => previous.Contains((r.Device, r.Number)))) Devices.SelectedItems.Add(row);
+        Show(shown);
+        foreach (var row in shown.Where(r => previous.Any(r.IsSame) && !Devices.SelectedItems.Contains(r))) Devices.SelectedItems.Add(row);
         Buttons();
+    }
+
+    /// <summary>Puts into the table what is another row now, and leaves the others alone. So it stays where the user has scrolled to.</summary>
+    private void Show(IReadOnlyList<CommissionRow> rows)
+    {
+        for (var i = _shown.Count - 1; i >= 0; i--) if (!rows.Any(_shown[i].IsSame)) _shown.RemoveAt(i);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var at = i;
+            while (at < _shown.Count && !_shown[at].IsSame(rows[i])) at++;
+            if (at == _shown.Count) _shown.Insert(i, rows[i]);
+            else
+            {
+                if (at != i) _shown.Move(at, i);
+                if (_shown[i] != rows[i]) _shown[i] = rows[i];
+            }
+        }
     }
 
     private void Selected(object sender, SelectionChangedEventArgs e) => Buttons();
@@ -161,28 +219,31 @@ public partial class CommissioningCenter : UserControl
         var selection = Picked;
         var busy = _work != null;
         Range.IsEnabled = !busy;
-        ScanButton.Content = busy ? "Stop" : "Scan line";
+        ScanButton.Content = busy ? "Stop" : "Scan";
+        Progress.Visibility = busy ? Visibility.Visible : Visibility.Hidden;
         ScanButton.IsEnabled = busy || Online;
-        Inspect.IsEnabled = !busy && Online && selection.Length > 0 && selection.All(r => r.Number != null && !r.Local && r.Issue != "Duplicate address");
+        PrintButton.IsEnabled = !busy && Rows.Length > 0;
+        Inspect.IsEnabled = !busy && Online && _model != null && selection.Length > 0 && selection.All(r => r.Number != null && !r.Local && r.Issue != "Duplicate address");
         Go.IsEnabled = selection is [{ Device: not null }];
         Download.IsEnabled = !busy && selection.Length > 0 && selection.All(r => r.Reviewable);
         Details.Text = selection is [var row] ? string.Join("    /    ", new[] { row.Address, row.Name, row.Result,
-            row.Fact("Manufacturer"), row.Fact("Order number"), row.Fact("Firmware version"), row.Application }.Where(t => t.Length > 0)) :
+            row.Manufacturer, row.Fact("Order number"), row.Fact("Firmware version"), row.Application }.Where(t => t.Length > 0)) :
             $"{Devices.Items.Count} shown    /    {selection.Length} selected    /    Ctrl-click to select multiple devices";
     }
 
     private async void Run(Func<BusLink, CancellationToken, Task<string>> action)
     {
         if (_work != null) { _work.Cancel(); return; }
-        if (!Online || _model == null || _version != _model.Version) return;
+        if (!Online || _model != null && _version != _model.Version) return;
         using var run = _work = new();
+        Progress.Value = 0;
         Buttons();
         try
         {
             var text = await action(_link!, run.Token);
             if (run == _work) Status.Text = text;
         }
-        catch (OperationCanceledException) { if (run == _work) Status.Text = "Stopped. An incomplete scan cannot establish missing devices."; }
+        catch (OperationCanceledException) { if (run == _work) Status.Text = _checked.Count > 0 ? "Stopped" : "Stopped. Who is missing is only known after a whole scan."; }
         catch (Exception ex) when (ex is not OutOfMemoryException) { if (run == _work) Status.Text = ex.Message; }
         finally { if (run == _work) { _work = null; Rebuild(); } }
     }
@@ -191,9 +252,10 @@ public partial class CommissioningCenter : UserControl
     {
         if (_work != null) { _work.Cancel(); return; }
         var range = Range.Text.Trim();
-        if (BusNetwork.Addresses(range) is not { Count: > 0 and <= 256 } addresses || addresses[0] >> 8 != addresses[^1] >> 8)
+        const int area = 16 * 256;
+        if (BusNetwork.Addresses(range) is not { Count: > 0 } addresses || addresses.Count != area && addresses[0] >> 8 != addresses[^1] >> 8 || addresses.Count > area)
         {
-            Status.Text = "Enter one line such as 1.1 or a range such as 1.1.1 - 1.1.20.";
+            Status.Text = "Enter a line such as 1.1, a part of it such as 1.1.1 - 1.1.20, or an area such as 1.";
             return;
         }
         Run(async (link, token) =>
@@ -204,53 +266,84 @@ public partial class CommissioningCenter : UserControl
             _checked.Clear();
             Rebuild();
             Status.Text = $"Scanning {range}…";
+            // What comes after the end belongs to nothing any more.
+            bool IsOn() => _work?.Token == token && !token.IsCancellationRequested;
+            (Progress.Maximum, Progress.Value) = (addresses.Count, 0);
             var progress = new Progress<int>(n =>
             {
-                if (_work?.Token == token && !token.IsCancellationRequested) Status.Text = $"Scanning {range}    /    {n} of {addresses.Count}";
+                if (!IsOn() || _checked.Count > 0) return;
+                (Status.Text, Progress.Value) = ($"Scanning {range}    /    {n} of {addresses.Count}    /    {_found.Count} responded", n);
             });
-            var found = await link.Scan(addresses, progress: progress, cancel: token);
+            // Each is seen at once: a line takes the better part of a minute.
+            var found = await link.Scan(addresses, d => Dispatcher.BeginInvoke(() => { if (IsOn() && _found.TryAdd(d.Address, d)) Rebuild(); }), progress, token);
             token.ThrowIfCancellationRequested();
             _checked = addresses.Where(a => a != link.Address).ToHashSet();
             _found = found.ToDictionary(f => f.Address);
-            return $"{range}    /    {_checked.Count} addresses checked    /    {found.Count} responded. A matching mask alone cannot identify a device.";
+            Rebuild();
+            var silent = await Identify(link, found, token);
+            return $"{range}    /    {_checked.Count} addresses checked    /    {found.Count} responded" + (silent.Count == 0 ? "" : $", and {silent.Count} of them did not tell what they are:  {string.Join("  /  ", silent.Take(3))}");
         });
+    }
+
+    /// <summary>Asks those that have answered who has made them, for their serial number and for their program. Where these are is told by the data of KNX in the project.</summary>
+    /// <returns>Why some have not told it.</returns>
+    private async Task<IReadOnlyList<string>> Identify(BusLink link, IReadOnlyList<FoundDevice> found, CancellationToken token)
+    {
+        var errors = new List<string>();
+        if (_model?.File is not { } file) return errors;
+        var all = found.Where(d => d.Mask != null).ToList();
+        (Progress.Maximum, Progress.Value) = (all.Count, 0);
+        foreach (var d in all)
+        {
+            Status.Text = $"Reading {KnxAddress.Individual(d.Address)}    /    {Progress.Value + 1} of {all.Count}";
+            await Ask(link, d.Address, device => DeviceReader.Identity(file, device, d.Mask!.Value, token), errors, token);
+            Progress.Value++;
+            Rebuild();
+        }
+        return errors;
+    }
+
+    /// <summary>Asks one device for something, and notes it or that it did not answer.</summary>
+    private async Task<bool> Ask(BusLink link, ushort address, Func<BusDevice, Task<DeviceReport>> question, List<string> errors, CancellationToken token)
+    {
+        try
+        {
+            await using var d = new BusDevice(link, address, toolKey: link.Security?.ToolKey(address));
+            var key = uint.TryParse(_site!.Read("BCUKey"), out var k) && k != uint.MaxValue ? k : (uint?)null;
+            // The key of the project is only for its own devices.
+            if (key != null && Rows.FirstOrDefault(r => r.Number == address) is { Device: not null, Reviewable: true }) await d.Authorize(key.Value, token);
+            var report = await question(d);
+            token.ThrowIfCancellationRequested();
+            _readErrors.Remove(address);
+            _info[address] = report;
+            return true;
+        }
+        catch (Exception ex) when (ex is BusException { IsNoBus: false } or TimeoutException)
+        {
+            token.ThrowIfCancellationRequested();
+            _info.Remove(address);
+            _readErrors.Add(address);
+            errors.Add($"{KnxAddress.Individual(address)}  {ex.Message}");
+            return false;
+        }
     }
 
     private void ReadInfo(object sender, RoutedEventArgs e)
     {
         var targets = Picked;
-        if (!Inspect.IsEnabled || _model == null || _site == null) return;
-        var master = _model.File.Master;
-        var key = uint.TryParse(_site.Read("BCUKey"), out var k) && k != uint.MaxValue ? k : (uint?)null;
+        if (!Inspect.IsEnabled || _model?.File is not { } file || _site == null) return;
         Run(async (link, token) =>
         {
-            int read = 0;
             var errors = new List<string>();
+            (Progress.Maximum, Progress.Value) = (targets.Length, 0);
             foreach (var row in targets)
             {
-                token.ThrowIfCancellationRequested();
-                var a = row.Number!.Value;
                 Status.Text = $"Reading {row.Address}…";
-                try
-                {
-                    await using var d = new BusDevice(link, a, toolKey: link.Security?.ToolKey(a));
-                    if (key != null && row.Device != null && row.Reviewable) await d.Authorize(key.Value, token);
-                    var report = await DeviceReader.Report(master, d, false, cancel: token);
-                    token.ThrowIfCancellationRequested();
-                    _readErrors.Remove(a);
-                    _info[a] = report;
-                    _checked.Add(a);
-                    read++;
-                }
-                catch (Exception ex) when (ex is BusException or TimeoutException)
-                {
-                    token.ThrowIfCancellationRequested();
-                    _info.Remove(a);
-                    _readErrors.Add(a);
-                    errors.Add($"{row.Address}  {ex.Message}");
-                }
+                if (await Ask(link, row.Number!.Value, d => DeviceReader.Report(file, d, false, cancel: token), errors, token)) _checked.Add(row.Number.Value);
+                Progress.Value++;
+                Rebuild();
             }
-            return $"Read {read} of {targets.Length} devices. " + string.Join("  /  ", errors.Take(3));
+            return $"Read {targets.Length - errors.Count} of {targets.Length} devices. " + string.Join("  /  ", errors.Take(3));
         });
     }
 
@@ -270,8 +363,21 @@ public partial class CommissioningCenter : UserControl
             return clean.TrimStart().FirstOrDefault() is '=' or '+' or '-' or '@' ? "'" + clean : clean;
         }
         return string.Join(Environment.NewLine, Rows.Select(r => string.Join("\t", new[] { r.Address, r.Name, r.Room,
-            r.Result, r.Expected, r.Mask, r.Serial, r.Fact("Manufacturer"), r.Fact("Firmware version"), r.Application, r.Flags }.Select(Cell)))
+            r.Result, r.Expected, r.Mask, r.Serial, r.Manufacturer, r.Fact("Firmware version"), r.Application, r.Flags }.Select(Cell)))
             .Prepend("Address\tDevice\tRoom\tBus check\tExpected mask\tObserved mask\tSerial\tManufacturer\tFirmware\tApplication\tLoad flags"));
+    }
+
+    private void Print(object sender, RoutedEventArgs e)
+    {
+        var (rows, about) = (_shown.Select(r => new[] { r.Address, r.Name, r.Result, r.Mask, r.Serial, r.Manufacturer, r.Application }).ToList(), $"{State.Text}. {Status.Text}");
+        new SheetsWindow(Window.GetWindow(this), "Line scan", page =>
+        {
+            var s = new Sheets(page);
+            s.Head("Line scan", 0);
+            s.Text(about);
+            s.Table([.65, 1.6, 1.2, .6, 1.2, 1.5, 1.8], ["Address", "Project device", "Bus check", "Mask", "Serial number", "Manufacturer", "Application program"], rows);
+            return s.Document;
+        }).ShowDialog();
     }
 
     private void Export(object sender, RoutedEventArgs e)

@@ -383,6 +383,15 @@ public sealed partial class KnxProject : IDisposable
         lock (_programs) return _programs.TryGetValue(e, out var p) ? p : _programs[e] = new ProgramPart(e, TextsOf(e.Document!));
     }
 
+    /// <summary>What a program is called of which a device tells only the numbers. Null when the project does not have it.</summary>
+    /// <remarks>Only the beginning of its file is read, and this may be asked from any thread.</remarks>
+    public string? NameOfProgram(int manufacturer, int number, int version)
+    {
+        var maker = $"M-{manufacturer:X4}";
+        var file = Archive.Names.FirstOrDefault(n => n.StartsWith($"{maker}/{maker}_A-{number:X4}-{version:X2}-", StringComparison.OrdinalIgnoreCase) && n.EndsWith(".xml", StringComparison.OrdinalIgnoreCase));
+        return file == null ? null : Archive.Attributes(file, "ApplicationProgram")?.GetValueOrDefault("Name");
+    }
+
     /// <summary>The application program that a device has.</summary>
     public ProgramPart? ProgramOf(XElement device) =>
         Program((string?)FindProduct((string?)device.Attribute("Hardware2ProgramRefId"))?.Elements().FirstOrDefault(e => e.Name.LocalName == "ApplicationProgramRef")?.Attribute("RefId"));

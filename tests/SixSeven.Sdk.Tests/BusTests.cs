@@ -146,7 +146,7 @@ public sealed class BusTests(ITestOutputHelper output) : IDisposable
         async Task<string> Report(ushort address)
         {
             await using var d = new BusDevice(link, address);
-            var r = await DeviceReader.Report(XElement.Parse(Masks), d, true, null, Cancel);
+            var r = await DeviceReader.Report(XElement.Parse(Masks), d, true, null, null, Cancel);
             return string.Join("\n", [.. r.Facts.Select(f => $"{f.Name}: {f.Value}"), .. r.Groups!.Select(g => $"{g.Object}: {string.Join(" ", g.Addresses.Select(KnxAddress.Group))}")]).ReplaceLineEndings("\n");
         }
         Assert.Equal("""
@@ -165,6 +165,20 @@ public sealed class BusTests(ITestOutputHelper output) : IDisposable
             0: 1/0/1
             4: 1/0/2
             """.ReplaceLineEndings("\n"), await Report(0x1106));
+    }
+
+    /// <summary>A device has only the numbers of its program. The project knows how it is called.</summary>
+    [Fact]
+    public async Task A_program_has_its_name_from_the_project()
+    {
+        var project = Sample.Open().File;
+        await using var link = new VirtualLink(House());
+        await using var d = new BusDevice(link, 0x1105);
+        Assert.Equal("Switch 2-fold (M-00FA, 0001 V1.0)", (await DeviceReader.Report(project, d, false, null, Cancel)).Facts.Single(f => f.Name == "Application program").Value);
+        // To know it again needs only these.
+        Assert.Equal(["Mask version: 07B0 (7.B0)", "Manufacturer: Test maker (00FA)", "Serial number: 00FA:01020304", "Application program: Switch 2-fold (M-00FA, 0001 V1.0)"],
+            (await DeviceReader.Identity(project, d, 0x07B0, Cancel)).Facts.Select(f => $"{f.Name}: {f.Value}"));
+        Assert.Null(project.NameOfProgram(0xFA, 1, 0x11));
     }
 
     // ------------------------------------------------------------ in a session

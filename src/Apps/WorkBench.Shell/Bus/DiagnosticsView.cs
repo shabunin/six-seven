@@ -114,9 +114,9 @@ public sealed class DiagnosticsView : DockPanel
     internal Func<ushort, Lamp, BusWork> CheckDevice { get; set; } = (_, _) => throw new NotSupportedException();
     /// <summary>The device that the user is likely to ask about.</summary>
     internal Func<ushort?> Suggested { get; set; } = () => null;
-    /// <summary>Makes the pages that are tools of their own; null while there is no project for them.</summary>
+    /// <summary>Makes the pages that are tools of their own; null while there is no project for one that needs it.</summary>
     internal Func<LiveDiagnostics?> MakeValues { get; set; } = () => null;
-    internal Func<CommissioningCenter?> MakeScanner { get; set; } = () => null;
+    internal Func<CommissioningCenter> MakeScanner { get; set; } = () => throw new NotSupportedException();
     internal Action<LiveDiagnostics>? Leave { get; set; }
     /// <summary>Told when another page is seen.</summary>
     internal Action? Changed { get; set; }
@@ -154,7 +154,7 @@ public sealed class DiagnosticsView : DockPanel
     private FrameworkElement Make(string page) => page switch
     {
         Values => MakeValues() ?? NoProject(),
-        Scan => MakeScanner() ?? NoProject(),
+        Scan => MakeScanner(),
         DeviceInfo => MakeDeviceInfo(),
         Programming => MakeProgramming(),
         _ => MakeCheck(),

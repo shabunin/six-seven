@@ -17,7 +17,7 @@ internal static class Inside
     /// <summary>The key that the devices of the project ask for, when it has one.</summary>
     public static uint? Key(Installation i) => uint.TryParse(i.Read("BCUKey"), NumberStyles.None, CultureInfo.InvariantCulture, out var k) && k != uint.MaxValue ? k : null;
     public static BusValues Values(Project p) => new(p.Model.File.Master);
-    public static async Task<DeviceReport> Report(Project p, BusDevice device, bool isWithGroups, CancellationToken cancel) => await DeviceReader.Report(p.Model.File.Master, device, isWithGroups, null, cancel);
+    public static async Task<DeviceReport> Report(Project p, BusDevice device, bool isWithGroups, CancellationToken cancel) => await DeviceReader.Report(p.Model.File, device, isWithGroups, null, cancel);
     public static DeviceReader Reader(Project p, BusDevice device, ushort mask) => new(p.Model.File.Master, device, mask);
     public static DeviceJob Compare(Device d) => Job(d, DeviceTask.Compare);
     /// <exception cref="DownloadException">This cannot be done with the device, with the reason.</exception>

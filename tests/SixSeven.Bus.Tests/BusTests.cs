@@ -199,7 +199,7 @@ public class BusTests
         Assert.Equal([(ushort)0x1105], await link.Programming(Cancel));
         Assert.Null(await link.Ping(0x1106, Cancel));
         var found = await link.Scan(BusNetwork.Line(1, 1), cancel: Cancel);
-        Assert.Equal([new FoundDevice(0x1105, 0x07B0), new FoundDevice(0x110A, 0x0012)], found);
+        Assert.Equal([new FoundDevice(0x1105, 0x07B0, Hops: 6), new FoundDevice(0x110A, 0x0012, Hops: 6)], found);
     }
 
     // ------------------------------------------------------------ the network
