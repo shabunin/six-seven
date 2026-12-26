@@ -67,7 +67,7 @@ Then `sudo udevadm control --reload` and `sudo udevadm trigger --subsystem-match
 | KNXnet/IP tunnel, UDP and TCP | works | a real interface and a line with devices |
 | Secure tunnel (KNX IP Secure) | works | a real line through the knxgw gateway with a password, UDP and TCP, 2026-12-18; a virtual bus from tiny-knx-go and examples from the standard. On 2026-12-21 also with the password and the code from a `.knxkeys` file, and with a complete download over TCP. A wrong password, a wrong code and a connection without security are refused |
 | Routing | works | a real line through the knxgw gateway, from Linux, 2026-12-18 |
-| Secure routing (KNX IP Secure) | works | multicast `SecureWrapper` + `TimerNotify` sync + replay window; tested on loopback multicast |
+| Secure routing (KNX IP Secure) | works | multicast `SecureWrapper`, `TimerNotify` and a window against replays; tested on loopback multicast only. Whoever comes new asks for the time of the group, and neither sends nor hears anything before it is known. When nobody answers, this takes 3.2 times the latency tolerance (6.5 s with the usual 2000 ms) |
 | USB, Windows | works | a real interface, cEMI and the bus monitor; an imitation of an interface, the old and the new protocol |
 | USB, Linux | works | a Zennio KNX-USB Interface on Fedora 44, 2026-12-19: connect, telegrams of the lab line, interface info; 2026-12-21: compare and a complete download. Needs a udev rule, see [USB](#usb) |
 | USB, macOS | works | the same Zennio on macOS 15, 2026-12-19: found, opened, cEMI. Through IOKit |

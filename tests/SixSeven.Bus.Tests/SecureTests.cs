@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -119,9 +121,9 @@ public class SecureTests
         var key = Key(0x70);
         var port = 43671 + RandomNumberGenerator.GetInt32(0, 1000);
         var local = IPAddress.Loopback;
-        await using var a = RoutingLink.Open(0x11FA, Packet.Group, local, "Router A", port, backboneKey: key, latencyToleranceMs: 2000);
-        await using var b = RoutingLink.Open(0x11FB, Packet.Group, local, "Router B", port, backboneKey: key, latencyToleranceMs: 2000);
-        await using var wrong = RoutingLink.Open(0x11FC, Packet.Group, local, "Wrong", port, backboneKey: Key(0x99), latencyToleranceMs: 2000);
+        await using var a = RoutingLink.Open(0x11FA, Packet.Group, local, "Router A", port, backboneKey: key, latencyToleranceMs: 500);
+        await using var b = RoutingLink.Open(0x11FB, Packet.Group, local, "Router B", port, backboneKey: key, latencyToleranceMs: 500);
+        await using var wrong = RoutingLink.Open(0x11FC, Packet.Group, local, "Wrong", port, backboneKey: Key(0x99), latencyToleranceMs: 500);
         Assert.True(a.IsSecure);
 
         var gotB = new TaskCompletionSource<Telegram>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -136,6 +138,134 @@ public class SecureTests
         Assert.Equal([0x42], heard.Value);
         await Task.Delay(100, Cancel);
         Assert.False(gotWrong);
+    }
+
+    /// <summary>A device that has been in the group for years, so its time is far ahead. It tells the time to whoever asks, and notes what it gets.</summary>
+    private sealed class OldDevice : IAsyncDisposable
+    {
+        private readonly byte[] _key;
+        private readonly IPEndPoint _group;
+        private readonly Socket _in = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp), _out = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        private readonly CancellationTokenSource _over = new();
+        private readonly long _since = Environment.TickCount64;
+        private readonly Task _listening;
+
+        public OldDevice(byte[] key, int port)
+        {
+            (_key, _group) = (key, new(Packet.Group, port));
+            _in.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+            _in.Bind(new IPEndPoint(IPAddress.Any, port));
+            _in.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.AddMembership, new MulticastOption(Packet.Group, IPAddress.Loopback));
+            _out.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+            _out.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastLoopback, true);
+            _out.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, IPAddress.Loopback.GetAddressBytes());
+            _listening = Task.Run(Listen);
+        }
+
+        public ulong Time => 5_000_000_000UL + (ulong)(Environment.TickCount64 - _since);
+        /// <summary>What it does when somebody tells their time, before it tells its own.</summary>
+        public Func<Task>? BeforeAnswer { get; set; }
+        public bool IsAnswering { get; set; } = true;
+        /// <summary>The time that each telegram told, and the time when it came.</summary>
+        public ConcurrentQueue<(ulong Told, ulong Came)> Telegrams { get; } = new();
+        public ConcurrentQueue<IpSecure.Nonce> Notes { get; } = new();
+
+        /// <summary>A telegram as it was sent at a time.</summary>
+        public Task Say(ulong time, byte value) => Send(IpSecure.WrapRouting(_key, new(time, [9, 9, 9, 9, 9, 9], value), Packet.Make(IpService.RoutingIndication, Telegram.ToGroup(Service.GroupValueWrite, 0x0805, [value]).AsSent(0x1101, false).ToFrame(Telegram.Indication))));
+        public Task Tell(IpSecure.Nonce n) => Send(IpSecure.MakeTimerNotify(_key, n));
+        private async Task Send(byte[] packet) => await _out.SendToAsync(packet, _group, _over.Token);
+
+        private async Task Listen()
+        {
+            var buffer = new byte[2048];
+            try
+            {
+                while (true)
+                {
+                    var r = await _in.ReceiveFromAsync(buffer, new IPEndPoint(IPAddress.Any, 0), _over.Token);
+                    if (((IPEndPoint)r.RemoteEndPoint).Port == ((IPEndPoint)_out.LocalEndPoint!).Port || Packet.Read(buffer.AsSpan(0, r.ReceivedBytes)) is not { } p) continue;
+                    if (p.Service == IpService.SecureWrapper && IpSecure.UnwrapRouting(_key, p.Body) is var (_, sent)) Telegrams.Enqueue((sent.Number, Time));
+                    if (p.Service != IpService.TimerNotify || IpSecure.VerifyTimerNotify(_key, p.Body) is not { } n) continue;
+                    Notes.Enqueue(n);
+                    if (BeforeAnswer is { } first) await first();
+                    if (IsAnswering && n.Number + 500 < Time) await Tell(n with { Number = Time });
+                }
+            }
+            catch (OperationCanceledException) { }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _over.CancelAsync();
+            await _listening;
+            _in.Dispose();
+            _out.Dispose();
+        }
+    }
+
+    private static int FreePort => 43671 + RandomNumberGenerator.GetInt32(1000, 9000);
+
+    /// <summary>Devices throw away what is older than two seconds or so. A link that has just come does not know their time.</summary>
+    [Fact]
+    public async Task A_secure_link_learns_the_time_of_the_group_before_it_sends()
+    {
+        var (key, port) = (Key(0x71), FreePort);
+        await using var device = new OldDevice(key, port);
+        await using var link = RoutingLink.Open(0x11FA, Packet.Group, IPAddress.Loopback, port: port, backboneKey: key, latencyToleranceMs: 500);
+        await link.Send(Telegram.ToGroup(Service.GroupValueWrite, 0x0805, [1]), Cancel);
+        for (var i = 0; device.Telegrams.IsEmpty && i < 200; i++) await Task.Delay(10, Cancel);
+        var (told, came) = Assert.Single(device.Telegrams);
+        Assert.InRange(told, came - 400, came + 400);
+    }
+
+    /// <summary>Who has recorded a telegram has no key, and still can say it again. Nobody may take it for a new one.</summary>
+    [Fact]
+    public async Task A_secure_link_that_has_just_come_does_not_hear_what_was_recorded()
+    {
+        var (key, port) = (Key(0x72), FreePort);
+        await using var device = new OldDevice(key, port);
+        var recorded = device.Time - 3_600_000;
+        device.BeforeAnswer = () => device.Say(recorded, 1);
+        await using var link = RoutingLink.Open(0x11FA, Packet.Group, IPAddress.Loopback, port: port, backboneKey: key, latencyToleranceMs: 500);
+        var heard = new ConcurrentQueue<byte>();
+        link.Received += t => { if (!t.IsOwn && t.Destination == 0x0805) heard.Enqueue(t.Value![0]); };
+        // What is said now is heard as soon as the link knows the time. That is when it can send.
+        await link.Send(Telegram.ToGroup(Service.GroupValueRead, 0x0806, []), Cancel);
+        await device.Say(recorded + 1, 2);
+        await device.Say(device.Time, 3);
+        for (var i = 0; !heard.Contains((byte)3) && i < 200; i++) await Task.Delay(10, Cancel);
+        Assert.Equal<byte>([3], heard);
+    }
+
+    /// <summary>They go out 20 ms apart, so the last one waits for some time. It must not tell the time when it was put into the queue.</summary>
+    [Fact]
+    public async Task Secure_telegrams_that_wait_for_each_other_do_not_get_old()
+    {
+        var (key, port, count) = (Key(0x73), FreePort, 60);
+        await using var device = new OldDevice(key, port);
+        await using var link = RoutingLink.Open(0x11FA, Packet.Group, IPAddress.Loopback, port: port, backboneKey: key, latencyToleranceMs: 500);
+        await link.Send(Telegram.ToGroup(Service.GroupValueWrite, 0x0805, [1]), Cancel);
+        await Task.WhenAll(Enumerable.Range(0, count).Select(i => link.Send(Telegram.ToGroup(Service.GroupValueWrite, 0x0805, [(byte)i]), Cancel)));
+        for (var i = 0; device.Telegrams.Count <= count && i < 200; i++) await Task.Delay(10, Cancel);
+        Assert.Equal(count + 1, device.Telegrams.Count);
+        Assert.All(device.Telegrams, t => Assert.InRange(t.Told, t.Came - 400, t.Came + 400));
+    }
+
+    /// <summary>Whoever asks for the time knows the answer by the tag of the question. Anything else may be recorded.</summary>
+    [Fact]
+    public async Task A_secure_link_tells_the_time_to_whoever_comes_later()
+    {
+        var (key, port) = (Key(0x74), FreePort);
+        await using var device = new OldDevice(key, port) { IsAnswering = false };
+        await using var link = RoutingLink.Open(0x11FA, Packet.Group, IPAddress.Loopback, port: port, backboneKey: key, latencyToleranceMs: 500);
+        // Nobody tells it the time. So its own one counts after a while, and is more than half a second.
+        await link.Send(Telegram.ToGroup(Service.GroupValueWrite, 0x0805, [1]), Cancel);
+        await Task.Delay(600, Cancel);
+        await device.Tell(new(1, [1, 2, 3, 4, 5, 6], 0x4711));
+        for (var i = 0; device.Notes.All(n => n.Tag != 0x4711) && i < 200; i++) await Task.Delay(10, Cancel);
+        var answer = Assert.Single(device.Notes, n => n.Tag == 0x4711);
+        Assert.Equal([1, 2, 3, 4, 5, 6], answer.Serial);
+        Assert.InRange(answer.Number, 500UL, 60_000UL);
     }
 
     // ------------------------------------------------------------ KNX Data Secure (AN158)

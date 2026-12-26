@@ -354,7 +354,6 @@ public sealed class TunnelLink : ConfirmingLink
 public sealed class RoutingLink : BusLink
 {
     private static readonly TimeSpan Each = TimeSpan.FromMilliseconds(20);
-    private static readonly TimeSpan SyncEvery = TimeSpan.FromSeconds(10);
     private readonly Socket _in, _out;
     private readonly IPEndPoint _group;
     private readonly CancellationTokenSource _over = new();
@@ -362,25 +361,18 @@ public sealed class RoutingLink : BusLink
     /// <summary>An answer can be here before the sending of the question returns. It is not told until the question is.</summary>
     private readonly SemaphoreSlim _telling = new(1);
     private readonly byte[]? _backboneKey;
-    private readonly byte[] _serial;
-    private readonly long _latencyMs;
-    private readonly Lock _timerLock = new();
-    private readonly Queue<(ulong Timer, long SeenAt, ulong SerialKey, ushort Tag)> _recent = new();
+    /// <summary>The time of all who route with this key. Null when the telegrams go out as they are.</summary>
+    private readonly GroupTimer? _timer;
     private Task _listening = Task.CompletedTask;
-    private Task _syncing = Task.CompletedTask;
+    private Task _timing = Task.CompletedTask;
     private long _next;
-    private long _timerOffset;
-    private bool _isSynced;
-    private ushort _tag;
-    private long _lastNotify;
 
     private RoutingLink(Socket @in, Socket @out, IPEndPoint group, ushort address, byte[]? backboneKey, int latencyToleranceMs, byte[]? serial)
     {
         (_in, _out, _group, Address) = (@in, @out, group, address);
-        _backboneKey = backboneKey?.ToArray();
-        _latencyMs = Math.Clamp(latencyToleranceMs, 500, 60_000);
-        _serial = serial is { Length: 6 } ? serial.ToArray() : System.Security.Cryptography.RandomNumberGenerator.GetBytes(6);
-        _timerOffset = 1 - Environment.TickCount64;
+        if (backboneKey == null) return;
+        _backboneKey = backboneKey.ToArray();
+        _timer = new(serial is { Length: 6 } ? serial.ToArray() : System.Security.Cryptography.RandomNumberGenerator.GetBytes(6), Math.Clamp(latencyToleranceMs, 500, 60_000));
     }
 
     public bool IsSecure => _backboneKey != null;
@@ -415,7 +407,7 @@ public sealed class RoutingLink : BusLink
         var label = name.Length > 0 ? name : $"{(backboneKey != null ? "Secure routing" : "Routing")} {group}";
         var link = new RoutingLink(i, o, new(group, port), address, backboneKey, latencyToleranceMs, serial) { Name = label };
         link._listening = Task.Run(link.Listen);
-        if (backboneKey != null) link._syncing = Task.Run(link.SyncTimer);
+        if (link._timer is { } timer) link._timing = Task.Run(() => link.TellTime(timer));
         return link;
     }
 
@@ -434,81 +426,33 @@ public sealed class RoutingLink : BusLink
         return joined > 0;
     }
 
-    private ulong CurrentTimer()
+    /// <summary>Waits until something can be sent and heard: with a key the time of the others has to be known first.</summary>
+    public async Task BeReady(CancellationToken cancel = default)
     {
-        lock (_timerLock) return (ulong)Math.Max(1L, Environment.TickCount64 + _timerOffset) & 0xFFFF_FFFF_FFFFUL;
+        if (_timer != null && !await _timer.Known.WaitAsync(cancel)) throw new BusException("The connection to the bus was closed.") { IsNoBus = true };
     }
 
-    private IpSecure.Nonce NextNonce()
+    private async Task TellTime(GroupTimer timer)
     {
-        lock (_timerLock)
+        async Task Say(IpSecure.Nonce n)
         {
-            var timer = (ulong)Math.Max(1L, Environment.TickCount64 + _timerOffset) & 0xFFFF_FFFF_FFFFUL;
-            return new(timer, _serial, ++_tag);
+            try { await _out.SendToAsync(IpSecure.MakeTimerNotify(_backboneKey!, n), _group, _over.Token); }
+            // The network may be back when it is told the next time.
+            catch (Exception e) when (e is SocketException or ObjectDisposedException) { }
         }
-    }
-
-    private bool AcceptNonce(IpSecure.Nonce n, bool isTimerNotify)
-    {
-        var nowMs = Environment.TickCount64;
-        var needsNotify = false;
-        lock (_timerLock)
-        {
-            var local = (ulong)Math.Max(1L, nowMs + _timerOffset) & 0xFFFF_FFFF_FFFFUL;
-            if (!_isSynced || n.Number > local)
-            {
-                _timerOffset = (long)n.Number - nowMs;
-                _isSynced = true;
-            }
-            else if (local - n.Number > (ulong)_latencyMs)
-            {
-                if (nowMs - _lastNotify > 1000) { _lastNotify = nowMs; needsNotify = true; }
-                if (!isTimerNotify) return false;
-            }
-            if (!isTimerNotify)
-            {
-                var cutoff = nowMs - Math.Max(_latencyMs * 2, 5000);
-                while (_recent.Count > 0 && _recent.Peek().SeenAt < cutoff) _recent.Dequeue();
-                var serialKey = SerialKeyOf(n.Serial);
-                foreach (var r in _recent)
-                    if (r.Timer == n.Number && r.SerialKey == serialKey && r.Tag == n.Tag) return false;
-                _recent.Enqueue((n.Number, nowMs, serialKey, n.Tag));
-            }
-        }
-        if (needsNotify) _ = SendTimerNotify();
-        return true;
-    }
-
-    private static ulong SerialKeyOf(byte[] s) => ((ulong)s[0] << 40) | ((ulong)s[1] << 32) | ((ulong)s[2] << 24) | ((ulong)s[3] << 16) | ((ulong)s[4] << 8) | s[5];
-
-    private async Task SendTimerNotify()
-    {
-        if (_backboneKey == null || _over.IsCancellationRequested) return;
         try
         {
-            var packet = IpSecure.MakeTimerNotify(_backboneKey, NextNonce());
-            await _out.SendToAsync(packet, _group, _over.Token);
+            await timer.Join(Say, _over.Token);
+            while (true) await Say(await timer.Next(_over.Token));
         }
-        catch (Exception e) when (e is SocketException or ObjectDisposedException or OperationCanceledException) { }
-    }
-
-    private async Task SyncTimer()
-    {
-        await SendTimerNotify();
-        while (!_over.IsCancellationRequested)
-            try
-            {
-                await Task.Delay(SyncEvery, _over.Token);
-                await SendTimerNotify();
-            }
-            catch (OperationCanceledException) { return; }
+        catch (OperationCanceledException) { }
     }
 
     protected override async Task<bool> Transmit(Telegram t, CancellationToken cancel)
     {
         var sent = t.AsSent(Address, false);
         var packet = Packet.Make(IpService.RoutingIndication, sent.ToFrame(Telegram.Indication));
-        if (_backboneKey != null) packet = IpSecure.WrapRouting(_backboneKey, NextNonce(), packet);
+        await BeReady(cancel);
         await _order.WaitAsync(cancel);
         try
         {
@@ -516,7 +460,8 @@ public sealed class RoutingLink : BusLink
             await _telling.WaitAsync(cancel);
             try
             {
-                await _out.SendToAsync(packet, _group, cancel);
+                // It tells the time when it goes out. While it waited for others that has gone on.
+                await _out.SendToAsync(_timer == null ? packet : IpSecure.WrapRouting(_backboneKey!, _timer.Stamp(), packet), _group, cancel);
                 Tell(sent);
             }
             finally { _telling.Release(); }
@@ -559,14 +504,14 @@ public sealed class RoutingLink : BusLink
                 var r = await _in.ReceiveFromAsync(buffer, new IPEndPoint(IPAddress.Any, 0), _over.Token);
                 var from = (IPEndPoint)r.RemoteEndPoint;
                 if (from.Port == own && (IPAddress.IsLoopback(from.Address) || IpInterface.Locals().Contains(from.Address)) || Packet.Read(buffer.AsSpan(0, r.ReceivedBytes)) is not { } p) continue;
-                if (_backboneKey != null)
+                if (_timer != null)
                 {
-                    if (p.Service == IpService.TimerNotify && IpSecure.VerifyTimerNotify(_backboneKey, p.Body) is { } tn)
+                    if (p.Service == IpService.TimerNotify && IpSecure.VerifyTimerNotify(_backboneKey!, p.Body) is { } tn)
                     {
-                        AcceptNonce(tn, isTimerNotify: true);
+                        _timer.Hear(tn, isAlone: true);
                         continue;
                     }
-                    if (p.Service != IpService.SecureWrapper || IpSecure.UnwrapRouting(_backboneKey, p.Body) is not var (plain, nonce) || !AcceptNonce(nonce, isTimerNotify: false)) continue;
+                    if (p.Service != IpService.SecureWrapper || IpSecure.UnwrapRouting(_backboneKey!, p.Body) is not var (plain, nonce) || !_timer.Hear(nonce, isAlone: false)) continue;
                     if (Packet.Read(plain) is not { } inner) continue;
                     p = inner;
                 }
@@ -590,7 +535,8 @@ public sealed class RoutingLink : BusLink
     {
         End(null);
         _over.Cancel();
-        await _syncing;
+        _timer?.Stop();
+        await _timing;
         await _listening;
         _in.Dispose();
         _out.Dispose();

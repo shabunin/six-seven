@@ -46,9 +46,16 @@ public sealed record BusWay(BusKind Kind, string Name)
     public async Task<BusLink> Connect(CancellationToken cancel = default) => Kind switch
     {
         BusKind.Tunnel => await TunnelLink.Open(new(Host, Port) { IsTcp = IsTcp || !string.IsNullOrEmpty(Password), User = User, Password = Password, Code = Code, Tunnel = Address, MaxApdu = MaxApdu, Name = Name, IsBusMonitor = IsBusMonitor }, cancel),
-        BusKind.Routing => IsBusMonitor ? throw new BusException("Bus monitor mode is only available over USB or IP tunnelling.") { IsNoBus = true } : RoutingLink.Open(Address ?? UsualAddress, Host.Length == 0 ? null : IPAddress.Parse(Host), Local == null ? null : IPAddress.Parse(Local), Name, Port, ParseKey(BackboneKey), LatencyTolerance),
+        BusKind.Routing => IsBusMonitor ? throw new BusException("Bus monitor mode is only available over USB or IP tunnelling.") { IsNoBus = true } : await Route(cancel),
         _ => await UsbLink.Open(UsbInterface.All().FirstOrDefault(u => u.Path == Path) ?? UsbInterface.All().FirstOrDefault(u => u.Name == Name) ?? throw new BusException($"{Name} is not plugged in.") { IsNoBus = true }, IsBusMonitor, cancel),
     };
+
+    private async Task<RoutingLink> Route(CancellationToken cancel)
+    {
+        var link = RoutingLink.Open(Address ?? UsualAddress, Host.Length == 0 ? null : IPAddress.Parse(Host), Local == null ? null : IPAddress.Parse(Local), Name, Port, ParseKey(BackboneKey), LatencyTolerance);
+        try { await link.BeReady(cancel); return link; }
+        catch { await link.DisposeAsync(); throw; }
+    }
 
     private static byte[]? ParseKey(string? base64)
     {
