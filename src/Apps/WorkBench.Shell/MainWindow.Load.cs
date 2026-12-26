@@ -333,6 +333,7 @@ public sealed partial class ProjectView
     /// <summary>Puts something behind what is to do already.</summary>
     private void Begin(Operation o)
     {
+        TellOfInterface();
         o.Connection = Bus.Link;
         if (o.Device is { } device) o.Destination = device.IndividualAddress;
         o.Line = new(o.Destination is { } at ? KnxAddress.Individual(at) : o.Device?.IndividualAddressString ?? "", o.Device is { } known ? ProjectTree.NameOf(known) : "",

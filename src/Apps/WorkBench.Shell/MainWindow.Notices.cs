@@ -11,7 +11,7 @@ namespace SixSeven.Host;
 // that waits for an answer would take the keyboard away from them at any moment.
 public sealed partial class ProjectView
 {
-    private const string AwayTopic = "away", BackTopic = "back", TroubleTopic = "trouble", RightTopic = "right", QuestionTopic = "question ";
+    private const string AwayTopic = "away", BackTopic = "back", TroubleTopic = "trouble", RightTopic = "right", QuestionTopic = "question ", InterfaceTopic = "interface";
     /// <summary>Nobody is told of a line that is there again so soon.</summary>
     internal static TimeSpan Soon { get; set; } = TimeSpan.FromSeconds(3);
 
@@ -23,6 +23,28 @@ public sealed partial class ProjectView
     private void Tell(string text, NoticeKind kind, params NoticeAction[] actions) => Notices.Tell(new(text, actions) { Kind = kind });
 
     private static string Steps(int count) => count == 1 ? "1 step" : $"{count} steps";
+
+    // ------------------------------------------------------------ the interface to the bus
+
+    /// <summary>
+    /// The interface has an address of a line that the project does not have. Routers are asked by all lines, and it does not matter there.
+    /// </summary>
+    private bool IsInNoLine(BusInfo info) => info is { IsOn: true, Way.Kind: not BusKind.Routing } && _model != null
+        && _model.Project.Installations.Of<Installation>().SelectMany(LineChoice.AllOf).Select(l => (int)l.Address).ToHashSet() is { Count: > 0 } lines && !lines.Contains(info.Address & 0xFF00);
+
+    /// <summary>
+    /// Devices answer to the address of the interface. When that is not of the line where it is connected, a coupler leads the answers
+    /// elsewhere, and the devices seem not to be there. Often it works all the same, so this is only said, and once.
+    /// </summary>
+    private void TellOfInterface()
+    {
+        var info = Bus.Info;
+        if (!IsInNoLine(info) || _together.InterfaceTold is { } told && told.Address == info.Address && told.Way.IsLike(info.Way!)) return;
+        _together.InterfaceTold = (info.Address, info.Way!);
+        NoticeAction[] ways = _session == null && _ownBus.ActiveUsb != null ? [new("Set USB Address…", AskUsbAddress)] : NoConnection == null ? [new("Connection Settings…", () => AskToConnect())] : [];
+        Notices.Tell(new($"The interface has the address {KnxAddress.Individual(info.Address)}, and the project has no line {LineChoice.TextOf(info.Address)}. When devices do not answer, give it a free address of the line where it is connected: couplers may lead the answers elsewhere.", ways)
+            { Kind = NoticeKind.Warning, Topic = InterfaceTopic });
+    }
 
     // ------------------------------------------------------------ the line to the session
 

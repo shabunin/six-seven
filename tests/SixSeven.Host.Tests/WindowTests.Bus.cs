@@ -366,6 +366,44 @@ public sealed partial class WindowTests
         Assert.Equal("1.1.2 does not answer: there is no such device on the bus, or it is off.", second.Jobs.Lines[1].State);
     });
 
+    /// <summary>Devices answer to the address of the interface. A coupler leads the answer away when that is not of the line where the interface is.</summary>
+    [Fact]
+    public void An_interface_that_is_in_no_line_of_the_project_is_told_of_once() => WithBus((bus, at) =>
+    {
+        // The interface is 1.1.250, and there is such a line.
+        void Ask(string device, int n) { Select(device); _window.Tree.Focus(); Press('I', true); UntilOver(n); Settle(); }
+        Ask("1.1.1", 1);
+        Assert.Empty(NoticesNow);
+
+        _window.Model!.Project.DefaultInstallation.Areas.Of<Area>().Single().Lines.Of<Knx.Ets.Sdk.Project.Line>().Single().Address = 4;
+        bus.Devices.Add(new VirtualDevice(0x1401));
+        Settle();
+        Ask("1.4.1", 2);
+        // It is said, and nobody has to wait for the user: the device has answered.
+        Assert.Equal(["Warning: The interface has the address 1.1.250, and the project has no line 1.1. When devices do not answer, give it a free address of the line where it is connected: couplers may lead the answers elsewhere."], NoticesNow);
+        Assert.Equal("Connection Settings…", Assert.Single(_window.Notices[0].Actions).Name);
+        Assert.EndsWith("| Device info | 100 | Finished", Jobs);
+        _window.Notices.CloseAll();
+        Ask("1.4.1", 3);
+        Assert.Empty(NoticesNow);
+
+        // Another project may be of another house.
+        Portable.Windows.HiddenHost.Answer = _ => 7;
+        try { Assert.True(_window.CloseProject()); Settle(); }
+        finally { Portable.Windows.HiddenHost.Answer = null; }
+        Open();
+        _window.Model!.Project.DefaultInstallation.Areas.Of<Area>().Single().Lines.Of<Knx.Ets.Sdk.Project.Line>().Single().Address = 4;
+        Settle();
+        Until(() => _window.Bus.Info.IsOn);
+        Ask("1.4.1", 1);
+        Assert.Single(NoticesNow);
+        // It is not true any more when the interface gets another address, or the project the line.
+        _window.Model.Project.DefaultInstallation.Areas.Of<Area>().Single().Lines.Add("Garden", 1);
+        Settle();
+        _window.Bus.Close();
+        Until(() => NoticesNow.Length == 0);
+    });
+
     /// <summary>The menu leads to the page that does it, with the line where the user is.</summary>
     [Fact]
     public void Devices_are_looked_for() => WithBus((bus, at) =>

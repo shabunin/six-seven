@@ -41,6 +41,8 @@ The button at the top says how it is with the bus, such as **Bus offline** or **
 
 A USB interface is known by what it calls itself, so it can be plugged in at another port.
 
+The interface has an address of its own, and devices answer to it. It has to be a free address of the line where the interface is connected. With another one it may work for the devices of that line, but couplers lead the answers of all others elsewhere, and these devices seem not to be there. When the address is in no line of the project, the program says so once, with the first operation on a device. The address of a USB interface is set with **Set USB address…** in the menu **Bus**. The addresses of the tunnels are among the settings of the IP interface.
+
 ### Reading and writing
 
 A connection reads and writes from the start, for you, for apps and for everyone in a session who [may do more than look](sessions.md#who-may-do-what). So look at which interface you connect to: an app can write as soon as there is a connection.

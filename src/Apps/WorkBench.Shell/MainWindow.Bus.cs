@@ -159,6 +159,7 @@ public sealed partial class ProjectView
         _busWas = now;
         // Whoever starts the Bus Monitor from here on, here or elsewhere in the session, gives the interface back.
         if (now is { IsOn: true, IsBusMonitor: false }) _together.HadNoBus = false;
+        if (!IsInNoLine(now)) Notices.Close(InterfaceTopic);
         UpdateConnection();
         BusQuick.Content = now.State switch
         {

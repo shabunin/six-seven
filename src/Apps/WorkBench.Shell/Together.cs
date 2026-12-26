@@ -80,6 +80,8 @@ public sealed partial class ProjectView
         /// <summary>There was no connection before the Bus Monitor was started, so none is left when it is stopped.</summary>
         internal bool HadNoBus;
         internal readonly NoticeList Notices = [];
+        /// <summary>The interface that the user has heard of because it is in no line of the project.</summary>
+        internal (ushort Address, BusWay Way)? InterfaceTold;
         /// <summary>The break of the line to the session that the user was told of last.</summary>
         internal DateTime? AwayTold;
         /// <summary>What was said to be missing in the session. Once is enough.</summary>
