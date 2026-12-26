@@ -45,7 +45,7 @@ internal sealed unsafe class GpBitmap : Picture, IGround, IDisposable
     private SKSurface? _surface;
     private byte* _shadow;
     private bool _isDrawn;
-    private SKImage? _image;
+    private Kept? _image;
 
     public override int Width { get; }
     public override int Height { get; }
@@ -230,7 +230,7 @@ internal sealed unsafe class GpBitmap : Picture, IGround, IDisposable
 
     /// <summary>Somebody has drawn on it.</summary>
     public void Drawn() { _isDrawn = true; Forget(); }
-    private void Forget() { _image?.Dispose(); _image = null; }
+    private void Forget() { _image?.Release(); _image = null; }
 
     public void Sync()
     {
@@ -265,10 +265,35 @@ internal sealed unsafe class GpBitmap : Picture, IGround, IDisposable
     public override SKImage ToImage()
     {
         if (!_own) return base.ToImage();
-        _image ??= base.ToImage();
-        // It looks into the points that are kept here, which go when the bitmap changes or is put away. So the one who asks
-        // puts it away after use, and takes a copy of the points if they are wanted for longer.
-        return SKImage.FromPixels(_image.PeekPixels());
+        // The one who asks puts it away after use. What was drawn with it may still look into it then.
+        return (_image ??= new(base.ToImage())).Lend();
+    }
+
+    /// <summary>
+    /// The points of a bitmap as they were at one moment, in the form of the renderer. Images look into them without a
+    /// copy. The points stay until the last of these images is gone, and not only until the bitmap changes or is put
+    /// away: a page for a printer is drawn later, and an icon lives longer than the bitmap that it was made of.
+    /// </summary>
+    private sealed class Kept(SKImage points)
+    {
+        // The bitmap itself is the first that holds them.
+        private int _holders = 1;
+
+        /// <summary>An image that looks into the points, and holds them as long as it or a drawing with it is there.</summary>
+        public SKImage Lend()
+        {
+            using var at = points.PeekPixels();
+            Interlocked.Increment(ref _holders);
+            var lent = SKImage.FromPixels(at, (_, _) => Release());
+            // Skia makes no image of what it takes for wrong, and then it never says that it is done with the points.
+            if (lent == null) Release();
+            return lent!;
+        }
+
+        public void Release()
+        {
+            if (Interlocked.Decrement(ref _holders) == 0) points.Dispose();
+        }
     }
 
     public void Dispose()
