@@ -358,7 +358,6 @@ public sealed class DeviceImage
 
     private void ReadParameters(Shown shown, DeviceValues values)
     {
-
         var types = Program.Xml.Descendants().Where(e => e.Name.LocalName == "ParameterType").ToDictionary(e => (string)e.Attribute("Id")!, e => e.Elements().FirstOrDefault());
         // Some overlap: they come in the order of the numbers of their references, and the last one counts.
         var puts = new List<(int Order, Action Put)>();
@@ -376,6 +375,8 @@ public sealed class DeviceImage
                 return (reference == null ? (string?)p.Attribute("Value") ?? "" : Program.Dynamic.Value(In(reference), values), used != null, isHidden,
                     reference != null && int.TryParse(reference[(reference.LastIndexOf('-') + 1)..], CultureInfo.InvariantCulture, out var order) ? order : 0, reference == null ? "" : In(reference));
             }
+            // ETS goes by the references. A parameter without one stays what the manufacturer has there, or what the device has.
+            bool IsTold(XElement p) => references.Contains((string)p.Attribute("Id")!) || (string?)p.Attribute("LegacyPatchAlways") is "true" or "1";
             // Many a device learns from such a number which of its channels the module is for. It must not be a wrong one.
             void Know(XElement p, string reference)
             {
@@ -408,7 +409,7 @@ public sealed class DeviceImage
                 if (e.Name.LocalName == "Parameter")
                 {
                     var (value, _, isHidden, order, reference) = Of(e);
-                    if (memory != null) puts.Add((order, () => Put(e, memory, 0, value, !isHidden, reference)));
+                    if (memory != null) { if (IsTold(e)) puts.Add((order, () => Put(e, memory, 0, value, !isHidden, reference))); }
                     else if (e.Elements().FirstOrDefault(c => c.Name.LocalName == "Property") is { } property)
                     {
                         if (!isHidden) Know(e, reference);
@@ -418,7 +419,7 @@ public sealed class DeviceImage
                 else if (e.Name.LocalName == "Union" && memory != null)
                 {
                     // Of the parameters that share the same place those in use are written, or else the usual one.
-                    var all = e.Elements().Where(c => c.Name.LocalName == "Parameter").Select(p => (Parameter: p, Of: Of(p))).ToList();
+                    var all = e.Elements().Where(c => c.Name.LocalName == "Parameter" && IsTold(c)).Select(p => (Parameter: p, Of: Of(p))).ToList();
                     var isUsed = all.Exists(p => p.Of.IsUsed);
                     var usual = isUsed ? default : all.Find(p => (string?)p.Parameter.Attribute("DefaultUnionParameter") is "true" or "1");
                     if (usual.Parameter == null && all.Count == 1 && !isUsed) usual = all[0];

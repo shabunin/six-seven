@@ -185,6 +185,27 @@ public sealed class LoadTests : IDisposable
         Assert.Equal("0100", Hex(new DeviceImage(_file, Two.Parent!.Elements().First()).Parts.Single().Data.AsSpan(0, 2)));
     }
 
+    /// <summary>Nothing in a project can speak of a parameter without a reference. ETS leaves there what the manufacturer has, or what the device has when the manufacturer tells nothing.</summary>
+    [Fact]
+    public async Task A_parameter_without_a_reference_is_not_written()
+    {
+        static KnxProject With(string data) => KnxProject.Open(Sample.Zip(body: Sample.Program
+            .Replace("Size=\"8\" LoadStateMachine=\"4\" />", $"Size=\"8\" LoadStateMachine=\"4\">{data}</RelativeSegment>", StringComparison.Ordinal)
+            .Replace("</Parameters>", "<Parameter Id=\"M-00FA_A-0001-10-ABCD_P-3\" Name=\"colour\" ParameterType=\"M-00FA_A-0001-10-ABCD_PT-Delay\" Text=\"Colour\" Value=\"7\"><Memory CodeSegment=\"M-00FA_A-0001-10-ABCD_RS-04-00000\" Offset=\"2\" BitOffset=\"0\" /></Parameter></Parameters>", StringComparison.Ordinal)));
+        using var told = With($"<Data>{Convert.ToBase64String([9, 9, 9, 9, 9, 9, 9, 9])}</Data>");
+        var part = Assert.Single(new DeviceImage(told, TwoOf(told)).Parts);
+        Assert.Equal("0205090909090909", Hex(part.Data));
+        // It is not one of the parameters then: it does not go out with them, and is not compared with them.
+        Assert.Equal([true, true, false, false, false, false, false, false], part.IsParameter);
+        using var silent = With("");
+        part = Assert.Single(new DeviceImage(silent, TwoOf(silent)).Parts);
+        Assert.Equal([true, true, false, false, false, false, false, false], part.Known);
+        // The device has made room, and that is what stays there.
+        Assert.Equal("Loaded", await new DeviceJob(silent, TwoOf(silent), DeviceTask.Program).Run(_link, cancel: Cancel));
+        Assert.Equal("0205FFFFFFFFFFFF", Hex(_device.Loaded(4, 8)));
+        Assert.Equal("It has what the project has", await new DeviceJob(silent, TwoOf(silent), DeviceTask.Compare).Run(_link, cancel: Cancel));
+    }
+
     [Fact]
     public async Task A_device_is_loaded_completely()
     {
