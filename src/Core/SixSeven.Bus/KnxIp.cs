@@ -12,6 +12,7 @@ internal enum IpService : ushort
     SearchRequest = 0x201, SearchResponse = 0x202, DescriptionRequest = 0x203, DescriptionResponse = 0x204,
     ConnectRequest = 0x205, ConnectResponse = 0x206, StateRequest = 0x207, StateResponse = 0x208, DisconnectRequest = 0x209, DisconnectResponse = 0x20A,
     ExtendedSearchRequest = 0x20B, ExtendedSearchResponse = 0x20C,
+    ManagementRequest = 0x310, ManagementAck = 0x311,
     TunnellingRequest = 0x420, TunnellingAck = 0x421,
     RoutingIndication = 0x530, RoutingLost = 0x531, RoutingBusy = 0x532,
     SecureWrapper = 0x950, SessionRequest = 0x951, SessionResponse = 0x952, SessionAuthenticate = 0x953, SessionStatus = 0x954, TimerNotify = 0x955,
@@ -240,6 +241,8 @@ internal abstract class Wire : IDisposable
     public virtual IPEndPoint? Telegrams { get => null; set { } }
     /// <summary>Sends to where the telegrams go.</summary>
     public virtual ValueTask SendTelegram(byte[] packet, CancellationToken cancel) => Send(packet, cancel);
+    /// <summary>Sends to where the interface wants it. A stream has only one end.</summary>
+    public virtual ValueTask SendTo(IPEndPoint? there, byte[] packet, CancellationToken cancel) => Send(packet, cancel);
     /// <summary>The next packet, null when there are no more.</summary>
     public abstract Task<Packet?> Read(CancellationToken cancel);
     public abstract void Dispose();
@@ -301,7 +304,8 @@ internal abstract class Wire : IDisposable
 
         public override IPEndPoint? Telegrams { get; set; }
         public override async ValueTask Send(byte[] packet, CancellationToken cancel) => await _client.SendAsync(packet, to, cancel);
-        public override async ValueTask SendTelegram(byte[] packet, CancellationToken cancel) => await _client.SendAsync(packet, Telegrams ?? to, cancel);
+        public override ValueTask SendTelegram(byte[] packet, CancellationToken cancel) => SendTo(Telegrams, packet, cancel);
+        public override async ValueTask SendTo(IPEndPoint? there, byte[] packet, CancellationToken cancel) => await _client.SendAsync(packet, there ?? to, cancel);
         public override async Task<Packet?> Read(CancellationToken cancel)
         {
             while (true)

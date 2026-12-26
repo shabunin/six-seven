@@ -43,6 +43,8 @@ A USB interface is known by what it calls itself, so it can be plugged in at ano
 
 Over UDP an interface has to know where to answer. The program tells it the address of this computer, if an answer arrives there. If none does, as from behind a router with NAT, it leaves the address out, and the answers come back the way that the questions went. There is nothing to set for that.
 
+Devices are loaded faster with long telegrams, and Data Secure needs them. When an interface has not told how long telegrams it takes, the program asks its management when it has opened a tunnel. An interface that does not say it gets short ones. A secure interface is not asked, because the password of a tunnel is not one for its management: choose it from those that were found, where it has told it.
+
 The interface has an address of its own, and devices answer to it. It has to be a free address of the line where the interface is connected. With another one it may work for the devices of that line, but couplers lead the answers of all others elsewhere, and these devices seem not to be there. When the address is in no line of the project, the program says so once, with the first operation on a device. The address of a USB interface is set with **Set USB address…** in the menu **Bus**. The addresses of the tunnels are among the settings of the IP interface.
 
 ### Reading and writing

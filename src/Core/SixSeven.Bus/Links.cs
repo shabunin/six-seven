@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
+using System.Threading.Channels;
 
 namespace SixSeven.Bus;
 
@@ -162,6 +163,7 @@ public sealed record TunnelOptions(string Host, int Port = Packet.Port)
     /// <summary>The address of the tunnel to take, when it has to be a certain one.</summary>
     public ushort? Tunnel { get; init; }
     public override string ToString() => $"{Host}:{Port}";
+    /// <summary>How long telegrams the interface takes. With 15, what every one takes, it is asked for more.</summary>
     public int MaxApdu { get; init; } = 15;
     public string Name { get; init; } = "";
     /// <summary>How often the interface is asked whether the connection lives. It ends it after two minutes of silence.</summary>
@@ -183,6 +185,8 @@ public sealed class TunnelLink : ConfirmingLink
     private byte[] _last = [];
     private TaskCompletionSource<byte>? _ack, _state;
     private TaskCompletionSource? _closed;
+    /// <summary>Gets what is not for the tunnel, while somebody waits for it.</summary>
+    private Channel<Packet>? _others;
     private Task _listening = Task.CompletedTask;
 
     private TunnelLink(Wire wire, byte channel, ushort address, int maxApdu) => (_wire, _channel, Address, MaxApdu) = (wire, channel, address, maxApdu);
@@ -227,14 +231,64 @@ public sealed class TunnelLink : ConfirmingLink
                     0x27 => "The interface has no connection to the bus.",
                     var e => $"The interface has refused the tunnel (error {e:X2}).",
                 }) { IsNoBus = true };
-            if (Packet.EndpointOf(b.AsSpan(2)) is { } to) wire.Telegrams = to.Address.Equals(IPAddress.Any) ? new(at.Address, to.Port) : to;
+            wire.Telegrams = To(b, at);
             var link = new TunnelLink(wire, b[0], BinaryPrimitives.ReadUInt16BigEndian(b.AsSpan(12)), Math.Clamp(o.MaxApdu, 15, 254)) { Name = o.Name.Length > 0 ? o.Name : $"{at}", IsBusMonitor = o.IsBusMonitor, _stateEach = o.StateEach };
             link._listening = Task.Run(link.Listen);
             _ = Task.Run(link.Live);
+            // The management of a secure one is not for those who may use its tunnels. ETS asks it when the tunnel is open, and one was seen that says nothing before that.
+            if (link.MaxApdu == 15 && !o.IsBusMonitor && string.IsNullOrEmpty(o.Password))
+                try { await link.AskMaxApdu(at, cancel); }
+                catch { await link.DisposeAsync(); throw; }
             return link;
         }
         catch { wire.Dispose(); throw; }
     }
+
+    /// <summary>Asks the management of the interface how long telegrams it takes. Not every one has a management, and this must not keep anybody from its tunnels.</summary>
+    private async Task AskMaxApdu(IPEndPoint at, CancellationToken cancel)
+    {
+        const byte OfManagement = 3, PropertyRead = 0xFC, PropertyIs = 0xFB, MaxApduLength = 56;
+        var others = _others = Channel.CreateUnbounded<Packet>();
+        byte? open = null;
+        using var time = CancellationTokenSource.CreateLinkedTokenSource(cancel, _over.Token);
+        time.CancelAfter(AckTime);
+        try
+        {
+            IPEndPoint? to = null;
+            await _wire.Send(Packet.Make(IpService.ConnectRequest, _wire.Here, _wire.Here, [2, OfManagement]), time.Token);
+            await foreach (var (service, b) in others.Reader.ReadAllAsync(time.Token))
+                switch (service)
+                {
+                    case IpService.ConnectResponse when b.Length >= 2 && open == null:
+                        if (b[1] != 0) return;
+                        (open, to) = (b[0], To(b, at));
+                        await _wire.SendTo(to, Packet.Make(IpService.ManagementRequest, [4, b[0], 0, 0], [PropertyRead, 0, 0, 1, MaxApduLength, 0x10, 1]), time.Token);
+                        break;
+                    case IpService.ManagementRequest when b.Length > 4 && b[1] == open:
+                        if (!_wire.IsTcp) await _wire.SendTo(to, Packet.Make(IpService.ManagementAck, [4, b[1], b[2], 0]), time.Token);
+                        if (b.AsSpan(4) is [PropertyIs, 0, 0, 1, MaxApduLength, 0x10, 1, var high, var low]) MaxApdu = Math.Clamp(high << 8 | low, 15, 254);
+                        if (b[4] == PropertyIs) return;
+                        break;
+                }
+        }
+        // What is wrong with the interface shows with the tunnel.
+        catch (Exception e) when (e is OperationCanceledException or SocketException or IOException) { }
+        finally
+        {
+            _others = null;
+            // It would stay open for two minutes.
+            if (open is { } channel)
+                try { await _wire.Send(Packet.Make(IpService.DisconnectRequest, [channel, 0], _wire.Here), default); }
+                catch (Exception e) when (e is SocketException or IOException or ObjectDisposedException) { }
+        }
+        cancel.ThrowIfCancellationRequested();
+        // Nobody listens yet who could be told of it.
+        if (IsLost) throw new BusException($"{at} has closed the connection.") { IsNoBus = true };
+    }
+
+    /// <summary>Where the telegrams of a connection go, as the answer to its beginning tells. Null when they go where the rest goes.</summary>
+    private static IPEndPoint? To(byte[] answer, IPEndPoint at) =>
+        answer.Length < 10 || Packet.EndpointOf(answer.AsSpan(2)) is not { } to ? null : to.Address.Equals(IPAddress.Any) ? new(at.Address, to.Port) : to;
 
     protected override async Task Hand(Telegram t, CancellationToken cancel)
     {
@@ -307,6 +361,7 @@ public sealed class TunnelLink : ConfirmingLink
                         await _wire.Send(Packet.Make(IpService.DisconnectResponse, [_channel, 0]), _over.Token);
                         Fail("the interface has closed it");
                         return;
+                    default: _others?.Writer.TryWrite(p); break;
                 }
             Fail("the interface has closed it");
         }

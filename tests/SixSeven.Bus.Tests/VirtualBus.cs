@@ -449,6 +449,12 @@ internal sealed class VirtualInterface : IDisposable
     public bool IsClosed { get; private set; }
     /// <summary>Whether it can pass on the frames as they are on the line.</summary>
     public bool HasBusMonitor { get; set; } = true;
+    /// <summary>How long telegrams it takes, as its management tells. Null for one without management, and 0 for one that says nothing.</summary>
+    public int? MaxApdu { get; set; }
+    /// <summary>How many connections to its management there were, and whether the last is still open.</summary>
+    public (int Count, bool IsOpen) Managed { get; private set; }
+    /// <summary>It ends each connection as soon as it is open.</summary>
+    public bool ThrowsOut { get; set; }
     /// <summary>What was asked for with the last connection: 0x02 for telegrams, 0x80 for the frames.</summary>
     public byte Layer { get; private set; }
     /// <summary>Over UDP it wants to be told where to answer. Without an address in the question it only tells what it is.</summary>
@@ -545,12 +551,24 @@ internal sealed class VirtualInterface : IDisposable
         var b = p.Body;
         switch (p.Service)
         {
+            case IpService.ConnectRequest when b[17] == 3:
+                if (MaxApdu == 0) break;
+                if (MaxApdu != null) Managed = (Managed.Count + 1, true);
+                await back(MaxApdu == null ? Packet.Make(IpService.ConnectResponse, [0, 0x22]) : Packet.Make(IpService.ConnectResponse, [12, 0], Packet.Endpoint(isTcp), [2, 3]));
+                break;
+            // It is asked for a property of the device object. One was seen that answers to where the telegrams of its tunnel go, so it says nothing before it has one.
+            case IpService.ManagementRequest when b[1] == 12 && b.AsSpan(4) is [0xFC, 0, 0, 1, var id, 0x10, 1] && _client is { } to:
+                if (!isTcp) await to(Packet.Make(IpService.ManagementAck, [4, 12, b[2], 0]));
+                await to(Packet.Make(IpService.ManagementRequest, [4, 12, 0, 0], id == 56 ? [0xFB, 0, 0, 1, id, 0x10, 1, (byte)(MaxApdu!.Value >> 8), (byte)MaxApdu.Value] : [0xFB, 0, 0, 1, id, 0, 1, 7]));
+                break;
+            case IpService.DisconnectRequest when b[0] == 12: Managed = (Managed.Count, false); await back(Packet.Make(IpService.DisconnectResponse, [12, 0])); break;
             case IpService.ConnectRequest:
                 // It stands behind the two addresses of who asks.
                 Layer = b[18];
                 if (Layer == 0x80 && !HasBusMonitor) { await back(Packet.Make(IpService.ConnectResponse, [0, 0x29])); break; }
                 (_client, _out) = (back, 0);
                 await back(Packet.Make(IpService.ConnectResponse, [9, 0], Packet.Endpoint(isTcp), [4, 4, 0x11, 0xFA]));
+                if (ThrowsOut) await Throw();
                 break;
             case IpService.DescriptionRequest:
                 var about = new byte[54];

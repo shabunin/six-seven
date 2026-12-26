@@ -176,6 +176,7 @@ Findings 6 and 7 are repaired, and the first three differences of the table abov
 - When we give up a connection, we tell the interface. Its tunnel is free again at once.
 - After a busy router there is a random time to wait too, and it grows when routers are busy often.
 - A load state has 30 s. A device that needs 3.5 s failed before.
+- The management of an interface is asked for one thing, right after the tunnel is opened: how long telegrams it takes. The rest of the device management connection is still missing.
 
 ## Telegrams and transport
 

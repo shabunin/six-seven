@@ -329,6 +329,37 @@ public class BusTests
         Assert.InRange(Environment.TickCount64 - since, 480, (long)Long.TotalMilliseconds);
     }
 
+    /// <summary>Many interfaces do not say it when they are looked for, or nobody has looked for them. Their management knows it.</summary>
+    [Theory]
+    [InlineData(66, false, 66), InlineData(66, true, 66), InlineData(9, false, 15), InlineData(1000, false, 254)]
+    // It has no management, or says nothing to it.
+    [InlineData(null, false, 15), InlineData(null, true, 15), InlineData(0, false, 15)]
+    public async Task An_interface_is_asked_how_long_telegrams_it_takes(int? told, bool isTcp, int most)
+    {
+        using var at = new VirtualInterface(House().Bus) { MaxApdu = told };
+        var way = new TunnelOptions("127.0.0.1", isTcp ? at.TcpPort : at.Port) { IsTcp = isTcp };
+        await using (var link = await TunnelLink.Open(way, Cancel))
+        {
+            // This connection is not left open.
+            SpinWait.SpinUntil(() => !at.Managed.IsOpen, Long);
+            Assert.Equal((most, (told > 0 ? 1 : 0, false)), (link.MaxApdu, at.Managed));
+            Assert.NotNull(await link.ReadGroup(0x0801, cancel: Cancel));
+        }
+        // What is known already is not asked.
+        await using var known = await TunnelLink.Open(way with { MaxApdu = 100 }, Cancel);
+        Assert.Equal((100, told > 0 ? 1 : 0), (known.MaxApdu, at.Managed.Count));
+    }
+
+    /// <summary>Whoever opens a connection hears of its end only when he has it. So what is over by then must not look like an open one.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task A_connection_that_ends_while_it_is_opened_is_none(bool isTcp)
+    {
+        using var at = new VirtualInterface(House().Bus) { MaxApdu = 0, ThrowsOut = true };
+        var none = await Assert.ThrowsAsync<BusException>(() => TunnelLink.Open(new("127.0.0.1", isTcp ? at.TcpPort : at.Port) { IsTcp = isTcp }, Cancel).WaitAsync(Long, Cancel));
+        Assert.Contains("closed", none.Message);
+        Assert.True(none.IsNoBus);
+    }
+
     [Fact]
     public async Task A_packet_that_is_lost_is_sent_again_and_the_end_is_noticed()
     {
