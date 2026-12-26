@@ -355,8 +355,8 @@ public sealed partial class WindowTests
         Settle();
         var (first, second) = (_window, Pull(_window.Work[1]).Current);
         Settle();
-        // It is asked once more, which takes some seconds.
-        bus.Devices[0].Deaf = 1;
+        // One question is lost and asked once more, which takes some seconds.
+        (bus.Devices[0].Hears, bus.Devices[0].Deaf) = (2, 1);
         foreach (var d in first.Model!.Project.DefaultInstallation.AllDevices.Of<Device>().OrderBy(d => d.Address)) ((IShellCallbacks)first).Operate(d, Knx.Ets.Common.Types.OnlineOperationType.DeviceInfo, false, null, null, (_, _) => { }, _ => { });
         Until(() => first.Jobs.Lines is [{ IsRunning: true }, _]);
         Assert.Empty(second.Jobs.Lines);

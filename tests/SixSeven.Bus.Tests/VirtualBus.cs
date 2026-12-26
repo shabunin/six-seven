@@ -39,6 +39,8 @@ internal sealed class VirtualDevice(ushort address)
     public uint? Key { get; init; }
     /// <summary>How many telegrams it says nothing to, as if they were lost.</summary>
     public int Deaf { get; set; }
+    /// <summary>How many it hears before that. A device that does not even answer the first one is taken for absent.</summary>
+    public int Hears { get; set; }
     public int Connections { get; private set; }
     public int Restarts { get; private set; }
     /// <summary>What it was asked to put back to what it was when it was made, and in which channel.</summary>
@@ -261,7 +263,7 @@ internal sealed class VirtualDevice(ushort address)
             yield break;
         }
         if (t.Destination != Address) yield break;
-        if (Deaf > 0 && t.Kind == TransportKind.NumberedData) { Deaf--; yield break; }
+        if (Deaf > 0 && t.Kind == TransportKind.NumberedData && Hears-- <= 0) { (Hears, Deaf) = (0, Deaf - 1); yield break; }
         switch (t.Kind)
         {
             case TransportKind.Connect: (_peer, _in, _out, _level) = (t.Source, 0, 0, Key == null ? 0 : LastLevel); Connections++; break;

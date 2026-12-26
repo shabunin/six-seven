@@ -421,7 +421,8 @@ public sealed partial class WindowTests
         var root = _window.Model!.Root;
         var states = new List<string>();
         _window.Model.Project.OnOnlineOperationsEvent += (_, e) => { if (e is OnlineOperationStateChangedEventArgs s) states.Add($"{s.State}"); };
-        bus.Devices[0].Deaf = 1;
+        // One question is lost and asked once more, which takes some seconds.
+        (bus.Devices[0].Hears, bus.Devices[0].Deaf) = (2, 1);
         root.ReadDeviceInfo(_window.Model.Project.DefaultInstallation.AllDevices.Of<Device>().OrderBy(d => d.Address).First(), false);
         Until(() => states.Contains("Running"));
         var lines = Telegrams.Lines.Count;
