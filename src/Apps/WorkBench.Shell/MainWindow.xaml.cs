@@ -192,6 +192,9 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
                     case MessageBoxResult.Yes or MessageBoxResult.No: break;
                     default: return false;
                 }
+            // The other monitors record all the time. This one was started by somebody who wants to know something.
+            if (Monitors[MonitorMode.Bus].Unsaved is > 0 and var frames && Preferences.Current.WarnOnClear && !Monitors.IsWritten
+                && MessageBox.Show(Frame, $"The Bus Monitor has {BusView.Some(frames)} in no file yet. What it has recorded is gone when the project is closed.", "Close the project", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return false;
             if (!MayLeaveSession()) return false;
             EndAgentApps();
             if (ProjectLayout is { } layout)

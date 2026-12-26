@@ -673,6 +673,7 @@ The pages of the monitors have these tools:
 
 - The search box keeps the telegrams that have all of its words. A right click on the head of the table chooses the columns.
 - **Save…** and **Open…** write and read files with telegrams, in the form of ETS. When several telegrams are chosen, it asks whether to save only these. The file also has the places where the recording began and ended. An opened file gets a page of its own, and the bus goes on beside it.
+- **Clear** asks first when there are telegrams in no file. To close the project asks too, but only for the Bus Monitor, as the others record all the time. **Options…** turns both questions off.
 - **Print…** prints the chosen telegrams, or all that are shown.
 - **Statistics…** counts what is shown: who sends most, how often each address comes, which telegrams were repeated, and what the project has but nobody has heard of.
 - **Replay…** sends the group telegrams again with the same time between them. It asks first.

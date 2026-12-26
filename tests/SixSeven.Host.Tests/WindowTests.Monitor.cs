@@ -254,6 +254,24 @@ public sealed partial class WindowTests
         Assert.Equal(["Start Lab", "1.1.2", "1.1.9", "1.1.2", "Stop"], Saved(7));
     });
 
+    /// <summary>Whoever has started the Bus Monitor wants to know something, and it is not thrown away without a word.</summary>
+    [Fact]
+    public void Closing_the_project_asks_about_frames_that_are_in_no_file() => WithBus((bus, at) =>
+    {
+        // The Group Monitor records all the time. Nobody has to be asked about that.
+        HearSome(at);
+        GoToPage("Bus Monitor");
+        Click("Start");
+        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
+        TellFrames(at, OnTheLine(0x1102, 1, 1), Acknowledged);
+        Until(() => Telegrams.Lines is [{ Ack: "Ack" }]);
+        var asked = Answer(text => !text.StartsWith("The Bus Monitor", StringComparison.Ordinal), () => Assert.False(_window.CloseProject()));
+        Assert.Contains(asked, q => q.StartsWith("The Bus Monitor has 1 telegram in no file", StringComparison.Ordinal));
+        Assert.NotNull(_window.Model);
+        Click("Clear");
+        Assert.DoesNotContain(Answer(_ => true, () => Assert.True(_window.CloseProject())), q => q.StartsWith("The Bus Monitor", StringComparison.Ordinal));
+    });
+
     /// <summary>A line can carry about 50 of the shortest telegrams in a second, and then it is full.</summary>
     [Fact]
     public void The_load_of_the_line_is_that_of_the_last_seconds()
