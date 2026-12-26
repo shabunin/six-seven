@@ -133,8 +133,8 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
         }
     }
     public string Value => !HasTelegram ? "" : names.Value(Telegram);
-    public string Raw => Cut != null ? "" : heard.Monitor is { } bm && (bm.Telegram == null || !Telegram.IsGroupValue) ? Convert.ToHexString(bm.Raw)
-        : Telegram.IsGroupValue ? Telegram.Value is { } v ? Telegram.IsShortValue ? $"{v[0]}" : Convert.ToHexString(v) : "" : Convert.ToHexString(Telegram.Data);
+    public string Raw => Cut != null ? "" : heard.Monitor is { } bm && (bm.Telegram == null || !Telegram.IsGroupValue) ? Frame[^(2 * bm.Raw.Length)..]
+        : Telegram.IsGroupValue ? Telegram.Value is { } v ? Telegram.IsShortValue ? $"{v[0]}" : Convert.ToHexString(v) : "" : Frame[^(2 * Telegram.Data.Length)..];
     /// <summary>The bytes of the value, and what they mean. With a telegram to a device it is what it is about.</summary>
     public string Info
     {
@@ -148,7 +148,15 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
             return Value is { Length: > 0 } text && text != hex ? $"{hex} | {text}" : hex;
         }
     }
-    public string Frame => Cut != null ? "" : BusRecord.RawOf(heard);
+    public string Frame => Cut != null ? "" : HexOf(heard);
+
+    /// <summary>A whole frame in hexadecimal. The bytes of a key are points.</summary>
+    internal static string HexOf(Heard h)
+    {
+        var (hex, secrets) = (BusRecord.RawOf(h), Dissector.SecretsOf(h));
+        return secrets.Count == 0 ? hex : string.Concat(hex.Select((c, i) => secrets.Contains(i / 2) ? '•' : c));
+    }
+
     public string Who => Telegram.Who ?? "";
     public bool IsOwn => HasTelegram && Telegram.IsOwn && !Telegram.IsFailed;
     public bool IsFailed => Telegram.IsFailed || _isPassed || heard.Monitor?.HasError == true || Said is BusmonAck.Nack or BusmonAck.Busy or BusmonAck.NackBusy;

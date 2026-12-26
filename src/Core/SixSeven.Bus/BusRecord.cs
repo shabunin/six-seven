@@ -34,7 +34,7 @@ public static class BusRecord
         if (e.Cut is { } end) return new(Ns + "RecordStop", Time(end.Time));
         var h = e.Heard!;
         return new(Ns + "Telegram", Time(h.Time), Name(connection),
-            new XAttribute("Service", h.Frame[0] switch { BusmonFrame.Code => "L_Busmon.ind", Telegram.Confirmation => "L_Data.con", Telegram.Request => "L_Data.req", _ => "L_Data.ind" }),
+            new XAttribute("Service", Dissector.NameOfCode(h.Frame[0])),
             new XAttribute("FrameFormat", "CommonEmi"),
             new XAttribute("RawData", RawOf(h)));
     }

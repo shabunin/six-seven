@@ -112,6 +112,32 @@ public sealed partial class BusView : UserControl
 
     private void ToggleFunctions(object sender, RoutedEventArgs e) { _hidesFunctions = !_hidesFunctions; ShowMode(); }
 
+    // How much of the room the details have. The user can give them more or less.
+    private GridLength _detailsHeight = new(4, GridUnitType.Star);
+
+    /// <summary>Shows the details where the user wants them. As long as nobody has said so they need room for a few telegrams and for themselves.</summary>
+    private void ShowDetails()
+    {
+        var isSeen = Preferences.Current.MonitorDetails ?? Place.ActualHeight >= Looks.Grow(280);
+        DetailsButton.IsOn = isSeen;
+        if (isSeen == (Details.Visibility == Visibility.Visible)) return;
+        Details.Visibility = DetailsSplitter.Visibility = If(isSeen);
+        if (isSeen) DetailsRow.Height = _detailsHeight; else (_detailsHeight, DetailsRow.Height) = (DetailsRow.Height, new(0));
+        ShowChosen();
+    }
+
+    private void ShowChosen()
+    {
+        if (Details.Visibility == Visibility.Visible) Details.Show(Telegrams.SelectedItems.Count == 1 ? Telegrams.SelectedItem as BusLine : null, Names);
+    }
+
+    private void PlaceSized(object sender, SizeChangedEventArgs e) => ShowDetails();
+    private void ToggleDetails(object sender, RoutedEventArgs e)
+    {
+        Preferences.Current.MonitorDetails = Details.Visibility != Visibility.Visible;
+        Preferences.Current.Save();
+    }
+
     /// <summary>The interface as a row, with what went through it.</summary>
     private sealed record Activity(string Name, string Address, string State, int Sent, int Received, string Last);
 
@@ -223,6 +249,7 @@ public sealed partial class BusView : UserControl
             return;
         }
         foreach (var row in _rows) if (row.Item == line) Paint(row);
+        if (Telegrams.SelectedItem == line) ShowChosen();
     }
 
     internal static string Some(int telegrams) => telegrams == 1 ? "1 telegram" : $"{telegrams} telegrams";
@@ -258,6 +285,7 @@ public sealed partial class BusView : UserControl
     {
         if (!Names.HasProject) StopSending();
         foreach (var row in _rows) Paint(row);
+        ShowChosen();
         About.Text = "";
         Describe();
     }
@@ -271,6 +299,7 @@ public sealed partial class BusView : UserControl
             if (line != _shown[^1]) Follow.IsChecked = false;
             if (line is { HasTelegram: true, Telegram.IsGroupValue: true }) Address.Text = line.To;
         }
+        ShowChosen();
         Picked?.Invoke();
     }
 
@@ -285,6 +314,7 @@ public sealed partial class BusView : UserControl
     private void Restyle()
     {
         ShowColumns();
+        ShowDetails();
         foreach (var l in _shown) l.Renew();
         foreach (var row in _rows) Paint(row);
     }

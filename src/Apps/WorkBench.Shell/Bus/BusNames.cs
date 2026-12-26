@@ -8,7 +8,7 @@ using SixSeven.Core;
 namespace SixSeven.Host;
 
 /// <summary>What the addresses on the bus are called in the project, and what the values are there.</summary>
-internal sealed class BusNames
+internal sealed class BusNames : IFrameNames
 {
     private ProjectWorkspace? _model;
     private int _version;
@@ -58,6 +58,8 @@ internal sealed class BusNames
 
     /// <summary>The datapoint type in words.</summary>
     public string NameOfType(string? type) => string.IsNullOrEmpty(type) || _model == null ? "" : Tables.NameOf(_model.Find(type));
+
+    public string TypeOfValue(ushort group) => NameOfType(TypeOf(group));
 
     /// <summary>A value that was read or written.</summary>
     public string Value(Telegram t) => Value(t, TypeOf(t.Destination));

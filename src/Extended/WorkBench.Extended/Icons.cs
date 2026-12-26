@@ -187,6 +187,7 @@ public static class Icons
     /// <summary>What stands at a side of a page is shown or hidden.</summary>
     public static ImageSource SideLeft { get; } = Icon("M1.5,2.5 H14.5 V13.5 H1.5 Z", "M6,2.5 V13.5");
     public static ImageSource SideRight { get; } = Icon("M1.5,2.5 H14.5 V13.5 H1.5 Z", "M10,2.5 V13.5");
+    public static ImageSource SideBelow { get; } = Icon("M1.5,2.5 H14.5 V13.5 H1.5 Z", "M1.5,9 H14.5");
     /// <summary>Goes through a script: over a line, into what it calls, and out of it.</summary>
     public static ImageSource StepOver { get; } = Icon("M7,12.5 H9", "M2,9 A6,5.5 0 0 1 13,7 M13.5,3 V7.5 H9");
     public static ImageSource StepInto { get; } = Icon("M5,13.5 H11", "M8,2 V10 M4.8,7 L8,10.2 L11.2,7");
@@ -203,7 +204,7 @@ public static class Icons
         [Properties] = "▤", [Groups] = "⊞", [Jobs] = "▷", [Catalog] = "▥", [Monitor] = "∿",
         [Messages] = "✉", [Topology] = "╦", [Device] = "▣", [Area] = "╠", [Line] = "─",
         [Folder] = "□", [Home] = "⌂", [Room] = "▯", [Address] = "→", [Function] = "ƒ", [Shield] = "▼", [Floor] = "≡", [Apartment] = "▥",
-        [Corridor] = "║", [Stairs] = "◢", [Cabinet] = "▤", [Archive] = "▣", [Play] = "▷", [Stop] = "■", [Open] = "□", [Print] = "▤", [Replay] = "↻", [Chart] = "▥", [Refresh] = "↻", [Cards] = "▦", [Rows] = "≡", [Copy] = "▣", [Detach] = "↗", [Script] = "<>", [Globe] = "○", [Agent] = "✦", [SideLeft] = "◧", [SideRight] = "◨", [StepOver] = "↷", [StepInto] = "↓", [StepOut] = "↑", [Todo] = "✓", [Link] = "∞"
+        [Corridor] = "║", [Stairs] = "◢", [Cabinet] = "▤", [Archive] = "▣", [Play] = "▷", [Stop] = "■", [Open] = "□", [Print] = "▤", [Replay] = "↻", [Chart] = "▥", [Refresh] = "↻", [Cards] = "▦", [Rows] = "≡", [Copy] = "▣", [Detach] = "↗", [Script] = "<>", [Globe] = "○", [Agent] = "✦", [SideLeft] = "◧", [SideRight] = "◨", [SideBelow] = "▄", [StepOver] = "↷", [StepInto] = "↓", [StepOut] = "↑", [Todo] = "✓", [Link] = "∞"
     };
 
     /// <summary>The same as a letter, for a terminal.</summary>

@@ -18,6 +18,7 @@
         <e:ToolButton x:Name="StopReplayButton" Icon="{x:Static e:Icons.Stop}" Content="Stop Replay" Click="StopReplay" Visibility="Collapsed" />
         <e:ToolButton x:Name="OptionsButton" Icon="{x:Static e:Icons.Settings}" Content="Options…" Click="Options" />
         <e:ToolButton x:Name="FunctionsButton" Icon="{x:Static e:Icons.Groups}" Content="Group Functions" Click="ToggleFunctions" ToolTip="Read and write one group address" />
+        <e:ToolButton x:Name="DetailsButton" Icon="{x:Static e:Icons.SideBelow}" Content="Details" Click="ToggleDetails" ToolTip="Fields and bytes of the selected telegram" />
       </e:ToolRow>
     </e:Band>
 
@@ -71,7 +72,12 @@
       </DockPanel>
     </e:Band>
 
-    <!-- The rows have colours that tell something, so every second one is like the first. -->
-    <e:TableGrid x:Name="Telegrams" SelectionMode="Extended" AlternationCount="1" SelectionChanged="Chosen" LoadingRow="RowComes" UnloadingRow="RowGoes" />
+    <Grid x:Name="Place" SizeChanged="PlaceSized">
+      <Grid.RowDefinitions><RowDefinition Height="5*" MinHeight="{e:Size 60}" /><RowDefinition Height="Auto" /><RowDefinition x:Name="DetailsRow" Height="0" /></Grid.RowDefinitions>
+      <!-- The rows have colours that tell something, so every second one is like the first. -->
+      <e:TableGrid x:Name="Telegrams" SelectionMode="Extended" AlternationCount="1" SelectionChanged="Chosen" LoadingRow="RowComes" UnloadingRow="RowGoes" />
+      <e:Splitter x:Name="DetailsSplitter" Grid.Row="1" IsAcross="True" Visibility="Collapsed" />
+      <local:FrameView x:Name="Details" Grid.Row="2" Visibility="Collapsed" />
+    </Grid>
   </DockPanel>
 </UserControl>

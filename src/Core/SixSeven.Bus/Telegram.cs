@@ -138,9 +138,12 @@ public sealed class Telegram
         {
             if (Kind is not (TransportKind.Data or TransportKind.NumberedData) || Content.Length < 2) return null;
             var all = (Content[0] & 3) << 8 | Content[1];
-            return (Service)((all & 0x3C0) is 0x2C0 or 0x3C0 || all >= 0x1C8 && all < 0x200 ? all : all & 0x3C0);
+            return (Service)(HasTenBits(all) ? all : all & 0x3C0);
         }
     }
+
+    /// <summary>Whether the number of a service has all of the 10 bits. Otherwise the last 6 of them are for something small.</summary>
+    internal static bool HasTenBits(int number) => (number & 0x3C0) is 0x2C0 or 0x3C0 || number is >= 0x1C8 and < 0x200;
 
     /// <summary>What it does. This is a list of what is known to be harmless: what is not in it changes something, or might.</summary>
     public TelegramEffect Effect => Service switch
@@ -270,7 +273,7 @@ public sealed class Telegram
                 Bus.Service.GroupValueResponse => "Response",
                 Bus.Service.GroupValueWrite => "Write",
                 Bus.Service.Restart when (Short & 1) != 0 => "Master reset",
-                _ => Words($"{s}"),
+                _ => Enum.IsDefined(s) ? Words($"{s}") : $"Service ${(int)s:X3}",
             };
         }
     }
