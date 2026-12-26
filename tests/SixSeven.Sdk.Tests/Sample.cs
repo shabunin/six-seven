@@ -159,6 +159,14 @@ internal static class Sample
         <Project Id="P-0001"><ProjectInformation Name="Sample" GroupAddressStyle="ThreeLevel" ProjectStart="2026-01-02T03:04:05Z" LastModified="2026-01-02T03:04:05Z" ProjectNumber="17" LastUsedPuid="26" Guid="5b3a0d0e-9b52-4b38-8f0e-0d8f3a1c2b11" /></Project>
         """;
 
+    /// <summary>The certificate of a device as it is printed on it: the serial number and the key that it was made with, in 36 letters and digits. The four bits that check them are not set.</summary>
+    public static string Certificate(byte[] serial, byte[] key)
+    {
+        const string Digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        var bits = string.Concat(serial.Concat(key).Select(b => b.ToString("b8"))) + "0000";
+        return string.Concat(bits.Chunk(5).Select(c => Digits[Convert.ToInt32(new string(c), 2)]));
+    }
+
     /// <param name="program">The application program of its devices: a number, a version and a part of a hash.</param>
     /// <param name="maker">The manufacturer of its devices.</param>
     /// <param name="body">What the file of the program has, if not the usual program.</param>

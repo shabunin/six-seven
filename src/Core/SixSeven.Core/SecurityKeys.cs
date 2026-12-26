@@ -28,10 +28,7 @@ public static class SecurityKeys
                 groups[ga] = key;
 
         // Map serial number (Base64) -> FDSK from project certificates.
-        var fdskBySerial = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        foreach (var cert in file.Data.Descendants(ns + "DeviceCertificate"))
-            if ((string?)cert.Attribute("SerialNumber") is { Length: > 0 } sn && TryKey((string?)cert.Attribute("FDSK")) is { } fdsk)
-                fdskBySerial[sn] = fdsk;
+        var fdskBySerial = SecurityPlan.FdsksOf(file);
 
         var devices = new List<KeyringDevice>();
         foreach (var area in file.Data.Descendants(ns + "Area"))

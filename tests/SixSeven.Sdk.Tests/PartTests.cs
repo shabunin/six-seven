@@ -66,19 +66,12 @@ public sealed class PartTests : IDisposable
 
     // ------------------------------------------------------------ certificates
 
-    private static string Code(byte[] all)
-    {
-        const string Digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-        var bits = string.Concat(all.Select(b => b.ToString("b8"))) + "0000";
-        return string.Concat(bits.Chunk(5).Select(c => Digits[Convert.ToInt32(new string(c), 2)]));
-    }
-
     [Fact]
     public void Certificate_of_a_device()
     {
         byte[] serial = [0, 0xFA, 1, 2, 3, 4], key = [.. Enumerable.Range(0xA0, 16).Select(i => (byte)i)];
         Device(2).SerialNumber = serial;
-        var code = string.Join('-', Code([.. serial, .. key]).Chunk(6).Select(c => new string(c)));
+        var code = string.Join('-', Sample.Certificate(serial, key).Chunk(6).Select(c => new string(c)));
         Assert.Equal(41, code.Length);
         var c = Project.DeviceCertifcates.Add(code);
         Assert.Equal(serial, c.SerialNumber);

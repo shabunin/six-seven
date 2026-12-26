@@ -16,6 +16,28 @@ public sealed class CouplerAndSecurityTests
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
     private static byte[] Key(byte seed) => [.. Enumerable.Range(0, 16).Select(i => (byte)(seed + i))];
 
+    /// <summary>
+    /// The certificate of a device is among what is told of the project, and not among its devices: an app puts it there
+    /// through the SDK, and other KNX tools look for it there. The key to take the device into service comes from there.
+    /// </summary>
+    [Fact]
+    public void The_key_of_a_device_is_that_of_its_certificate()
+    {
+        var model = Sample.Open();
+        using var file = model.File;
+        byte[] serial = [0x00, 0xFA, 1, 2, 3, 4];
+        var device = model.Project.DefaultInstallation.AllDevices.Of<Device>().First(d => d.IndividualAddress == 0x1101);
+        device.SerialNumber = serial;
+        Assert.Null(SecurityPlan.Of(file, device.Xml).Fdsk);
+        model.Project.DeviceCertifcates.Add(Sample.Certificate(serial, Key(0x10)));
+        Assert.Equal(Key(0x10), SecurityPlan.Of(file, device.Xml).Fdsk);
+        Assert.Equal(Key(0x10), SecurityPlan.FdskOf(file, serial));
+        // The keys for the bus are the same ones.
+        var known = Assert.Single(SecurityKeys.FromProject(file).Devices);
+        Assert.Equal(0x1101, known.Address);
+        Assert.Equal(Key(0x10), known.Fdsk);
+    }
+
     [Fact]
     public async Task Data_secure_commissioning_switches_from_fdsk_to_tool_key_and_loads_tables()
     {
@@ -31,11 +53,7 @@ public sealed class CouplerAndSecurityTests
         var serial = new byte[] { 0x00, 0xFA, 1, 2, 3, 4 };
         dev1.Xml.SetAttributeValue("SerialNumber", Convert.ToBase64String(serial));
         dev1.Xml.Add(new XElement(ns + "Security", new XAttribute("ToolKey", Convert.ToBase64String(toolKey))));
-        file.Data.Element(ns + "Installations")!.Add(
-            new XElement(ns + "DeviceCertificates",
-                new XElement(ns + "DeviceCertificate",
-                    new XAttribute("SerialNumber", Convert.ToBase64String(serial)),
-                    new XAttribute("FDSK", Convert.ToBase64String(fdsk)))));
+        model.Project.DeviceCertifcates.Add(Sample.Certificate(serial, fdsk));
 
         // Mark group address 0/0/1 (linked to 1.1.1 and 1.1.2) as secured.
         var dev2 = model.Project.DefaultInstallation.AllDevices.Of<Device>().First(d => d.IndividualAddress == 0x1102);

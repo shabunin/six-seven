@@ -53,11 +53,12 @@ public sealed record SecurityPlan(
     private static byte[]? FdskOf(KnxProject file, string serial) => FdsksOf(file).GetValueOrDefault(serial);
 
     /// <summary>The keys that devices were made with, by their serial numbers in Base64, as far as the project has the certificates.</summary>
+    /// <remarks>The certificates are among what is told of the project, and not among its devices: an app puts them there through the SDK.</remarks>
     public static IReadOnlyDictionary<string, byte[]> FdsksOf(KnxProject file)
     {
-        var all = new Dictionary<string, byte[]>();
-        foreach (var c in file.Data.Descendants(file.Ns + "DeviceCertificate"))
-            if ((string?)c.Attribute("SerialNumber") is { } serial && TryKey((string?)c.Attribute("FDSK")) is { } key) all.TryAdd(serial, key);
+        var (all, ns) = (new Dictionary<string, byte[]>(StringComparer.Ordinal), file.Information.Name.Namespace);
+        foreach (var c in file.Information.Elements(ns + "DeviceCertificates").Elements(ns + "DeviceCertificate"))
+            if ((string?)c.Attribute("SerialNumber") is { Length: > 0 } serial && TryKey((string?)c.Attribute("FDSK")) is { } key) all.TryAdd(serial, key);
         return all;
     }
 
