@@ -348,6 +348,9 @@ public sealed partial class WindowTests
         Assert.Contains("password \"Password of the gateway\" (filled, only the user fills it in)", told);
         Assert.Contains("- The password is set", told);
         Assert.DoesNotContain("secret", told + Read(agent, app.Number));
+        // Asked for by its number, the field says what its page says of it, and no more.
+        var field = System.Text.RegularExpressions.Regex.Match(told, """^(\d+) password "Password of the gateway" \(filled, only the user fills it in\)$""", System.Text.RegularExpressions.RegexOptions.Multiline);
+        Assert.Equal(field.Value, Read(agent, app.Number, field.Groups[1].Value));
         Assert.Equal("Claude (Anna) works here.", panel.Page.Words.Text);
         Assert.Empty(NoticesNow);
 

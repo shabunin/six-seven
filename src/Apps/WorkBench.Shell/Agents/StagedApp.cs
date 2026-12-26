@@ -438,19 +438,9 @@ internal sealed partial class StagedApp : IShellCallbacks
         return ItsThread.On(thing.Element, () => Whole(thing, read)) ?? throw new ValueException($"The window with {id} does not answer.");
     }
 
-    private string Whole(PanelThing thing, Match read)
-    {
-        if (thing.Element is ComboBox box) return $"{thing.Line}\n{Choices(box)}";
-        if (thing is { Kind: "list", Element: ItemsControl list }) return Lines(PanelReader.Rows(list, int.TryParse(read.Groups["from"].Value, out var from) ? Math.Max(from, 1) : 1, _ids));
-        return Lines(PanelReader.Whole(thing.Element, _ids));
-        static string Lines(IReadOnlyList<PanelThing> all) => string.Join('\n', all.Where(t => t is { Row: null, IsLabel: false } || t.IsLine).Select(t => t.Line));
-    }
-
-    private static string Choices(ComboBox box)
-    {
-        var words = box.Items.Cast<object>().Select(i => PanelReader.WordsOrSign(Readable.WordsOf(box, i))).ToList();
-        return words.TrueForAll(w => w.Length == 0) || !PanelReader.SaysWhatIsSeen(box) ? "Its choices can be read when it is open." : string.Join('\n', words.Select(w => $"- {w}"));
-    }
+    private string Whole(PanelThing thing, Match read) => thing is { Kind: "list", Element: ItemsControl list }
+        ? string.Join('\n', PanelReader.Lines(PanelReader.Rows(list, int.TryParse(read.Groups["from"].Value, out var from) ? Math.Max(from, 1) : 1, _ids)))
+        : PanelReader.Alone(thing, _ids);
 
     // ------------------------------------------------------------ what else has happened
 
