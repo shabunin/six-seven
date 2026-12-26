@@ -280,6 +280,9 @@ namespace Knx.Ets.Sdk.Project
         {
             var (least, most) = Owner is GroupRange o ? ((int)o.RangeStart, (int)o.RangeEnd) : (1, ushort.MaxValue);
             var taken = this.Of<GroupRange>().Where(r => r.Xml != but).Select(r => (First: (int)r.RangeStart, Last: (int)r.RangeEnd)).ToList();
+            // A free range may hold addresses beside its ranges. An address is in the way as a range is, wherever it hangs.
+            taken.AddRange(XmlNames.Select(InstallationXml, "GroupAddresses//GroupAddress").Select(a => (int)a.Attribute("Address")!)
+                .Where(a => a >= least && a <= most && !taken.Exists(t => t.First <= a && a <= t.Last)).Select(a => (a, a)).ToList());
             bool Fits(int first) => first >= least && first + width <= most && !taken.Exists(t => t.First <= first + width && first <= t.Last);
             // The first room is at the very beginning, or behind one of the others.
             var behind = taken.Select(t => t.Last + 1).Prepend(least).Order().ToList();

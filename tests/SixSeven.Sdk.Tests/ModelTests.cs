@@ -220,6 +220,32 @@ public class ModelTests
         Assert.Equal((ranges, 0), (House.GroupRanges.Count, all.GroupRanges.Count));
     }
 
+    /// <summary>
+    /// A free range may hold addresses beside its ranges. They are in the way of a range that comes, as the other
+    /// ranges are: it gets its room behind them.
+    /// </summary>
+    [Fact]
+    public void A_free_range_goes_by_the_addresses_that_lie_beside_the_ranges()
+    {
+        _model.File.Information.SetAttributeValue("GroupAddressStyle", "Free");
+        static string Of(GroupRange r) => $"{r.RangeStart}-{r.RangeEnd}: {string.Join(" ", r.AllGroupAddressesInRange.Of<GroupAddress>().Select(a => a.Address))}";
+        GroupRange Top(string name) => House.GroupRanges.Of<GroupRange>().Single(r => r.Name == name);
+        var (light, central) = (Top("Light"), Top("Central"));
+        var switching = light.GroupRanges.Of<GroupRange>().Single();
+        // Switching has the addresses up to 255. Light gets three of its own right behind it.
+        Assert.Equal([256, 257, 258], light.GroupAddresses.Add("Beside", 3, AddressAllocations.StartWith, 256).Select(a => (int)a.Address));
+        var copy = light.GroupRanges.Copy([switching], 1).Single();
+        Assert.Equal("259-513: 259 260", Of(copy));
+        // One that moves here goes behind them all, and the last room is before the end.
+        var all = central.GroupRanges.Of<GroupRange>().Single();
+        light.Move(all, AddressAllocations.FirstFree);
+        Assert.Equal("514-769: 515", Of(all));
+        Assert.Equal([2047], light.GroupAddresses.Add("Last", 1, AddressAllocations.LastFree).Select(a => (int)a.Address));
+        Assert.Equal("1792-2046: 1792 1793", Of(light.GroupRanges.Copy([switching], 1, AddressAllocations.LastFree).Single()));
+        var addresses = House.AllGroupAddresses.Of<GroupAddress>().Select(a => a.Address).ToList();
+        Assert.Equal(addresses.Count, addresses.Distinct().Count());
+    }
+
     [Fact]
     public void An_address_belongs_to_its_range_and_is_used_once()
     {
