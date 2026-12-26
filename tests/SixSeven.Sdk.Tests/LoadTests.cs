@@ -357,4 +357,26 @@ public sealed class LoadTests : IDisposable
         Assert.Equal("Loaded", await Do(DeviceTask.All));
         Assert.Equal(("APpg", 0x1102), (Flags, _device.Address));
     }
+
+    /// <summary>Some lose their address only by their serial number, and others do not know that way.</summary>
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task The_address_is_taken_in_the_way_that_the_device_knows(bool bySerial)
+    {
+        (_device.KeepsAnAddress, _device.IgnoresItsSerial) = (bySerial, !bySerial);
+        await Do(DeviceTask.Program);
+        Assert.Equal("Its program and its address are gone", await Do(DeviceTask.UnloadAll));
+        Assert.Equal(("----", 0xFFFF, false), (Flags, _device.Address, _device.IsProgramming));
+    }
+
+    /// <summary>Somebody has pressed its button. There is no restart that would end that.</summary>
+    [Fact]
+    public async Task A_device_does_not_stay_in_programming_mode_when_it_is_unloaded()
+    {
+        await Do(DeviceTask.Program);
+        var before = _device.Restarts;
+        await Press();
+        _device.Properties[(0, 54)].Data[0] = 1;
+        await Do(DeviceTask.Unload);
+        Assert.Equal((false, before), (_device.IsProgramming, _device.Restarts));
+    }
 }

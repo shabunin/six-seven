@@ -49,6 +49,10 @@ internal sealed class VirtualDevice(ushort address)
     public int StartTime { get; set; }
     public bool IsStarting => Environment.TickCount64 < _awake;
     private long _awake;
+    /// <summary>In programming mode it takes any address but 15.15.255, which it gets only by its serial number.</summary>
+    public bool KeepsAnAddress { get; set; }
+    /// <summary>It tells its serial number, but does not hear what is said to that number.</summary>
+    public bool IgnoresItsSerial { get; set; }
     /// <summary>The next thing for a load state machine ends in an error.</summary>
     public bool IsBroken { get; set; }
     /// <summary>It puts what is loaded next somewhere else than before.</summary>
@@ -226,8 +230,8 @@ internal sealed class VirtualDevice(ushort address)
             if (t.Service == Service.GroupValueRead && Groups.TryGetValue(t.Destination, out var v)) yield return From(Telegram.ToGroup(Service.GroupValueResponse, t.Destination, v, v.Length == 1 && v[0] < 64));
             if (t.Service == Service.GroupValueWrite && Groups.ContainsKey(t.Destination)) Groups[t.Destination] = t.Value!;
             if (t.Service == Service.IndividualAddressRead && IsProgramming) yield return From(Telegram.ToAll(Service.IndividualAddressResponse));
-            if (t.Service == Service.IndividualAddressWrite && IsProgramming) Address = (ushort)(t.Data[0] << 8 | t.Data[1]);
-            var isMeant = t.Service is Service.IndividualAddressSerialNumberRead or Service.IndividualAddressSerialNumberWrite && Properties.TryGetValue((0, 11), out var serial) && t.Data.StartsWith(serial.Data);
+            if (t.Service == Service.IndividualAddressWrite && IsProgramming && !(KeepsAnAddress && t.Data is [0xFF, 0xFF])) Address = (ushort)(t.Data[0] << 8 | t.Data[1]);
+            var isMeant = !IgnoresItsSerial && t.Service is Service.IndividualAddressSerialNumberRead or Service.IndividualAddressSerialNumberWrite && Properties.TryGetValue((0, 11), out var serial) && t.Data.StartsWith(serial.Data);
             if (isMeant && t.Service == Service.IndividualAddressSerialNumberWrite) Address = (ushort)(t.Data[6] << 8 | t.Data[7]);
             else if (isMeant) yield return From(Telegram.ToAll(Service.IndividualAddressSerialNumberResponse, [.. t.Data[..6], 0, 0, 0, 0]));
             // It has the serial number that is asked for with the operand 1.

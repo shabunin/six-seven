@@ -149,6 +149,8 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
     private bool _needsProgram;
     /// <summary>True since something in the device was changed: from then on it is not what it was, and not yet what it should be.</summary>
     public bool HasBegun { get; private set; }
+    /// <summary>What else is done with the device before the program hangs up. It goes on without it when that fails.</summary>
+    public Func<CancellationToken, Task>? BeforeLeaving { get; init; }
 
     private string Who => KnxAddress.Individual(device.Address);
 
@@ -200,6 +202,7 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
         {
             case DisconnectStep when _needsRestart: await Do(new RestartStep(), progress, cancel); break;
             case DisconnectStep:
+                if (BeforeLeaving is { } last) try { await last(cancel); } catch (BusException e) when (!e.IsNoBus) { }
                 try { await device.Verify(false, cancel); } catch (BusException e) when (!e.IsNoBus) { }
                 await device.Close();
                 (_isConnected, _isLeft) = (false, true);

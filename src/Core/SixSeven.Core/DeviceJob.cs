@@ -153,10 +153,11 @@ public sealed class DeviceJob
         if (_unload is { } unload)
         {
             await CheckSerial(device, cancel);
-            var unloader = new Loader(device, unload.Options);
+            // Nothing starts it again, and that is what else would end its programming mode.
+            var unloader = new Loader(device, unload.Options) { BeforeLeaving = c => new DeviceReader(_master, device, unload.Options.Mask).SetProgramming(false, c) };
             try { await unloader.Run(unload.Steps, progress, cancel); } finally { _hasBegun = unloader.HasBegun; }
             if (Task == DeviceTask.Unload) { _isDone = true; return "Its program is gone"; }
-            await Overwrite(link, Address, BusNetwork.NoAddress, Tell, cancel);
+            await TakeAddress(link, Tell, cancel);
             _hasLostAddress = _isDone = true;
             return "Its program and its address are gone";
         }
@@ -378,6 +379,19 @@ public sealed class DeviceJob
         _found ??= await DeviceIdentity.SerialOf(device, cancel);
         if (_serial != null && _found != null && !_hasGivenAddress && !_found.AsSpan().SequenceEqual(_serial))
             throw new BusException($"{KnxAddress.Individual(Address)} has the serial number {DeviceIdentity.Text(_found)}, and the one in the project {DeviceIdentity.Text(_serial)}. If it was replaced by another, give it its address first.");
+    }
+
+    /// <summary>Takes the address from the device: by its serial number, or in programming mode when it does not know that way.</summary>
+    private async Task TakeAddress(BusLink link, Action<string> tell, CancellationToken cancel)
+    {
+        if (_found is { } serial)
+        {
+            tell($"{KnxAddress.Individual(Address)} gets the address {KnxAddress.Individual(BusNetwork.NoAddress)}");
+            try { if (await GiveBySerial(link, BusNetwork.NoAddress, serial, cancel)) return; }
+            // A secured one takes it in no other way.
+            catch (BusException e) when (!e.IsNoBus && !_security.IsSecure) { }
+        }
+        await Overwrite(link, Address, BusNetwork.NoAddress, tell, cancel);
     }
 
     private async Task Overwrite(BusLink link, ushort from, ushort to, Action<string> tell, CancellationToken cancel)
