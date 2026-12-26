@@ -10,7 +10,7 @@ namespace SixSeven.Core;
 /// </summary>
 internal sealed class LoadedMarks
 {
-    private const string Address = "IndividualAddressLoaded", Parameters = "ParametersLoaded", Groups = "CommunicationPartLoaded", Settings = "MediumConfigLoaded";
+    private const string Address = "IndividualAddressLoaded", Parameters = "ParametersLoaded", Groups = "CommunicationPartLoaded", Settings = "MediumConfigLoaded", Serial = "SerialNumber";
     /// <summary>In the last two ETS keeps what it has loaded, to write only what is different from that the next time.</summary>
     private static readonly string[] All = [Address, "ApplicationProgramLoaded", Parameters, Groups, Settings, "LoadedImage", "CheckSums"];
 
@@ -104,13 +104,22 @@ internal sealed class LoadedMarks
         Written?.Invoke(id, at);
     }
 
-    /// <summary>When another device of the project has the same address or the same serial number, nothing is left of what it was loaded with.</summary>
+    /// <summary>
+    /// When another device of the project has the same address or the same serial number, nothing is left of what it was loaded
+    /// with. The number belongs to this one from now on. With the same number, a download of the other one would find this one
+    /// on the bus and take it away.
+    /// </summary>
     private void ClearOthers(XElement device, string places)
     {
         var all = places.Split(' ');
         foreach (var d in _file.Data.Descendants(_file.Ns + "DeviceInstance"))
-            if (d != device && (all.Contains(AddressOf(d)) || all.Contains((string?)d.Attribute("SerialNumber"))))
-                foreach (var name in All) d.SetAttributeValue(name, null);
+        {
+            if (d == device) continue;
+            var isMoved = all.Contains((string?)d.Attribute(Serial));
+            if (!isMoved && !all.Contains(AddressOf(d))) continue;
+            foreach (var name in All) d.SetAttributeValue(name, null);
+            if (isMoved) d.SetAttributeValue(Serial, null);
+        }
     }
 
     /// <summary>The same for what somebody else has written.</summary>
@@ -356,8 +365,10 @@ internal sealed class LoadedMarks
             }
             _moved[(Id(d), mark)] = _history.Clock;
             // What was loaded for another device of the project into the same one has left nothing of what was in it.
-            var isOther = new[] { AddressOf(d), (string?)d.Attribute("SerialNumber") }.Any(p => p != null && _places.TryGetValue(p, out var at) && at.When > since && at.Device != Id(d));
-            if (isOther) foreach (var name in All) d.SetAttributeValue(name, null);
+            bool IsOther(string? place) => place != null && _places.TryGetValue(place, out var at) && at.When > since && at.Device != Id(d);
+            var isMoved = IsOther((string?)d.Attribute(Serial));
+            if (isMoved) d.SetAttributeValue(Serial, null);
+            if (isMoved || IsOther(AddressOf(d))) foreach (var name in All) d.SetAttributeValue(name, null);
             else if (_history.IsTakingBack || _history.WasOff?.Contains((Id(d), mark)) == true || IsNoted(d, mark, since) || mark == Address && _addresses.TryGetValue(Id(d), out var last) && last != AddressOf(d)) d.SetAttributeValue(mark, null);
         }
         // Its group addresses, its network and its line may have been changed by others while it was not there.

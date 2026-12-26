@@ -394,10 +394,30 @@ public sealed class LoadTests : IDisposable
         Assert.All(Enumerable.Range(1, 4), i => Assert.Equal(0, _device.Properties[((byte)i, 5)].Data[0]));
         Assert.Equal(("A---", 0x1102), (Flags, _device.Address));
         Assert.Equal("Its program and its address are gone", await Do(DeviceTask.UnloadAll));
-        Assert.Equal(("----", 0xFFFF), (Flags, _device.Address));
-        // And it comes back by its serial number.
-        Assert.Equal("Loaded", await Do(DeviceTask.All));
-        Assert.Equal(("APpg", 0x1102), (Flags, _device.Address));
+        // It is free for any other place now, so nothing looks for it by its number any more.
+        Assert.Equal(("----", 0xFFFF, null), (Flags, _device.Address, SerialOf(Two)));
+        Assert.False(new DeviceJob(_file, Two, DeviceTask.All).KnowsSerial);
+        Assert.Equal("Loaded", await Do(DeviceTask.All, cancel: await Press()));
+        Assert.Equal(("APpg", 0x1102, Convert.ToBase64String(Serial)), (Flags, _device.Address, SerialOf(Two)));
+    }
+
+    private static string? SerialOf(XElement device) => (string?)device.Attribute("SerialNumber");
+
+    /// <summary>Somebody takes a device off and builds it in at another place of the project.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task A_device_has_one_place_in_the_project(bool isDeleted)
+    {
+        await Do(DeviceTask.Program);
+        Assert.Equal(("APpg", Convert.ToBase64String(Serial)), (Flags, SerialOf(Two)));
+        if (isDeleted) _file.History.Do("Delete", () => Two.Remove());
+        var one = _file.Data.Descendants(_file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "1");
+        var job = new DeviceJob(_file, one, DeviceTask.Address);
+        Assert.Equal("The device is 1.1.1 now", await job.Run(_link, cancel: await Press()));
+        job.Note();
+        if (isDeleted) _file.History.Undo();
+        Assert.Equal((0x1101, Convert.ToBase64String(Serial)), (_device.Address, SerialOf(one)));
+        // Otherwise a download of the other one would fetch it from there without a word.
+        Assert.Equal(("----", null), (Flags, SerialOf(Two)));
     }
 
     /// <summary>Some lose their address only by their serial number, and others do not know that way.</summary>

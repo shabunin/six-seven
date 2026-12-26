@@ -450,7 +450,12 @@ public sealed class DeviceJob
             Set("IndividualAddressLoaded", hasAddress);
             if (_found != null) Device.SetAttributeValue("SerialNumber", Convert.ToBase64String(_found));
         }
-        if (_hasLostAddress) Set("IndividualAddressLoaded", false);
+        if (_hasLostAddress)
+        {
+            Set("IndividualAddressLoaded", false);
+            // It is free for any place now, also in another house. Nobody should fetch it from there by its number.
+            Device.SetAttributeValue("SerialNumber", null);
+        }
         if (_hasBegun)
         {
             // It is not what it was. What ETS has kept of it would only lead it astray.
