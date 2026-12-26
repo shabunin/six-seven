@@ -20,9 +20,11 @@
         <ItemsControl x:Name="Cards">
           <ItemsControl.ItemTemplate>
             <DataTemplate>
-              <e:Relief Background="{DynamicResource Theme.Page}" BorderBrush="{DynamicResource Theme.Edge}" BorderThickness="1" CornerRadius="{DynamicResource Theme.RadiusCard}" Bevel="{DynamicResource Theme.BevelThin}" Padding="9,7" Margin="1,1,1,6">
+              <e:Relief x:Name="Card" Focusable="True" FocusVisualStyle="{x:Null}" Background="{DynamicResource Theme.Page}" BorderBrush="{DynamicResource Theme.Edge}" BorderThickness="1" CornerRadius="{DynamicResource Theme.RadiusCard}" Bevel="{DynamicResource Theme.BevelThin}" Padding="9,7" Margin="1,1,1,6">
                 <StackPanel>
                   <DockPanel>
+                    <e:Glyph DockPanel.Dock="Left" Source="{x:Static e:Icons.Grip}" Width="12" Height="12" Margin="-4,0,3,0" VerticalAlignment="Center" Cursor="SizeNS"
+                             Visibility="{Binding IsWaiting, Mode=OneWay, Converter={StaticResource Seen}}" ToolTip="Drag the card to another place in the queue. Ctrl+Up and Ctrl+Down move it too" />
                     <e:ToolButton x:Name="Cancel" DockPanel.Dock="Right" Icon="{x:Static e:Icons.Close}" Padding="3,1" Click="CancelOne" ToolTip="Cancel" />
                     <TextBlock DockPanel.Dock="Right" x:Name="Time" Text="{Binding Time, Mode=OneWay}" Foreground="{DynamicResource Theme.Faint}" VerticalAlignment="Center" />
                     <TextBlock TextTrimming="CharacterEllipsis" FontWeight="SemiBold" VerticalAlignment="Center"><Run Text="{Binding Address, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding Name, Mode=OneWay}" /></TextBlock>
@@ -60,7 +62,17 @@
                   <Setter TargetName="Bar" Property="Visibility" Value="Collapsed" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsOver}" Value="False"><Setter TargetName="Time" Property="Visibility" Value="Collapsed" /></DataTrigger>
+                <!-- There is no progress yet, and more of the queue is seen without its bar. -->
+                <DataTrigger Binding="{Binding IsWaiting, Mode=OneWay}" Value="True"><Setter TargetName="Bar" Property="Visibility" Value="Collapsed" /></DataTrigger>
                 <DataTrigger Binding="{Binding IsFailed}" Value="True"><Setter TargetName="State" Property="Foreground" Value="{DynamicResource Theme.Error}" /></DataTrigger>
+                <Trigger SourceName="Card" Property="IsKeyboardFocused" Value="True">
+                  <Setter TargetName="Card" Property="Background" Value="{DynamicResource Theme.Hover}" />
+                  <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Theme.AccentLine}" />
+                </Trigger>
+                <DataTrigger Binding="{Binding IsHeld, Mode=OneWay}" Value="True">
+                  <Setter TargetName="Card" Property="Background" Value="{DynamicResource Theme.Chosen}" />
+                  <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Theme.AccentOver}" />
+                </DataTrigger>
               </DataTemplate.Triggers>
             </DataTemplate>
           </ItemsControl.ItemTemplate>

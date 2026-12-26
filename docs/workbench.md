@@ -209,7 +209,7 @@ Each of these is one step for Undo.
 
 - **Groups** lists the addresses by their numbers, by the functions of the rooms, or those that were linked last. Drag from here onto the table of any device. A double click or Enter goes to the address.
 - **Todo Items** is a list of what is still to be done. It is kept in the project file.
-- **Pending Operations** shows what is done with devices: downloads, resets and device infos. **Active** has what waits or runs, and **Cancel All** stops it. When a download waits for the programming button and the project knows the serial number, **Use Serial Number** goes on without the button. This part opens by itself when something begins. It changes to **History** when all is over, so you see how it ended. The arrow of a card shows more: through which interface it went, when it began and ended, and what a device has told of itself. The button at the right of a device info opens a report of it, to print, copy or save. **Dock Panel** opens the same list as a panel with a table. The list is kept until the project is closed.
+- **Pending Operations** shows what is done with devices: downloads, resets and device infos. **Active** has what waits or runs, and **Cancel All** stops it. The cross of a card stops only this one, and the others go on. Drag a card that waits to another place to change the order in which things are done. **Do Next**, **Move Up**, **Move Down** and **Do Last** in its context menu do the same. When a download waits for the programming button and the project knows the serial number, **Use Serial Number** goes on without the button. This part opens by itself when something begins. It changes to **History** when all is over, so you see how it ended. The arrow of a card shows more: through which interface it went, when it began and ended, and what a device has told of itself. The button at the right of a device info opens a report of it, to print, copy or save. **Dock Panel** opens the same list as a panel with a table. The list is kept until the project is closed.
 
 ## Work with a KNX project
 
@@ -483,6 +483,7 @@ Press **Ctrl+Alt+G** to place Group Addresses above Topology. Select a device be
 | Ctrl+F7, Ctrl+F8 or Ctrl+F12, Ctrl+F10 | Show Buildings, Topology or Group Addresses in the panel in use, or else in the tree. |
 | Ctrl+F11 | Show all sections there. |
 | Ctrl+Shift+F7, Ctrl+Shift+F5 | Open **Pending Operations** or **Workspaces** in the sidebar. |
+| Ctrl+Up, Ctrl+Down, Del | In **Pending Operations**: move what waits to the front or to the back of the queue, or take it out. |
 | Ctrl+Alt+G, Ctrl+Alt+D | Arrange the two ready layouts. |
 | Ctrl+Shift+W | Close all panels but **Project**. |
 | Ctrl+Shift+F12 | Put new panels beside the others. |

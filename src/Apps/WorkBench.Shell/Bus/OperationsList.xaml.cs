@@ -1,17 +1,20 @@
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 
 namespace SixSeven.Host;
 
 /// <summary>What is done with devices, as cards in the bar at the side: what goes on or waits, and what is over.</summary>
 public partial class OperationsList : UserControl
 {
+    private readonly ObservableCollection<JobLine> _shown = [];
     private bool _isHistory, _isBusy;
 
     public OperationsList()
     {
         InitializeComponent();
+        Cards.ItemsSource = _shown;
+        _ = new QueueHand(this, Cards, () => Jobs) { Open = l => Open?.Invoke(l) };
         Show(null);
     }
 
@@ -42,7 +45,7 @@ public partial class OperationsList : UserControl
         if (active.Count > 0 != _isBusy) (_isBusy, _isHistory) = (!_isBusy, _isBusy && over.Count > 0);
         // The same cards stay where they are, or a button would go away under the mouse.
         var wanted = _isHistory ? over : active;
-        if (Cards.ItemsSource is not IEnumerable<JobLine> now || !now.SequenceEqual(wanted)) Cards.ItemsSource = wanted;
+        JobList.Fit(_shown, wanted);
         (ActiveButton.Content, HistoryButton.Content) = (active.Count == 0 ? "Active" : $"Active ({active.Count})", over.Count == 0 ? "History" : $"History ({over.Count})");
         foreach (var (b, isShown) in new[] { (ActiveButton, !_isHistory), (HistoryButton, _isHistory) }) b.IsOn = isShown;
         Empty.Text = wanted.Count > 0 ? "" : _isHistory ? "Nothing was done with devices yet." : "Nothing is done with devices now.";

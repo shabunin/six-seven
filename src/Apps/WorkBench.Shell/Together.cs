@@ -116,7 +116,7 @@ public sealed partial class ProjectView
         internal ProjectView? Operator;
         internal bool WantsSerials;
 
-        internal Together() => Jobs.Stop = Stop;
+        internal Together() => (Jobs.Stop, Jobs.Arrange) = (Stop, Arrange);
 
         /// <summary>Ends what is done now, or takes out what waits.</summary>
         internal void Stop(JobLine line)
@@ -125,6 +125,15 @@ public sealed partial class ProjectView
             if (Operations.Find(o => o.Line == line) is not { } waiting) return;
             Operations.Remove(waiting);
             End(waiting, Knx.Ets.Common.Types.OnlineOperationState.Canceled, "Not begun");
+        }
+
+        /// <summary>Puts those that wait into another order. What has begun or was taken out in the meantime is left alone, and so is what has come since then.</summary>
+        private void Arrange(IReadOnlyList<JobLine> order)
+        {
+            var next = new Queue<Operation>(order.Distinct().Select(l => Operations.Find(o => o.Line == l)).OfType<Operation>());
+            var moved = next.Select(o => o.Line).ToHashSet();
+            for (var i = 0; i < Operations.Count; i++) if (moved.Contains(Operations[i].Line)) Operations[i] = next.Dequeue();
+            Jobs.Follow([.. Operations.Select(o => o.Line!)]);
         }
     }
 

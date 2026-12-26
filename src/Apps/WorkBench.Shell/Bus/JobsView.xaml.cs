@@ -18,7 +18,7 @@ public sealed class JobLine(string address, string name, string what) : Observab
 {
     private string _state = "Waits";
     private int _percent;
-    private bool _isRunning, _isFailed, _isOver, _waitsForButton, _isSerialPossible, _isOpen;
+    private bool _isRunning, _isFailed, _isOver, _waitsForButton, _isSerialPossible, _isOpen, _isHeld;
     private DateTime? _begun, _ended;
     private DeviceAnswer? _answer;
 
@@ -28,9 +28,13 @@ public sealed class JobLine(string address, string name, string what) : Observab
     public string What => what;
     public string State { get => _state; internal set => Set(ref _state, value); }
     public int Percent { get => _percent; internal set => Set(ref _percent, value); }
-    public bool IsRunning { get => _isRunning; internal set { if (value) _begun ??= DateTime.Now; if (Set(ref _isRunning, value)) Raise(nameof(Details)); } }
+    public bool IsRunning { get => _isRunning; internal set { if (value) _begun ??= DateTime.Now; if (Set(ref _isRunning, value)) { Raise(nameof(Details)); Raise(nameof(IsWaiting)); } } }
     public bool IsFailed { get => _isFailed; internal set => Set(ref _isFailed, value); }
-    public bool IsOver { get => _isOver; internal set { if (value) _ended ??= DateTime.Now; if (Set(ref _isOver, value)) Raise(nameof(Details)); } }
+    public bool IsOver { get => _isOver; internal set { if (value) _ended ??= DateTime.Now; if (Set(ref _isOver, value)) { Raise(nameof(Details)); Raise(nameof(IsWaiting)); } } }
+    /// <summary>Its turn has not come yet.</summary>
+    public bool IsWaiting => !_isRunning && !_isOver;
+    /// <summary>The user drags it to another place in the queue.</summary>
+    public bool IsHeld { get => _isHeld; internal set => Set(ref _isHeld, value); }
     /// <summary>Somebody has to press the programming button of the device.</summary>
     public bool WaitsForButton { get => _waitsForButton; internal set => Set(ref _waitsForButton, value); }
     /// <summary>It waits for the button, and the serial number would do as well.</summary>
@@ -72,13 +76,39 @@ public sealed class JobList
     public ObservableCollection<JobLine> Lines { get; } = [];
     /// <summary>Ends one that waits or that is done now.</summary>
     internal Action<JobLine>? Stop { get; set; }
-    /// <summary>Something has come, has begun, or is over.</summary>
+    /// <summary>Puts those that wait into another order.</summary>
+    internal Action<IReadOnlyList<JobLine>>? Arrange { get; set; }
+    /// <summary>What waits for its turn, the next one first.</summary>
+    internal IReadOnlyList<JobLine> Waiting => [.. Lines.Where(l => l.IsWaiting)];
+    /// <summary>Something has come, has begun, is over, or stands at another place.</summary>
     internal event Action? Changed;
 
     internal void Add(JobLine line)
     {
         line.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(JobLine.IsOver) or nameof(JobLine.IsRunning)) Changed?.Invoke(); };
         Lines.Add(line);
+    }
+
+    /// <summary>The lines of those that wait change places, until they stand as the queue does.</summary>
+    internal void Follow(IReadOnlyList<JobLine> waiting)
+    {
+        var (next, moved) = (new Queue<JobLine>(waiting.Where(Lines.Contains)), waiting.ToHashSet());
+        Fit(Lines, [.. Lines.Select(l => moved.Contains(l) ? next.Dequeue() : l)]);
+    }
+
+    /// <summary>Makes a list be as wanted in as few steps as it takes. So what stays keeps its row, its place on the screen and the keyboard.</summary>
+    internal static void Fit(ObservableCollection<JobLine> lines, List<JobLine> wanted)
+    {
+        var keep = wanted.ToHashSet();
+        for (var i = lines.Count - 1; i >= 0; i--) if (!keep.Contains(lines[i])) lines.RemoveAt(i);
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            var at = lines.IndexOf(wanted[i]);
+            if (at < 0) lines.Insert(i, wanted[i]);
+            // This one goes down past others. That is one step, and not one for each of them.
+            else if (at == i + 1) lines.Move(i, Math.Min(wanted.IndexOf(lines[i]), lines.Count - 1));
+            else if (at != i) lines.Move(at, i);
+        }
     }
 
     // The last one first, or the next would begin in between.
@@ -91,7 +121,11 @@ public partial class JobsView : UserControl
 {
     private JobList? _jobs;
 
-    public JobsView() => InitializeComponent();
+    public JobsView()
+    {
+        InitializeComponent();
+        _ = new QueueHand(this, Jobs, () => _jobs) { Open = l => Open?.Invoke(l) };
+    }
 
     /// <summary>Shows what has come out of one.</summary>
     internal Action<JobLine>? Open { get; init; }
