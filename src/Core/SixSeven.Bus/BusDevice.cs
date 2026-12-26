@@ -600,7 +600,7 @@ public sealed class BusDevice : IAsyncDisposable
         if (d[8] >= 0x80) throw new RefusedException($"{Who} does not take property {id} of object {kind}/{occurrence} (error {d[8]:X2}).");
     }
 
-    /// <summary>Writes memory and, when told so, reads it again to be sure.</summary>
+    /// <summary>Writes memory and, when told so, makes sure that the device has it: it is read again when the device has not confirmed it by itself.</summary>
     public async Task WriteMemory(uint address, byte[] data, bool isChecked, IProgress<int>? progress = null, CancellationToken cancel = default)
     {
         var max = await MaxApdu(cancel);
@@ -616,6 +616,8 @@ public sealed class BusDevice : IAsyncDisposable
                 byte[] place = [(byte)(from >> 16), (byte)(from >> 8), (byte)from];
                 var d = (await Ask(Service.MemoryExtWrite, 0, [(byte)part.Length, .. place, .. part], Service.MemoryExtWriteResponse, t => t.Data.Length >= 4 && t.Data[1..4].SequenceEqual(place), cancel)).Data.ToArray();
                 if (d[0] >= 0x80) throw new RefusedException($"{Who} does not take memory at {from:X6} (error {d[0]:X2}).");
+                // 0 says that it is written, and 1 the same with a checksum. To read all of it again takes as long as to write it.
+                isSame = d[0] <= 1;
             }
             else
             {

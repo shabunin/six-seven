@@ -158,6 +158,10 @@ Not checked on hardware yet: writing the program code into a device with another
 | `MainWindow.Load.cs`, `JobsView` in `WorkBench.Shell` | Menu and tab |
 | `Root.StartDownload`, `StartUnload`, `StartOverwritingIndividualAddress` in the SDK | The same for apps |
 
+### How memory is written
+
+- Nothing is read a second time when the device confirms what it got. With the services for extended memory it always does. The others are asked to tell after each write what they have then, as far as they can do that.
+
 ### Couplers
 
 A coupler lets through the group addresses that are used on both sides of it. For a line coupler (`1.1.0`) one side is its line. For an area coupler (`1.0.0`) it is the whole area, its main line too. The program works that out from the project and writes it as the filter table.

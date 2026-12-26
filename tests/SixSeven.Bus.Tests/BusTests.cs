@@ -850,6 +850,24 @@ public class BusTests
         lock (all) Assert.Equal([Service.MemoryWrite, Service.MemoryResponse, Service.MemoryWrite, Service.MemoryResponse], all);
     }
 
+    /// <summary>With the services for extended memory a device says that it has taken something. ETS believes it, and to read it all again takes as long as to write it.</summary>
+    [Theory, InlineData(0, 0), InlineData(1, 0), InlineData(2, 2), InlineData(0xF1, 0)]
+    public async Task What_a_device_has_confirmed_is_not_read_again(byte code, int readings)
+    {
+        var (bus, device) = House();
+        device.TakenCode = code;
+        await using var link = new VirtualLink(bus);
+        await using var d = new BusDevice(link, 0x1105) { HasExtendedMemory = true };
+        var writing = d.WriteMemory(0x4000, [.. Enumerable.Repeat((byte)9, 20)], true, null, Cancel);
+        if (code >= 0x80) Assert.Contains("(error F1)", (await Assert.ThrowsAsync<RefusedException>(() => writing)).Message, StringComparison.Ordinal);
+        else
+        {
+            await writing;
+            Assert.Equal(Convert.ToHexString([.. Enumerable.Repeat((byte)9, 20)]), Convert.ToHexString(device.Memory.AsSpan(0x4000, 20)));
+        }
+        Assert.Equal(readings, bus.Said.Count(t => t.Service == Service.MemoryExtRead));
+    }
+
     /// <summary>A device that starts again hears nothing for a while. Whoever asks it something right after that waits, and others do not.</summary>
     [Theory, InlineData(false), InlineData(true)]
     public async Task A_device_gets_time_to_start_again(bool isReset)

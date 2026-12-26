@@ -37,6 +37,8 @@ internal sealed class VirtualDevice(ushort address)
     public byte[]? DomainAddress { get; set; }
     public bool IsProgramming { get; set; }
     public uint? Key { get; init; }
+    /// <summary>What it says when it has taken something with the services for memory beyond 64 KB.</summary>
+    public byte TakenCode { get; set; }
     /// <summary>How many telegrams it says nothing to, as if they were lost.</summary>
     public int Deaf { get; set; }
     /// <summary>How many it hears before that. A device that does not even answer the first one is taken for absent.</summary>
@@ -312,6 +314,10 @@ internal sealed class VirtualDevice(ushort address)
             case Service.MemoryRead:
                 var at = d[0] << 8 | d[1];
                 return Key != null && _level > 0 && !IsReadable ? Say(Service.MemoryResponse, 0, d) : Say(Service.MemoryResponse, t.Short, [.. d, .. Memory.AsSpan(at, t.Short)]);
+            case Service.MemoryExtRead: return Say(Service.MemoryExtResponse, 0, [0, .. d[1..4], .. Memory.AsSpan(d[1] << 16 | d[2] << 8 | d[3], d[0])]);
+            case Service.MemoryExtWrite:
+                d.AsSpan(4).CopyTo(Memory.AsSpan(d[1] << 16 | d[2] << 8 | d[3]));
+                return Say(Service.MemoryExtWriteResponse, 0, [TakenCode, .. d[1..4]]);
             case Service.UserMemoryRead: return Say(Service.UserMemoryResponse, 0, [.. d, .. UserMemory.AsSpan((d[0] & 0xF0) << 12 | d[1] << 8 | d[2], d[0] & 15)]);
             case Service.UserMemoryWrite: d.AsSpan(3).CopyTo(UserMemory.AsSpan((d[0] & 0xF0) << 12 | d[1] << 8 | d[2])); return null;
             case Service.FunctionPropertyState when FunctionStates.TryGetValue((d[0], d[1]), out var asked): return Say(Service.FunctionPropertyResponse, 0, [d[0], d[1], .. asked(d[2..])]);
