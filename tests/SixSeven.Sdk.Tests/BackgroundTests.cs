@@ -53,8 +53,11 @@ public sealed class BackgroundTests : SeveralPeople
         Assert.Equal(("Claude (no owner)", AgentLevel.Minimal, path), (agent.Client.Me!.Name, agent.Client.May, agent.Client.FilePath));
 
         // The user can come at any time, and there is one session for one file.
-        File.CreateSymbolicLink(At("link.knxproj"), path);
-        foreach (var same in new[] { path, At("link.knxproj"), Path.Combine(_folder, ".", "sessions", "..", "house.knxproj") }) Assert.Equal(name, _store.SessionFor(same, cancel: Cancel));
+        List<string> names = [path, Path.Combine(_folder, ".", "sessions", "..", "house.knxproj")];
+        try { names.Add(File.CreateSymbolicLink(At("link.knxproj"), path).FullName); }
+        // Not everybody has the right to make links there.
+        catch (IOException) when (OperatingSystem.IsWindows()) { }
+        foreach (var same in names) Assert.Equal(name, _store.SessionFor(same, cancel: Cancel));
         var a = Enter("Anna", session: name);
         a.Wait(() => a.Client.People.Count == 2);
         a.Client.TakeOver(Of(a, agent));

@@ -73,7 +73,8 @@ public sealed class ProductLibraryTests : IDisposable
         using (new FileStream(master, FileMode.Open, FileAccess.Read, FileShare.None))
         {
             adding = library.AddOnly([Make(2)], TestContext.Current.CancellationToken);
-            await Task.Delay(300, TestContext.Current.CancellationToken);
+            // Not with a task: when many tests run it may go on much later, and then the file would be held for longer than anybody waits.
+            Thread.Sleep(300);
         }
         Assert.Empty((await adding).Failed);
         Assert.True(warned.IsEmpty, string.Join('\n', warned));

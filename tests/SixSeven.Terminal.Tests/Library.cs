@@ -14,6 +14,7 @@ public class Library(Terminal terminal)
     public void TheQuickMenuHasARowForEachLine()
     {
         var (taken, menu) = ("", (QuickMenu)null!);
+        var was = terminal.Get(() => Looks.InCells);
         var w = terminal.Show(() =>
         {
             Looks.InCells = true;
@@ -52,7 +53,8 @@ public class Library(Terminal terminal)
         }
         finally
         {
-            terminal.Do(() => Looks.InCells = false);
+            // The other tests have the same program, and it may have been like this before.
+            terminal.Do(() => Looks.InCells = was);
             terminal.Close(w);
         }
     }
@@ -62,6 +64,7 @@ public class Library(Terminal terminal)
     public void ANoticeIsARowWithItsButtons()
     {
         var (said, bar, box) = ("", (NoticeBar)null!, (TextBox)null!);
+        var was = terminal.Get(() => Looks.InCells);
         var w = terminal.Show(() =>
         {
             Looks.InCells = true;
@@ -90,7 +93,8 @@ public class Library(Terminal terminal)
         }
         finally
         {
-            terminal.Do(() => Looks.InCells = false);
+            // The other tests have the same program, and it may have been like this before.
+            terminal.Do(() => Looks.InCells = was);
             terminal.Close(w);
         }
     }
