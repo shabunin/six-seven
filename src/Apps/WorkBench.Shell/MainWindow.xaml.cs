@@ -164,10 +164,11 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         var path = _session == null ? model.File.Path : null;
         var goesOn = _runtime.IsShared;
         if (!MayEndLoading() || !goesOn && !MayEndAgentApps() || !_runtime.CloseProject(Confirm)) return false;
-        LeaveJobs(goesOn);
+        // What is not over yet goes on in the other windows.
         if (goesOn) { _keeper?.Stop(); LeaveOthers(); }
         else
         {
+            EndJobs();
             EndKeeping();
             ArchiveClosed(path);
             _together.Notices.Clear();

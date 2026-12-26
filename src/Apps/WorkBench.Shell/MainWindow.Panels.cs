@@ -209,7 +209,7 @@ public sealed partial class ProjectView
         if (kind == SessionKind) return panel.Session = MakeSessionView();
         if (kind == JobsKind)
         {
-            (panel.Jobs = new()).Show(Jobs);
+            (panel.Jobs = new() { Open = ShowAnswer }).Show(Jobs);
             return panel.Jobs;
         }
         var part = kind switch { "Topology" => Part.Topology, "Buildings" => Part.Buildings, "Trades" => Part.Trades, _ => Part.GroupAddresses };

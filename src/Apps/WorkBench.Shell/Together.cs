@@ -107,11 +107,25 @@ public sealed partial class ProjectView
 
         /// <summary>The keys of closed devices that the user has entered. They are not written down.</summary>
         internal readonly List<uint> Keys = [];
-        // What is done with devices: one thing after the other, for they are on the same bus.
+        /// <summary>What is done with devices, as all windows show it.</summary>
+        internal readonly JobList Jobs = new();
+        // One thing is done after the other, for they are on the same bus. These wait for their turn.
         internal readonly List<Operation> Operations = [];
         internal Operation? Operating;
+        /// <summary>The window that does it.</summary>
         internal ProjectView? Operator;
         internal bool WantsSerials;
+
+        internal Together() => Jobs.Stop = Stop;
+
+        /// <summary>Ends what is done now, or takes out what waits.</summary>
+        internal void Stop(JobLine line)
+        {
+            if (Operating is { } now && now.Line == line) { ProjectView.Stop(now); return; }
+            if (Operations.Find(o => o.Line == line) is not { } waiting) return;
+            Operations.Remove(waiting);
+            End(waiting, Knx.Ets.Common.Types.OnlineOperationState.Canceled, "Not begun");
+        }
     }
 
     private Together _together;
@@ -137,6 +151,7 @@ public sealed partial class ProjectView
         // Whoever is first now takes care of the copies.
         _together = new() { Views = { this } };
         NoticeBar.Notices = _together.Notices;
+        SidebarOperations.Show(Jobs);
         UseBus();
     }
 

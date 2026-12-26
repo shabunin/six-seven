@@ -79,15 +79,14 @@ public sealed partial class ProjectView
     /// <summary>The usual download: a device that never got its address gets it and all the rest, the others get what has changed.</summary>
     private void LoadNeeded(IReadOnlyList<Device> devices) => Load(DeviceTask.Partial, devices, each: d => d.IndividualAddressLoaded ? DeviceTask.Partial : DeviceTask.All);
 
-    /// <summary>What is done with devices, for the panel and the sidebar.</summary>
-    internal JobList Jobs { get; } = new();
+    /// <summary>What is done with devices, for the panel and the sidebar. All windows of the project show the same.</summary>
+    internal JobList Jobs => _together.Jobs;
 
     private void BeginLoading()
     {
         FillMenu(LoadMenu.Items, _loading);
         LoadMenu.SubmenuOpened += (_, e) => { if (e.OriginalSource == LoadMenu) Check(LoadMenu.Items, Here); };
-        (Jobs.Stop, Jobs.Open) = (Stop, ShowAnswer);
-        SidebarOperations.SerialWanted = UseSerial;
+        (SidebarOperations.Open, SidebarOperations.SerialWanted) = (ShowAnswer, UseSerial);
         SidebarOperations.Show(Jobs);
     }
 
@@ -309,7 +308,7 @@ public sealed partial class ProjectView
             : $"{others.Count} of {all.Count} devices are others than those of the project.\n{names}\n\nThey may belong to another building. Reset all {all.Count} devices all the same? With Cancel none of them is reset.",
             "Master reset", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK)
         {
-            foreach (var o in _operations.Where(o => o.Round == first.Round).ToList()) Stop(o.Line!);
+            foreach (var o in _operations.Where(o => o.Round == first.Round).ToList()) _together.Stop(o.Line!);
             throw new OperationCanceledException();
         }
         // Not before the question: when the first is stopped, the next one has to ask it.
@@ -353,14 +352,6 @@ public sealed partial class ProjectView
         if (_operating is not { } now || now.Line != line) return;
         _wantsSerials |= line.IsForAll;
         now.UseSerial?.Invoke();
-    }
-
-    private void Stop(JobLine line)
-    {
-        if (_operating is { } now && now.Line == line) { Stop(now); return; }
-        if (_operations.Find(o => o.Line == line) is not { } waiting) return;
-        _operations.Remove(waiting);
-        End(waiting, OnlineOperationState.Canceled, "Not begun");
     }
 
     private static void Stop(Operation o)
@@ -459,13 +450,11 @@ public sealed partial class ProjectView
 
     private sealed class Doing(Action<LoadProgress> tell) : IProgress<LoadProgress> { public void Report(LoadProgress value) => tell(value); }
 
-    /// <summary>The project is not shown here any more, and the next one begins with a list of its own.</summary>
-    /// <param name="goesOn">Another window has the project too. What is not over is seen there from now on.</param>
-    private void LeaveJobs(bool goesOn)
+    /// <summary>The project is closed, and the next one begins with a list of its own.</summary>
+    private void EndJobs()
     {
         // What a download does was asked for by then, see below. A device that is only looked at needs no question.
-        if (!goesOn) ((IShellCallbacks)this).CancelOperations();
-        else foreach (var line in Jobs.Lines.Where(l => !l.IsOver).ToList()) Beside.First().Jobs.Add(line);
+        ((IShellCallbacks)this).CancelOperations();
         Jobs.Lines.Clear();
     }
 

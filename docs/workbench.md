@@ -393,7 +393,7 @@ Tabs are moved as in a browser.
 - Esc cancels the drag.
 - Right-click a tab for the same as commands, and for **Close the others**.
 
-If the project has only this one view, the project itself moves: with its apps, its panels and what is being loaded. If it has more views, the project is then open in two windows at once. Both show the same data, share Undo and the bus connection, and see each change. Apps of devices run in each window for themselves. Any other app stays in the window where it was started. The program asks about unsaved changes when the last window with the project closes.
+If the project has only this one view, the project itself moves: with its apps, its panels and what is being loaded. If it has more views, the project is then open in two windows at once. Both show the same data, share Undo, the bus connection and **Pending Operations**, and see each change. Apps of devices run in each window for themselves. Any other app stays in the window where it was started. The program asks about unsaved changes when the last window with the project closes.
 
 Closing a window closes its tabs. The program ends with its last window. **File** → **Exit** closes all windows. The next start opens them again: each at its place, with its tabs.
 

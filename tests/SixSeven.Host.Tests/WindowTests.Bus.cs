@@ -347,9 +347,9 @@ public sealed partial class WindowTests
         Assert.Empty(_window.Jobs.Lines);
     });
 
-    /// <summary>The project is open in two windows, and devices are asked in the one that is closed then. The answers are seen in the other.</summary>
+    /// <summary>The project is open in two windows, and devices are asked in the one that is closed then. There is one bus and one queue, so both show the same.</summary>
     [Fact]
-    public void What_is_begun_is_seen_in_the_window_that_is_left() => WithBus((bus, at) =>
+    public void What_is_done_with_devices_is_seen_in_all_windows_of_the_project() => WithBus((bus, at) =>
     {
         _window.NewWorkTab();
         Settle();
@@ -359,13 +359,23 @@ public sealed partial class WindowTests
         (bus.Devices[0].Hears, bus.Devices[0].Deaf) = (2, 1);
         foreach (var d in first.Model!.Project.DefaultInstallation.AllDevices.Of<Device>().OrderBy(d => d.Address)) ((IShellCallbacks)first).Operate(d, Knx.Ets.Common.Types.OnlineOperationType.DeviceInfo, false, null, null, (_, _) => { }, _ => { });
         Until(() => first.Jobs.Lines is [{ IsRunning: true }, _]);
-        Assert.Empty(second.Jobs.Lines);
+        Click(second.SidebarOpsBtn);
+        Settle();
+        Assert.Equal(first.Jobs.Lines, second.SidebarOperations.Cards.Items.Cast<JobLine>());
         first.Frame.Close();
         Settle();
+        Assert.Empty(first.Jobs.Lines);
         _frame = second.Frame;
         Until(() => second.Jobs.Lines is { Count: 2 } all && all.All(l => l.IsOver), 2000);
-        Assert.Equal((false, true), (second.Jobs.Lines[0].IsFailed, second.Jobs.Lines[0].HasResult));
+        Assert.Equal(("Finished", false, true), (second.Jobs.Lines[0].State, second.Jobs.Lines[0].IsFailed, second.Jobs.Lines[0].HasResult));
         Assert.Equal("1.1.2 does not answer: there is no such device on the bus, or it is off.", second.Jobs.Lines[1].State);
+        // It can still be stopped there, and what was over is still known.
+        bus.Devices[0].Deaf = 100;
+        ((IShellCallbacks)second).Operate(second.Model!.Project.DefaultInstallation.AllDevices.Of<Device>().Single(d => d.Address == 1), Knx.Ets.Common.Types.OnlineOperationType.DeviceInfo, false, null, null, (_, _) => { }, _ => { });
+        Until(() => second.Jobs.Lines is [_, _, { IsRunning: true }]);
+        second.Jobs.StopThemAll();
+        Until(() => second.Jobs.Lines[2].IsOver);
+        Assert.Equal("Stopped", second.Jobs.Lines[2].State);
     });
 
     /// <summary>Devices answer to the address of the interface. A coupler leads the answer away when that is not of the line where the interface is.</summary>

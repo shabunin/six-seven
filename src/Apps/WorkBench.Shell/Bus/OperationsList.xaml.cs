@@ -17,6 +17,8 @@ public partial class OperationsList : UserControl
 
     /// <summary>The list that has the operations; both show the same ones.</summary>
     internal JobList? Jobs { get; private set; }
+    /// <summary>Shows what has come out of one.</summary>
+    internal Action<JobLine>? Open { get; set; }
     /// <summary>The user wants a device to be found by its serial number, and maybe those after it too.</summary>
     internal Action<JobLine>? SerialWanted { get; set; }
 
@@ -54,7 +56,7 @@ public partial class OperationsList : UserControl
 
     private static JobLine? Of(object sender) => (sender as FrameworkElement)?.DataContext as JobLine;
     private void CancelOne(object sender, RoutedEventArgs e) { if (Of(sender) is { } line) Jobs?.Stop?.Invoke(line); }
-    private void OpenOne(object sender, RoutedEventArgs e) { if (Of(sender) is { } line) Jobs?.Open?.Invoke(line); }
+    private void OpenOne(object sender, RoutedEventArgs e) { if (Of(sender) is { } line) Open?.Invoke(line); }
     private void CancelAll(object sender, RoutedEventArgs e) => Jobs?.StopThemAll();
     private void ClearHistory(object sender, RoutedEventArgs e) => Jobs?.ClearThoseOver();
     private void UseSerial(object sender, RoutedEventArgs e) { if (Of(sender) is { } line) SerialWanted?.Invoke(line); }

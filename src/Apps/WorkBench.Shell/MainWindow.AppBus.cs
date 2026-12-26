@@ -52,7 +52,7 @@ public sealed partial class ProjectView
 
     void IShellCallbacks.CancelOperations() => Dispatcher.BeginInvoke(() =>
     {
-        foreach (var o in _operations.ToList()) Stop(o.Line!);
+        foreach (var o in _operations.ToList()) _together.Stop(o.Line!);
         if (_operating is { } now) Stop(now);
     });
 

@@ -72,8 +72,6 @@ public sealed class JobList
     public ObservableCollection<JobLine> Lines { get; } = [];
     /// <summary>Ends one that waits or that is done now.</summary>
     internal Action<JobLine>? Stop { get; set; }
-    /// <summary>Shows what has come out of one.</summary>
-    internal Action<JobLine>? Open { get; set; }
     /// <summary>Something has come, has begun, or is over.</summary>
     internal event Action? Changed;
 
@@ -94,6 +92,9 @@ public partial class JobsView : UserControl
     private JobList? _jobs;
 
     public JobsView() => InitializeComponent();
+
+    /// <summary>Shows what has come out of one.</summary>
+    internal Action<JobLine>? Open { get; init; }
 
     /// <param name="jobs">Null when nobody looks at it any more.</param>
     internal void Show(JobList? jobs)
@@ -129,7 +130,7 @@ public partial class JobsView : UserControl
     private JobLine? Result => Jobs.SelectedItems.Count == 1 && Jobs.SelectedItem is JobLine { HasResult: true } line ? line : null;
 
     private void Chosen(object sender, SelectionChangedEventArgs e) => Check();
-    private void OpenOne(object sender, RoutedEventArgs e) { if (Result is { } line) _jobs?.Open?.Invoke(line); }
+    private void OpenOne(object sender, RoutedEventArgs e) { if (Result is { } line) Open?.Invoke(line); }
     private void Pressed(object sender, MouseButtonEventArgs e) { if (e.ChangedButton == MouseButton.Left && (e.OriginalSource as FrameworkElement)?.DataContext is JobLine) OpenOne(sender, e); }
     private void StopOne(object sender, RoutedEventArgs e) { foreach (var l in Wanted.ToList()) _jobs?.Stop?.Invoke(l); }
     private void StopAll(object sender, RoutedEventArgs e) => _jobs?.StopThemAll();
