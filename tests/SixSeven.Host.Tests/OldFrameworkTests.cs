@@ -194,6 +194,42 @@ public sealed class OldFrameworkTests : IDisposable
         if (!OperatingSystem.IsWindows()) Assert.Contains("HKEY_CURRENT_USER", File.ReadAllText(file), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The file of ours keeps what an app writes for the whole computer and for the kinds of files, as it keeps what is
+    /// for the user: an app finds it again when the program starts the next time. Windows asks for rights there, so here
+    /// the stand-in is asked itself, as a program that has just started finds it.
+    /// </summary>
+    [Fact]
+    public void The_registry_of_ours_keeps_what_is_for_the_whole_computer()
+    {
+        var (file, before) = (Path.Combine(_folder, "machine.json"), AppContext.GetData("SixSeven.Registry"));
+        static Assembly Started() => new AssemblyLoadContext("registry", true).LoadFromAssemblyPath(Path.Combine(AppContext.BaseDirectory, "compat", "Microsoft.Win32.Registry.dll"));
+        static dynamic Hive(Assembly registry, string name) => registry.GetType("Microsoft.Win32.Registry", true)!.GetField(name)!.GetValue(null)!;
+        AppContext.SetData("SixSeven.Registry", file);
+        try
+        {
+            var first = Started();
+            Hive(first, "LocalMachine").CreateSubKey("SOFTWARE\\NetTest\\Settings").SetValue("level", 5);
+            Hive(first, "ClassesRoot").CreateSubKey(".nettest").SetValue("", "NetTest.File");
+            Hive(first, "CurrentUser").CreateSubKey("Software\\NetTest").SetValue("name", "mine");
+            // Gone with the program, as the app wants it.
+            dynamic passing = Enum.Parse(first.GetType("Microsoft.Win32.RegistryOptions", true)!, "Volatile");
+            Hive(first, "LocalMachine").CreateSubKey("SOFTWARE\\NetTest\\Now", true, passing).SetValue("run", 1);
+            Assert.Equal(1, (int)Hive(first, "LocalMachine").OpenSubKey("SOFTWARE\\NetTest\\Now").GetValue("run"));
+
+            var second = Started();
+            Assert.Equal(5, (int?)Hive(second, "LocalMachine").OpenSubKey("SOFTWARE\\NetTest\\Settings")?.GetValue("level"));
+            Assert.Equal("NetTest.File", (string?)Hive(second, "ClassesRoot").OpenSubKey(".nettest")?.GetValue(""));
+            Assert.Equal("NetTest.File", (string?)Hive(second, "LocalMachine").OpenSubKey("SOFTWARE\\Classes\\.nettest")?.GetValue(""));
+            Assert.Equal("mine", (string?)Hive(second, "CurrentUser").OpenSubKey("Software\\NetTest")?.GetValue("name"));
+            Assert.Null((object?)Hive(second, "LocalMachine").OpenSubKey("SOFTWARE\\NetTest\\Now"));
+            // What the program itself tells of .NET Framework is there each time, and is not written down.
+            Assert.Equal(528040, (int)Hive(second, "LocalMachine").OpenSubKey("SOFTWARE\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full").GetValue("Release"));
+            Assert.DoesNotContain("Release", File.ReadAllText(file), StringComparison.Ordinal);
+        }
+        finally { AppContext.SetData("SixSeven.Registry", before); }
+    }
+
     [Fact]
     public void A_directly_loaded_app_has_no_deployment_manifest() => Assert.Equal("local", Call("Deployment"));
 
