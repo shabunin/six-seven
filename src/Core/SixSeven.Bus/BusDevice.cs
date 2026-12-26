@@ -368,7 +368,11 @@ public sealed class BusDevice : IAsyncDisposable
     {
         if (_maxApdu is { } known) return known;
         if (_link.MaxApdu <= 15) return (_maxApdu = 15).Value;
-        var own = await TryProperty(0, 56, 1, 1, cancel);
+        byte[]? own;
+        try { own = await TryProperty(0, 56, 1, 1, cancel); }
+        // The first devices know no properties: they take the question and say nothing to it. So they get short telegrams.
+        // With a key the silence means something else, and it is told.
+        catch (BusException e) when (_toolKey == null && _isOpen && !e.IsNoBus && e is not NotSentException) { own = null; }
         var limit = Math.Min(_link.MaxApdu, own is [var high, var low] ? Math.Max(15, high << 8 | low) : 15);
         return (_maxApdu = _toolKey != null ? Math.Max(15, limit - DataSecure.Overhead) : limit).Value;
     }

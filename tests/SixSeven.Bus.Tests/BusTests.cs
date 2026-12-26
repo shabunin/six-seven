@@ -131,6 +131,22 @@ public class BusTests
         Assert.Equal(2, bus.All.Count(t => t.Service == Service.MemoryRead));
     }
 
+    /// <summary>The first devices know no properties, so they cannot tell how long a telegram may be. They take short ones.</summary>
+    [Fact]
+    public async Task A_device_without_properties_gets_short_telegrams()
+    {
+        var device = new VirtualDevice(0x1105) { Mask = 0x0012, HasNoProperties = true };
+        for (var i = 0; i < 40; i++) device.Memory[0x4000 + i] = (byte)i;
+        var bus = new VirtualBus { Devices = { device } };
+        // The interface could take longer ones.
+        await using var link = new VirtualLink(bus, 55);
+        await using var d = new BusDevice(link, 0x1105, patience: new(TimeSpan.FromMilliseconds(100), 3, TimeSpan.FromMilliseconds(300)));
+        Assert.Equal(15, await d.MaxApdu(Cancel));
+        Assert.Equal(Enumerable.Range(0, 40).Select(i => (byte)i), await d.Memory(0x4000, 40, null, Cancel));
+        // 12 bytes at a time, and it was asked only once what it takes.
+        Assert.Equal((4, 1), (bus.Said.Count(t => t.Service == Service.MemoryRead), bus.Said.Count(t => t.Service == Service.PropertyValueRead)));
+    }
+
     [Fact]
     public async Task What_is_lost_on_the_way_is_sent_again()
     {

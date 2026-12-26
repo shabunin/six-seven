@@ -10,6 +10,8 @@ internal sealed class VirtualDevice(ushort address)
 {
     /// <summary>It acknowledges what it hears, and says nothing: its program hangs.</summary>
     public bool IsMute { get; init; }
+    /// <summary>It knows no properties, as the first devices: it acknowledges the question and says nothing to it.</summary>
+    public bool HasNoProperties { get; init; }
     public ushort Address { get; private set; } = address;
     public ushort Mask { get; init; } = 0x07B0;
     public byte[] Memory { get; } = new byte[0x10000];
@@ -278,6 +280,7 @@ internal sealed class VirtualDevice(ushort address)
         Telegram Say(Service s, int small, params byte[] data) => Telegram.To(t.Source, s, small, data);
         switch (t.Service)
         {
+            case Service.PropertyValueRead or Service.PropertyValueWrite or Service.PropertyDescriptionRead when HasNoProperties: return null;
             case Service.DeviceDescriptorRead: return Say(Service.DeviceDescriptorResponse, 0, (byte)(Mask >> 8), (byte)Mask);
             case Service.AuthorizeRequest:
                 _level = Key == null || BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(1)) == Key ? 0 : 15;
