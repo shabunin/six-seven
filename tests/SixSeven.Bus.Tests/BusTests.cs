@@ -656,6 +656,37 @@ public class BusTests
         finally { if (File.Exists(file)) File.Delete(file); }
     }
 
+    /// <summary>What stands in the monitor beside a telegram to a device.</summary>
+    [Theory]
+    [InlineData("0300", "type 0")]
+    [InlineData("034007B0", "mask 07B0")]
+    [InlineData("03D500381001", "object 0, property 56 (longest telegram)")]
+    [InlineData("03D60038100100FE", "object 0, property 56 (longest telegram): $00FE")]
+    [InlineData("03D600380001", "object 0, property 56 (longest telegram): refused")]
+    [InlineData("03D501174001", "object 1, property 23 (table), elements 1 to 4")]
+    [InlineData("03D501171000", "object 1, property 23 (table), how many elements")]
+    [InlineData("03D503361002", "object 3, property 54, element 2")]
+    [InlineData("020C4000", "$4000, 12 bytes")]
+    [InlineData("024240000102", "$4000, 2 bytes: $0102")]
+    [InlineData("02404000", "$4000: refused")]
+    [InlineData("01CC0000001038010001", "object type 0, property 56 (longest telegram)")]
+    [InlineData("01CD001100203502000301FF", "object type 17 no. 2, property 53, elements 3 to 4: $01FF")]
+    [InlineData("03D1001234ABCD", "with a key")]
+    [InlineData("03D100FFFFFFFF", "without a key")]
+    [InlineData("03D203", "level 3")]
+    [InlineData("0380", "")]
+    [InlineData("03810200", "code 2, channel 0")]
+    [InlineData("03A1000005", "accepted, takes 5 s")]
+    [InlineData("00C01105", "1.1.5")]
+    [InlineData("03DE00FA01020304110500000000", "00FA:01020304, 1.1.5")]
+    [InlineData("03DB00000B00FA01020304", "object type 0, property 11 (serial number): $00FA01020304")]
+    [InlineData("03F1100000000000", "")]
+    // Too short for what it says to be.
+    [InlineData("03D50038", "$0038")]
+    [InlineData("80", "")]
+    public void A_telegram_to_a_device_tells_what_it_is_about(string content, string about) =>
+        Assert.Equal(about, DeviceTalk.Of(new() { Destination = 0x1105, Content = Convert.FromHexString(content) }));
+
     [Fact]
     public async Task Usb_local_address_can_be_changed_over_cemi()
     {

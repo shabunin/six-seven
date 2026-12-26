@@ -106,13 +106,14 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
     public string Value => !HasTelegram ? "" : names.Value(Telegram);
     public string Raw => Cut != null ? "" : heard.Monitor is { } bm && (bm.Telegram == null || !Telegram.IsGroupValue) ? Convert.ToHexString(bm.Raw)
         : Telegram.IsGroupValue ? Telegram.Value is { } v ? Telegram.IsShortValue ? $"{v[0]}" : Convert.ToHexString(v) : "" : Convert.ToHexString(Telegram.Data);
-    /// <summary>The bytes of the value, and what they mean.</summary>
+    /// <summary>The bytes of the value, and what they mean. With a telegram to a device it is what it is about.</summary>
     public string Info
     {
         get
         {
             if (Cut != null) return Cut.Why;
-            var bytes = HasTelegram && Telegram.IsGroupValue ? Telegram.Value : heard.Monitor is { Telegram: null } bm ? bm.Raw : Telegram.Data.ToArray();
+            if (HasTelegram && !Telegram.IsGroupValue) return DeviceTalk.Of(Telegram);
+            var bytes = heard.Monitor is { Telegram: null } bm ? bm.Raw : Telegram.Value;
             if (bytes is not { Length: > 0 }) return "";
             var hex = $"${Convert.ToHexString(bytes)}";
             return Value is { Length: > 0 } text && text != hex ? $"{hex} | {text}" : hex;

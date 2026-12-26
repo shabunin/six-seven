@@ -665,6 +665,7 @@ The three monitors are separate, and each has a list of its own. A small triangl
 - The **Bus Monitor** records when you start it. **Start** connects again in the bus monitor mode of the interface. Nothing can be sent or read in that time, and the Group Monitor stands still. **Stop** gives the interface back. While something works with the interface, such as a download, the Bus Monitor does not start. Some interfaces have no bus monitor, and routers never have one.
 - Without a connection **Start** connects through the interface that was used last. The button at the bottom has the same list of interfaces as the button for the bus in the header.
 - Rows in grey tell when a recording has begun and ended, and why.
+- The column **Info** has the value of a telegram to a group address. With a telegram to a device it is what it is about: the property or the place in the memory, and the data. Keys are not shown.
 - All windows of a project show the same recordings. They go on when you close the panel. In a [session](sessions.md) everyone has recordings of their own, but the interface is the same for all: when one of them starts the Bus Monitor, it is there for the others too.
 
 The pages of the monitors have these tools:
