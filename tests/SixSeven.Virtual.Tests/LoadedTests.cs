@@ -49,6 +49,14 @@ public sealed class LoadedTests : IDisposable
         finally { job.Note(); }
     }
 
+    /// <summary>Whether the device has what the project has.</summary>
+    private async Task<DeviceMatch> Compare(TunnelLink link)
+    {
+        var job = new DeviceJob(_file, Element, DeviceTask.Compare, null);
+        await job.Run(link, new Progress<LoadProgress>(), Cancel);
+        return job.Comparison().Match;
+    }
+
     /// <summary>Asks for something on the thread of the line.</summary>
     private async Task<T> See<T>(Func<T> what)
     {
@@ -66,10 +74,8 @@ public sealed class LoadedTests : IDisposable
         Assert.Equal(Two, _device.Address);
         Assert.False(_device.IsProgramming);
         Assert.True(await See(() => _device.IsRunning));
-        Assert.Equal(Same, await Do(link, DeviceTask.Compare));
+        Assert.Equal(DeviceMatch.Same, await Compare(link));
     }
-
-    private const string Same = "It has what the project has";
 
     /// <summary>Loads the program into the device. It has its address already, because looking for a pressed button takes some seconds.</summary>
     private async Task Load(TunnelLink link)
@@ -108,14 +114,14 @@ public sealed class LoadedTests : IDisposable
         // Object 5 is a second program and has nothing.
         _line.Said += (f, _) => { if (f.Service == Service.PropertyWrite && f.Data is [var part, 5, _, _, 1, ..]) written.Add(part); };
         Element.Element(_file.Ns + "ParameterInstanceRefs")!.Add(new XElement(_file.Ns + "ParameterInstanceRef", new XAttribute("RefId", "M-00FA_A-0001-10-ABCD_P-2_R-2"), new XAttribute("Value", "9")));
-        Assert.NotEqual(Same, await Do(link, DeviceTask.Compare));
+        Assert.NotEqual(DeviceMatch.Same, await Compare(link));
         await Do(link, DeviceTask.Parameters);
-        Assert.Equal(Same, await Do(link, DeviceTask.Compare));
+        Assert.Equal(DeviceMatch.Same, await Compare(link));
         Assert.Equal("4", await See(() => string.Join(" ", written)));
         written.Clear();
         Element.Descendants(_file.Ns + "ComObjectInstanceRef").Single().SetAttributeValue("Links", "GA-1 GA-2");
         await Do(link, DeviceTask.Groups);
-        Assert.Equal(Same, await Do(link, DeviceTask.Compare));
+        Assert.Equal(DeviceMatch.Same, await Compare(link));
         Assert.Equal("1 2 3", await See(() => string.Join(" ", written.Order())));
         Assert.Equal("0/0/1 0/0/2", await See(() => string.Join(" ", _device.Objects.Last().Addresses.Select(a => Address.Group(a)))));
     }
