@@ -45,7 +45,7 @@ A device of System B also tells of each part whether it is loaded. A part that i
 ### What protects from mistakes
 
 - The program asks before it downloads into more than one device, unloads or resets. A download into one device starts at once, unless a part of it was never tried on real devices or another device of the project has its address. Downloads that an app starts begin without a question.
-- What was never tried on real devices stands in the question before the download. The program knows it from the project, so nothing is sent before the answer. It is what the table below calls "not checked on hardware", and also: writing the code of the program when the device has another version of it, waiting for the programming button, and loading over routing. The code is named only as long as the project does not know that the device has this version. An [agent](scripting.md#an-agent-on-the-bus) is told the same.
+- What was never tried on real devices stands in the question before the download. The program knows it from the project, so nothing is sent before the answer. It is what the table below calls "not checked on hardware", and also loading over routing. An [agent](scripting.md#an-agent-on-the-bus) is told the same.
 - Before the first write, the mask and the serial number are checked. If the project has another number, the device is not touched: so you cannot spoil someone else's installation that has the same address.
 - Before a master reset the devices are asked who they are. If one has another mask or another serial number than in the project, the program names it and asks once more, in one question for all of them, before the first one is reset. So you can still reset a device of another building when you want just that. If a device does not tell its serial number, or the project does not have it, only the mask is compared. An [agent](scripting.md#what-is-known) resets a device only when both are those of the project.
 - An address is not given if someone already answers at it.
@@ -140,11 +140,29 @@ On 2026-12-21 a push button (07B0) got another version of its program from **Upd
 
 The steps of other manufacturers were tried on the same push button on 2026-12-21. Its program got other loading steps for the test, with the same data: all the steps in the program, a check of the device, a choice by a parameter and waiting for a property. A full download, the parameters alone and the group addresses alone went through, and comparing found no differences. Calling a function, objects of a manufacturer's own kind and parameters in properties were tried on virtual devices only.
 
+On 2026-12-26 the same line was loaded beside ETS 6.3, to see where the two differ. This took out what had made our downloads slower: see [How memory is written](#how-memory-is-written). The times are after that. The USB interface passes on long telegrams, the tunnel only those with 15 bytes.
+
+| Device | What was done | Time |
+|---|---|---|
+| Binary input, 07B0 | the program with parameters and group addresses, USB | 12 s |
+| Push button, 07B0 | the same, USB | 21 s |
+| | the same, tunnel over TCP | 41 s, ETS 38 s |
+| | the address for a device in programming mode, then all the rest | works |
+| | unload with the address | 3 s |
+| Inputs and sensors, 07B0, code 39 KB | the same without the code, for the device has this version, USB | 10 s |
+| | the same, tunnel over TCP | 50 s, ETS 47 s |
+| | a changed link; a changed parameter that changes objects, USB | 4 s; 10 s |
+| | unload, then everything with the code, USB | 1 s and 90 s |
+| | stopped in the middle of the code, and once more in the middle of the parameters. Each time **Download Partial** loaded all of it | 90 s |
+| | another address and back, by the serial number | 3 s each |
+
+All that can be read of the three devices was the same afterwards as before, byte by byte, with the code. ETS compared the last of them too, and found no difference. The programming mode was turned on from afar. On the bus that is the same as the button.
+
 With `SIXSEVEN_PRODUCTS` set to a folder with product databases, the test `DownloadSweep` plans the download of every program there. On 2026-12-21, 107 of 110 real programs could be planned, 79 before these steps were known. The others are two for KNX IoT and one that is for no device.
 
 To compare: tiny-knx-go downloads the first of them in 124 s. The gain is that the device itself confirms what was written, and it does not have to be read a second time.
 
-Not checked on hardware yet: writing the program code into a device with another version, the programming button and routing.
+Not checked on hardware yet: routing, a master reset, and what the table above says so of.
 
 ## How it is made
 

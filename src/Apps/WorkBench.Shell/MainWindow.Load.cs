@@ -222,7 +222,7 @@ public sealed partial class ProjectView
             {
                 // Many of them take some seconds, and the window goes on meanwhile.
                 if (!isOne) await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
-                try { all.Add((d.IndividualAddressString, UntriedLoading.Of(new DeviceJob(file, d.Element(), task(d), from), Bus.Info.Way?.Kind, Preferences.Current.UseSerialNumbers || _wantsSerials))); }
+                try { all.Add((d.IndividualAddressString, UntriedLoading.Of(new DeviceJob(file, d.Element(), task(d), from), Bus.Info.Way?.Kind))); }
                 // Why it cannot be loaded is told when its turn comes.
                 catch (Exception e) when (e is not OutOfMemoryException) { }
             }

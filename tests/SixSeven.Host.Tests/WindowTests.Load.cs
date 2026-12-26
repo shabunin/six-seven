@@ -91,37 +91,39 @@ public sealed partial class WindowTests
         Assert.Empty(_window.Jobs.Lines);
     });
 
-    private const string Untried = "was never tried on real devices, only on virtual ones.", UntriedCode = $"If the device has another version of its program now, the code of the program is written too, and that {Untried}",
-        UntriedButton = $"Waiting for the programming button {Untried}", Written = "1.1.2 Two channels: what the project has is written into it, and it starts again.";
+    private const string Untried = "Loading a device with KNX Data Secure was never tried on real devices, only on virtual ones.", Written = "1.1.2 Two channels: what the project has is written into it, and it starts again.";
+
+    /// <summary>The project has a key for the device, or none any more.</summary>
+    private void Secure(Device device, bool isSo) => _window.Model!.File.History.Quietly(() =>
+    {
+        var ns = _window.Model.File.Ns;
+        if (isSo) device.Xml.Add(new System.Xml.Linq.XElement(ns + "Security", new System.Xml.Linq.XAttribute("ToolKey", Convert.ToBase64String(new byte[16]))));
+        else device.Xml.Element(ns + "Security")?.Remove();
+    });
 
     /// <summary>The user is told the same as an agent.</summary>
     [Fact]
     public void What_was_never_tried_is_told_before_the_download_of_one_device() => WithBus((bus, at) =>
     {
-        bus.Devices.Add(new VirtualDevice(0x1102).Empty(0, 0xFA, 5, 6, 7, 8));
+        var two = new VirtualDevice(0x1102).Empty(0, 0xFA, 5, 6, 7, 8);
+        bus.Devices.Add(two);
+        Secure(Second, true);
         Select("1.1.2");
         lock (bus.All) bus.All.Clear();
-        Assert.Equal($"{Written}\n\n{UntriedCode}", Answer(false, () => Menu("Download", "Download Applica_tion")));
-        Assert.Equal($"{Written}\n\n{UntriedButton}", Answer(false, () => Menu("Download", "Download _Individual Address")));
-        // The usual download is a whole one with the address, for it was never loaded.
-        Assert.Equal($"{Written}\n\n{UntriedCode}\n{UntriedButton}", Answer(false, () => Click(_window.DownloadQuick)));
+        foreach (var way in new[] { "Download Applica_tion", "Download _Group Addresses", "Download _All" })
+            Assert.Equal($"{Written}\n\n{Untried}", Answer(false, () => Menu("Download", way)));
+        Assert.Equal($"{Written}\n\n{Untried}", Answer(false, () => Click(_window.DownloadQuick)));
         // All that comes from the project. Without a yes nothing is sent, and nothing begins.
         Assert.Empty(bus.Said);
         Assert.Empty(_window.Jobs.Lines);
-        Assert.Equal($"{Written}\n\n{UntriedCode}", Answer(true, () => { Menu("Download", "Download Applica_tion"); UntilOver(1); }));
-        Assert.Equal("Loaded", _window.Jobs.Lines[0].State);
 
-        // Now the project knows which program the device has.
-        Assert.Equal("", Answer(false, () => { Menu("Download", "Download Applica_tion"); UntilOver(2); }));
-        Assert.Equal("", Answer(false, () => { Menu("Download", "Download _Group Addresses"); UntilOver(3); }));
-        // With the serial number, which came with the download, nobody has to go to the device.
-        var before = Preferences.Current.UseSerialNumbers;
-        try
-        {
-            Preferences.Current.UseSerialNumbers = true;
-            Assert.Equal("", Answer(false, () => { Menu("Download", "Download _Individual Address"); UntilOver(4); }));
-        }
-        finally { Preferences.Current.UseSerialNumbers = before; }
+        // A usual device was loaded in the lab in every way, so its download begins at once, as in ETS.
+        Secure(Second, false);
+        Assert.Equal("", Answer(false, () => { Menu("Download", "Download Applica_tion"); UntilOver(1); }));
+        Assert.Equal("Loaded", _window.Jobs.Lines[0].State);
+        Assert.Equal("", Answer(false, () => { Menu("Download", "Download _Group Addresses"); UntilOver(2); }));
+        (two.IsProgramming, bus.Devices[0].IsProgramming) = (true, false);
+        Assert.Equal("", Answer(false, () => { Menu("Download", "Download _Individual Address"); UntilOver(3); }));
         Assert.DoesNotContain(_window.Jobs.Lines, l => l.IsFailed);
     });
 
@@ -132,7 +134,7 @@ public sealed partial class WindowTests
         const string twin = "Another device of the project has the same address.";
         bus.Devices.Add(new VirtualDevice(0x1102).Empty(0, 0xFA, 5, 6, 7, 8));
         Select("1.1.2");
-        Assert.Equal("", Answer(true, () => { Menu("Download", "Download Applica_tion"); UntilOver(1); }).Replace($"{Written}\n\n{UntriedCode}", "", StringComparison.Ordinal));
+        Assert.Equal("", Answer(false, () => { Menu("Download", "Download Applica_tion"); UntilOver(1); }));
         Assert.Equal("", Answer(false, () => { Menu("Download", "Download _Group Addresses"); UntilOver(2); }));
         // Such a project comes from somewhere else. Here nobody can give an address twice.
         var (own, other) = (Second, _window.Model!.Project.DefaultInstallation.AllDevices.Of<Device>().Single(d => d.IndividualAddressString == "1.1.1"));
@@ -153,14 +155,14 @@ public sealed partial class WindowTests
         bus.Devices.Add(new VirtualDevice(0x1102).Empty(0, 0xFA, 5, 6, 7, 8));
         const string both = "2 devices, 1.1.1 – 1.1.2: what the project has is written into them, and they start again.";
         var first = _window.Model!.Project.DefaultInstallation.AllDevices.Of<Device>().Single(d => d.Address == 1);
+        Secure(first, true);
+        Secure(Second, true);
         Select("1.1  ");
-        Assert.Equal($"{both}\n\n{UntriedCode}", Answer(false, () => Menu("Download", "Download Applica_tion")));
-        first.ApplicationProgramLoaded = true;
-        Select("1.1  ");
-        Assert.Equal($"{both}\n\n1.1.2: {UntriedCode}", Answer(false, () => Menu("Download", "Download Applica_tion")));
-        // As before there is one question for several, also when there is nothing to say.
-        Second.ApplicationProgramLoaded = true;
-        Select("1.1  ");
+        Assert.Equal($"{both}\n\n{Untried}", Answer(false, () => Menu("Download", "Download Applica_tion")));
+        Secure(first, false);
+        Assert.Equal($"{both}\n\n1.1.2: {Untried}", Answer(false, () => Menu("Download", "Download Applica_tion")));
+        // There is one question for several, also when there is nothing to say.
+        Secure(Second, false);
         Assert.Equal(both, Answer(false, () => Menu("Download", "Download Applica_tion")));
         Assert.Empty(_window.Jobs.Lines);
     });
@@ -170,17 +172,16 @@ public sealed partial class WindowTests
     public void A_change_of_the_project_asks_again_only_when_it_is_about_the_download() => WithBus((bus, at) =>
     {
         bus.Devices.Add(new VirtualDevice(0x1102).Empty(0, 0xFA, 5, 6, 7, 8));
-        var (first, second) = (_window.Model!.Project.DefaultInstallation.AllDevices.Of<Device>().Single(d => d.Address == 1), Second);
-        Select("1.1.2");
-        Assert.Single(Answer(_ => { first.Description = "Changed"; return true; }, () => { Menu("Download", "Download Applica_tion"); UntilOver(1); }));
-        Assert.Equal("Loaded", _window.Jobs.Lines[0].State);
+        var second = Second;
+        Select("1.1  ");
+        Assert.Single(Answer(_ => { second.Description = "Changed"; return true; }, () => { Menu("Download", "Download _Group Addresses"); UntilOver(2); }));
 
-        // Somebody gives the device another address, in the project and on the bus.
-        second.ApplicationProgramLoaded = false;
-        Select("1.1.2");
-        var asked = Answer(_ => { if (second.Address == 2) { Workbench.SetAddress(second, "1.1.3"); bus.Devices[2] = new VirtualDevice(0x1103).Empty(0, 0xFA, 5, 6, 7, 8); } return true; }, () => { Menu("Download", "Download Applica_tion"); UntilOver(2); });
-        Assert.Equal([$"{Written}\n\n{UntriedCode}", $"{Written.Replace("1.1.2", "1.1.3", StringComparison.Ordinal)}\n\n{UntriedCode}"], asked);
-        Assert.Equal(("1.1.3", "Loaded"), (_window.Jobs.Lines[1].Address, _window.Jobs.Lines[1].State));
+        // Somebody gives a device another address, in the project and on the bus.
+        Select("1.1  ");
+        var asked = Answer(_ => { if (second.Address == 2) { Workbench.SetAddress(second, "1.1.3"); bus.Devices[2] = new VirtualDevice(0x1103).Empty(0, 0xFA, 5, 6, 7, 8); } return true; }, () => { Menu("Download", "Download _Group Addresses"); UntilOver(4); });
+        const string both = "2 devices, 1.1.1 – 1.1.2: what the project has is written into them, and they start again.";
+        Assert.Equal([both, both.Replace("1.1.2", "1.1.3", StringComparison.Ordinal)], asked);
+        Assert.Equal("1.1.3", _window.Jobs.Lines[3].Address);
     });
 
     [Fact]

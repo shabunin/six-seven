@@ -39,21 +39,34 @@ public sealed class LoadingTests : IDisposable
         try { return await Load(a, device, what); } finally { a.Projects.Patience = TimeSpan.FromSeconds(30); }
     }
 
+    /// <summary>The window tells its user the same.</summary>
+    [Fact]
+    public async Task Tells_what_was_never_tried_on_real_devices()
+    {
+        await using var a = await Start();
+        var file = _house.Anna.File;
+        file.Data.Descendants(file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2")
+            .Add(new System.Xml.Linq.XElement(file.Ns + "Security", new System.Xml.Linq.XAttribute("ToolKey", Convert.ToBase64String(new byte[16]))));
+        var plan = "";
+        for (var i = 0; i < 100 && !plan.Contains("Data Secure", StringComparison.Ordinal); i++) plan = await Try(a, "1.1.2", "program");
+        Assert.Contains("\n  Warning: Loading a device with KNX Data Secure was never tried on real devices, only on virtual ones.", plan);
+        Assert.Empty(_bus.Changes);
+    }
+
     [Fact]
     public async Task Loads_what_has_changed()
     {
         await using var a = await Start();
         var plan = await Try(a, "1.1.2", "program");
         Assert.Contains("This would be done, in this order. Nothing was written yet.\n1.1.2 Two channels – program: the whole program with parameters and group addresses; answers, mask version 07B0", plan);
-        // To try is to write nothing, and to tell what was never tried.
+        // To try is to write nothing. All of a usual device was loaded in the lab, so there is nothing to warn of.
         Assert.Empty(_bus.Changes);
-        Assert.Contains("never tried on real devices", plan);
+        Assert.DoesNotContain("Warning", plan);
         var done = await Load(a, "1.1.2", "program");
-        Assert.StartsWith("1.1.2: Loaded.\nWarning: ", done);
+        Assert.StartsWith("1.1.2: Loaded.", done);
+        Assert.DoesNotContain("Warning", done);
         Assert.EndsWith("What is loaded is noted in the project, and save_project keeps that.", done);
         Assert.Equal("0205", Convert.ToHexString(_two.Loaded(4, 2)));
-        // Now the project knows which program the device has.
-        Assert.DoesNotContain("never tried", await Try(a, "1.1.2", "program"));
 
         await a.Apply("project.device('1.1.2').set('delay', 9)");
         Assert.Contains("\n  parameters, ", await Compare(a, "1.1.2"));
