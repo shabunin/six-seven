@@ -129,6 +129,23 @@ public sealed class OldDeviceTests : IDisposable
         Assert.Equal(("00", "01", "000000"), (Hex(m.AsSpan(0x10D, 1)), Hex(m.AsSpan(0x116, 1)), Hex(m.AsSpan(0x105, 3))));
     }
 
+    /// <summary>
+    /// A program need not tell how many entries its tables may hold. Then nobody knows where a table ends. What lies behind
+    /// its last entry in the same memory is loaded as it is: here the links, the objects and the parameters.
+    /// </summary>
+    [Fact]
+    public async Task What_lies_behind_a_table_of_unknown_size_is_loaded()
+    {
+        _file.Dispose();
+        _file = KnxProject.Open(Sample.Zip(body: Bcu1().Replace(" MaxEntries=\"8\"", "", StringComparison.Ordinal), masks: Masks));
+        var device = new VirtualDevice(0x1102) { Mask = 0x0012 };
+        _bus.Devices.Add(device);
+        Assert.Equal("Loaded", await Do(DeviceTask.Program));
+        var m = device.Memory;
+        Assert.Equal(("0200000002", "010101", "02CED01300D11700", "0205"), (Hex(m.AsSpan(0x116, 5)), Hex(m.AsSpan(0x12B, 3)), Hex(m.AsSpan(0x140, 8)), Hex(m.AsSpan(0x160, 2))));
+        Assert.Equal("It has what the project has", await Do(DeviceTask.Compare));
+    }
+
     [Fact]
     public async Task A_BCU_2_is_loaded_as_its_program_says()
     {

@@ -325,10 +325,16 @@ public sealed class DeviceImage
         addresses.Part.Leave(addresses.At + 1, 2);
         addresses.Part.Put(addresses.At + 3, [.. Addresses.SelectMany(a => new[] { (byte)(a >> 8), (byte)a })]);
         links.Part.Put(links.At, [(byte)Associations.Count, .. Associations.SelectMany(a => new[] { (byte)a.Address, (byte)a.Object })]);
-        // What lies behind the last entry does not matter to anyone.
-        void End(ImagePart part, int from, int most) { var to = Math.Min(part.Data.Length, most); if (to > from) part.Leave(from, to - from); }
-        End(addresses.Part, addresses.At + 3 + 2 * Addresses.Count, addresses.Most == int.MaxValue ? int.MaxValue : addresses.At + 3 + 2 * addresses.Most);
-        End(links.Part, links.At + 1 + 2 * Associations.Count, links.Most == int.MaxValue ? int.MaxValue : links.At + 1 + 2 * links.Most);
+        // What lies behind the last entry of a table does not matter to anyone, up to the end of the table. Where that is, only a
+        // program tells that says how much the table may hold. Without it the bytes behind may be anything, and they stay.
+        void End((ImagePart Part, int At, int Most) table, int head, int count)
+        {
+            if (table.Most == int.MaxValue) return;
+            var (from, to) = (table.At + head + 2 * count, Math.Min(table.Part.Data.Length, table.At + head + 2 * table.Most));
+            if (to > from) table.Part.Leave(from, to - from);
+        }
+        End(addresses, 3, Addresses.Count);
+        End(links, 1, Associations.Count);
         foreach (var (part, _, _) in new[] { addresses, links, objects }) part.HasTable = true;
         // The number, a pointer to the flags, and for each object a pointer to its value, its settings and its size. BIM M112 has pointers of two bytes, the older ones of one.
         var pointer = Model == "BimM112" ? 2 : 1;
