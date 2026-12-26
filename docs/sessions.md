@@ -112,6 +112,8 @@ You set the level when you invite the agent, and later in its menu in the panel 
 
 The same levels hold when an agent works in the panel of an app, such as that of a DALI gateway. You are asked before it opens one, see [agent-apps.md](agent-apps.md).
 
+Your own scripts, those of the library, are no part of a project, so no proposal can hold a change of one. An agent adds scripts of its own there at any level. It writes over one that is there only where it changes the project without a question, which is from **Project** on. Below that a script of yours stays as it is, and so does one that comes with the program. What is written over is kept as an [earlier version](scripting.md#global-scripts-and-project-scripts).
+
 **Full** takes away the questions, and not the checks: whether it is the right device, whether two devices have the same address, whether the program fits. Passwords and keys do not go through an agent at any level.
 
 ### Whose agent it is

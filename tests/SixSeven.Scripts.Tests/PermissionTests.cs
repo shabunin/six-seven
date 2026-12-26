@@ -212,6 +212,55 @@ public sealed class PermissionTests : IDisposable
         Assert.Contains(NoBus, await b.Fail("telegrams"));
     }
 
+    /// <summary>
+    /// The scripts of the user are no part of a project, so no proposal can hold a change of one. An agent whose changes are
+    /// proposals adds its own to them, and leaves those that are there as they are.
+    /// </summary>
+    [Fact]
+    public async Task Only_who_may_change_the_project_writes_over_a_script_of_the_user()
+    {
+        const string old = "log('of the user')", other = "log('of the agent')", rule = "You may only write over one where you may change the project without a question";
+        var folder = Directory.CreateDirectory(_house.Shop.PathOf("scripts")).FullName;
+        var lights = Path.Combine(folder, "lights.js");
+        File.WriteAllText(lights, old);
+        await using var a = await _house.Invite(AgentLevel.Minimal);
+        Assert.StartsWith("Saved as \"halls\".", await a.Do("saved_scripts", new { name = "halls", code = "log('Halls')" }));
+        // One that is there stays, whatever the agent says of the user. Its own stays too: the user may have read it since.
+        foreach (var (name, replace) in new[] { ("lights", false), ("lights", true), ("halls", true) })
+            Assert.Equal($"There is a script \"{name}\" already. {rule}, and your level is “Minimal”. Take another name, or keep it in the project as \"project:{name}\", where it is a proposal. Only Anna can give you more, in the panel Session of the program.",
+                await a.Fail("saved_scripts", new { name, code = other, replace }));
+        // One that comes with the program is known by its name, so nothing takes its place.
+        Assert.StartsWith($"There is a script \"rooms\" already. {rule}", await a.Fail("saved_scripts", new { name = "rooms", code = other }));
+        Assert.Equal((old, "log('Halls')", false), (File.ReadAllText(lights), File.ReadAllText(Path.Combine(folder, "halls.js")), File.Exists(Path.Combine(folder, "rooms.js"))));
+        // What is the same already is no change.
+        Assert.StartsWith("Saved as \"lights\".", await a.Do("saved_scripts", new { name = "lights", code = old }));
+
+        // Who changes the project without a question may do this too, when the user has agreed.
+        await _house.Give(Claude, AgentLevel.ProjectOnly);
+        await a.Hear("Your level is “Project”");
+        Assert.Contains("set replace when the user has agreed", await a.Fail("saved_scripts", new { name = "lights", code = other }));
+        await a.Do("saved_scripts", new { name = "lights", code = other, replace = true });
+        Assert.Equal(other, File.ReadAllText(lights));
+    }
+
+    /// <summary>What an agent may do is said in the session of a project. Where there is no project, nobody has said it.</summary>
+    [Fact]
+    public async Task Without_a_project_no_script_of_the_user_is_written_over()
+    {
+        const string old = "log('of the user')";
+        using var shop = new Workshop(isEmpty: true);
+        var lights = Path.Combine(Directory.CreateDirectory(shop.PathOf("scripts")).FullName, "lights.js");
+        File.WriteAllText(lights, old);
+        await using var a = await shop.Agent();
+        // The scripts are there for it all the same, and it adds its own.
+        Assert.Contains("lights", await a.Do("saved_scripts"));
+        Assert.StartsWith("Saved as \"halls\".", await a.Do("saved_scripts", new { name = "halls", code = "log('Halls')" }));
+        var said = await a.Fail("saved_scripts", new { name = "lights", code = "log('of the agent')", replace = true });
+        Assert.StartsWith("There is a script \"lights\" already. You may only write over one where you may change the project without a question. There is no project.", said);
+        Assert.EndsWith(" Or take another name.", said);
+        Assert.Equal((old, 0), (File.ReadAllText(lights), shop.Starts));
+    }
+
     // ------------------------------------------------------------ questions
 
     [Fact]

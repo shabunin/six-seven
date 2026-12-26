@@ -100,8 +100,8 @@ public sealed class ProposalTests : IDisposable
         Assert.Contains("Rooms", await a.Do("run_script", new { script = "project:rooms" }));
         await a.Do("saved_scripts", new { name = "project:halls", code = "log('Halls')" });
         await Waits("Add script “rooms”; Add script “halls”");
-        // The files of the user are no part of the project.
-        await a.Do("saved_scripts", new { name = "rooms", code = "log(2)" });
+        // The files of the user are no part of the project. A new one is kept at once, also under a name that the project has.
+        await a.Do("saved_scripts", new { name = "halls", code = "log(2)" });
         await a.Do("undo");
         await Waits("Add script “rooms”");
         await a.Do("undo");

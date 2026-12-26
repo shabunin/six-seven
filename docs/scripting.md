@@ -170,7 +170,7 @@ With `--session house` it can only go into that session. A session on [another c
 | `run_script` | Runs a script. `try` shows each change and makes none. `apply` makes them, as one step. `propose` puts them into a proposal. With numbers of lines it shows the variables there |
 | `undo` | Takes back the last step of the agent, or withdraws its proposal. Steps of others stay |
 | `save_project` | Writes the file of the project, for all in the session. The first time a copy of what was there is kept. It never writes over another file |
-| `saved_scripts` | The library, which is the same as in the editor. A name that begins with `project:` is that of a script in the project. To save one there is a change of the project, so at the level **Minimal** it is a proposal |
+| `saved_scripts` | The library, which is the same as in the editor. A name that begins with `project:` is that of a script in the project. To save one there is a change of the project, so at the level **Minimal** it is a proposal. The library itself is no part of a project: an agent adds scripts to it at any level, and writes over one that is there only from the level **Project** on |
 | `products` | Searches the catalog, and reads product files (`.knxprod`) from the folder |
 | `create_project` | Makes a project in a session of its own. It gets a file with `save_project`. The master data of KNX come from a product file, so one has to be there first |
 | `connection` | How the connection to the bus stands, which interfaces there are, connect, disconnect |
