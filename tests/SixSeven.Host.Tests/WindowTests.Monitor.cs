@@ -61,6 +61,32 @@ public sealed partial class WindowTests
         Preferences.Current.Reset(set);
     });
 
+    /// <summary>The project does not have the interface of this program. What the devices answer to it is no surprise all the same.</summary>
+    [Fact]
+    public void A_telegram_to_this_program_is_not_for_an_unknown_device() => WithBus((bus, at) =>
+    {
+        HearSome(at);
+        Select("1.1.1");
+        _window.Tree.Focus();
+        Press('I', true);
+        UntilOver(1);
+        Settle(300);
+        var answers = Telegrams.Lines.Where(l => l.To == "1.1.250").ToList();
+        Assert.NotEmpty(answers);
+        Assert.All(answers, l => Assert.Equal(("(this connection)", ""), (l.ToName, string.Join(", ", l.Marks))));
+        // This one is not in the project either, but it is another device.
+        Hear(at, Between(0x1101, 0x1163, 3, 0));
+        Assert.Equal([LineMark.UnknownDestination], Telegrams.Lines[^1].Marks);
+        // It is the same in a file, and in a window for this connection.
+        var file = Path.Combine(_folder, "asked.xml");
+        _window.Save(file, _window.Monitors[MonitorMode.Groups].ForFile(Telegrams.Lines));
+        var record = _window.ShowTelegrams(file);
+        Settle();
+        Assert.Equal(answers.Count, ((BusView)record.Content).Lines.Count(l => l.ToName == "(this connection)" && !l.Marks.Any()));
+        record.Close();
+        Assert.Contains(new Conversation(_window.Monitors[MonitorMode.Groups], answers[0]).Lines, l => l.ToName == "(this connection)" && !l.Marks.Any());
+    });
+
     private static IEnumerable<string> HeadsOf(BusView view) => view.Telegrams.Columns.Select(c => c.Header is TextBlock t ? t.Text : $"{c.Header}");
 
     /// <summary>All rows of the monitor that is seen, as the columns Service and Info tell them.</summary>

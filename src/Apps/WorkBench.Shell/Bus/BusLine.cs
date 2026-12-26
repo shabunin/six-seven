@@ -56,6 +56,9 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
     /// <summary>It is a telegram. An acknowledgement, a broken frame and a cut are none.</summary>
     public bool HasTelegram => Cut == null && !IsRawMonitor;
 
+    /// <summary>A device has sent it to this program.</summary>
+    internal bool IsForUs { get; init; }
+
     // ------------------------------------------------------------ what is answered on the line
 
     /// <summary>The acknowledgement that came right after this frame.</summary>
@@ -115,12 +118,13 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
 
     public string From => !HasTelegram ? "" : KnxAddress.Individual(Telegram.Source);
     public int FromNumber => !HasTelegram ? -1 : Telegram.Source;
-    public string FromName => !HasTelegram ? "" : names.NameOfDevice(Telegram.Source) is { Length: > 0 } name ? name : Telegram.IsOwn ? "(this connection)" : "";
+    public string FromName => !HasTelegram ? "" : DeviceName(Telegram.Source, Telegram.IsOwn);
+    private string DeviceName(ushort address, bool isUs) => names.NameOfDevice(address) is { Length: > 0 } name ? name : isUs ? "(this connection)" : "";
     public string FromDescription => !HasTelegram ? "" : names.Device(Telegram.Source)?.Description ?? "";
     public string To => !HasTelegram ? "" : Telegram.IsBroadcast ? "all" : Telegram.IsGroup ? names.Text(Telegram.Destination) : KnxAddress.Individual(Telegram.Destination);
     // First the devices, and then the group addresses.
     public int ToNumber => !HasTelegram ? -1 : (Telegram.IsGroup ? 0x10000 : 0) + Telegram.Destination;
-    public string ToName => !HasTelegram || Telegram.IsBroadcast ? "" : Telegram.IsGroup ? names.NameOfGroup(Telegram.Destination) : names.NameOfDevice(Telegram.Destination);
+    public string ToName => !HasTelegram || Telegram.IsBroadcast ? "" : Telegram.IsGroup ? names.NameOfGroup(Telegram.Destination) : DeviceName(Telegram.Destination, IsForUs);
     public string ToDescription => !HasTelegram || Telegram.IsBroadcast ? "" : (Telegram.IsGroup ? Group?.Description : names.Device(Telegram.Destination)?.Description) ?? "";
 
     private GroupAddress? Group => !HasTelegram || !Telegram.IsGroup || Telegram.IsBroadcast ? null : names.Group(Telegram.Destination);
@@ -194,9 +198,9 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
             if (Said is BusmonAck.Nack or BusmonAck.Busy or BusmonAck.NackBusy) yield return LineMark.Refused;
             if (Telegram.IsFailed || _isPassed) yield return LineMark.NotConfirmed;
             if (Telegram.IsRepeated) yield return LineMark.Repeated;
-            // Without a project nothing is known, and what this program sends itself is no surprise.
+            // Without a project nothing is known. What this program sends itself is no surprise, and neither is what it is told.
             if (names.HasProject && !Telegram.IsOwn && names.Device(Telegram.Source) == null) yield return LineMark.UnknownSource;
-            if (names.HasProject && !Telegram.IsBroadcast && (Telegram.IsGroup ? Group == null : !Telegram.IsOwn && names.Device(Telegram.Destination) == null)) yield return LineMark.UnknownDestination;
+            if (names.HasProject && !Telegram.IsBroadcast && (Telegram.IsGroup ? Group == null : !Telegram.IsOwn && !IsForUs && names.Device(Telegram.Destination) == null)) yield return LineMark.UnknownDestination;
             if (Telegram.IsSecure) yield return LineMark.Secure;
         }
     }

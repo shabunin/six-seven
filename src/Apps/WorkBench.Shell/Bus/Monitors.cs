@@ -34,6 +34,8 @@ internal class Recording(MonitorMode mode, BusNames names)
     private BusLine? _last;
     private DateTime? _first, _before;
     private long _number, _saved;
+    // The address of this program on the bus. Its own telegrams tell it, in a file too.
+    private ushort? _own;
 
     public MonitorMode Mode => mode;
     public BusNames Names => names;
@@ -70,8 +72,10 @@ internal class Recording(MonitorMode mode, BusNames names)
             if (isAnswer || last.Pass()) Tell(last);
             if (isAnswer) return;
         }
+        var t = h.Telegram;
+        if (t.IsOwn) _own = t.Source;
         Count++;
-        Put(_last = new(h, names) { Number = ++_number, First = _first ??= h.Time, Before = _before ?? h.Time });
+        Put(_last = new(h, names) { Number = ++_number, IsForUs = t is { IsOwn: false, IsGroup: false } && t.Destination == _own, First = _first ??= h.Time, Before = _before ?? h.Time });
         _before = h.Time;
     }
 
@@ -101,7 +105,7 @@ internal class Recording(MonitorMode mode, BusNames names)
     protected BusLine Take(BusLine line, long number, bool isBack)
     {
         var time = line.Heard.Time;
-        var mine = new BusLine(line.Heard, names) { Number = _number = number, Cut = line.Cut, Of = line, IsBack = isBack, First = _first ??= time, Before = _before ?? time };
+        var mine = new BusLine(line.Heard, names) { Number = _number = number, Cut = line.Cut, Of = line, IsForUs = line.IsForUs, IsBack = isBack, First = _first ??= time, Before = _before ?? time };
         if (line.Cut == null) (Count, _before) = (Count + 1, time);
         Put(mine);
         return mine;
