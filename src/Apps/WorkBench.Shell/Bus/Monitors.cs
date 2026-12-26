@@ -20,13 +20,16 @@ internal enum MonitorMode
 }
 
 /// <summary>The place in a recording where it has begun or ended, and why.</summary>
-internal sealed record Cut(bool IsStart, string Why);
+/// <param name="Connection">What the interface is called, when it has begun.</param>
+internal sealed record Cut(bool IsStart, string Why, string? Connection = null, bool IsBusMonitor = false);
 
 /// <summary>What one monitor has recorded. It is the same for all who look at it, and it goes on while nobody does.</summary>
 internal sealed class Recording(MonitorMode mode, BusNames names)
 {
     private static readonly Telegram Nothing = new() { Content = [0] };
     private readonly Queue<BusLine> _lines = new();
+    // The last telegram, for as long as nothing else has come.
+    private BusLine? _last;
     private DateTime? _first, _before;
     private long _number, _saved;
 
@@ -43,27 +46,57 @@ internal sealed class Recording(MonitorMode mode, BusNames names)
     /// <summary>False after the user has stopped it. Otherwise it runs whenever the connection lets it.</summary>
     public bool IsWanted { get; set; } = true;
 
+    /// <summary>How busy the line is. Only the Bus Monitor can tell, for only that hears everything.</summary>
+    public BusLoad Load { get; } = new();
+
     /// <summary>There is one more row. The first one has gone for it when there were too many.</summary>
     public event Action<BusLine, BusLine?>? Added;
+    /// <summary>It is known now what was answered to the last frame.</summary>
+    public event Action<BusLine>? Answered;
     /// <summary>All rows are gone.</summary>
     public event Action? Cleared;
 
     public void Add(Heard h)
     {
+        if (h.Monitor is { } frame) Load.Add(h.Time, frame);
+        if (_last is { } last)
+        {
+            // An acknowledgement stands beside the frame that it is for.
+            var isAnswer = last.Takes(h);
+            if (isAnswer || last.Pass()) { last.Renew(); Answered?.Invoke(last); }
+            if (isAnswer) return;
+        }
         Count++;
-        Put(new(h, names) { Number = ++_number, First = _first ??= h.Time, Before = _before ?? h.Time });
+        Put(_last = new(h, names) { Number = ++_number, First = _first ??= h.Time, Before = _before ?? h.Time });
         _before = h.Time;
     }
 
-    public void Begin(DateTime time, string why) { if (!IsRunning) Put(time, new(IsRunning = true, why)); }
-    public void End(DateTime time, string why) { if (IsRunning) Put(time, new(IsRunning = false, why)); }
+    public void Begin(DateTime time, string connection, string why)
+    {
+        if (IsRunning) return;
+        IsRunning = true;
+        Load.Begin(time);
+        Add(time, new(true, why, connection, mode == MonitorMode.Bus));
+    }
+    public void End(DateTime time, string why)
+    {
+        if (!IsRunning) return;
+        IsRunning = false;
+        Add(time, new(false, why));
+    }
 
-    private void Put(DateTime time, Cut cut) => Put(new(new(0, time, Nothing), names) { Number = ++_number, Cut = cut, First = _first ?? time, Before = _before ?? time });
+    /// <summary>A row that tells that the recording begins or ends there.</summary>
+    public void Add(DateTime time, Cut cut)
+    {
+        _last = null;
+        Put(new(new(0, time, Nothing), names) { Number = ++_number, Cut = cut, First = _first ?? time, Before = _before ?? time });
+    }
 
     private void Put(BusLine line)
     {
         _lines.Enqueue(line);
-        var gone = _lines.Count > BusMemory.Most ? _lines.Dequeue() : null;
+        // What is in a file is there already, however much it is.
+        var gone = mode != MonitorMode.File && _lines.Count > BusMemory.Most ? _lines.Dequeue() : null;
         if (gone is { Cut: null }) Count--;
         Added?.Invoke(line, gone);
     }
@@ -71,12 +104,49 @@ internal sealed class Recording(MonitorMode mode, BusNames names)
     public void Clear()
     {
         _lines.Clear();
-        (Count, _number, _saved, _first, _before) = (0, 0, 0, null, null);
+        (Count, _number, _saved, _first, _before, _last) = (0, 0, 0, null, null, null);
         Cleared?.Invoke();
+    }
+
+    /// <summary>These telegrams as a file has them: with their acknowledgements, and with the places where the recording has begun before them and ended after them.</summary>
+    public IReadOnlyList<RecordEntry> ForFile(IReadOnlyList<BusLine> chosen)
+    {
+        if (chosen.Count == 0) return [];
+        var (from, to, among) = (chosen.Min(l => l.Number), chosen.Max(l => l.Number), chosen.ToHashSet());
+        var first = _lines.LastOrDefault(l => l.Cut is { IsStart: true } && l.Number < from)?.Number ?? from;
+        var last = _lines.FirstOrDefault(l => l.Cut is { IsStart: false } && l.Number > to)?.Number ?? to;
+        var all = new List<RecordEntry>();
+        foreach (var l in _lines.Where(l => l.Number >= first && l.Number <= last))
+        {
+            if (l.Cut is { } c) all.Add(new(null, new(l.Heard.Time, c.IsStart, c.Connection, c.IsBusMonitor)));
+            else if (among.Contains(l)) all.AddRange(l.Answer is { } a ? [new(l.Heard), new(a)] : [new(l.Heard)]);
+        }
+        return all;
     }
 
     /// <summary>All up to this one are in a file now.</summary>
     public void HasSaved(BusLine last) => _saved = Math.Max(_saved, last.Number);
+}
+
+/// <summary>How much of its time the line was taken lately.</summary>
+internal sealed class BusLoad
+{
+    private static readonly TimeSpan Longest = TimeSpan.FromSeconds(10), Shortest = TimeSpan.FromSeconds(1);
+    private readonly Queue<(DateTime Time, int Bits)> _all = new();
+    private DateTime _since;
+
+    public void Begin(DateTime time) { _all.Clear(); _since = time; }
+    public void Add(DateTime time, BusmonFrame frame) { _all.Enqueue((time, frame.Bits)); Trim(time); }
+    private void Trim(DateTime now) { while (_all.TryPeek(out var first) && now - first.Time > Longest) _all.Dequeue(); }
+
+    /// <returns>From 0 to 1.</returns>
+    public double At(DateTime now)
+    {
+        Trim(now);
+        var time = now - _since;
+        time = time > Longest ? Longest : time < Shortest ? Shortest : time;
+        return Math.Min(1, _all.Sum(f => f.Bits) / (BusmonFrame.Speed * time.TotalSeconds));
+    }
 }
 
 /// <summary>
@@ -180,15 +250,18 @@ internal sealed class Monitors
     private void Follow(BusInfo info, DateTime time)
     {
         if (info.IsOn && !_info.IsOn) (Sent, Got, Last) = (0, 0, null);
+        var isOther = (info.IsOn, info.IsBusMonitor) != (_info.IsOn, _info.IsBusMonitor);
         _info = info;
         foreach (var r in _all) Fit(r, time);
+        // The file goes on, and tells that nothing was heard in between.
+        if (isOther && _file != null) Write(new RecordEntry(null, new(time, info.IsOn, info.Way?.Name, info.IsBusMonitor)));
     }
 
     private void Fit(Recording r, DateTime time)
     {
-        var name = _info.Way?.Name;
+        var name = _info.Way?.Name ?? "";
         if (r.IsWanted && _info.IsOn && _info.IsBusMonitor == (r.Mode == MonitorMode.Bus))
-            r.Begin(time, _info.IsBusMonitor ? $"Connected to {name}" : $"Connected to {name} as {KnxAddress.Individual(_info.Address)}");
+            r.Begin(time, name, _info.IsBusMonitor ? $"Connected to {name}" : $"Connected to {name} as {KnxAddress.Individual(_info.Address)}");
         else r.End(time, !r.IsWanted ? "By hand" : _info switch
         {
             { State: BusState.Lost } => $"The connection is lost{(_info.Error is { } e ? $": {e}" : "")}",
@@ -227,10 +300,10 @@ internal sealed class Monitors
         foreach (var r in _all) if ((r.IsRunning || !isNew) && IsFor(r, h)) r.Add(h);
         if (h is { Telegram: { IsGroupValue: true, IsOwn: false, Value: not null } t, Monitor: not { Telegram: null } }) _values[t.Destination] = h;
         if (!isNew) return;
-        if (h.Telegram.IsOwn) Sent++; else Got++;
+        if (h.Telegram.IsOwn) Sent++; else if (h.Monitor is not { Ack: not null }) Got++;
         Last = h.Time;
         Received?.Invoke(h);
-        Write(h);
+        Write(new RecordEntry(h));
     }
 
     private bool IsFor(Recording r, Heard h) => r.Mode switch
@@ -247,8 +320,8 @@ internal sealed class Monitors
     /// <summary>All that comes is written into a file.</summary>
     public bool IsWritten => _file != null;
 
-    /// <summary>Writes a telegram into the file of this connection, when the user wants one.</summary>
-    private void Write(Heard h)
+    /// <summary>Writes into the file of this connection, when the user wants one.</summary>
+    private void Write(RecordEntry e)
     {
         var folder = Preferences.Current.RecordFolder;
         if (folder.Length == 0) return;
@@ -262,20 +335,27 @@ internal sealed class Monitors
                 for (var n = 2; File.Exists(path); n++) path = Path.Combine(folder, $"{name} ({n}).xml");
                 _file = new(path);
                 Log.Write("Bus", "INFO", $"Telegrams are written into {path}.");
+                _file.Add(new(null, new(e.Heard?.Time ?? DateTime.Now, true, _info.Way?.Name, _info.IsBusMonitor)));
             }
-            _file.Add(h);
+            _file.Add(e);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException)
         {
             // It would fail with the next one too.
-            EndFile();
+            LeaveFile();
             Preferences.Current.RecordFolder = "";
-            Log.Write("Bus", "ERROR", $"Telegrams cannot be written into {folder} any more: {e.Message}");
+            Log.Write("Bus", "ERROR", $"Telegrams cannot be written into {folder} any more: {x.Message}");
         }
     }
 
     /// <summary>Lets go of the file when the user does not want one any more.</summary>
     public void CheckFile() { if (Preferences.Current.RecordFolder.Length == 0) EndFile(); }
 
-    private void EndFile() { _file?.Dispose(); _file = null; }
+    private void EndFile()
+    {
+        try { if (_info.IsOn) _file?.Add(new(null, new(DateTime.Now, false))); }
+        catch (IOException) { }
+        LeaveFile();
+    }
+    private void LeaveFile() { _file?.Dispose(); _file = null; }
 }

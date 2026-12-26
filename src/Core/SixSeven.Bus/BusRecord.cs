@@ -4,21 +4,43 @@ using System.Xml.Linq;
 
 namespace SixSeven.Bus;
 
+/// <summary>The place in a file with telegrams where a recording has begun or ended.</summary>
+/// <param name="Connection">What the interface is called through which it was made.</param>
+public sealed record RecordCut(DateTime Time, bool IsStart, string? Connection = null, bool IsBusMonitor = false);
+
+/// <summary>What a file with telegrams has one after the other: a telegram, or the place where a recording has begun or ended.</summary>
+public sealed record RecordEntry(Heard? Heard, RecordCut? Cut = null);
+
 /// <summary>Recorded telegrams in a file, in the form in which the monitor of ETS writes and reads them.</summary>
 public static class BusRecord
 {
     private static readonly XNamespace Ns = "http://knx.org/xml/telegrams/01";
 
-    public static void Save(string path, IEnumerable<Heard> all)
+    public static void Save(string path, IEnumerable<Heard> all) => Save(path, all.Select(h => new RecordEntry(h)));
+    public static void Save(string path, IEnumerable<RecordEntry> all)
     {
-        new XDocument(new XDeclaration("1.0", "utf-8", null), new XElement(Ns + "CommunicationLog", all.Select(Of))).Save(path);
+        string? connection = null;
+        new XDocument(new XDeclaration("1.0", "utf-8", null), new XElement(Ns + "CommunicationLog", all.Select(e => Of(e, ref connection)))).Save(path);
     }
 
-    private static XElement Of(Heard h) => new(Ns + "Telegram",
-        new XAttribute("Timestamp", h.Time.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture)),
-        new XAttribute("Service", h.Monitor != null ? "L_Busmon.ind" : h.Telegram.IsOwn ? "L_Data.con" : "L_Data.ind"),
-        new XAttribute("FrameFormat", "CommonEmi"),
-        new XAttribute("RawData", RawOf(h)));
+    /// <param name="connection">The interface that the telegrams come from. It is known from the last start of a recording.</param>
+    private static XElement Of(RecordEntry e, ref string? connection)
+    {
+        if (e.Cut is { IsStart: true } c)
+        {
+            connection = c.Connection;
+            return new(Ns + "RecordStart", Time(c.Time), Name(connection), new XAttribute("Mode", c.IsBusMonitor ? "Busmonitor" : "LinkLayer"));
+        }
+        if (e.Cut is { } end) return new(Ns + "RecordStop", Time(end.Time));
+        var h = e.Heard!;
+        return new(Ns + "Telegram", Time(h.Time), Name(connection),
+            new XAttribute("Service", h.Monitor != null ? "L_Busmon.ind" : h.Telegram.IsOwn ? "L_Data.con" : "L_Data.ind"),
+            new XAttribute("FrameFormat", "CommonEmi"),
+            new XAttribute("RawData", RawOf(h)));
+    }
+
+    private static XAttribute Time(DateTime time) => new("Timestamp", time.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture));
+    private static XAttribute? Name(string? connection) => connection == null ? null : new("ConnectionName", connection);
 
     /// <summary>The whole frame as it is in a file.</summary>
     public static string RawOf(Heard h) => Convert.ToHexString(h.Monitor != null ? h.Monitor.ToCemi() : h.Telegram.ToFrame(h.Telegram.IsOwn ? Telegram.Confirmation : Telegram.Indication));
@@ -28,6 +50,7 @@ public static class BusRecord
     {
         private static readonly byte[] End = "</CommunicationLog>\r\n"u8.ToArray();
         private readonly FileStream _file;
+        private string? _connection;
 
         public Running(string path)
         {
@@ -40,10 +63,10 @@ public static class BusRecord
 
         public string Path { get; }
 
-        public void Add(Heard h)
+        public void Add(RecordEntry e)
         {
             _file.Seek(-End.Length, SeekOrigin.End);
-            _file.Write(System.Text.Encoding.UTF8.GetBytes($"  {Of(h).ToString(SaveOptions.DisableFormatting)}\r\n"));
+            _file.Write(System.Text.Encoding.UTF8.GetBytes($"  {Of(e, ref _connection).ToString(SaveOptions.DisableFormatting)}\r\n"));
             _file.Write(End);
             _file.Flush();
         }
@@ -51,8 +74,11 @@ public static class BusRecord
         public void Dispose() => _file.Dispose();
     }
 
-    /// <summary>What is in a file; that of other forms of frames is left out.</summary>
-    public static IReadOnlyList<Heard> Load(string path)
+    /// <summary>The telegrams of a file.</summary>
+    public static IReadOnlyList<Heard> Load(string path) => [.. Read(path).Select(e => e.Heard).OfType<Heard>()];
+
+    /// <summary>What is in a file, in its order. Frames in another form are left out.</summary>
+    public static IReadOnlyList<RecordEntry> Read(string path)
     {
         XElement log;
         try
@@ -63,19 +89,22 @@ public static class BusRecord
         }
         catch (XmlException e) { throw new InvalidDataException($"{Path.GetFileName(path)} has no telegrams: {e.Message}", e); }
         if (log.Name.LocalName != "CommunicationLog") throw new InvalidDataException($"{Path.GetFileName(path)} has no telegrams.");
-        var all = new List<Heard>();
-        foreach (var t in log.Elements(log.Name.Namespace + "Telegram"))
+        var all = new List<RecordEntry>();
+        var count = 0;
+        foreach (var t in log.Elements().Where(t => t.Name.Namespace == log.Name.Namespace))
         {
-            byte[] frame;
-            try { frame = Convert.FromHexString((string?)t.Attribute("RawData") ?? ""); } catch (FormatException) { continue; }
             var time = DateTime.TryParse((string?)t.Attribute("Timestamp"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsed) ? parsed.ToLocalTime() : default;
-            if (frame is [BusmonFrame.Code, ..] && BusmonFrame.TryRead(frame, out var bm))
+            switch (t.Name.LocalName)
             {
-                all.Add(Heard.FromMonitor(all.Count + 1, time, bm));
-                continue;
+                case "RecordStart": all.Add(new(null, new(time, true, (string?)t.Attribute("ConnectionName"), (string?)t.Attribute("Mode") == "Busmonitor"))); break;
+                case "RecordStop": all.Add(new(null, new(time, false))); break;
+                case "Telegram":
+                    byte[] frame;
+                    try { frame = Convert.FromHexString((string?)t.Attribute("RawData") ?? ""); } catch (FormatException) { break; }
+                    if (BusmonFrame.TryRead(frame, out var bm)) all.Add(new(Heard.FromMonitor(++count, time, bm)));
+                    else if (Telegram.TryRead(frame, out var telegram)) all.Add(new(new(++count, time, telegram)));
+                    break;
             }
-            if (!Telegram.TryRead(frame, out var telegram)) continue;
-            all.Add(new(all.Count + 1, time, telegram));
         }
         return all;
     }

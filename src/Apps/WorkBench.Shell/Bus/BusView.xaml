@@ -11,7 +11,7 @@
         <e:ToolButton x:Name="StopButton" Icon="{x:Static e:Icons.Stop}" Content="Stop" Click="Stop" ToolTip="Record nothing until it is started again. What is in the list stays there." />
         <e:ToolButton x:Name="ClearButton" Icon="{x:Static e:Icons.Delete}" Content="Clear" Click="Clear" />
         <e:ToolButton x:Name="OpenButton" Icon="{x:Static e:Icons.Open}" Content="Open…" Click="Open" ToolTip="Show telegrams of a file" />
-        <e:ToolButton x:Name="SaveButton" Icon="{x:Static e:Icons.Save}" Content="Save…" Click="Save" ToolTip="Write the telegrams that are shown into a file" />
+        <e:ToolButton x:Name="SaveButton" Icon="{x:Static e:Icons.Save}" Content="Save…" Click="Save" ToolTip="Write the telegrams that are shown, or those that are chosen, into a file" />
         <e:ToolButton x:Name="PrintButton" Icon="{x:Static e:Icons.Print}" Content="Print…" Click="Print" />
         <e:ToolButton x:Name="StatisticsButton" Icon="{x:Static e:Icons.Chart}" Content="Statistics…" Click="CountUp" ToolTip="Who sends most, how often values come, and what is never heard" />
         <e:ToolButton x:Name="ReplayButton" Icon="{x:Static e:Icons.Replay}" Content="Replay…" Click="Replay" ToolTip="Send the telegrams to group addresses again, with the same time between them" />
@@ -66,6 +66,7 @@
         <CheckBox x:Name="ListenBox" DockPanel.Dock="Left" Content="L_isten only" Click="ListenOnly" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip="Show telegrams, but send nothing: no values, no questions to devices, no downloads. It stays on until it is turned off." />
         <CheckBox x:Name="Follow" DockPanel.Dock="Right" Content="_Follow" IsChecked="True" Click="ToggleFollow" VerticalAlignment="Center" Margin="12,0,2,0" ToolTip="The last telegram stays in sight" />
         <TextBlock x:Name="Count" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center" />
+        <TextBlock x:Name="Load" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center" ToolTip="How much of its time the line was taken in the last 10 seconds. Above 50 % telegrams have to wait for each other." />
         <TextBlock x:Name="State" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
       </DockPanel>
     </e:Band>

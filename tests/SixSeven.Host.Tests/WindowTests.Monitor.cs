@@ -29,7 +29,7 @@ public sealed partial class WindowTests
         HearSome(at);
         var lines = Telegrams.Lines;
         Assert.Equal(["#", "Time", "Service", "Flags", "Prio", "Source", "Source Name", "Destination", "Destination Name", "Function", "Building Part", "Hops", "Type", "Data Type", "Info"],
-            Telegrams.Telegrams.Columns.Select(c => c.Header is TextBlock t ? t.Text : $"{c.Header}"));
+            HeadsOf(Telegrams));
         Assert.Equal(("from bus", "1.1.2", "0/0/1", "$01 | On"), (lines[0].Direction, lines[0].From, lines[0].To, lines[0].Info));
         Assert.StartsWith("1.001", lines[0].DataType);
         Assert.Empty(lines[0].Marks);
@@ -60,6 +60,8 @@ public sealed partial class WindowTests
         Preferences.Current.Reset(set);
     });
 
+    private static IEnumerable<string> HeadsOf(BusView view) => view.Telegrams.Columns.Select(c => c.Header is TextBlock t ? t.Text : $"{c.Header}");
+
     /// <summary>All rows of the monitor that is seen, as the columns Service and Info tell them.</summary>
     private string[] Rows => [.. Telegrams.Telegrams.Items.Cast<BusLine>().Select(l => $"{l.Direction} {l.Info}".TrimEnd())];
 
@@ -78,6 +80,12 @@ public sealed partial class WindowTests
     }
     /// <summary>What the devices answer to it.</summary>
     private static readonly byte[] Acknowledged = [0x2B, 7, 3, 1, 1, 4, 2, 0x10, 0x25, 0xCC];
+
+    /// <summary>The interface passes on these frames, and counts them from 0 to 7.</summary>
+    private static void TellFrames(VirtualInterface at, params byte[][] all)
+    {
+        foreach (var (n, frame) in all.Index()) at.Tell([.. frame[..4], (byte)(n & 7), .. frame[5..]]).Wait();
+    }
 
     [Fact]
     public void A_monitor_that_is_stopped_records_nothing() => WithBus((bus, at) =>
@@ -153,9 +161,8 @@ public sealed partial class WindowTests
         Click("Start");
         Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
         Assert.Equal("80 Bus monitor", $"{at.Layer:X2} {_window.BusQuick.Content}");
-        at.Tell(OnTheLine(0x1102, 1, 1)).Wait();
-        at.Tell(Acknowledged).Wait();
-        Until(() => Telegrams.Lines.Count == 2);
+        TellFrames(at, OnTheLine(0x1102, 1, 1), Acknowledged);
+        Until(() => Telegrams.Lines is [{ Ack: "Ack" }]);
         Assert.Equal("Start Connected to Lab", Rows[0]);
         Assert.Equal(("1.1.2", "0/0/1", "$01 | On"), (Telegrams.Lines[0].From, Telegrams.Lines[0].To, Telegrams.Lines[0].Info));
         CaptureDemo(_frame, "monitor-frames");
@@ -178,8 +185,89 @@ public sealed partial class WindowTests
         at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
         Until(() => Telegrams.Lines.Count == 4);
         GoToPage("Bus Monitor");
-        Assert.Equal(2, Telegrams.Lines.Count);
+        Assert.Single(Telegrams.Lines);
     });
+
+    /// <summary>One row for each telegram, and in it what the devices have answered, as in ETS.</summary>
+    [Fact]
+    public void An_acknowledgement_stands_beside_its_telegram() => WithBus((bus, at) =>
+    {
+        _window.ShowDiagnostics(DiagnosticsView.BusMonitor);
+        Settle();
+        Click("Start");
+        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
+        // The last answer is for a frame that the interface has missed: it has left out a number.
+        TellFrames(at, OnTheLine(0x1102, 1, 1), Acknowledged, OnTheLine(0x1102, 1, 0), [.. Acknowledged[..^1], 0x0C], OnTheLine(0x1102, 2, 1), OnTheLine(0x1101, 1, 1));
+        at.Tell([.. Acknowledged[..4], 7, .. Acknowledged[5..]]).Wait();
+        Until(() => Telegrams.Lines.Count == 5);
+        Assert.Contains("Ack", HeadsOf(Telegrams));
+        Assert.Equal(["Write Ack ", "Write Nack ", "Write none N", "Write none N", "Ack  "], Telegrams.Lines.Select(l => $"{l.What} {l.Ack} {l.Flags}"));
+        Assert.Equal([[], [LineMark.Refused], [LineMark.NotConfirmed], [LineMark.NotConfirmed], []], Telegrams.Lines.Select(l => l.Marks.ToArray()));
+        Assert.Matches("^Bus load [0-9]+ %$", Telegrams.Load.Text);
+        Assert.Equal(3, new BusStatistics(Telegrams.Lines, Telegrams.Names).Bad);
+        Telegrams.Telegrams.SelectedItem = Telegrams.Lines[1];
+        Settle();
+        var details = _window.Properties.Items.OfType<TextLine>().ToDictionary(l => l.Label, l => l.Value);
+        Assert.Equal(("Nack", "2"), (details["Acknowledged"], details["Frame number"]));
+        CaptureDemo(_frame, "monitor-frames");
+
+        // A search finds them by it, also when it was typed before they came.
+        Telegrams.Filter.Text = "nack";
+        TellFrames(at, OnTheLine(0x1102, 1, 0), [.. Acknowledged[..^1], 0x0C]);
+        Until(() => Telegrams.Lines.Count == 2);
+        Telegrams.Filter.Text = "";
+
+        // A file has the frames one by one as they were on the line, and is shown in the same way.
+        var file = Path.Combine(_folder, "frames.xml");
+        Portable.Windows.HiddenHost.Picker = _ => [file];
+        try { Click("Save…"); } finally { Portable.Windows.HiddenHost.Picker = null; }
+        Assert.Equal(["RecordStart", .. Enumerable.Repeat("Telegram", 9)], System.Xml.Linq.XDocument.Load(file).Root!.Elements().Select(e => e.Name.LocalName));
+        var record = _window.ShowTelegrams(file);
+        Settle();
+        var view = (BusView)record.Content;
+        Assert.Contains("Ack", HeadsOf(view));
+        Assert.Equal(["Connected to Lab", .. Telegrams.Lines.Select(l => $"{l.To} {l.Ack}")], view.Telegrams.Items.Cast<BusLine>().Select(l => l.Cut?.Why ?? $"{l.To} {l.Ack}"));
+        record.Close();
+        // What is saved needs no question any more.
+        Click("Clear");
+        Assert.Empty(Rows);
+    });
+
+    [Fact]
+    public void Only_the_chosen_telegrams_are_saved_when_that_is_wanted() => WithBus((bus, at) =>
+    {
+        HearSome(at);
+        Click("Stop");
+        var file = Path.Combine(_folder, "some.xml");
+        string[] Saved(int answer)
+        {
+            File.Delete(file);
+            Portable.Windows.HiddenHost.Answer = text => { Assert.Contains("only the 2 telegrams", text); return answer; };
+            Portable.Windows.HiddenHost.Picker = _ => [file];
+            try { Click("Save…"); } finally { (Portable.Windows.HiddenHost.Answer, Portable.Windows.HiddenHost.Picker) = (null, null); }
+            return File.Exists(file) ? [.. BusRecord.Read(file).Select(e => e.Cut is { } c ? c.IsStart ? $"Start {c.Connection}" : "Stop" : KnxAddress.Individual(e.Heard!.Telegram.Source))] : [];
+        }
+        foreach (var l in Telegrams.Lines.Take(2)) Telegrams.Telegrams.SelectedItems.Add(l);
+        Assert.Equal(["Start Lab", "1.1.2", "1.1.9", "Stop"], Saved(6));
+        Assert.Equal(3, Telegrams.Lines.Count(l => l.Cut == null));
+        Assert.Empty(Saved(2));
+        Assert.Equal(["Start Lab", "1.1.2", "1.1.9", "1.1.2", "Stop"], Saved(7));
+    });
+
+    /// <summary>A line can carry about 50 of the shortest telegrams in a second, and then it is full.</summary>
+    [Fact]
+    public void The_load_of_the_line_is_that_of_the_last_seconds()
+    {
+        static BusmonFrame Of(byte[] cemi) => BusmonFrame.TryRead(cemi, out var f) ? f : throw new InvalidOperationException();
+        var (load, time) = (new BusLoad(), new DateTime(2026, 1, 2, 3, 4, 5));
+        load.Begin(time);
+        Assert.Equal(0, load.At(time));
+        for (var i = 0; i < 20; i++) { load.Add(time.AddMilliseconds(100 * i), Of(OnTheLine(0x1102, 1, 1))); load.Add(time.AddMilliseconds(100 * i + 20), Of(Acknowledged)); }
+        // 20 telegrams of 20 ms each.
+        Assert.Equal(20, Math.Round(100 * load.At(time.AddSeconds(2))));
+        Assert.Equal(4, Math.Round(100 * load.At(time.AddSeconds(10))));
+        Assert.Equal(0, load.At(time.AddSeconds(20)));
+    }
 
     [Fact]
     public void The_bus_monitor_does_not_cut_off_who_needs_the_interface() => WithBus((bus, at) =>

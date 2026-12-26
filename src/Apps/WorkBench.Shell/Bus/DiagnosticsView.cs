@@ -17,8 +17,8 @@ public sealed class DiagnosticsView : DockPanel
 
     private readonly Dictionary<MonitorMode, BusView> _monitors = [];
     private Monitors? _recorded;
-    // The monitor that was seen last.
-    private MonitorMode _last;
+    /// <summary>The monitor that was seen last.</summary>
+    internal MonitorMode LastSeen { get; private set; }
     private readonly Dictionary<string, ToolButton> _entries = [];
     private readonly Dictionary<string, FrameworkElement> _pages = [];
     private readonly Border _place = new();
@@ -88,7 +88,7 @@ public sealed class DiagnosticsView : DockPanel
     }
 
     /// <summary>The page of the monitor that is seen, or was seen last.</summary>
-    internal BusView Monitor => MonitorFor(_last);
+    internal BusView Monitor => MonitorFor(LastSeen);
     /// <summary>The page of a monitor is seen.</summary>
     internal bool IsMonitor => ModeOf(Page) != null;
 
@@ -132,7 +132,7 @@ public sealed class DiagnosticsView : DockPanel
     internal void Show(string page)
     {
         FrameworkElement? content;
-        if (ModeOf(page) is { } mode) content = MonitorFor(_last = mode);
+        if (ModeOf(page) is { } mode) content = MonitorFor(LastSeen = mode);
         else if (!_pages.TryGetValue(page, out content))
         {
             content = Make(page);

@@ -298,7 +298,15 @@ public sealed record BusmonFrame(
     public bool HasParityError => (Status & 0x20) != 0;
     public bool HasLost => (Status & 0x08) != 0;
     public int SequenceNumber => Status & 0x07;
-    public bool HasError => HasFrameError || HasBitError || HasParityError || HasLost || (!IsChecksumValid && Ack == null) || Ack is BusmonAck.Nack or BusmonAck.NackBusy;
+    public bool HasError => HasFrameError || HasBitError || HasParityError || HasLost || (!IsChecksumValid && Ack == null);
+
+    /// <summary>
+    /// How long the line is taken for it, in bits. A byte takes 13 with the pause after it. Before a frame the line has to be quiet for
+    /// 50, and before an acknowledgement for 13.
+    /// </summary>
+    public int Bits => Raw.Length * 13 + (Raw.Length > 1 ? 50 : 13);
+    /// <summary>How many bits a TP line carries in a second.</summary>
+    public const int Speed = 9600;
 
     /// <summary>Encodes this frame back into a cEMI L_Busmon.ind (0x2B) byte array (e.g. for ETS XML logs).</summary>
     public byte[] ToCemi()

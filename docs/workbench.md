@@ -665,17 +665,18 @@ The three monitors are separate, and each has a list of its own. A small triangl
 - The **Bus Monitor** records when you start it. **Start** connects again in the bus monitor mode of the interface. Nothing can be sent or read in that time, and the Group Monitor stands still. **Stop** gives the interface back. While something works with the interface, such as a download, the Bus Monitor does not start. Some interfaces have no bus monitor, and routers never have one.
 - Without a connection **Start** connects through the interface that was used last. The button at the bottom has the same list of interfaces as the button for the bus in the header.
 - Rows in grey tell when a recording has begun and ended, and why.
+- In the Bus Monitor the column **Ack** has what the devices have answered on the line: Ack, Nack, Busy, or none. A frame that nobody has acknowledged gets a colour. **Bus load** at the bottom is the part of the last 10 seconds in which the line was taken.
 - The column **Info** has the value of a telegram to a group address. With a telegram to a device it is what it is about: the property or the place in the memory, and the data. Keys are not shown.
 - All windows of a project show the same recordings. They go on when you close the panel. In a [session](sessions.md) everyone has recordings of their own, but the interface is the same for all: when one of them starts the Bus Monitor, it is there for the others too.
 
 The pages of the monitors have these tools:
 
 - The search box keeps the telegrams that have all of its words. A right click on the head of the table chooses the columns.
-- **Save…** and **Open…** write and read files with telegrams. An opened file gets a page of its own, and the bus goes on beside it.
+- **Save…** and **Open…** write and read files with telegrams, in the form of ETS. When several telegrams are chosen, it asks whether to save only these. The file also has the places where the recording began and ended. An opened file gets a page of its own, and the bus goes on beside it.
 - **Print…** prints the chosen telegrams, or all that are shown.
 - **Statistics…** counts what is shown: who sends most, how often each address comes, which telegrams were repeated, and what the project has but nobody has heard of.
 - **Replay…** sends the group telegrams again with the same time between them. It asks first.
-- **Options…** sets the time, the colours of telegrams (errors, repeated, not confirmed, unknown source or destination, secure) and a folder. When a folder is set, all that is heard is written into a file there while it comes.
+- **Options…** sets the time, the colours of telegrams (errors, refused, not confirmed, repeated, unknown source or destination, secure) and a folder. When a folder is set, all that is heard is written into a file there while it comes.
 
 The **Last Value** column and **Group Values** show the latest observed group value. Choose **Watch live** in Group Editor to add an address to the watchlist. Watching adds no polling traffic. Changing the connection clears observations. A command on a group does not prove that the output changed.
 

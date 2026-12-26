@@ -212,7 +212,7 @@ public sealed partial class ProjectView
             null,
             new("_Monitor", () => true, () => ShowBus(this, new()), "Ctrl+B") { Panel = "Diagnostics" },
             new("Load _keyring…", () => true, LoadKeyringFile),
-            new("_Save telegrams…", _ => SaveTelegrams(Bus.Last)) { Lacks = _ => Bus.Last.Count > 0 ? null : "There are none yet" },
+            new("_Save telegrams…", _ => Diagnosis.Monitor.Save()) { Lacks = _ => Monitors[Diagnosis.LastSeen].Count > 0 ? null : "There are none yet" },
             new("_Open telegrams…", () => true, OpenTelegrams),
             null,
             _readValue,
@@ -396,7 +396,7 @@ public sealed partial class ProjectView
 
     // ------------------------------------------------------------ telegrams in files
 
-    private bool SaveTelegrams(IReadOnlyList<Heard> all)
+    private bool SaveTelegrams(IReadOnlyList<RecordEntry> all)
     {
         var ask = new SaveFileDialog { Filter = "Telegrams (*.xml)|*.xml|Table (*.csv)|*.csv", FileName = $"telegrams {DateTime.Now:yyyy-MM-dd HH-mm}.xml" };
         if (ask.ShowDialog(Frame) != true) return false;
@@ -406,11 +406,16 @@ public sealed partial class ProjectView
     }
 
     /// <summary>As ETS can read them, or as a table with the names and the values of the project.</summary>
-    internal void Save(string path, IReadOnlyList<Heard> all)
+    internal void Save(string path, IReadOnlyList<RecordEntry> all)
     {
         if (!path.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)) { BusRecord.Save(path, all); return; }
         static string Cell(string c) => c.AsSpan().IndexOfAny(";\"\r\n") >= 0 ? $"\"{c.Replace("\"", "\"\"", StringComparison.Ordinal)}\"" : c;
-        File.WriteAllLines(path, all.Select(h => new BusLine(h, Names)).Select(l => string.Join(';', l.Cells.Skip(1).Prepend($"{l.Heard.Time:yyyy-MM-dd HH:mm:ss.fff}").Select(Cell))).Prepend("Time;From;Device;To;Name;What;Value;Bytes;By"), new System.Text.UTF8Encoding(true));
+        // An acknowledgement stands beside its frame here too.
+        var record = new Recording(MonitorMode.File, Names);
+        foreach (var h in all.Select(e => e.Heard).OfType<Heard>()) record.Add(h);
+        var hasAnswers = record.Lines.Any(l => l.Heard.Monitor != null);
+        File.WriteAllLines(path, record.Lines.Select(l => string.Join(';', (string[])[$"{l.Heard.Time:yyyy-MM-dd HH:mm:ss.fff}", .. l.Cells.Skip(1).Select(Cell), .. hasAnswers ? [l.Ack] : Array.Empty<string>()]))
+            .Prepend($"Time;From;Device;To;Name;What;Value;Bytes;By{(hasAnswers ? ";Ack" : "")}"), new System.Text.UTF8Encoding(true));
     }
 
     private void OpenTelegrams()
@@ -422,7 +427,7 @@ public sealed partial class ProjectView
     internal Window ShowTelegrams(string path)
     {
         var view = RecordView();
-        view.ShowRecord(BusRecord.Load(path), _model);
+        view.ShowRecord(BusRecord.Read(path), _model);
         var window = new Window { Title = Path.GetFileName(path), Owner = Frame, Width = Looks.Grow(1080), Height = Looks.Grow(600), WindowStartupLocation = WindowStartupLocation.CenterOwner };
         Dress(window);
         window.Content = view;
