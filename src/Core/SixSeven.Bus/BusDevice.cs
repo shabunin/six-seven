@@ -686,8 +686,10 @@ public sealed class BusDevice : IAsyncDisposable
         lock (_gate) _isOpen = false;
     }
 
-    /// <summary>What takes all out of a device, its address too: "Factory Reset" (KNX Management Procedures, table 4). 1 is only a restart that is confirmed.</summary>
+    /// <summary>What takes all out of a device, its address too: "Factory Reset" (KNX Management Procedures, table 4).</summary>
     public const byte FactoryReset = 2;
+    /// <summary>Takes nothing out of it: it is only a restart that the device confirms.</summary>
+    public const byte ConfirmedRestart = 1;
 
     /// <summary>Puts it back to what it was when it was made, or a part of that.</summary>
     /// <returns>How long it will take at most.</returns>

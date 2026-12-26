@@ -315,7 +315,11 @@ public sealed class DownloadPlan
                 Machine(LoadEvent.Additional, Room(Number(e, "Size"), Byte("Mode"), Byte("Fill")));
                 if (type == Router && _isCleared) Step(new ClearFilterStep { IsAgain = true });
                 break;
-            case "LdCtrlMasterReset": Step(new ResetStep(Byte("EraseCode"), Byte("ChannelNumber"))); break;
+            case "LdCtrlMasterReset":
+                Step(new ResetStep(Byte("EraseCode"), Byte("ChannelNumber")));
+                // It may have lost its program with that, whatever it had before.
+                _isReset |= Byte("EraseCode") != BusDevice.ConfirmedRestart;
+                break;
             case "LdCtrlClearLCFilterTable" when Is(e, "UseFunctionProp"):
                 Step(new ClearFilterStep());
                 _isCleared = true;
@@ -353,7 +357,7 @@ public sealed class DownloadPlan
             case "LdCtrlWriteMem" when IsCoupler(Image.Mask): WriteImage(e); break;
             case "LdCtrlWriteRelMem" when index <= 3: Step(new MemoryStep((byte)index, Number(e, "Offset"), Image.Table((int)index), Is(e, "Verify"), Tables[index])); break;
             case "LdCtrlWriteRelMem":
-                foreach (var r in Ranges(PartOf(index), Number(e, "Offset"), Number(e, "Size"), Kind == DownloadKind.Full, _fill)) Step(new MemoryStep((byte)index, r.Address, r.Data, Is(e, "Verify"), r.IsProgram ? "the program" : "the parameters") { IsProgram = r.IsProgram && _fill == null });
+                foreach (var r in Ranges(PartOf(index), Number(e, "Offset"), Number(e, "Size"), Kind == DownloadKind.Full, _fill)) Step(new MemoryStep((byte)index, r.Address, r.Data, Is(e, "Verify"), r.IsProgram ? "the program" : "the parameters") { IsProgram = r.IsProgram && _fill == null && !_isReset });
                 break;
             // The version of the program has only a place in the master data.
             case "LdCtrlWriteProp" when Number(e, "PropId") == 13 && type == null && index is 4 or 5 && Uses(index): Step(new PropertyStep((byte)index, 13, start, Image.Version, Is(e, "Verify"))); break;
@@ -426,6 +430,8 @@ public sealed class DownloadPlan
 
     /// <summary>What the device has put everywhere before something is written.</summary>
     private byte? _fill;
+    /// <summary>The device was put back to an earlier state before that.</summary>
+    private bool _isReset;
 
     private void CompareMemory(XElement e, string? message)
     {

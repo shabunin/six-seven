@@ -18,12 +18,14 @@ public sealed partial class LoadStepTests
     {
         private readonly VirtualBus _bus = new();
 
-        public Bench(string steps, bool isOwn = false, string parameters = "", string types = "")
+        /// <param name="code">What the manufacturer has in the memory of the program, where no parameter says something else.</param>
+        public Bench(string steps, bool isOwn = false, string parameters = "", string types = "", byte[]? code = null)
         {
             var body = Procedures().Replace(Sample.Program, $"<LoadProcedures>{steps}</LoadProcedures>")
                 .Replace("</LoadProcedures>", $"</LoadProcedures><Messages><Message Id=\"{Id}_M-1\" Text=\"Wrong device\" /><Message Id=\"{Id}_M-2\" Text=\"Too old\" /></Messages>", StringComparison.Ordinal)
                 .Replace("</Parameters>", parameters + "</Parameters>", StringComparison.Ordinal).Replace("</ParameterTypes>", types + "</ParameterTypes>", StringComparison.Ordinal);
             if (isOwn) body = body.Replace("MergedProcedure", "ProductProcedure", StringComparison.Ordinal);
+            if (code != null) body = body.Replace("Size=\"8\" LoadStateMachine=\"4\" />", $"Size=\"8\" LoadStateMachine=\"4\"><Data>{Convert.ToBase64String(code)}</Data></RelativeSegment>", StringComparison.Ordinal);
             File = KnxProject.Open(Sample.Zip(body: body));
             Device = new VirtualDevice(0x1102).Empty(0, 0xFA, 1, 2, 3, 4);
             // Its objects: itself, the four that are loaded, one more, and one of the manufacturer's own.
@@ -94,6 +96,26 @@ public sealed partial class LoadStepTests
         // It tells again too what it has in its memory, so nothing had to be read.
         Assert.DoesNotContain(b.Said, t => t.Service == Service.MemoryRead);
         Assert.Equal("It has what the project has", await b.Do(DeviceTask.Compare));
+    }
+
+    /// <summary>With a reset the device may lose its program. The version that it had before does not tell that it is still there.</summary>
+    [Fact]
+    public async Task The_program_itself_is_written_after_a_reset()
+    {
+        const string Kept = "<LdCtrlRelSegment LsmIdx=\"4\" Size=\"8\" Mode=\"0\" Fill=\"0\" />";
+        async Task<string> Again(string between)
+        {
+            using var b = new Bench($"""<LoadProcedure MergeId="2">{Kept}{between}</LoadProcedure>{Write}""", code: [9, 9, 9, 9, 9, 9, 9, 9]);
+            Assert.Equal("Loaded", await b.Do(DeviceTask.Program));
+            Assert.Equal("0205090909090909", Convert.ToHexString(b.Device.Loaded(4, 8)));
+            b.Device.Loaded(4, 8).Clear();
+            Assert.Equal("Loaded", await b.Do(DeviceTask.Program));
+            return Convert.ToHexString(b.Device.Loaded(4, 8));
+        }
+        Assert.Equal("0205090909090909", await Again("<LdCtrlMasterReset EraseCode=\"4\" ChannelNumber=\"0\" />"));
+        // This one is only a restart that is confirmed. What the device has already takes too long to write it again.
+        Assert.Equal("0205000000000000", await Again("<LdCtrlMasterReset EraseCode=\"1\" ChannelNumber=\"0\" />"));
+        Assert.Equal("0205000000000000", await Again(""));
     }
 
     [Fact]
