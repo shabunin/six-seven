@@ -565,7 +565,8 @@ internal sealed class ProjectMerge
             if (t.Xml.Attribute("ProductRefId") != null && (string?)t.Xml.Attribute("Hardware2ProgramRefId") != (string?)h.Xml.Attribute("Hardware2ProgramRefId")) DeviceSettings.Import(file, _theirs, t.Xml);
             Apply(i, t, h);
             touched.Add(h.Xml);
-            if (i.Edits.Any(e => e.Part.Path.Length == 0 && e.Attribute is "Address" or ProjectState.Above)) numbered.Add(h.Xml);
+            // A tunnel that was added or changed there may have an address that is in use here by now.
+            if (i.Edits.Any(e => e.Part.Path.Length == 0 && e.Attribute is "Address" or ProjectState.Above || e.Part.Path.StartsWith("/AdditionalAddresses", StringComparison.Ordinal))) numbered.Add(h.Xml);
         }
         Delete([.. chosen.Where(i => i.Kind == MergeKind.Gone)], words);
         Untangle(touched, words);
@@ -783,16 +784,27 @@ internal sealed class ProjectMerge
                     if (_before[(string)other.Parent!.Attribute("Id")!]?.Parts.Values.Any(p => p.Xml.Name.LocalName == "DeviceInstanceRef" && p.Values.GetValueOrDefault("RefId") == (string?)r.Attribute("RefId")) == true) other.Remove();
     }
 
-    /// <summary>Gives something another address when its own is in use here.</summary>
+    /// <summary>Gives something another address when its own is in use here. The tunnels of a device have addresses in its line too.</summary>
     private void Number(XElement e, List<string> words)
+    {
+        Settle(e, words);
+        foreach (var t in e.Elements().Where(x => x.Name.LocalName == "AdditionalAddresses").Elements().ToList()) Settle(t, words);
+    }
+
+    private void Settle(XElement e, List<string> words)
     {
         if (!int.TryParse((string?)e.Attribute("Address"), out var address)) return;
         XElement? Up(string name) => e.Ancestors().FirstOrDefault(a => a.Name.LocalName == name);
         static IEnumerable<int> Of(IEnumerable<XElement> all) => all.Select(x => (int?)x.Attribute("Address")).OfType<int>();
         IEnumerable<XElement> Below(string around, string name) => Up(around)?.Descendants().Where(x => x.Name.LocalName == name && x != e) ?? [];
+        // Of a tunnel the file has the last part of its address.
+        IEnumerable<int> Tunnels(bool own) => Of(Below("Line", "AdditionalAddresses").SelectMany(a => a.Elements()).Where(a => a != e && a.Ancestors().Contains(e) == own)).Select(a => a & 0xFF);
+        var isTunnel = e.Parent?.Name.LocalName == "AdditionalAddresses";
+        if (isTunnel) address &= 0xFF;
         var (used, first, most) = e.Name.LocalName switch
         {
-            "DeviceInstance" => (Of(Below("Line", "DeviceInstance")).Concat(Of(Below("Line", "AdditionalAddresses").SelectMany(a => a.Elements()).Where(a => !a.Ancestors().Contains(e)))), 1, 255),
+            "DeviceInstance" => (Of(Below("Line", "DeviceInstance")).Concat(Tunnels(false)), 1, 255),
+            "Address" when isTunnel => (Of(Below("Line", "DeviceInstance")).Concat(Tunnels(false)), 1, 255),
             "Line" => (Of(Below("Area", "Line")), 0, 15),
             "Area" => (Of(Below("Topology", "Area")), 0, 15),
             "GroupAddress" => (Of(Below("Installation", "GroupAddress")), (int?)Up("GroupRange")?.Attribute("RangeStart") ?? 1, (int?)Up("GroupRange")?.Attribute("RangeEnd") ?? 65535),
@@ -800,11 +812,15 @@ internal sealed class ProjectMerge
         };
         var taken = used.ToHashSet();
         if (!taken.Contains(address)) return;
+        // A device does not go where one of its own tunnels is.
+        taken.UnionWith(Tunnels(true));
         var free = Enumerable.Range(address, Math.Max(0, most - address + 1)).Concat(Enumerable.Range(first, Math.Max(0, address - first))).Where(a => !taken.Contains(a)).Cast<int?>().FirstOrDefault();
-        var before = _model.File.Tracing.NameOf(e);
+        // A tunnel has no name of its own.
+        var line = $"{(string?)Up("Area")?.Attribute("Address")}.{(string?)Up("Line")?.Attribute("Address")}.";
+        var before = isTunnel ? $"{_model.File.Tracing.NameOf(e.Parent!.Parent!)}, tunnel {line}{address}" : _model.File.Tracing.NameOf(e);
         if (free == null) { words.Add($"{before}: the address is in use twice, and there is no free one."); return; }
         e.SetAttributeValue("Address", free);
-        words.Add($"{before}: the address is in use here, so it is {_model.File.Tracing.NameOf(e)} now.");
+        words.Add($"{before}: the address is in use here, so it is {(isTunnel ? $"{line}{free}" : _model.File.Tracing.NameOf(e))} now.");
         if (e.Name.LocalName == "GroupAddress") foreach (var o in _model.LinksTo((string)e.Attribute("Id")!)) KnxProject.Changed(o.Element().Ancestors().First(a => a.Name.LocalName == "DeviceInstance"), "CommunicationPartLoaded");
         else foreach (var d in e.DescendantsAndSelf().Where(d => d.Name.LocalName == "DeviceInstance")) KnxProject.Changed(d, "IndividualAddressLoaded");
     }

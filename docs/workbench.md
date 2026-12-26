@@ -602,7 +602,7 @@ The second project also keeps the state that both had in common. So the merge kn
 
 - What only one side has changed is taken over without a question.
 - When both have changed the same detail, the window shows a conflict with both values, in red. In the chosen part the split project wins unless you decide otherwise, and outside of it this project.
-- Something new on both sides stays two things, also when both files gave it the same identifier. When its address is in use here, it gets the next free one, and a message says so. A new group address with a taken address can also be put together with the one that is here.
+- Something new on both sides stays two things, also when both files gave it the same identifier. When its address is in use here, it gets the next free one, and a message says so. The tunnels of a device have addresses in its line too, and each of them is looked at in the same way. A new group address with a taken address can also be put together with the one that is here.
 - The same new group address on both sides, with the same number and name, is one thing.
 - A device whose program was changed on one side and whose settings were changed on the other is taken as a whole or not at all.
 - The marks of what is loaded come from the side that loaded the device last. If the result is not what this side loaded, the device asks for a download again.

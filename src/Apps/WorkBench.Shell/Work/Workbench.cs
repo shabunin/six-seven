@@ -362,15 +362,17 @@ internal static class Workbench
 
     /// <summary>The address that the next new device of a line gets, or null when all are in use. 0 is for the coupler of the line.</summary>
     /// <param name="from">The first that is wanted, as the last part of an address.</param>
-    public static string? NextAddress(Line line, int from = 1)
+    /// <param name="coming">A device that is brought to the line. It does not take the address of one of its own tunnels.</param>
+    public static string? NextAddress(Line line, int from = 1, Device? coming = null)
     {
         var used = line.AllDevicesInLine.Of<Device>().SelectMany(d => d.AdditionalAddresses.Select(a => a & 0xFF).Append(d.Address ?? 0)).ToHashSet();
+        if (coming != null) used.UnionWith(coming.AdditionalAddresses.Select(a => a & 0xFF));
         return Enumerable.Range(from, 256 - from).Where(n => !used.Contains(n)).Select(n => $"{Before(line)}{n}").FirstOrDefault();
     }
 
     /// <summary>The address that a device has after it was moved to a line, or null when all are in use there. It keeps the last part where that is free.</summary>
     public static string? AddressIn(Line line, Device d) =>
-        d.Address is { } own && line.AllDevicesInLine.Of<Device>().All(o => o == d || o.Address != own && o.AdditionalAddresses.All(a => (a & 0xFF) != own)) ? $"{Before(line)}{own}" : NextAddress(line);
+        d.Address is { } own && line.AllDevicesInLine.Of<Device>().All(o => o == d || o.Address != own && o.AdditionalAddresses.All(a => (a & 0xFF) != own)) ? $"{Before(line)}{own}" : NextAddress(line, 1, d);
 
     /// <summary>A new line with an address of its own, such as 1.2, and its area if there is none.</summary>
     public static Line AddLine(Installation i, int area, int line, string name) => i.Edit("Add line", () =>

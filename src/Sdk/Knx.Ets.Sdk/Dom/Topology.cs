@@ -170,27 +170,33 @@ namespace Knx.Ets.Sdk.Project
         // 0 is for the coupler of the line.
         internal int Next(AddressAllocations how, int start, int? source = null) => Free.Next(Used(), how == AddressAllocations.FirstFree ? 1 : 0, 255, how, start, source);
 
-        /// <summary>Gives a tunnel of a copy an address of its own: the one that it has where that is free, or else the first free one.</summary>
+        /// <summary>
+        /// Gives a tunnel of a device that is new in the line an address of its own: the one that it has where that is free,
+        /// or else the first free one.
+        /// </summary>
         /// <param name="far">How far the copy is from its source, when the copies are counted on from it.</param>
         internal void Renumber(XElement tunnel, int far)
         {
             if ((int?)tunnel.Attribute("Address") is not { } old) return;
             var (used, wanted) = (Used(tunnel), (old & 0xFF) + far);
-            tunnel.SetAttributeValue("Address", wanted is > 0 and <= 255 && !used.Contains(wanted) ? wanted : Free.Next(used, 1, 255, AddressAllocations.FirstFree));
+            var now = wanted is > 0 and <= 255 && !used.Contains(wanted) ? wanted : Free.Next(used, 1, 255, AddressAllocations.FirstFree);
+            if (now != old) tunnel.SetAttributeValue("Address", now);
         }
 
         public void Link(IEnumerable<Device> devices) => Link(devices, AddressAllocations.FirstFree);
-        /// <summary>Brings devices here; they keep their addresses where these are free.</summary>
+        /// <summary>Brings devices here; they keep their addresses where these are free, and so do their tunnels.</summary>
         public void Link(IEnumerable<Device> devices, AddressAllocations addressAllocationsFallback, ushort startAddressOrOffset = 0) => Edit("Segment.Link", () =>
         {
             foreach (var d in devices.ToList())
             {
                 // The tunnels of a router have addresses in the line too.
                 var taken = Parent.AllDevicesInLine.Of<Device>().Any(o => o != d && (o.Address == d.Address || o.AdditionalAddresses.Any(a => (a & 0xFF) == d.Address)));
-                var address = d.Address is { } own && !taken ? own : Next(addressAllocationsFallback, startAddressOrOffset, d.Address);
                 d.Xml.Remove();
                 Model.File.Place(Xml, d.Xml);
+                // Not before: now its own tunnels are in the line, and it does not take the address of one of them.
+                var address = d.Address is { } own && !taken ? own : Next(addressAllocationsFallback, startAddressOrOffset, d.Address);
                 d.Xml.SetAttributeValue("Address", address);
+                foreach (var t in XmlNames.Select(d.Xml, "AdditionalAddresses/Address").ToList()) Renumber(t, 0);
                 d.Touched("Address");
             }
         });

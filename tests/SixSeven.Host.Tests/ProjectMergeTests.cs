@@ -132,6 +132,34 @@ public sealed class ProjectMergeTests : IDisposable
         Assert.Equal(4, Merge(split).Items.Count);
     }
 
+    /// <summary>The tunnels of a device have addresses in its line, as the devices have. After a merge none of them is there twice.</summary>
+    [Fact]
+    public void The_tunnels_of_a_device_get_free_addresses_as_the_device_does()
+    {
+        var split = Split("L-1");
+        // There an interface comes in with two tunnels, and an old device gets a tunnel.
+        var added = split.Project.DefaultInstallation.AllDevices.Copy([Device(split, 1)], 1).Single();
+        added.Name = "Interface";
+        added.AdditionalAddresses.Add([4, 11]);
+        Device(split, 2).AdditionalAddresses.Add([12]);
+        // Here three devices take the address of the interface and those of two of the tunnels meanwhile.
+        var here = _master.Project.DefaultInstallation.AllDevices.Copy([Device(_master, 1)], 3).ToList();
+        here[1].Address = 11;
+        here[2].Address = 12;
+        Assert.Equal(("1.1.3", "1.1.3"), (added.IndividualAddressString, here[0].IndividualAddressString));
+
+        var words = Merge(split).Do();
+        var devices = _master.Project.DefaultInstallation.AllDevices.Of<Device>().ToList();
+        static string Told(Device d) => $"{d.IndividualAddressString}: {string.Join(" ", d.AdditionalAddresses)}";
+        // The interface goes past its own first tunnel. A tunnel whose address a device has here gets the next free one.
+        Assert.Equal("1.1.5: 4 13", Told(devices.Single(d => d.Name == "Interface")));
+        Assert.Equal("1.1.2: 14", Told(Device(_master, 2)));
+        Assert.Equal(3, words.Count(w => w.Contains("is in use here", StringComparison.Ordinal)));
+        Assert.Contains(words, w => w.Contains("tunnel 1.1.11", StringComparison.Ordinal) && w.EndsWith("so it is 1.1.13 now.", StringComparison.Ordinal));
+        var all = devices.SelectMany(d => d.AdditionalAddresses.Select(a => (int)a).Append(d.Address ?? 0)).ToList();
+        Assert.Equal(all.Count, all.Distinct().Count());
+    }
+
     [Fact]
     public void The_same_changed_twice_is_a_conflict()
     {

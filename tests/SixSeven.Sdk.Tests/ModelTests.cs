@@ -348,6 +348,29 @@ public class ModelTests
         Assert.Equal(("1.2.1", "100 101"), (there.IndividualAddressString, string.Join(" ", there.AdditionalAddresses)));
     }
 
+    /// <summary>The tunnels of a device go to another line with it. There they keep their addresses where these are free, as the device does.</summary>
+    [Fact]
+    public void The_tunnels_of_a_moved_device_get_addresses_that_are_free()
+    {
+        var device = Second;
+        device.AdditionalAddresses.Add([3, 4]);
+        var garden = House.CurrentLine.Area.Lines.Add("Garden", 1).Single();
+        string Told() => $"{device.IndividualAddressString}: {string.Join(" ", device.AdditionalAddresses)}";
+        // Nothing is in their way there.
+        garden.Link([device]);
+        Assert.Equal("1.2.2: 3 4", Told());
+        // Here two others have the addresses of the device and of its first tunnel meanwhile.
+        Assert.Equal(["1.1.2", "1.1.3"], House.AllDevices.Copy([First], 2).Select(c => c.IndividualAddressString));
+        First.Line.Link([device]);
+        // The device does not take what its second tunnel has. The first tunnel gets the next address that is free.
+        Assert.Equal("1.1.5: 6 4", Told());
+        var all = First.Line.AllDevicesInLine.Of<Device>().SelectMany(d => d.AdditionalAddresses.Select(a => (int)a).Append(d.Address ?? 0)).ToList();
+        Assert.Equal(all.Count, all.Distinct().Count());
+        // Back in the other line all three are free, and nothing changes.
+        garden.Link([device]);
+        Assert.Equal("1.2.5: 6 4", Told());
+    }
+
     [Fact]
     public void Buildings_are_added_and_linked()
     {
