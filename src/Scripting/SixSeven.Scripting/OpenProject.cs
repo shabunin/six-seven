@@ -87,9 +87,10 @@ public sealed partial class OpenProject : IDisposable
     /// <param name="products">The products that scripts can bring into the project.</param>
     /// <exception cref="PasswordException">It needs a password, or another one.</exception>
     public static OpenProject Join(SessionStore store, string session, string person, string? password = null, ScriptLibrary? library = null, string ui = "script", string? pass = null, OpenProject? of = null,
-        Func<IReadOnlyList<CatalogEntry>>? products = null) => new(library, products, p =>
+        Func<IReadOnlyList<CatalogEntry>>? products = null, CancellationToken cancel = default) => new(library, products, p =>
     {
-        var s = p._session = SessionClient.Attach(store, session, person, ui, p.Post, password, of?._session?.Pass ?? pass);
+        using var arrival = SessionClient.Come(store, session, person, ui, password, of?._session?.Pass ?? pass, cancel);
+        var s = p._session = arrival.Enter(p.Post);
         (p._file, p._of) = (s.File, of);
         p._seen = p._counted = p._before = s.Steps.Count > 0 ? s.Steps[^1].Number : -1;
         s.Changed += _ => p.Come();

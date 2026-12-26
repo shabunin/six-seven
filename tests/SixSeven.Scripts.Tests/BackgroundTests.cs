@@ -60,6 +60,23 @@ public sealed class BackgroundTests : IDisposable
         Assert.Single(_shop.Sessions.All());
     }
 
+    /// <summary>An agent goes into its session by itself, and nothing waits for that. So its program may end while it is on the way.</summary>
+    [Fact]
+    public async Task One_that_has_left_does_not_come_in_later()
+    {
+        var name = _shop.Sessions.SessionFor(_shop.Project, cancel: Cancel);
+        _shop.Stop(name);
+        // The process of the session has to be started first, and that takes a moment.
+        var (onTheWay, isThere) = (new TaskCompletionSource(), false);
+        var a = await Agent.Start([.. _shop.Own, "--session", name], (store, which) => { onTheWay.TrySetResult(); Thread.Sleep(300); _shop.Serve(store, which); isThere = true; });
+        await onTheWay.Task.WaitAsync(TimeSpan.FromSeconds(15), Cancel);
+        await a.DisposeAsync();
+        // Nothing goes on behind its back.
+        Assert.True(isThere);
+        using var anna = SessionClient.Attach(_shop.Sessions, name, "Anna", "window", _ => { });
+        Assert.Empty(anna.Others);
+    }
+
     [Theory]
     [InlineData("../house")]
     [InlineData("/etc/house")]
