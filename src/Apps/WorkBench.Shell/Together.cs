@@ -105,6 +105,8 @@ public sealed partial class ProjectView
         internal int KeptChanges;
         internal Task Keeping = Task.CompletedTask;
 
+        /// <summary>The keys of closed devices that the user has entered. They are not written down.</summary>
+        internal readonly List<uint> Keys = [];
         // What is done with devices: one thing after the other, for they are on the same bus.
         internal readonly List<Operation> Operations = [];
         internal Operation? Operating;

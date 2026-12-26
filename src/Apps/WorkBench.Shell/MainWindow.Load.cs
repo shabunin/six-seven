@@ -384,6 +384,28 @@ public sealed partial class ProjectView
         o.Tell(state, error);
     }
 
+    /// <summary>Asks for the key when the device is closed with one, and tries it again.</summary>
+    private async Task<string> RunOpened(Operation o, DeviceTask task)
+    {
+        for (uint? tried = null; ;)
+            try { return await Run(o, task); }
+            catch (ClosedException e)
+            {
+                if (AskForKey(tried is { } wrong ? $"{wrong:X8} does not open {o.Line!.Address}." : e.Message) is not { } key) throw;
+                o.Over.Token.ThrowIfCancellationRequested();
+                tried = key;
+                if (!_together.Keys.Contains(key)) _together.Keys.Add(key);
+            }
+    }
+
+    private uint? AskForKey(string why)
+    {
+        uint? key = null;
+        AskFor("BCU key", "Use", "Key", "", $"{why} Enter its eight digits, as ETS shows them. The key is also tried with the other devices of this project. It is not stored.", t => key = Read(t), t => Read(t));
+        return key;
+        static uint Read(string t) => t.Length == 8 && uint.TryParse(t, System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture, out var k) ? k : throw new ValueException($"{t} is no key: it has eight digits, 0 to 9 and A to F.");
+    }
+
     /// <summary>Does what is to do with a device, and notes in the project what has become of it.</summary>
     private async Task<string> Run(Operation o, DeviceTask task)
     {
@@ -396,7 +418,7 @@ public sealed partial class ProjectView
         o.Over.Token.ThrowIfCancellationRequested();
         ValidateTarget(o);
         o.Compared?.Tell(device, "Compares");
-        var job = new DeviceJob(model.File, device.Element(), task, o.From);
+        var job = new DeviceJob(model.File, device.Element(), task, o.From) { Keys = [.. _together.Keys] };
         job.WaitsForButton += isSo => Dispatcher.BeginInvoke(() => (line.WaitsForButton, line.IsSerialPossible) = (isSo && !line.IsOver, isSo && !line.IsOver && job.KnowsSerial));
         o.UseSerial = job.UseSerial;
         // Where the project knows the number, nobody has to go to the device.

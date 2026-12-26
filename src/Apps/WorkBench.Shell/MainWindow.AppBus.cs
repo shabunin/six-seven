@@ -90,7 +90,7 @@ public sealed partial class ProjectView
                 ValidateTarget(o);
                 // Someone else in the session, or an agent, may work with devices just now.
                 if (!o.IsOnlyLooking) turn = await Bus.Begin(DeedOf(o), $"{o.Line.What} {o.Line.Address}", o.Over.Token);
-                var text = o.Task is { } task ? await Run(o, task) : o.Type == OnlineOperationType.ResetDevice ? await Restart(o) : await Inform(o);
+                var text = o.Task is { } task ? await RunOpened(o, task) : o.Type == OnlineOperationType.ResetDevice ? await Restart(o) : await Inform(o);
                 End(o, OnlineOperationState.Finished, text);
             }
             catch (OperationCanceledException) { End(o, OnlineOperationState.Canceled, "Stopped"); }

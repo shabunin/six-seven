@@ -269,7 +269,8 @@ public sealed partial class ProjectView
         else ShowTool("Diagnostics");
     }
 
-    private void AskFor(string title, string ok, string label, string value, string? hint, Action<string> work)
+    /// <param name="check">Tells by an exception what is wrong. Without it an address is asked for.</param>
+    private void AskFor(string title, string ok, string label, string value, string? hint, Action<string> work, Action<string>? check = null)
     {
         var line = Form.Text(label, value, hint);
         Action? then = null;
@@ -277,7 +278,7 @@ public sealed partial class ProjectView
         new FormWindow(Frame, new(title, ok, hint == null ? [line] : [line, Form.Note(hint)], () => { var text = line.Value.Trim(); Validate(text); then = () => work(text); return []; })).ShowDialog();
         then?.Invoke();
 
-        void Validate(string text) { if (text.Length == 0) throw new ValueException($"{label}: this is needed."); if (BusNetwork.Addresses(text) == null) throw new ValueException($"{text} is no such address."); }
+        void Validate(string text) { if (text.Length == 0) throw new ValueException($"{label}: this is needed."); if (check != null) check(text); else if (BusNetwork.Addresses(text) == null) throw new ValueException($"{text} is no such address."); }
     }
 
     private void LoadKeyringFile()

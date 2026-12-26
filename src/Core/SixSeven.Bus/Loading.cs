@@ -116,6 +116,8 @@ public sealed record LoaderOptions(ushort Mask)
 {
     /// <summary>The key of the project, null for one without.</summary>
     public uint? Key { get; init; }
+    /// <summary>More keys to try with a device that does not take that of the project.</summary>
+    public IReadOnlyList<uint> OtherKeys { get; init; } = [];
     /// <summary>The last level of access that the system of the device has. Everybody gets it, and nobody can load a device with it.</summary>
     public int LastLevel { get; init; } = 15;
     /// <summary>The load state machines are controlled in the memory, as in BIM M112.</summary>
@@ -133,6 +135,9 @@ public sealed record LoaderOptions(ushort Mask)
 
 /// <param name="Done">How much of <paramref name="All"/> is done.</param>
 public sealed record LoadProgress(long Done, long All, string Text) { public int Percent => All == 0 ? 0 : (int)(Done * 100 / All); }
+
+/// <summary>The device is closed with a key, and none that is known opens it.</summary>
+public sealed class ClosedException(string message) : BusException(message);
 
 /// <summary>The memory of the device is not where it was: its parameters cannot be loaded alone.</summary>
 public sealed class MovedException(string message) : BusException(message);
@@ -349,12 +354,15 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
         await device.Open(cancel);
         (_isConnected, _isLeft) = (true, false);
         if (await device.Descriptor(cancel) is var mask && mask != options.Mask) throw new BusException($"{Who} has the mask version {mask:X4}, and its program in the project is for {options.Mask:X4}: it is another device.");
-        var key = options.Key ?? uint.MaxValue;
-        int? level = null;
-        // Those that know no keys do not answer, or say so.
-        try { level = await device.Authorize(key, cancel); } catch (BusException e) when (!e.IsNoBus) { }
-        _closed = !(level > 3) && level != options.LastLevel ? null : options.Key == null ? $"{Who} is closed with a key that the project does not have." : $"{Who} does not take the key of the project.";
-        if (isToWrite && _closed != null) throw new BusException(_closed);
+        foreach (var key in options.OtherKeys.Prepend(options.Key ?? uint.MaxValue))
+        {
+            int? level = null;
+            // Those that know no keys do not answer, or say so.
+            try { level = await device.Authorize(key, cancel); } catch (BusException e) when (!e.IsNoBus) { }
+            _closed = !(level > 3) && level != options.LastLevel ? null : options.Key == null ? $"{Who} is closed with a key that the project does not have." : $"{Who} does not take the key of the project.";
+            if (_closed == null) break;
+        }
+        if (isToWrite && _closed != null) throw new ClosedException(_closed);
         device.HasExtendedMemory = options.HasExtendedMemory;
     }
 

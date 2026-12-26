@@ -115,6 +115,9 @@ public sealed class DeviceJob
             return Of("Area") is { } area && Of("Line") is { } line && (int?)Device.Attribute("Address") is { } number ? (ushort)(area << 12 | line << 8 | number) : null;
         }
     }
+    /// <summary>Keys that the user has told, for a device that does not take that of the project.</summary>
+    public IReadOnlyList<uint> Keys { get; init; } = [];
+    private LoaderOptions WithKeys(LoaderOptions o) => o with { OtherKeys = Keys };
     /// <summary>What was found to be otherwise, by comparing.</summary>
     public IReadOnlyList<LoadDifference> Differences { get; private set; } = [];
     public DownloadPlan? Plan => _plan;
@@ -154,7 +157,7 @@ public sealed class DeviceJob
         {
             await CheckSerial(device, cancel);
             // Nothing starts it again, and that is what else would end its programming mode.
-            var unloader = new Loader(device, unload.Options) { BeforeLeaving = c => new DeviceReader(_master, device, unload.Options.Mask).SetProgramming(false, c) };
+            var unloader = new Loader(device, WithKeys(unload.Options)) { BeforeLeaving = c => new DeviceReader(_master, device, unload.Options.Mask).SetProgramming(false, c) };
             try { await unloader.Run(unload.Steps, progress, cancel); } finally { _hasBegun = unloader.HasBegun; }
             if (Task == DeviceTask.Unload) { _isDone = true; return "Its program is gone"; }
             await TakeAddress(link, Tell, cancel);
@@ -171,7 +174,7 @@ public sealed class DeviceJob
         }
         for (; ; plan = _whole!)
         {
-            var loader = new Loader(device, plan.Options);
+            var loader = new Loader(device, WithKeys(plan.Options));
             try
             {
                 _loaded = plan.Kind;
@@ -211,7 +214,7 @@ public sealed class DeviceJob
             {
                 await Authenticate(device, cancel);
                 _found = await DeviceIdentity.SerialOf(device, cancel);
-                Differences = await new Loader(device, _plan!.Options).Compare(_plan.Parts, progress, cancel);
+                Differences = await new Loader(device, WithKeys(_plan!.Options)).Compare(_plan.Parts, progress, cancel);
             }
             _isCompared = true;
             if (Differences.Any(d => d is { Error: null, Part.IsState: false } && !DownloadPlan.IsFilter(d.Part) && DownloadPlan.PartOf(d.Part) == DeviceParts.Groups))

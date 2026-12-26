@@ -321,6 +321,32 @@ public sealed partial class WindowTests
         Assert.Equal("Nothing has changed since the last download", _window.Jobs.Lines[3].State);
     });
 
+    /// <summary>The key may be in another project, or on a piece of paper.</summary>
+    [Fact]
+    public void The_key_of_a_closed_device_is_asked_for() => WithBus((bus, at) =>
+    {
+        bus.Devices.Add(new VirtualDevice(0x1102) { Key = 0x11223344, LastLevel = 3 }.Empty(0, 0xFA, 5, 6, 7, 8));
+        Select("1.1.2");
+        void Load(int count, Action<FormWindow> answer) => InWindow(() => { Menu("Download", "Download Applica_tion"); UntilOver(count); }, answer);
+        void Enter(string key) { Press('A', true); Type(key); Press(EnterKey); Settle(); }
+
+        Load(1, w => { Assert.Contains("1.1.2 is closed with a key", Text); CaptureDemo(w, "bcu-key"); Click("Cancel"); });
+        Assert.Equal((true, "1.1.2 is closed with a key that the project does not have."), (_window.Jobs.Lines[0].IsFailed, _window.Jobs.Lines[0].State));
+        Assert.Empty(bus.Changes);
+
+        Load(2, _ =>
+        {
+            Enter("1234567");
+            Assert.Contains("1234567 is no key", Text);
+            Enter("11223344");
+        });
+        Assert.Equal("Loaded", _window.Jobs.Lines[1].State);
+        // It is known now, as long as the project is open.
+        Menu("Download", "Download Applica_tion");
+        UntilOver(3);
+        Assert.Equal("Loaded", _window.Jobs.Lines[2].State);
+    });
+
     [Fact]
     public void Loading_can_be_stopped() => WithBus((bus, at) =>
     {
