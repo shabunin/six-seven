@@ -17,6 +17,8 @@ internal enum MonitorMode
     Own,
     /// <summary>Nothing any more: these are the telegrams of a file.</summary>
     File,
+    /// <summary>What belongs together in another recording, see <see cref="SixSeven.Host.Conversation"/>.</summary>
+    Conversation,
 }
 
 /// <summary>The place in a recording where it has begun or ended, and why.</summary>
@@ -24,7 +26,7 @@ internal enum MonitorMode
 internal sealed record Cut(bool IsStart, string Why, string? Connection = null, bool IsBusMonitor = false);
 
 /// <summary>What one monitor has recorded. It is the same for all who look at it, and it goes on while nobody does.</summary>
-internal sealed class Recording(MonitorMode mode, BusNames names)
+internal class Recording(MonitorMode mode, BusNames names)
 {
     private static readonly Telegram Nothing = new() { Content = [0] };
     private readonly Queue<BusLine> _lines = new();
@@ -41,6 +43,8 @@ internal sealed class Recording(MonitorMode mode, BusNames names)
     public int Count { get; private set; }
     /// <summary>How many of them are in no file yet.</summary>
     public int Unsaved => _lines.Count(l => l.Cut == null && l.Number > _saved);
+    /// <summary>It is never cut off, however much it is. What is in a file is there already.</summary>
+    public virtual bool IsWhole => mode == MonitorMode.File;
     /// <summary>What comes now is recorded.</summary>
     public bool IsRunning { get; private set; }
     /// <summary>False after the user has stopped it. Otherwise it runs whenever the connection lets it.</summary>
@@ -63,7 +67,7 @@ internal sealed class Recording(MonitorMode mode, BusNames names)
         {
             // An acknowledgement stands beside the frame that it is for.
             var isAnswer = last.Takes(h);
-            if (isAnswer || last.Pass()) { last.Renew(); Answered?.Invoke(last); }
+            if (isAnswer || last.Pass()) Tell(last);
             if (isAnswer) return;
         }
         Count++;
@@ -92,11 +96,23 @@ internal sealed class Recording(MonitorMode mode, BusNames names)
         Put(new(new(0, time, Nothing), names) { Number = ++_number, Cut = cut, First = _first ?? time, Before = _before ?? time });
     }
 
+    /// <summary>Takes a row of another recording. What is answered to it is known there.</summary>
+    /// <param name="isBack">It goes from the second of two devices to the first.</param>
+    protected BusLine Take(BusLine line, long number, bool isBack)
+    {
+        var time = line.Heard.Time;
+        var mine = new BusLine(line.Heard, names) { Number = _number = number, Cut = line.Cut, Of = line, IsBack = isBack, First = _first ??= time, Before = _before ?? time };
+        if (line.Cut == null) (Count, _before) = (Count + 1, time);
+        Put(mine);
+        return mine;
+    }
+    /// <summary>Something else is known of a row by now.</summary>
+    protected void Tell(BusLine line) { line.Renew(); Answered?.Invoke(line); }
+
     private void Put(BusLine line)
     {
         _lines.Enqueue(line);
-        // What is in a file is there already, however much it is.
-        var gone = mode != MonitorMode.File && _lines.Count > BusMemory.Most ? _lines.Dequeue() : null;
+        var gone = !IsWhole && _lines.Count > BusMemory.Most ? _lines.Dequeue() : null;
         if (gone is { Cut: null }) Count--;
         Added?.Invoke(line, gone);
     }
@@ -109,7 +125,7 @@ internal sealed class Recording(MonitorMode mode, BusNames names)
     }
 
     /// <summary>These telegrams as a file has them: with their acknowledgements, and with the places where the recording has begun before them and ended after them.</summary>
-    public IReadOnlyList<RecordEntry> ForFile(IReadOnlyList<BusLine> chosen)
+    public virtual IReadOnlyList<RecordEntry> ForFile(IReadOnlyList<BusLine> chosen)
     {
         if (chosen.Count == 0) return [];
         var (from, to, among) = (chosen.Min(l => l.Number), chosen.Max(l => l.Number), chosen.ToHashSet());
@@ -118,11 +134,13 @@ internal sealed class Recording(MonitorMode mode, BusNames names)
         var all = new List<RecordEntry>();
         foreach (var l in _lines.Where(l => l.Number >= first && l.Number <= last))
         {
-            if (l.Cut is { } c) all.Add(new(null, new(l.Heard.Time, c.IsStart, c.Connection, c.IsBusMonitor)));
+            if (l.Cut != null) all.Add(EntryOf(l));
             else if (among.Contains(l)) all.AddRange(l.Answer is { } a ? [new(l.Heard), new(a)] : [new(l.Heard)]);
         }
         return all;
     }
+
+    protected static RecordEntry EntryOf(BusLine line) => line.Cut is { } c ? new(null, new(line.Heard.Time, c.IsStart, c.Connection, c.IsBusMonitor)) : new(line.Heard);
 
     /// <summary>All up to this one are in a file now.</summary>
     public void HasSaved(BusLine last) => _saved = Math.Max(_saved, last.Number);

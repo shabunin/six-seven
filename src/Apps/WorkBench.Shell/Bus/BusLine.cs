@@ -38,8 +38,15 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
         new("Security", nameof(Security), 0.6) { IsExtra = true },
         new("By", nameof(Who), 0.6) { IsExtra = true },
     ];
-    /// <summary>The same for the Bus Monitor. Only there one sees what is answered on the line.</summary>
-    internal static readonly Column[] FrameColumns = [.. Columns.SelectMany(c => c.Property == nameof(Flags) ? new[] { c, new Column("Ack", nameof(Ack), 0.5) { Tip = "What the devices have answered on the line" } } : [c])];
+    /// <summary>The columns for one connection: both devices have their place in one of them, and an arrow tells who speaks.</summary>
+    internal static readonly Column[] ConnectionColumns = [.. Columns.SelectMany(c => c.Property == nameof(What)
+        ? new[] { new Column("Direction", nameof(Way), 0.8) { Look = ColumnLook.Code }, Column.Sign("Seq", nameof(Sequence), "Sequence number"), c }
+        : [c with { IsExtra = c.Property is not (nameof(Number) or nameof(When) or nameof(Flags) or nameof(Info)), Width = c.Property == nameof(Info) ? 2 : c.Width }])];
+    internal static readonly Column[] ConnectionlessColumns = [.. ConnectionColumns.Where(c => c.Property != nameof(Sequence))];
+    /// <summary>For one group address. What would be the same in all rows is left out.</summary>
+    internal static readonly Column[] GroupColumns = [.. Columns.Select(c => c with { IsExtra = c.IsExtra || c.Property is nameof(To) or nameof(ToName) or nameof(Function) or nameof(Room) or nameof(DataType) })];
+    /// <summary>The same columns for the Bus Monitor. Only there one sees what is answered on the line.</summary>
+    internal static Column[] WithAck(Column[] columns) => [.. columns.SelectMany(c => c.Property == nameof(Flags) ? new[] { c, new Column("Ack", nameof(Ack), 0.5) { Tip = "Acknowledgement of the link layer" } } : [c])];
 
     public Heard Heard => heard;
     public Telegram Telegram => heard.Telegram;
@@ -52,10 +59,18 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
     // ------------------------------------------------------------ what is answered on the line
 
     /// <summary>The acknowledgement that came right after this frame.</summary>
-    public Heard? Answer { get; private set; }
+    public Heard? Answer { get => Of != null ? Of.Answer : field; private set; }
     private BusmonAck? Said => Answer?.Monitor?.Ack;
     /// <summary>The line has gone on, and nobody has acknowledged it.</summary>
-    private bool _isPassed;
+    private bool _isPassed { get => Of?._isPassed ?? field; set; }
+
+    /// <summary>The same telegram in the recording that this one was taken from.</summary>
+    internal BusLine? Of { get; init; }
+    /// <summary>Between two devices: it goes from the second one to the first.</summary>
+    internal bool IsBack { get; init; }
+    public string Way => !HasTelegram ? "" : IsBack ? $"{To} ← {From}" : $"{From} → {To}";
+    /// <summary>The number within a connection.</summary>
+    public string Sequence => HasTelegram && Telegram.Kind is TransportKind.NumberedData or TransportKind.Ack or TransportKind.Nak ? $"{Telegram.Sequence}" : "";
 
     /// <summary>Takes an acknowledgement when it is for this frame.</summary>
     internal bool Takes(Heard h)

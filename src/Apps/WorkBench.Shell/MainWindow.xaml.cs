@@ -212,6 +212,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
             return true;
         }
         foreach (var p in _open.Keys.ToList()) CloseApp(p);
+        EndFollowing();
         (_clip, _isTableUsed) = (null, false);
         ClearMarks();
         Tree.ItemsSource = null;

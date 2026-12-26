@@ -12,8 +12,6 @@ namespace SixSeven.Host;
 /// <summary>Shows what a monitor has recorded in a table. That for group addresses can read and write one of them too.</summary>
 public sealed partial class BusView : UserControl
 {
-    private static readonly ColumnSet Usual = new("Telegrams", BusLine.Columns), WithAnswers = new("Frames", BusLine.FrameColumns);
-
     private readonly Recording _recording;
     private ColumnSet _set;
     private readonly Monitors? _monitors;
@@ -25,10 +23,10 @@ public sealed partial class BusView : UserControl
     private int _count;
     private bool _isMore, _hidesFunctions;
 
-    /// <param name="monitors">Null for the telegrams of a file: with them there is nothing to do on the bus.</param>
+    /// <param name="monitors">Null for telegrams that are from a file: with them there is nothing to do on the bus.</param>
     internal BusView(Recording recording, Monitors? monitors = null)
     {
-        (_recording, _monitors, _set) = (recording, monitors, recording.Mode == MonitorMode.Bus ? WithAnswers : Usual);
+        (_recording, _monitors, _set) = (recording, monitors, ColumnsOf(recording));
         InitializeComponent();
         ShowColumns();
         GridColumns.ChooseColumnsAtHeadings(Telegrams, () => _set, ShowColumns);
@@ -69,11 +67,30 @@ public sealed partial class BusView : UserControl
         _recording.Answered -= Renew;
         _recording.Cleared -= Sift;
         if (_monitors != null) { _monitors.Changed -= Follows; _monitors.Renamed -= Rename; }
+        Followed?.Leave();
+    }
+
+    /// <summary>The columns for what a recording has.</summary>
+    private static ColumnSet ColumnsOf(Recording r)
+    {
+        var (title, columns) = (r as Conversation)?.Communication switch
+        {
+            CommunicationMode.Connection => ("Connection", BusLine.ConnectionColumns),
+            CommunicationMode.Connectionless => ("Connectionless", BusLine.ConnectionlessColumns),
+            CommunicationMode.Group or CommunicationMode.Broadcast => ("Group Address", BusLine.GroupColumns),
+            _ => ("", BusLine.Columns),
+        };
+        return r.Mode == MonitorMode.Bus || r.Lines.Any(l => l.Heard.Monitor != null) ? new($"{title} Frames".TrimStart(), BusLine.WithAck(columns)) : new(title.Length > 0 ? title : "Telegrams", columns);
     }
 
     internal MonitorMode Mode => _recording.Mode;
     internal BusNames Names => _recording.Names;
+    internal Recording Recording => _recording;
+    /// <summary>What belongs together, when this is a window for that alone.</summary>
+    private Conversation? Followed => _recording as Conversation;
     private bool IsFile => Mode == MonitorMode.File;
+    /// <summary>It records what comes from the bus, and has not got it from elsewhere.</summary>
+    private bool IsMonitor => Mode is MonitorMode.Groups or MonitorMode.Bus or MonitorMode.Own;
     private BusInfo Info => _monitors?.Info ?? BusInfo.None;
     internal IReadOnlyList<BusLine> Selected => [.. Telegrams.SelectedItems.Cast<BusLine>().OrderBy(l => l.Number)];
     /// <summary>The telegrams that are seen now.</summary>
@@ -105,9 +122,10 @@ public sealed partial class BusView : UserControl
         One.Visibility = If(hasFunctions && !_hidesFunctions);
         ReplayButton.Visibility = If(hasFunctions || IsFile);
         Interfaces.Visibility = If(Mode == MonitorMode.Own);
-        foreach (var e in new UIElement[] { StartButton, StopButton, ClearButton, OpenButton, InterfaceButton, State }) e.Visibility = If(!IsFile);
+        foreach (var e in new UIElement[] { StartButton, StopButton, ClearButton, OpenButton, InterfaceButton }) e.Visibility = If(IsMonitor);
         // The Bus Monitor sends nothing anyway.
-        ListenBox.Visibility = If(!IsFile && Mode != MonitorMode.Bus);
+        ListenBox.Visibility = If(IsMonitor && Mode != MonitorMode.Bus);
+        State.Visibility = If(!IsFile);
     }
 
     private void ToggleFunctions(object sender, RoutedEventArgs e) { _hidesFunctions = !_hidesFunctions; ShowMode(); }
@@ -164,6 +182,7 @@ public sealed partial class BusView : UserControl
 
     private void ShowState()
     {
+        if (Followed is { } talk) { State.Text = talk.State; return; }
         var info = Info;
         var (isOff, isOfBus) = (info.State == BusState.Off, info is { State: not BusState.Off, Way.IsBusMonitor: true });
         State.Text = info.State switch
@@ -210,11 +229,12 @@ public sealed partial class BusView : UserControl
     internal void ShowRecord(IReadOnlyList<RecordEntry> all, ProjectWorkspace? model)
     {
         Names.Use(model);
-        Follow.IsChecked = false;
-        if (_set == Usual && all.Any(e => e.Heard?.Monitor != null)) { _set = WithAnswers; ShowColumns(); }
+        AutoScroll.IsChecked = false;
         foreach (var e in all)
             if (e.Heard is { } h) _recording.Add(h);
             else if (e.Cut is { } c) _recording.Add(c.Time, new(c.IsStart, c.IsStart && c.Connection is { } name ? $"Connected to {name}" : "", c.Connection, c.IsBusMonitor));
+        _set = ColumnsOf(_recording);
+        ShowColumns();
         ShowCount();
     }
 
@@ -231,6 +251,8 @@ public sealed partial class BusView : UserControl
     {
         if (gone != null && _shown.Count > 0 && _shown[0] == gone) { _shown.RemoveAt(0); if (gone.Cut == null) _count--; }
         if (line.Matches(_words)) Show(line);
+        // With a monitor this comes once for many of them.
+        if (Followed != null && _monitors == null) ShowCount();
     }
 
     private void Show(BusLine line)
@@ -254,7 +276,8 @@ public sealed partial class BusView : UserControl
 
     internal static string Some(int telegrams) => telegrams == 1 ? "1 telegram" : $"{telegrams} telegrams";
     private void ShowCount() => Count.Text = _count == _recording.Count ? Some(_count) : $"{_count} of {Some(_recording.Count)}";
-    private void ShowLast() { if (Follow.IsChecked == true && _shown.Count > 0) Telegrams.ScrollIntoView(_shown[^1]); }
+    /// <summary>Before the table is there it would only roll some time later, when it may be somewhere else already.</summary>
+    private void ShowLast() { if (IsLoaded && AutoScroll.IsChecked == true && _shown.Count > 0) Telegrams.ScrollIntoView(_shown[^1]); }
 
     /// <summary>Shows what is in the filter now.</summary>
     private void Sift()
@@ -270,7 +293,7 @@ public sealed partial class BusView : UserControl
     }
 
     private void FilterTyped(object sender, TextChangedEventArgs e) { _words = Filter.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries); Sift(); }
-    private void ToggleFollow(object sender, RoutedEventArgs e) => ShowLast();
+    private void ToggleAutoScroll(object sender, RoutedEventArgs e) => ShowLast();
 
     private Window? Around => Window.GetWindow(this);
     private bool Asks(string text, string title) => MessageBox.Show(Around!, text, title, MessageBoxButton.OKCancel, MessageBoxImage.Warning) == MessageBoxResult.OK;
@@ -284,6 +307,8 @@ public sealed partial class BusView : UserControl
     private void Rename()
     {
         if (!Names.HasProject) StopSending();
+        // The rows of a monitor are renewed once for all who look at it.
+        if (Followed != null) foreach (var l in _shown) l.Renew();
         foreach (var row in _rows) Paint(row);
         ShowChosen();
         About.Text = "";
@@ -296,11 +321,23 @@ public sealed partial class BusView : UserControl
         if (Telegrams.SelectedItem is BusLine line)
         {
             // Who looks at a line does not want it to run away.
-            if (line != _shown[^1]) Follow.IsChecked = false;
+            if (line != _shown[^1]) AutoScroll.IsChecked = false;
             if (line is { HasTelegram: true, Telegram.IsGroupValue: true }) Address.Text = line.To;
         }
         ShowChosen();
         Picked?.Invoke();
+    }
+
+    /// <summary>Has the keys go on from a row, or from the last one.</summary>
+    /// <param name="line">It is chosen too, when the search lets it through.</param>
+    internal void TakeKeys(BusLine? line)
+    {
+        if (line != null && _shown.Contains(line)) Telegrams.SelectedItem = line; else line = _shown.LastOrDefault();
+        if (line is not { } at || Telegrams.Columns.Count == 0) return;
+        Telegrams.ScrollIntoView(at);
+        Telegrams.UpdateLayout();
+        Telegrams.CurrentCell = new(at, Telegrams.ColumnFromDisplayIndex(0));
+        if (Telegrams.ItemContainerGenerator.ContainerFromItem(at) is DataGridRow row && TableGrid.Around<DataGridCell>(Telegrams.CurrentColumn!.GetCellContent(row)) is { } cell) cell.Focus();
     }
 
     // ------------------------------------------------------------ how they look
@@ -393,13 +430,14 @@ public sealed partial class BusView : UserControl
     private void Print(object sender, RoutedEventArgs e)
     {
         IReadOnlyList<BusLine> lines = Selected.Count > 1 ? Selected : [.. _shown];
-        if (lines.Count > 0) new SheetsWindow(Around, "Telegrams", page => OnPaper(page, lines)).ShowDialog();
+        var title = Followed?.Title ?? "Telegrams";
+        if (lines.Count > 0) new SheetsWindow(Around, title, page => OnPaper(page, title, lines)).ShowDialog();
     }
 
-    private static System.Windows.Documents.FlowDocument OnPaper(Size page, IReadOnlyList<BusLine> lines)
+    private static System.Windows.Documents.FlowDocument OnPaper(Size page, string title, IReadOnlyList<BusLine> lines)
     {
         var s = new Sheets(page);
-        s.Head("Telegrams", 0);
+        s.Head(title, 0);
         s.Text($"{lines[0].Heard.Time.ToString("G", CultureInfo.CurrentCulture)} – {lines[^1].Heard.Time.ToString("G", CultureInfo.CurrentCulture)}, {Some(lines.Count(l => l.Cut == null))}{(lines.Count > MostOnPaper ? $". Only the last {MostOnPaper} are here." : "")}");
         s.Table([1, .8, 1.6, .8, 2, 1, 1.6], ["Time", "Source", "Name", "Destination", "Name", "Type", "Info"],
             lines.Skip(lines.Count - MostOnPaper).Select(l => new[] { l.When, l.From, l.FromName, l.To, l.ToName, l.Cut != null ? l.Direction : l.What, l.Info }));

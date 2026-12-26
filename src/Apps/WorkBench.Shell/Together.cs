@@ -204,6 +204,7 @@ public sealed partial class ProjectView
     {
         Frame = frame;
         foreach (var panel in _work.SelectMany(w => w.AllPanels)) if (panel.Floating is { } window) window.Owner = frame;
+        foreach (var (window, _) in _following) window.Owner = frame;
     }
 
     /// <summary>Closes the project in all windows.</summary>

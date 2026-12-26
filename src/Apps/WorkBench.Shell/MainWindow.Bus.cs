@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Knx.Ets.Common.Types;
 using Knx.Ets.Sdk;
 using Knx.Ets.Sdk.Project;
@@ -40,6 +41,7 @@ public sealed partial class ProjectView
             // The interface is told, or it would keep the place for a while.
             if (_usedBus != null) _usedBus.Changed -= BusChanged;
             Monitors.Use(null, goesOn: false);
+            EndFollowing();
             _runtime.Dispose();
         };
     }
@@ -67,20 +69,76 @@ public sealed partial class ProjectView
     {
         (view.Do, view.Saving) = (WithBus, SaveTelegrams);
         view.Picking = take => ShowStep(() => GroupStep(take));
+        const string follow = "_Follow";
         Act?[] acts =
         [
             new("_Read this group address", () => Bus.Info is { CanSend: true } && GroupsOf(view).Count > 0, () => ReadValues(GroupsOf(view))),
             new("_Device info", () => Bus.Info is { CanSend: true } && DeviceOf(view) != null, () => DeviceInfo(DeviceOf(view)!.Value)),
             new("_Go to it in the project", () => view.Selected is [{ HasTelegram: true } l] && ObjectOf(l) != null, () => GoTo(ObjectOf(view.Selected[0])!)),
             new("_Only these", () => view.Selected is [{ HasTelegram: true, Telegram.IsGroup: true }], () => view.Filter.Text = view.Selected[0].To),
+            // All that is in a window of a conversation belongs together already.
+            .. view.Mode == MonitorMode.Conversation ? Array.Empty<Act>() : [new(follow, () => view.Selected is [{ HasTelegram: true }], () => { if (view.Selected is [var line]) Follow(view, line); })],
             null,
             new("_Copy", () => view.Selected.Count > 0, () => Clipboard.SetText(string.Join(Environment.NewLine, view.Selected.Select(l => string.Join('\t', l.Cells))))),
         ];
         var menu = new ContextMenu();
         FillMenu(menu.Items, acts);
-        menu.Opened += (_, _) => Check(menu.Items);
+        var item = menu.Items.OfType<MenuItem>().FirstOrDefault(i => i.Tag is Act { Header: follow });
+        menu.Opened += (_, _) =>
+        {
+            Check(menu.Items);
+            item?.Header = !item.IsEnabled ? follow : $"{follow} {Conversation.ModeOf(view.Selected[0].Telegram) switch
+            {
+                CommunicationMode.Connection => "connection",
+                CommunicationMode.Connectionless => "connectionless communication",
+                CommunicationMode.Group => "group address",
+                _ => "broadcast communication",
+            }}";
+        };
         view.Telegrams.ContextMenu = menu;
     }
+
+    /// <summary>The windows with telegrams that belong together.</summary>
+    private readonly List<(Window Window, Conversation Talk)> _following = [];
+
+    /// <summary>Shows the telegrams that belong to this one in a window of their own. When there is one already, it goes there.</summary>
+    private void Follow(BusView from, BusLine line)
+    {
+        // The menu gives the keys back when it closes, and only then a window can take them.
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () => ShowConversation(new(from.Recording, line), line, from.Mode == MonitorMode.File ? null : Monitors));
+    }
+
+    private void ShowConversation(Conversation talk, BusLine line, Monitors? monitors)
+    {
+        var at = _following.Find(f => f.Talk.Covers(talk));
+        if (at.Window != null)
+        {
+            talk.Leave();
+            at.Window.Activate();
+        }
+        else
+        {
+            var view = new BusView(talk, monitors);
+            Equip(view);
+            var window = ShowApart(view, talk.Title);
+            // It does not hide the one before.
+            var step = _following.Count % 8 * Looks.Grow(32);
+            (window.Left, window.Top) = (window.Left + step, window.Top + step);
+            void Name() => window.Title = talk.Title;
+            if (monitors != null) monitors.Renamed += Name;
+            _following.Add(at = (window, talk));
+            window.Closed += (_, _) =>
+            {
+                _following.RemoveAll(f => f.Window == window);
+                if (monitors != null) monitors.Renamed -= Name;
+            };
+        }
+        // What still goes on is seen at its end.
+        ((BusView)at.Window.Content).TakeKeys(at.Talk.IsOver ? at.Talk.Lines.FirstOrDefault(l => l.Of == line) : null);
+    }
+
+    /// <summary>The monitors that they are from are not those of this window any more. What is from a file stays, as the file does.</summary>
+    private void EndFollowing() { foreach (var (window, talk) in _following.ToList()) if (!talk.IsWhole) window.Close(); }
 
     /// <summary>The telegram that is chosen where the user is now, for the properties.</summary>
     private BusLine? ChosenTelegram =>
@@ -128,6 +186,7 @@ public sealed partial class ProjectView
         if (_usedMonitors != Monitors)
         {
             if (_usedMonitors != null) _usedMonitors.Received -= LiveTool.Observe;
+            EndFollowing();
             (_usedMonitors = Monitors).Received += LiveTool.Observe;
             Diagnosis.Monitors = Monitors;
         }
@@ -431,7 +490,13 @@ public sealed partial class ProjectView
     {
         var view = RecordView();
         view.ShowRecord(BusRecord.Read(path), _model);
-        var window = new Window { Title = Path.GetFileName(path), Owner = Frame, Width = Looks.Grow(1080), Height = Looks.Grow(600), WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        return ShowApart(view, Path.GetFileName(path));
+    }
+
+    /// <summary>Shows telegrams in a window of their own.</summary>
+    private Window ShowApart(BusView view, string title)
+    {
+        var window = new Window { Title = title, Owner = Frame, Width = Looks.Grow(1080), Height = Looks.Grow(600), WindowStartupLocation = WindowStartupLocation.CenterOwner };
         Dress(window);
         window.Content = view;
         window.Closed += (_, _) => (window.Content as BusView)?.Close();

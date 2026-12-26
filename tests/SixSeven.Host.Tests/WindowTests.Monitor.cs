@@ -140,7 +140,7 @@ public sealed partial class WindowTests
         Assert.Equal(Rolled().ScrollableHeight, Rolled().VerticalOffset);
 
         // Who looks at an old one finds it where it was.
-        Click(Telegrams.Follow);
+        Click(Telegrams.AutoScroll);
         Telegrams.Telegrams.ScrollIntoView(Telegrams.Telegrams.Items[0]);
         Settle();
         GoToPage("Bus Monitor");

@@ -42,6 +42,7 @@ internal sealed class BusNames : IFrameNames
 
     public string NameOfDevice(ushort address) => Device(address) is { } d ? ProjectTree.NameOf(d) : "";
     public string NameOfGroup(ushort address) => Group(address)?.Name ?? "";
+    public string TitleOfDevice(ushort address) => $"{KnxAddress.Individual(address)} {NameOfDevice(address)}".TrimEnd();
     /// <summary>A group address with its name.</summary>
     public string Title(ushort group) => $"{Text(group)} {NameOfGroup(group)}".TrimEnd();
 

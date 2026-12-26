@@ -65,7 +65,7 @@
       <DockPanel>
         <e:ToolButton x:Name="InterfaceButton" DockPanel.Dock="Left" HasList="True" Click="Choose" Padding="6,3" Margin="0,0,8,0" ToolTip="Choose the interface to the bus" />
         <CheckBox x:Name="ListenBox" DockPanel.Dock="Left" Content="L_isten only" Click="ListenOnly" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip="Show telegrams, but send nothing: no values, no questions to devices, no downloads. It stays on until it is turned off." />
-        <CheckBox x:Name="Follow" DockPanel.Dock="Right" Content="_Follow" IsChecked="True" Click="ToggleFollow" VerticalAlignment="Center" Margin="12,0,2,0" ToolTip="The last telegram stays in sight" />
+        <CheckBox x:Name="AutoScroll" DockPanel.Dock="Right" Content="A_uto scroll" IsChecked="True" Click="ToggleAutoScroll" VerticalAlignment="Center" Margin="12,0,2,0" ToolTip="Keep the last telegram in view" />
         <TextBlock x:Name="Count" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center" />
         <TextBlock x:Name="Load" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center" ToolTip="How much of its time the line was taken in the last 10 seconds. Above 50 % telegrams have to wait for each other." />
         <TextBlock x:Name="State" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
