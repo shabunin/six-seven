@@ -163,6 +163,25 @@ public class BusTests
         Assert.Equal(0x07B0, await d.Descriptor(Cancel));
     }
 
+    /// <summary>A coupler or an interface may acknowledge for a device that is not there. Nobody wants to wait long for that.</summary>
+    [Fact]
+    public async Task A_device_that_has_never_answered_is_asked_once()
+    {
+        var (bus, device) = House();
+        bus.AcknowledgesAll = true;
+        await using var link = new VirtualLink(bus);
+        var usual = Patience.Usual with { Ack = TimeSpan.FromMilliseconds(100) };
+        int Asked() => bus.Said.Count(t => t.Service == Service.DeviceDescriptorRead);
+        await using (var none = new BusDevice(link, 0x1109, patience: usual)) await Assert.ThrowsAsync<SilentException>(() => none.Descriptor(Cancel));
+        Assert.Equal(1, Asked());
+        // One that is there has all the time that the standard gives it.
+        await using var d = new BusDevice(link, 0x1105, patience: usual);
+        await d.Descriptor(Cancel);
+        device.Deaf = 3;
+        Assert.Equal(0x07B0, await d.Descriptor(Cancel));
+        Assert.Equal(1 + 1 + 4, Asked());
+    }
+
     [Fact]
     public async Task A_key_is_told_again_with_each_connection()
     {

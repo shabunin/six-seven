@@ -14,8 +14,10 @@ public sealed record PropertyFacts(byte Object, byte Id, byte Index, byte Type, 
 /// <summary>How long to wait for a device, and how often to try.</summary>
 public sealed record Patience(TimeSpan Ack, int Repeats, TimeSpan Answer)
 {
-    /// <summary>As the standard has it.</summary>
-    public static readonly Patience Usual = new(TimeSpan.FromSeconds(3), 3, TimeSpan.FromSeconds(6));
+    /// <summary>The same for a device that has not said anything yet. It may not be there at all.</summary>
+    public int FirstRepeats { get; init; } = Repeats;
+    /// <summary>As the standard has it. A device that has never answered is asked once, as in ETS.</summary>
+    public static readonly Patience Usual = new(TimeSpan.FromSeconds(3), 3, TimeSpan.FromSeconds(6)) { FirstRepeats = 0 };
     /// <summary>For finding out whether there is somebody.</summary>
     public static readonly Patience Short = new(TimeSpan.FromSeconds(1), 1, TimeSpan.FromSeconds(2));
 }
@@ -31,7 +33,7 @@ public sealed class BusDevice : IAsyncDisposable
     private readonly object _gate = new();
     private byte[]? _toolKey, _nextKey;
     private readonly SecurityRing _ownRing = new();
-    private bool _isOpen;
+    private bool _isOpen, _hasAnswered;
     private bool _isSynced;
     private ulong _peerSeq;
     private int _out, _in;
@@ -209,6 +211,7 @@ public sealed class BusDevice : IAsyncDisposable
     private void Hear(Telegram t)
     {
         if (t.IsOwn || t.IsGroup || t.Source != Address || t.Destination != _link.Address) return;
+        _hasAnswered = true;
         // What comes after it was forgotten belongs to someone else who talks to it now.
         if (_isOpen && Environment.TickCount64 - _last > 6000) _isOpen = false;
         switch (t.Kind)
@@ -279,7 +282,7 @@ public sealed class BusDevice : IAsyncDisposable
         }
         // What is repeated is the same telegram, also when it is secured.
         Telegram? ready = null;
-        for (var i = 0; i <= _patience.Repeats; i++)
+        for (var i = 0; i <= (_hasAnswered ? _patience.Repeats : _patience.FirstRepeats); i++)
         {
             if (!_isOpen) throw new BusException($"{Who} has closed the connection.");
             TaskCompletionSource<bool> ack;
