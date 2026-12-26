@@ -28,7 +28,7 @@ internal static class Sample
           </DatapointTypes>
           <MediumTypes><MediumType Id="MT-0" Number="0" Name="TP" Text="Twisted Pair" DomainAddressLength="0" /><MediumType Id="MT-5" Number="5" Name="IP" Text="IP" DomainAddressLength="0" /></MediumTypes>
           <MaskVersions><MaskVersion Id="MV-07B0" MaskVersion="1968" MgmtDescriptor01="0" Name="7.B0" ManagementModel="SystemB" MediumTypeRefId="MT-0">
-            <HawkConfigurationData><Features><Feature Name="VerifyMode" Value="1" /></Features><Resources>
+            <HawkConfigurationData><Features><Feature Name="VerifyMode" Value="1" /><Feature Name="AuthorizeLevels" Value="4" /></Features><Resources>
               <Resource Name="ProgrammingMode" Access="remote local2"><Location AddressSpace="SystemProperty" InterfaceObjectRef="0" PropertyID="54" StartAddress="0" /><ResourceType Length="1" Flavour="ProgrammingMode_Prop" /></Resource>
               <Resource Name="DeviceManufacturerId" Access="remote local2"><Location AddressSpace="SystemProperty" InterfaceObjectRef="0" PropertyID="12" StartAddress="0" /><ResourceType Length="2" /></Resource>
               <Resource Name="DeviceSerialNumber" Access="remote local2"><Location AddressSpace="SystemProperty" InterfaceObjectRef="0" PropertyID="11" StartAddress="0" /><ResourceType Length="6" /></Resource>

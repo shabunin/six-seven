@@ -64,6 +64,10 @@ internal sealed class VirtualDevice(ushort address)
 
     private ushort? _peer;
     private int _in, _out, _level = 15;
+    /// <summary>The level of access of everybody who does not know its key. It is the last one that it has, and some have only four.</summary>
+    public int LastLevel { get; init; } = 15;
+    /// <summary>The key is only for those who write.</summary>
+    public bool IsReadable { get; init; }
     private ulong _secOut = 10, _secIn;
     private long _synced = -10_000;
 
@@ -255,7 +259,7 @@ internal sealed class VirtualDevice(ushort address)
         if (Deaf > 0 && t.Kind == TransportKind.NumberedData) { Deaf--; yield break; }
         switch (t.Kind)
         {
-            case TransportKind.Connect: (_peer, _in, _out, _level) = (t.Source, 0, 0, Key == null ? 0 : 15); Connections++; break;
+            case TransportKind.Connect: (_peer, _in, _out, _level) = (t.Source, 0, 0, Key == null ? 0 : LastLevel); Connections++; break;
             case TransportKind.Disconnect: _peer = null; break;
             case TransportKind.NumberedData when _peer == t.Source:
                 yield return From(Telegram.Control(t.Source, TransportKind.Ack, t.Sequence));
@@ -294,11 +298,11 @@ internal sealed class VirtualDevice(ushort address)
             case Service.PropertyValueRead or Service.PropertyValueWrite or Service.PropertyDescriptionRead when HasNoProperties: return null;
             case Service.DeviceDescriptorRead: return Say(Service.DeviceDescriptorResponse, 0, (byte)(Mask >> 8), (byte)Mask);
             case Service.AuthorizeRequest:
-                _level = Key == null || BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(1)) == Key ? 0 : 15;
+                _level = Key == null || BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(1)) == Key ? 0 : LastLevel;
                 return Say(Service.AuthorizeResponse, 0, (byte)_level);
             case Service.MemoryRead:
                 var at = d[0] << 8 | d[1];
-                return Key != null && _level > 0 ? Say(Service.MemoryResponse, 0, d) : Say(Service.MemoryResponse, t.Short, [.. d, .. Memory.AsSpan(at, t.Short)]);
+                return Key != null && _level > 0 && !IsReadable ? Say(Service.MemoryResponse, 0, d) : Say(Service.MemoryResponse, t.Short, [.. d, .. Memory.AsSpan(at, t.Short)]);
             case Service.UserMemoryRead: return Say(Service.UserMemoryResponse, 0, [.. d, .. UserMemory.AsSpan((d[0] & 0xF0) << 12 | d[1] << 8 | d[2], d[0] & 15)]);
             case Service.UserMemoryWrite: d.AsSpan(3).CopyTo(UserMemory.AsSpan((d[0] & 0xF0) << 12 | d[1] << 8 | d[2])); return null;
             case Service.FunctionPropertyState when FunctionStates.TryGetValue((d[0], d[1]), out var asked): return Say(Service.FunctionPropertyResponse, 0, [d[0], d[1], .. asked(d[2..])]);

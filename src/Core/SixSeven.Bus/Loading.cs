@@ -116,6 +116,8 @@ public sealed record LoaderOptions(ushort Mask)
 {
     /// <summary>The key of the project, null for one without.</summary>
     public uint? Key { get; init; }
+    /// <summary>The last level of access that the system of the device has. Everybody gets it, and nobody can load a device with it.</summary>
+    public int LastLevel { get; init; } = 15;
     /// <summary>The load state machines are controlled in the memory, as in BIM M112.</summary>
     public bool IsMemoryMapped { get; init; }
     public bool HasExtendedMemory { get; init; }
@@ -338,7 +340,11 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
         if (options.CanVerify && !options.HasExtendedMemory) try { await device.Verify(true, cancel); } catch (RefusedException) { }
     }
 
-    private async Task Connect(CancellationToken cancel)
+    /// <summary>Why the device takes nothing from us, when it is closed with a key.</summary>
+    private string? _closed;
+
+    /// <param name="isToWrite">Without the key a device can still be read, or it says what it does not tell.</param>
+    private async Task Connect(CancellationToken cancel, bool isToWrite = true)
     {
         await device.Open(cancel);
         (_isConnected, _isLeft) = (true, false);
@@ -347,7 +353,8 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
         int? level = null;
         // Those that know no keys do not answer, or say so.
         try { level = await device.Authorize(key, cancel); } catch (BusException e) when (!e.IsNoBus) { }
-        if (level > 3) throw new BusException(options.Key == null ? $"{Who} is closed with a key that the project does not have." : $"{Who} does not take the key of the project.");
+        _closed = !(level > 3) && level != options.LastLevel ? null : options.Key == null ? $"{Who} is closed with a key that the project does not have." : $"{Who} does not take the key of the project.";
+        if (isToWrite && _closed != null) throw new BusException(_closed);
         device.HasExtendedMemory = options.HasExtendedMemory;
     }
 
@@ -411,7 +418,7 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
     /// <summary>Looks what of it the device has otherwise. Nothing is changed.</summary>
     public async Task<IReadOnlyList<LoadDifference>> Compare(IReadOnlyList<LoadPart> parts, IProgress<LoadProgress>? progress = null, CancellationToken cancel = default)
     {
-        await Connect(cancel);
+        await Connect(cancel, isToWrite: false);
         var all = new List<LoadDifference>();
         long done = 0, size = parts.Sum(p => (long)p.Data.Length);
         var unloaded = new HashSet<byte>();
@@ -443,7 +450,7 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
                     : await device.Memory((p.Object is { } i ? await Room(i, cancel) : 0) + p.Address, p.Data.Length, new Part(n => progress?.Report(new(before + (long)p.Data.Length * n / 100, size, $"Read {p.Name}"))), cancel);
                 if (!got.AsSpan().SequenceEqual(p.Data)) all.Add(new(p, got, null));
             }
-            catch (BusException e) when (!e.IsNoBus && device.IsOpen) { all.Add(new(p, [], e.Message)); }
+            catch (BusException e) when (!e.IsNoBus && device.IsOpen) { all.Add(new(p, [], e is RefusedException && _closed != null ? _closed : e.Message)); }
             done += p.Data.Length;
         }
         await device.Close();

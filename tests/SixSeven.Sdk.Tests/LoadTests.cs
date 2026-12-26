@@ -369,6 +369,28 @@ public sealed class LoadTests : IDisposable
     }
 
     /// <summary>Somebody has pressed its button. There is no restart that would end that.</summary>
+    /// <summary>The master data tell how many levels of access a system has. Whoever gets the last one may only use the device.</summary>
+    [Theory, InlineData(3), InlineData(15)]
+    public async Task A_device_that_is_closed_with_a_key_is_told_and_left_alone(int lastLevel)
+    {
+        _bus.Devices[0] = new VirtualDevice(0x1102) { Key = 0x11223344, LastLevel = lastLevel }.Empty(Serial);
+        async Task<string> Load(string? key, DeviceTask task = DeviceTask.Program)
+        {
+            _file.Data.Descendants(_file.Ns + "Installation").First().SetAttributeValue("BCUKey", key);
+            try { return await Do(task); } catch (BusException e) { return e.Message; }
+        }
+        Assert.Equal("1.1.2 is closed with a key that the project does not have.", await Load(null));
+        Assert.Equal("1.1.2 does not take the key of the project.", await Load("1"));
+        Assert.Empty(_bus.Changes);
+        Assert.Equal("Loaded", await Load($"{0x11223344}"));
+        Assert.Equal("It has what the project has", await Load($"{0x11223344}", DeviceTask.Compare));
+        Assert.Equal("1.1.2 is closed with a key that the project does not have.", await Load(null, DeviceTask.Compare));
+        // Some let everybody read, and that is enough to compare them.
+        _bus.Devices[0] = new VirtualDevice(0x1102) { Key = 0x11223344, LastLevel = lastLevel, IsReadable = true }.Empty(Serial);
+        Assert.Equal("Loaded", await Load($"{0x11223344}"));
+        Assert.Equal("It has what the project has", await Load(null, DeviceTask.Compare));
+    }
+
     [Fact]
     public async Task A_device_does_not_stay_in_programming_mode_when_it_is_unloaded()
     {

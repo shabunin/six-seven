@@ -145,7 +145,7 @@ public sealed class DownloadPlan
         // A coupler of the new kind has a router object for each side, and the table is in that of the lower side.
         int? table = version == 0x2920 ? 2 : IsCoupler(version) && Feature("PropertyMappedLsms") == "1" ? 1 : null;
         var key = file.Data.Descendants(file.Ns + "Installation").Select(i => Read(i, "BCUKey")).OfType<string>().FirstOrDefault();
-        return new(version) { Key = uint.TryParse(key, CultureInfo.InvariantCulture, out var k) && k != uint.MaxValue ? k : null, IsMemoryMapped = Feature("PropertyMappedLsms") == "0", CanVerify = Feature("VerifyMode") == "1", FilterObject = table };
+        return new(version) { Key = uint.TryParse(key, CultureInfo.InvariantCulture, out var k) && k != uint.MaxValue ? k : null, IsMemoryMapped = Feature("PropertyMappedLsms") == "0", CanVerify = Feature("VerifyMode") == "1", FilterObject = table, LastLevel = int.TryParse(Feature("AuthorizeLevels"), CultureInfo.InvariantCulture, out var levels) && levels > 0 ? levels - 1 : 15 };
     }
 
     private static string? Read(XElement? e, string name) => (string?)e?.Attribute(name);
