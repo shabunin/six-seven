@@ -73,6 +73,8 @@ Interfaces are looked for on the computer of the session, also when your window 
 
 An interface at USB is found by the usage page of KNX, FFA0, or by "KNX" or "EIB" in its name. Not all of them say FFA0: the Zennio KNX-USB Interface says FF00.
 
+After the Bus Monitor the program starts such an interface again, with the reset of cEMI. That takes half a second. Without it the same Zennio lost the first telegram that came from the line, which can be the answer of a device. An interface that does not know this reset only gets its usual mode back.
+
 On Linux the program opens `/dev/hidraw*`, and by default only root may open it. Without a rule the program finds the interface and says that the system has to allow it. A udev rule lets the user at the desktop open it. `28c2` is the vendor of Zennio; `lsusb` shows that of another interface.
 
 ```

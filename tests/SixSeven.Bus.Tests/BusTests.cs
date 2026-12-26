@@ -655,9 +655,22 @@ public class BusTests
         private readonly UsbLink.Joiner _joiner = new();
         public List<string> Said { get; } = [];
         public bool HasBusMonitor { get; init; } = true;
+        /// <summary>It can be started again without its plug.</summary>
+        public bool KnowsReset { get; init; } = true;
+        /// <summary>1 is the bus monitor, and another program has left it so.</summary>
+        public byte Mode { get; private set; } = 1;
+        // As a real one does it: after the bus monitor has heard something, the next telegram of others is lost, unless it is started
+        // again. Then it says for a while that it has no bus.
+        private bool _losesOne;
+        private int _starts;
         private void Say(byte protocol, byte service, byte[] body) { foreach (var r in UsbLink.Split(protocol, service, body)) _back.Writer.TryWrite(r); }
 
-        public void Inject(byte protocol, byte service, byte[] body) => Say(protocol, service, body);
+        public void Inject(byte protocol, byte service, byte[] body)
+        {
+            if (_losesOne && body[0] == Telegram.Indication) { _losesOne = false; return; }
+            _losesOne |= body[0] == 0x2B;
+            Say(protocol, service, body);
+        }
 
         /// <summary>From now on nothing can be read from it, and this is why.</summary>
         public void Break(Exception why) => _back.Writer.TryComplete(why);
@@ -669,11 +682,18 @@ public class BusTests
             switch (protocol, service, body)
             {
                 case (0x0F, 1, [1]): Say(0x0F, 2, [1, 0, (byte)(isOld ? 3 : 7)]); break;
-                case (0x0F, 1, [3]): Say(0x0F, 2, [3, 1]); break;
+                case (0x0F, 1, [3]): Say(0x0F, 2, [3, (byte)(_starts-- > 0 ? 0 : 1)]); break;
+                case (1, 3, [0xF1]) when KnowsReset:
+                    (Mode, _losesOne, _starts) = (0, false, 3);
+                    Say(1, 3, [0xF0]);
+                    // It tells that without being asked too.
+                    Say(0x0F, 4, [3, 0]);
+                    break;
                 case (1, 2, [0xA7]): Say(1, 2, [0xA8, 0x11, 0xFA, 1, 2, 3, 4, 5, 6]); break;
-                case (1, 3, [0xFC, 0, 8, 1, 52, ..]): Say(1, 3, [0xFB, 0, 8, 1, 52, 0x10, 1, 1]); break;
+                case (1, 3, [0xFC, 0, 8, 1, 52, ..]): Say(1, 3, [0xFB, 0, 8, 1, 52, 0x10, 1, Mode]); break;
                 // Nothing is written, and the last byte tells why.
                 case (1, 3, [0xF6, 0, 8, 1, 52, _, _, 1]) when !HasBusMonitor: Say(1, 3, [0xF5, 0, 8, 1, 52, 0, 1, 6]); break;
+                case (1, 3, [0xF6, 0, 8, 1, 52, _, _, var mode]): Mode = mode; Say(1, 3, [0xF5, 0, 8, 1, 52, 0x10, 1]); break;
                 case (1, 3, [0xF6, 0, var objType, 1, var pid, ..]): Say(1, 3, [0xF5, 0, objType, 1, pid, 0x10, 1]); break;
                 case (1, 3, [0xFC, 0, 0, 1, var id, ..]): Say(1, 3, [0xFB, 0, 0, 1, id, 0x10, 1, .. id switch { 11 => new byte[] { 0x00, 0xFA, 1, 2, 3, 4 }, 12 => [0x00, 0xFA], 57 => [0x11], 58 => [0xFA], _ => [0, 55] }]); break;
                 case (1, _, [0x11, ..]):
@@ -788,6 +808,49 @@ public class BusTests
             Assert.Equal(BusmonAck.Ack, loaded[1].Monitor!.Ack);
         }
         finally { if (File.Exists(file)) File.Delete(file); }
+    }
+
+    /// <summary>After the bus monitor an interface may lose the telegram that comes first, which can be the answer of a device. It is started again then.</summary>
+    [Theory]
+    [InlineData(true)] [InlineData(false)]
+    public async Task Nothing_is_lost_after_the_bus_monitor_at_USB(bool isOurs)
+    {
+        var (bus, _) = House();
+        var reports = new FakeReports(bus, isOld: false);
+        byte[] frame = [0x2B, 0x07, 0x03, 0x01, 0x00, 0x04, 0x02, 0x10, 0x20, 0xBC, 0x11, 0x05, 0x08, 0x01, 0xE1, 0x00, 0x81, 0x09];
+        if (isOurs)
+            await using (var monitor = new UsbLink(reports) { Name = "USB" })
+            {
+                var heard = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                monitor.Monitored += _ => heard.TrySetResult();
+                await monitor.Begin(isBusMonitor: true, Cancel);
+                reports.Inject(1, 3, frame);
+                await heard.Task.WaitAsync(Long, Cancel);
+            }
+        // Another program has ended in the middle of it.
+        else reports.Inject(1, 3, frame);
+
+        await using var link = new UsbLink(reports) { Name = "USB" };
+        var first = new TaskCompletionSource<Telegram>(TaskCreationOptions.RunContinuationsAsynchronously);
+        link.Received += t => first.TrySetResult(t);
+        await link.Begin(Cancel);
+        Assert.Equal(0, reports.Mode);
+        foreach (var group in new ushort[] { 0x0801, 0x0802 })
+            reports.Inject(1, 3, Telegram.ToGroup(Service.GroupValueWrite, group, [1], true).AsSent(0x1105, false).ToFrame(Telegram.Indication));
+        Assert.Equal(0x0801, (await first.Task.WaitAsync(Long, Cancel)).Destination);
+    }
+
+    /// <summary>One that cannot be started again works in the usual way all the same.</summary>
+    [Fact]
+    public async Task An_interface_at_USB_that_knows_no_reset_leaves_the_bus_monitor_too()
+    {
+        var (bus, _) = House();
+        var reports = new FakeReports(bus, isOld: false) { KnowsReset = false };
+        await using (var monitor = new UsbLink(reports) { Name = "USB" }) await monitor.Begin(isBusMonitor: true, Cancel);
+        Assert.Equal(0, reports.Mode);
+        await using var link = new UsbLink(reports) { Name = "USB" };
+        await link.Begin(Cancel);
+        Assert.Equal([0x0C, 0x1A], (await link.ReadGroup(0x0802, cancel: Cancel))!.Value!);
     }
 
     /// <summary>What stands in the monitor beside a telegram to a device.</summary>
