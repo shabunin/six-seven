@@ -21,7 +21,7 @@ public sealed class OldFrameworkTests : IDisposable
     public OldFrameworkTests()
     {
         File.WriteAllText(Path.Combine(_folder, "AddInManifest.xml"), """<Knxapp AppId="OLD-1" AddInAssembly="OldApp.dll" />""");
-        File.Copy(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../OldApp/debug/OldApp.dll")), Path.Combine(_folder, "OldApp.dll"));
+        File.Copy(OldApp, Path.Combine(_folder, "OldApp.dll"));
         // As with the copy that the program unpacks.
         Retarget.All(_folder);
         var package = AppPackage.Open(_folder);
@@ -244,13 +244,41 @@ public sealed class OldFrameworkTests : IDisposable
         Assert.Equal("no library", File.ReadAllText(file));
     }
 
+    private static string OldApp => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../OldApp/debug/OldApp.dll"));
+
+    /// <summary>A virus scanner looks at every library that was just written, and Windows lets nobody else have it meanwhile.</summary>
+    [Fact]
+    public async Task A_library_that_somebody_has_for_a_moment_is_changed_after_that()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_folder, "scanned")).FullName;
+        var file = Path.Combine(folder, "Scanned.dll");
+        File.Copy(OldApp, file);
+        var has = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+        var letting = Task.Run(async () => { await Task.Delay(200); await has.DisposeAsync(); }, TestContext.Current.CancellationToken);
+        Retarget.All(folder);
+        await letting;
+        Assert.NotEqual(File.ReadAllBytes(OldApp), File.ReadAllBytes(file));
+    }
+
+    /// <summary>What is unpacked stays for good, so an app must not be kept with a library that was left out.</summary>
+    [Fact]
+    public void A_library_that_cannot_be_read_now_is_not_left_as_it_is()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_folder, "held")).FullName;
+        var file = Path.Combine(folder, "Held.dll");
+        File.Copy(OldApp, file);
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None)) Assert.ThrowsAny<IOException>(() => Retarget.All(folder));
+        Retarget.All(folder);
+        Assert.NotEqual(File.ReadAllBytes(OldApp), File.ReadAllBytes(file));
+    }
+
     /// <summary>A library made with C++ holds machine code beside its IL: Cecil cannot read it all, and could not write it.</summary>
     [Fact]
     public void A_library_with_machine_code_stays_as_it_is()
     {
         var folder = Directory.CreateDirectory(Path.Combine(_folder, "mixed")).FullName;
         var file = Path.Combine(folder, "Mixed.dll");
-        var bytes = File.ReadAllBytes(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../OldApp/debug/OldApp.dll")));
+        var bytes = File.ReadAllBytes(OldApp);
         using (var pe = new System.Reflection.PortableExecutable.PEReader(new MemoryStream(bytes))) bytes[pe.PEHeaders.CorHeaderStartOffset + 16] &= 0xFE;
         File.WriteAllBytes(file, bytes);
         Retarget.All(folder);

@@ -9,6 +9,7 @@ using System.Xml.Linq;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Mono.Cecil.Rocks;
+using SixSeven.Core;
 using ModuleDefinition = Mono.Cecil.ModuleDefinition;
 using GenericParameter = Mono.Cecil.GenericParameter;
 using MethodImplAttributes = System.Reflection.MethodImplAttributes;
@@ -51,20 +52,21 @@ internal static partial class Retarget
     private static string NameOf(string type, string method, IEnumerable<string> parameters) => $"{type}::{method}({string.Join(",", parameters)})".Replace('+', '/');
 
     /// <summary>Stands for what is done here: an app that was unpacked with other rules has to be unpacked again.</summary>
-    public static string Rules { get; } = "BeginInvoke 1\nShellFonts 1\n" + string.Join('\n', Methods.Keys.Concat(WithPaths.Keys).Order(StringComparer.Ordinal));
+    public static string Rules { get; } = "BeginInvoke 1\nShellFonts 1\nNone left out 1\n" + string.Join('\n', Methods.Keys.Concat(WithPaths.Keys).Order(StringComparer.Ordinal));
 
     /// <summary>Changes the libraries in a folder that call one of the methods.</summary>
+    /// <exception cref="IOException">One of them cannot be read or written now. The folder is of no use then: some in it still call what .NET does not have.</exception>
     public static void All(string folder)
     {
         foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".dll" or ".exe").ToList())
             try { if (Calls(f)) Change(f); }
-            // One that is not made of IL alone stays as it is.
-            catch (Exception e) when (e is BadImageFormatException or NotSupportedException or AssemblyResolutionException or IOException or InvalidOperationException) { Log.Write("Apps", "WARN", $"{Path.GetFileName(f)} stays as it is: {e.Message}"); }
+            // One that is not made of IL alone stays as it is, or one that ends too early. The next time it would be the same.
+            catch (Exception e) when (e is BadImageFormatException or NotSupportedException or AssemblyResolutionException or EndOfStreamException or InvalidOperationException) { Log.Write("Apps", "WARN", $"{Path.GetFileName(f)} stays as it is: {e.Message}"); }
     }
 
     private static bool Calls(string file)
     {
-        using var pe = new PEReader(File.OpenRead(file));
+        using var pe = new PEReader(SharedFile.Open(file));
         if (!pe.HasMetadata) return false;
         // Made with C++ and holding machine code: Cecil can neither read all of it nor write it again.
         if ((pe.PEHeaders.CorHeader!.Flags & CorFlags.ILOnly) == 0) { Log.Write("Apps", "INFO", $"{Path.GetFileName(file)} stays as it is: it holds machine code."); return false; }
@@ -78,7 +80,7 @@ internal static partial class Retarget
     private static void Change(string file)
     {
         using var others = new Others(Path.GetDirectoryName(file)!);
-        using var assembly = Mono.Cecil.AssemblyDefinition.ReadAssembly(file, new ReaderParameters(ReadingMode.Deferred) { InMemory = true, AssemblyResolver = others });
+        using var assembly = SharedFile.Try(() => Mono.Cecil.AssemblyDefinition.ReadAssembly(file, new ReaderParameters(ReadingMode.Deferred) { InMemory = true, AssemblyResolver = others }));
         var changed = false;
         foreach (var m in assembly.Modules)
             foreach (var method in m.GetTypes().SelectMany(t => t.Methods).Where(x => x.HasBody))
@@ -274,7 +276,7 @@ internal static partial class Retarget
     {
         var made = file + ".new";
         File.WriteAllBytes(made, bytes);
-        try { File.Move(made, file, true); }
+        try { SharedFile.Replace(file, made); }
         catch { File.Delete(made); throw; }
     }
 
