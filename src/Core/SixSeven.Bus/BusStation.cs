@@ -108,6 +108,9 @@ public sealed record Heard(long Number, DateTime Time, Telegram Telegram, Busmon
 {
     private static readonly Telegram EmptyMonitor = new() { Content = [0] };
     public static Heard FromMonitor(long number, DateTime time, BusmonFrame frame) => new(number, time, frame.Telegram ?? EmptyMonitor, frame);
+
+    /// <summary>The whole frame in the common form (cEMI): as it came, or as it would have come.</summary>
+    public byte[] Frame => Monitor?.ToCemi() ?? Telegram.Frame ?? Telegram.ToFrame(Telegram.IsOwn ? Bus.Telegram.Confirmation : Bus.Telegram.Indication);
 }
 
 /// <summary>Somebody works with devices.</summary>

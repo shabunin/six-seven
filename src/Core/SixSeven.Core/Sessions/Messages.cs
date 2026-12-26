@@ -288,7 +288,7 @@ internal static class Binary
         w.Write(h.Number);
         w.Write(h.Time.Ticks);
         w.WriteOptional(h.Telegram.Who);
-        w.WriteData(h.Monitor != null ? h.Monitor.ToCemi() : h.Telegram.ToFrame(h.Telegram.IsOwn ? Telegram.Confirmation : Telegram.Indication));
+        w.WriteData(h.Frame);
     }
 
     public static Heard ReadHeard(this BinaryReader r)

@@ -468,6 +468,8 @@ internal sealed class VirtualInterface : IDisposable
     public int RefuseStates { get; set; }
     public int StatesAsked { get; private set; }
     public bool IsClosed { get; private set; }
+    /// <summary>What it makes of a confirmation. Some interfaces fill in the rest of a telegram anew.</summary>
+    public Func<byte[], byte[]> Confirming { get; set; } = f => f;
     /// <summary>Whether it can pass on the frames as they are on the line.</summary>
     public bool HasBusMonitor { get; set; } = true;
     /// <summary>How long telegrams it takes, as its management tells. Null for one without management, and 0 for one that says nothing.</summary>
@@ -605,7 +607,7 @@ internal sealed class VirtualInterface : IDisposable
                 if (!isTcp) await back(Packet.Make(IpService.TunnellingAck, [4, b[1], b[2], 0]));
                 Telegram.TryRead(b.AsSpan(4), out var t);
                 var (heard, answers) = _bus.Hear(t!.AsSent(0x11FA, false));
-                await Tell(t.AsSent(0x11FA, !heard).ToFrame(Telegram.Confirmation));
+                await Tell(Confirming(t.AsSent(0x11FA, !heard).ToFrame(Telegram.Confirmation)));
                 foreach (var a in answers) await Tell(a.ToFrame(Telegram.Indication));
                 break;
         }

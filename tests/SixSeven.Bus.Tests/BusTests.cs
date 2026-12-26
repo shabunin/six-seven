@@ -59,6 +59,48 @@ public class BusTests
         foreach (var bad in new[] { "", "29", "29 00 BC E0 11 05 08 02 03 00 80 0C", "2B 00 BC E0 11 05 08 02 01 00 80", "29 FF BC" }) Assert.False(Telegram.TryRead(Hex(bad), out _));
     }
 
+    /// <summary>
+    /// An interface may tell more than the telegram, such as how strong the signal on the radio was, or how it was sent. A file has all
+    /// of it, and nothing that nobody has said.
+    /// </summary>
+    [Theory]
+    [InlineData("29 0A 02 08 05 00 FA 01 02 03 04 FF BC E0 11 05 08 02 01 00 81", "L_Data.ind")]
+    [InlineData("29 00 9E E4 11 05 08 02 01 00 81", "L_Data.ind")]
+    [InlineData("2E 00 BD D0 11 05 08 02 01 00 81", "L_Data.con")]
+    [InlineData("11 00 BC E0 00 00 08 02 01 00 81", "L_Data.req")]
+    [InlineData("2B 09 03 01 00 06 04 00 00 12 34 BC 11 05 08 01 E1 00 81 09", "L_Busmon.ind")]
+    [InlineData("2B 03 03 01 05 CC", "L_Busmon.ind")]
+    public void A_telegram_is_kept_as_it_came(string frame, string service)
+    {
+        var came = Hex(frame);
+        var heard = BusmonFrame.TryRead(came, out var bm) ? Heard.FromMonitor(1, DateTime.Now, bm) : new(1, DateTime.Now, Telegram.TryRead(came, out var t) ? t.By("Ann") : throw new InvalidDataException(frame));
+        Assert.Equal(Convert.ToHexString(came), BusRecord.RawOf(heard));
+        var file = Path.Combine(Path.GetTempPath(), $"came-{Guid.NewGuid():N}.xml");
+        try
+        {
+            BusRecord.Save(file, [heard]);
+            Assert.Contains($"Service=\"{service}\" FrameFormat=\"CommonEmi\" RawData=\"{Convert.ToHexString(came)}\"", File.ReadAllText(file), StringComparison.Ordinal);
+            Assert.Equal(Convert.ToHexString(came), BusRecord.RawOf(Assert.Single(BusRecord.Load(file))));
+        }
+        finally { File.Delete(file); }
+    }
+
+    /// <summary>What the interface has made of an own telegram is what was on the bus: here it went out with one hop less.</summary>
+    [Fact]
+    public async Task An_own_telegram_is_kept_as_it_was_confirmed()
+    {
+        var (bus, _) = House();
+        using var at = new VirtualInterface(bus) { Confirming = f => { f[3] = 0xD0; return f; } };
+        await using var link = await TunnelLink.Open(new("127.0.0.1", at.Port), Cancel);
+        var all = new List<string>();
+        link.Received += t => { if (t.IsOwn) lock (all) all.Add(BusRecord.RawOf(new(1, DateTime.Now, t))); };
+        await link.Send(Telegram.ToGroup(Service.GroupValueWrite, 0x0803, [1], true), Cancel);
+        // One that does not say who has sent it has to be asked nothing: it is this connection.
+        at.Confirming = f => { (f[4], f[5]) = (0, 0); return f; };
+        await link.Send(Telegram.ToGroup(Service.GroupValueWrite, 0x0803, [0], true), Cancel);
+        Assert.Equal(["2E00BCD011FA0803010081", "2E00BCE011FA0803010080"], await Told(all, 2));
+    }
+
     [Theory]
     [InlineData(0x43D5, Service.PropertyValueRead)] [InlineData(0x0200, Service.MemoryRead)] [InlineData(0x020C, Service.MemoryRead)] [InlineData(0x02C7, Service.FunctionPropertyCommand)]
     [InlineData(0x01CC, Service.PropertyExtValueRead)] [InlineData(0x01C1, Service.AdcResponse)] [InlineData(0x01FD, Service.MemoryExtRead)] [InlineData(0x0300, Service.DeviceDescriptorRead)]
