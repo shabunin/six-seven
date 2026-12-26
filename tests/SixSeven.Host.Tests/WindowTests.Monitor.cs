@@ -580,6 +580,23 @@ public sealed partial class WindowTests
         Assert.Equal([0], bus.Devices[0].Groups[1]);
     });
 
+    /// <summary>Somebody closes the last window while a value is on its way. Then there is nobody left who could be told what has become of it.</summary>
+    [Fact]
+    public void The_window_is_closed_while_a_value_is_sent() => WithBus((bus, at) =>
+    {
+        // The interface sends it, and does not confirm it.
+        at.Confirming = f => [0x29, .. f[1..]];
+        _window.ShowDiagnostics("Group Monitor");
+        Settle();
+        (Telegrams.Address.Text, Telegrams.Value.Text) = ("0/0/1", "On");
+        Click(Telegrams.WriteButton);
+        Until(() => bus.All.Any(t => t is { Source: 0x11FA, Destination: 1 }));
+        Leave(_frame);
+        Assert.Empty(_frame.Desk.Windows);
+        // Longer than a confirmation is waited for.
+        Settle(3500);
+    });
+
     private static Button ButtonOf(DiagnosticPage p, string text) => Below(p).OfType<Button>().Single(b => Equals(b.Content, text));
 
     /// <summary>Presses a button of a page, and waits until the answer is there.</summary>

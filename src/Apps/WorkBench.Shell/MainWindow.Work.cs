@@ -57,7 +57,8 @@ public sealed partial class ProjectView
 
     private void Refuse(string why)
     {
-        if (Frame.Current == this && Frame.Desk.Windows[0] == Frame) Dispatcher.BeginInvoke(() => MessageBox.Show(Frame, why, "That cannot be done", MessageBoxButton.OK, MessageBoxImage.Warning));
+        // What was asked before the last window was closed may still end.
+        if (Frame.Current == this && Frame.Desk.Windows is [var first, ..] && first == Frame) Dispatcher.BeginInvoke(() => MessageBox.Show(Frame, why, "That cannot be done", MessageBoxButton.OK, MessageBoxImage.Warning));
     }
 
     /// <summary>Does something that may be refused.</summary>
