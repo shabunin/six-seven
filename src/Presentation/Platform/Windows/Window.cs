@@ -550,6 +550,9 @@ public sealed unsafe partial class Window
     public void Destroy()
     {
         if (IsDestroyed) return;
+        // A window goes on its own thread, as in Windows: it may belong to a window of another one, and goes with that. Only
+        // there its procedure hears of it. When its thread is gone, nobody is left to hear, and the window is only taken away.
+        if (Queue != MessageQueue.Current && Queue.DoFromOutside(() => { Destroy(); return 1; }) != 0) return;
         foreach (var w in All.Values.Where(w => w.Owner == this || w.Parent == this).ToArray()) w.Destroy();
         if (IsDestroyed) return;
         if ((Style & WS.Visible) != 0) SetPlace(0, 0, 0, 0, 0, SWP.HideWindow | SWP.NoMove | SWP.NoSize | SWP.NoZOrder | SWP.NoActivate);

@@ -163,6 +163,35 @@ public class Windows
         Assert.Equal((true, 6, true), (work.IsCompletedSuccessfully, answer, isClean));
     });
 
+    /// <summary>
+    /// A window may belong to a window of another thread. It goes with its owner, and it goes on its own thread: there it
+    /// hears of it, so that it is closed, and what waits for that goes on.
+    /// </summary>
+    [Fact]
+    public void AWindowOfAnotherThreadGoesWithItsOwner() => Program.Do(() =>
+    {
+        var r = new Robot(new Border());
+        var owner = new WindowInteropHelper(r.Window).Handle;
+        using var shown = new ManualResetEventSlim();
+        var closedOn = 0;
+        var thread = new Thread(() =>
+        {
+            var owned = new System.Windows.Window { Content = new Border(), Width = 200, Height = 100 };
+            new WindowInteropHelper(owned).Owner = owner;
+            owned.Closed += (_, _) => { closedOn = Environment.CurrentManagedThreadId; Dispatcher.CurrentDispatcher.InvokeShutdown(); };
+            owned.Show();
+            shown.Set();
+            Dispatcher.Run();
+        }) { IsBackground = true };
+        if (OperatingSystem.IsWindows()) thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        for (var i = 0; i < 500 && !shown.IsSet; i++) { Robot.Wait(); Thread.Sleep(10); }
+        Assert.True(shown.IsSet);
+        r.Dispose();
+        for (var i = 0; i < 500 && thread.IsAlive; i++) { Robot.Wait(); Thread.Sleep(10); }
+        Assert.Equal((false, thread.ManagedThreadId), (thread.IsAlive, closedOn));
+    });
+
     [Fact]
     public void WorkFromOtherThreadsComesBack() => Program.Do(() =>
     {
