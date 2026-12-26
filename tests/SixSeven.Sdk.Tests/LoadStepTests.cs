@@ -25,7 +25,7 @@ public sealed partial class LoadStepTests
                 .Replace("</LoadProcedures>", $"</LoadProcedures><Messages><Message Id=\"{Id}_M-1\" Text=\"Wrong device\" /><Message Id=\"{Id}_M-2\" Text=\"Too old\" /></Messages>", StringComparison.Ordinal)
                 .Replace("</Parameters>", parameters + "</Parameters>", StringComparison.Ordinal).Replace("</ParameterTypes>", types + "</ParameterTypes>", StringComparison.Ordinal);
             if (isOwn) body = body.Replace("MergedProcedure", "ProductProcedure", StringComparison.Ordinal);
-            if (code != null) body = body.Replace("Size=\"8\" LoadStateMachine=\"4\" />", $"Size=\"8\" LoadStateMachine=\"4\"><Data>{Convert.ToBase64String(code)}</Data></RelativeSegment>", StringComparison.Ordinal);
+            if (code != null) body = body.Replace("Size=\"8\" LoadStateMachine=\"4\" />", $"Size=\"{code.Length}\" LoadStateMachine=\"4\"><Data>{Convert.ToBase64String(code)}</Data></RelativeSegment>", StringComparison.Ordinal);
             File = KnxProject.Open(Sample.Zip(body: body));
             Device = new VirtualDevice(0x1102).Empty(0, 0xFA, 1, 2, 3, 4);
             // Its objects: itself, the four that are loaded, one more, and one of the manufacturer's own.
@@ -112,6 +112,31 @@ public sealed partial class LoadStepTests
         b.Device.IsMoving = true;
         Assert.Equal("Loaded", await b.Do(DeviceTask.Program));
         Assert.Equal(("0205090909090909", 2), (Convert.ToHexString(b.Device.Memory.AsSpan(0x4800, 8)), Asked()));
+    }
+
+    /// <summary>When a program wants it so, the device fills the memory itself as it makes the room. ETS sends only the rest then, and that is often much less.</summary>
+    [Fact]
+    public async Task What_the_device_fills_itself_is_not_sent()
+    {
+        var code = Enumerable.Repeat((byte)255, 64).ToArray();
+        code.AsSpan(20, 4).Fill(9);
+        var wanted = "0205" + Convert.ToHexString(code)[4..];
+        async Task<string> Sent(int mode, string between = "")
+        {
+            using var b = new Bench($"""
+                <LoadProcedure MergeId="2"><LdCtrlRelSegment LsmIdx="4" Size="64" Mode="{mode}" Fill="255" />{between}</LoadProcedure>
+                <LoadProcedure MergeId="4"><LdCtrlWriteRelMem ObjIdx="4" Offset="0" Size="64" Verify="true" /></LoadProcedure>
+                """, code: code);
+            Assert.Equal("Loaded", await b.Do(DeviceTask.Program));
+            Assert.Equal(wanted, Convert.ToHexString(b.Device.Loaded(4, 64)));
+            return string.Join(' ', b.Said.Where(t => t.Service == Service.MemoryWrite && t.Data[0] == 0x40).Select(t => $"{t.Data[1]}+{t.Data.Length - 2}"));
+        }
+        Assert.Equal("0+2 20+4", await Sent(1));
+        const string All = "0+2 2+12 14+12 26+12 38+12 50+12 62+2";
+        Assert.Equal(All, await Sent(0));
+        // Nobody knows what it still has after a reset, and it is something else where a step has written before.
+        Assert.Equal(All, await Sent(1, "<LdCtrlMasterReset EraseCode=\"4\" ChannelNumber=\"0\" />"));
+        Assert.Equal("30+2 " + All, await Sent(1, "<LdCtrlWriteRelMem ObjIdx=\"4\" Offset=\"30\" Size=\"2\" InlineData=\"0101\" Verify=\"true\" />"));
     }
 
     /// <summary>With a reset the device may lose its program. The version that it had before does not tell that it is still there.</summary>

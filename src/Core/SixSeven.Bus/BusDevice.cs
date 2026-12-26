@@ -600,6 +600,30 @@ public sealed class BusDevice : IAsyncDisposable
         if (d[8] >= 0x80) throw new RefusedException($"{Who} does not take property {id} of object {kind}/{occurrence} (error {d[8]:X2}).");
     }
 
+    /// <summary>How many bytes of the same kind in a row cost less time in a telegram than another telegram without them.</summary>
+    private const int Few = 40;
+
+    /// <summary>Writes memory that the device has filled itself before: only what is something else there.</summary>
+    /// <param name="fill">What it has put everywhere.</param>
+    public async Task WriteFilled(uint address, byte[] data, byte fill, bool isChecked, IProgress<int>? progress = null, CancellationToken cancel = default)
+    {
+        var max = await MaxApdu(cancel);
+        for (var at = 0; at < data.Length; at++)
+        {
+            if (data[at] == fill) continue;
+            var (from, last) = (address + (uint)at, at);
+            var end = Math.Min(data.Length, at + MostAt(from, max));
+            for (var i = at + 1; i < end && i - last - 1 <= Few; i++) if (data[i] != fill) last = i;
+            await WriteMemory(from, data[at..(last + 1)], isChecked, null, cancel);
+            at = last;
+            progress?.Report((at + 1) * 100 / data.Length);
+        }
+    }
+
+    /// <summary>How many bytes of memory go into one telegram. From where they are too far for two bytes of an address there is another service.</summary>
+    private int MostAt(uint from, int max) => IsExtended(from) ? Math.Min(max - 5, 250) : (int)Math.Min(Math.Min(max - 3, 63), 0x10000 - from);
+    private bool IsExtended(uint from) => from > 0xFFFF || HasExtendedMemory;
+
     /// <summary>Writes memory and, when told so, makes sure that the device has it: it is read again when the device has not confirmed it by itself.</summary>
     public async Task WriteMemory(uint address, byte[] data, bool isChecked, IProgress<int>? progress = null, CancellationToken cancel = default)
     {
@@ -607,11 +631,9 @@ public sealed class BusDevice : IAsyncDisposable
         for (var at = 0; at < data.Length;)
         {
             var from = address + (uint)at;
-            var isExtended = from > 0xFFFF || HasExtendedMemory;
-            var n = isExtended ? Math.Min(max - 5, 250) : (int)Math.Min(Math.Min(max - 3, 63), 0x10000 - from);
-            var part = data.AsSpan(at, Math.Min(n, data.Length - at)).ToArray();
+            var part = data.AsSpan(at, Math.Min(MostAt(from, max), data.Length - at)).ToArray();
             var isSame = false;
-            if (isExtended)
+            if (IsExtended(from))
             {
                 byte[] place = [(byte)(from >> 16), (byte)(from >> 8), (byte)from];
                 var d = (await Ask(Service.MemoryExtWrite, 0, [(byte)part.Length, .. place, .. part], Service.MemoryExtWriteResponse, t => t.Data.Length >= 4 && t.Data[1..4].SequenceEqual(place), cancel)).Data.ToArray();

@@ -47,6 +47,8 @@ public sealed record MemoryStep(byte? Object, uint Address, byte[] Data, bool Is
 {
     /// <summary>It belongs to the program itself, and is left out when the device has this version of it.</summary>
     public bool IsProgram { get; init; }
+    /// <summary>What the device has put everywhere in this place itself, so that it needs no writing. Null when it has not.</summary>
+    public byte? Fill { get; init; }
     public override int Size => Data.Length;
     public override string Text => $"Write {Name}";
 }
@@ -241,7 +243,9 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
             case MemoryStep { IsProgram: true } when _hasProgram == true: break;
             case MemoryStep s:
                 HasBegun = true;
-                await device.WriteMemory((s.Object is { } o ? await Room(o, cancel) : 0) + s.Address, s.Data, s.IsChecked, progress, cancel);
+                var start = (s.Object is { } o ? await Room(o, cancel) : 0) + s.Address;
+                if (s.Fill is { } fill) await device.WriteFilled(start, s.Data, fill, s.IsChecked, progress, cancel);
+                else await device.WriteMemory(start, s.Data, s.IsChecked, progress, cancel);
                 break;
             case ClearFilterStep s:
                 HasBegun = true;

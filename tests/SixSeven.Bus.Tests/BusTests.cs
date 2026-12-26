@@ -868,6 +868,47 @@ public class BusTests
         Assert.Equal(readings, bus.Said.Count(t => t.Service == Service.MemoryExtRead));
     }
 
+    /// <summary>
+    /// Some devices fill their memory themselves before they are loaded. Then only the rest of it is sent. No telegram begins
+    /// or ends with what is there already, and none has more of it than another telegram would cost.
+    /// </summary>
+    [Theory]
+    // 13 short pieces on their own, 100 bytes in 9 telegrams of 12, and the last two bytes.
+    [InlineData(15, false, 13 + 9 + 2)]
+    // Three short pieces fit into a telegram of 52 or 63 bytes.
+    [InlineData(55, false, 5 + 2 + 2), InlineData(220, false, 5 + 2 + 2)]
+    // Ten of them fit into 215 bytes. What comes after them is too far away.
+    [InlineData(220, true, 2 + 1 + 2)]
+    public async Task What_a_device_has_filled_itself_is_not_sent(int most, bool isExtended, int telegrams)
+    {
+        const byte Fill = 7;
+        var (bus, device) = House();
+        device.Set(0, 56, 4, 2, 0, (byte)most);
+        var data = new byte[600];
+        data.AsSpan().Fill(Fill);
+        // Three bytes in each 22, as real programs have them. Then a long piece, and two bytes that are far from each other. Nothing is at both ends.
+        for (var i = 22; i < 300; i++) if (i % 22 < 3) data[i] = 1;
+        data.AsSpan(350, 100).Fill(2);
+        (data[500], data[545]) = (3, 3);
+        device.Memory.AsSpan(0x4000, data.Length).Fill(Fill);
+        await using var link = new VirtualLink(bus, 254);
+        await using var d = new BusDevice(link, 0x1105) { HasExtendedMemory = isExtended };
+        var told = new List<int>();
+        await d.WriteFilled(0x4000, data, Fill, true, new Telling<int>(told), Cancel);
+        Assert.Equal(Convert.ToHexString(data), Convert.ToHexString(device.Memory.AsSpan(0x4000, data.Length)));
+        var sent = bus.Said.Where(t => t.Service is Service.MemoryWrite or Service.MemoryExtWrite).Select(t => t.Data[(isExtended ? 4 : 2)..].ToArray()).ToList();
+        Assert.Equal((telegrams, telegrams), (sent.Count, told.Count));
+        Assert.True(told.Order().SequenceEqual(told) && told is [> 0, .., <= 100]);
+        Assert.All(sent, s =>
+        {
+            Assert.True(s[0] != Fill && s[^1] != Fill && s.Length <= most - (isExtended ? 5 : 3));
+            Assert.DoesNotContain(string.Concat(Enumerable.Repeat("07", 41)), Convert.ToHexString(s), StringComparison.Ordinal);
+        });
+        var before = bus.Said.Count;
+        await d.WriteFilled(0x5000, [Fill, Fill], Fill, true, null, Cancel);
+        Assert.Equal(before, bus.Said.Count);
+    }
+
     /// <summary>A device that starts again hears nothing for a while. Whoever asks it something right after that waits, and others do not.</summary>
     [Theory, InlineData(false), InlineData(true)]
     public async Task A_device_gets_time_to_start_again(bool isReset)
@@ -908,7 +949,7 @@ public class BusTests
             new MachineStep(3, LoadEvent.Completed, []) { Name = "the program" }, new RestartStep(),
             // That was for another kind of device.
             new MachineStep(4, LoadEvent.Load, []),
-        ], new Telling(told), Cancel);
+        ], new Telling<LoadProgress>(told), Cancel);
         Assert.Equal((1, 0), (device.Memory[0xB6EA + 2], device.Memory[0xB6EA + 3]));
         Assert.Equal(data, device.Memory.AsSpan(0x4000, 40));
         Assert.Equal((1, "Done"), (device.Restarts, told[^1].Text));
@@ -938,7 +979,8 @@ public class BusTests
         Assert.Equal(1, device.Properties[(1, 5)].Data[0]);
     }
 
-    private sealed class Telling(List<LoadProgress> to) : IProgress<LoadProgress> { public void Report(LoadProgress p) => to.Add(p); }
+    /// <summary>Tells it at once, and not on another thread as Progress does.</summary>
+    private sealed class Telling<T>(List<T> to) : IProgress<T> { public void Report(T p) => to.Add(p); }
 
     // ------------------------------------------------------------ with the virtual bus of tiny-knx-go
 

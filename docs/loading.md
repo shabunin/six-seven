@@ -161,6 +161,7 @@ Not checked on hardware yet: writing the program code into a device with another
 ### How memory is written
 
 - Nothing is read a second time when the device confirms what it got. With the services for extended memory it always does. The others are asked to tell after each write what they have then, as far as they can do that.
+- Many programs have the device fill their memory with one value before it is written. What has this value is not sent then, as in ETS. In some programs that is two thirds of the memory. Up to 40 such bytes between others go along with them, because one more telegram takes longer.
 
 ### Couplers
 
