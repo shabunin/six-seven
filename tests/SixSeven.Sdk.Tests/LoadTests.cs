@@ -344,6 +344,48 @@ public sealed class LoadTests : IDisposable
         Assert.Equal("No device has answered to the serial number 00FA:07070707.", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.AddressBySerial))).Message);
     }
 
+    /// <summary>Others that answer are waited for, and it is looked whether the address is free. Both take seconds, so both are done at the same time.</summary>
+    [Theory, InlineData(DeviceTask.Address), InlineData(DeviceTask.Overwrite)]
+    public async Task Whoever_gives_an_address_waits_only_once(DeviceTask task)
+    {
+        // With such an interface an address is free when nobody has answered for a while.
+        _bus.AcknowledgesAll = true;
+        var device = new VirtualDevice(0x1105) { IsProgramming = task == DeviceTask.Address }.Empty(Serial);
+        _bus.Devices[0] = device;
+        var time = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal("The device is 1.1.2 now", await Do(task, 0x1105));
+        Assert.Equal((0x1102, false, "A---"), (device.Address, device.IsProgramming, Flags));
+        Assert.InRange(time.Elapsed.TotalSeconds, 3, 7);
+    }
+
+    /// <summary>Some need a moment after their programming mode was turned on, some a long one, and some are not in it any more when they have their address.</summary>
+    [Theory, InlineData(50, false, 1), InlineData(1000, false, 2), InlineData(0, true, 1)]
+    public async Task Not_every_device_takes_an_address_at_once(int time, bool isOnce, int writes)
+    {
+        var device = new VirtualDevice(0x1105) { ProgrammingTime = time, IsProgrammedOnce = isOnce }.Empty(Serial);
+        _bus.Devices[0] = device;
+        Assert.Equal("The device is 1.1.2 now", await Do(DeviceTask.Overwrite, 0x1105));
+        Assert.Equal((0x1102, false, "A---"), (device.Address, device.IsProgramming, Flags));
+        Assert.Equal(writes, _bus.All.Count(t => t.Service == Service.IndividualAddressWrite));
+    }
+
+    /// <summary>The address counts as taken only when it is so at the end: a broken device may be taken off while its successor is waited for.</summary>
+    [Fact]
+    public async Task A_device_can_be_replaced_while_the_button_is_waited_for()
+    {
+        var next = new VirtualDevice(0xFFFF) { IsProgramming = true }.Empty(0, 0xFA, 9, 9, 9, 9);
+        _bus.Devices.Add(next);
+        Assert.Equal("There is another device already that has the address 1.1.2.", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Address))).Message);
+        Assert.Equal((0xFFFF, "----"), (next.Address, Flags));
+
+        next.IsProgramming = false;
+        var work = Do(DeviceTask.Address);
+        await Task.Delay(500, Cancel);
+        lock (_bus) { _bus.Devices.Remove(_device); next.IsProgramming = true; }
+        Assert.Equal("The device is 1.1.2 now", await work);
+        Assert.Equal((0x1102, "A---"), (next.Address, Flags));
+    }
+
     [Fact]
     public async Task A_device_can_be_unloaded()
     {

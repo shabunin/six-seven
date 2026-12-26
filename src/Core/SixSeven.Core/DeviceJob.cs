@@ -306,7 +306,7 @@ public sealed class DeviceJob
                 _mayHaveAddress = true;
                 if (!_security.IsSecure) { await link.GivePressed(Address, was, wait.Token); return; }
                 // One that is secured already takes no address without its key, and that needs its serial number.
-                if (await SerialOfPressed(link, wait.Token) is not { } serial) throw new BusException($"{KnxAddress.Individual(was)} does not tell its serial number, and is to be secured: it is another device than the one in the project.");
+                if (await SerialOfPressed(link, wait.Token) is not { } serial) throw new BusException($"{KnxAddress.Individual(was.Address)} does not tell its serial number, and is to be secured: it is another device than the one in the project.");
                 _found = serial;
                 if (await GiveBySerial(link, Address, serial, wait.Token)) return;
                 throw new BusException($"No device has answered to the serial number {DeviceIdentity.Text(serial)}.");
@@ -368,11 +368,11 @@ public sealed class DeviceJob
             _found = await DeviceIdentity.SerialOf(d, cancel);
             await d.Restart(cancel);
         }
-        // Until it has started it does not answer.
+        // The link waits as long as most devices need to start. Some need longer.
         for (var i = 0; i < 10; i++)
         {
-            await System.Threading.Tasks.Task.Delay(1000, cancel);
             if (await link.Ping(Address, cancel, _key) != null) return;
+            await System.Threading.Tasks.Task.Delay(1000, cancel);
         }
         throw new BusException($"{KnxAddress.Individual(Address)} does not answer any more since it was started again.");
     }
@@ -402,7 +402,11 @@ public sealed class DeviceJob
     {
         if (from == to) return;
         tell($"{KnxAddress.Individual(from)} gets the address {KnxAddress.Individual(to)}");
-        if (await link.Programming(cancel) is { Count: > 0 } others && !others.SequenceEqual([from])) throw new BusException($"{string.Join(", ", others.Select(KnxAddress.Individual))}: in programming mode already. Press the button there once more.");
+        // Both take some seconds, and before both are known nothing is changed.
+        var (pressed, isTaken) = (link.Programming(cancel), link.IsTaken(to, cancel));
+        await System.Threading.Tasks.Task.WhenAll(pressed, isTaken);
+        if (await isTaken) throw BusNetwork.Taken(to);
+        if (await pressed is { Count: > 0 } others && !others.SequenceEqual([from])) throw new BusException($"{string.Join(", ", others.Select(KnxAddress.Individual))}: in programming mode already. Press the button there once more.");
         byte[]? serial = null;
         await using (var d = new BusDevice(link, from, toolKey: _security.IsSecure ? null : link.Security?.ToolKey(from)))
         {
@@ -416,7 +420,8 @@ public sealed class DeviceJob
         {
             if (!await GiveBySerial(link, to, serial, cancel)) throw new BusException($"No device has answered to the serial number {DeviceIdentity.Text(serial)}.");
         }
-        else try { _mayHaveAddress = true; await link.GiveAddress(to, tell: null, cancel: cancel); }
+        // Some answer that they are in programming mode, and take an address only a moment later.
+        else try { _mayHaveAddress = true; await System.Threading.Tasks.Task.Delay(250, cancel); await link.GivePressed(to, new(from, IsTaken: false), cancel); }
         catch (BusException e) when (!e.IsNoBus)
         {
             // It is not left in programming mode.

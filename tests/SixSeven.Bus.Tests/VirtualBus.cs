@@ -49,6 +49,11 @@ internal sealed class VirtualDevice(ushort address)
     public int StartTime { get; set; }
     public bool IsStarting => Environment.TickCount64 < _awake;
     private long _awake;
+    /// <summary>How long it takes until it takes an address after its programming mode was turned on from afar, in milliseconds. It says at once that it is in it.</summary>
+    public int ProgrammingTime { get; set; }
+    private long _programmable;
+    /// <summary>It is no longer in programming mode when it has got its address.</summary>
+    public bool IsProgrammedOnce { get; set; }
     /// <summary>In programming mode it takes any address but 15.15.255, which it gets only by its serial number.</summary>
     public bool KeepsAnAddress { get; set; }
     /// <summary>It tells its serial number, but does not hear what is said to that number.</summary>
@@ -234,7 +239,7 @@ internal sealed class VirtualDevice(ushort address)
             if (t.Service == Service.GroupValueRead && Groups.TryGetValue(t.Destination, out var v)) yield return From(Telegram.ToGroup(Service.GroupValueResponse, t.Destination, v, v.Length == 1 && v[0] < 64));
             if (t.Service == Service.GroupValueWrite && Groups.ContainsKey(t.Destination)) Groups[t.Destination] = t.Value!;
             if (t.Service == Service.IndividualAddressRead && IsProgramming) yield return From(Telegram.ToAll(Service.IndividualAddressResponse));
-            if (t.Service == Service.IndividualAddressWrite && IsProgramming && !(KeepsAnAddress && t.Data is [0xFF, 0xFF])) Address = (ushort)(t.Data[0] << 8 | t.Data[1]);
+            if (t.Service == Service.IndividualAddressWrite && IsProgramming && Environment.TickCount64 >= _programmable && !(KeepsAnAddress && t.Data is [0xFF, 0xFF])) (Address, IsProgramming) = ((ushort)(t.Data[0] << 8 | t.Data[1]), !IsProgrammedOnce);
             var isMeant = !IgnoresItsSerial && t.Service is Service.IndividualAddressSerialNumberRead or Service.IndividualAddressSerialNumberWrite && Properties.TryGetValue((0, 11), out var serial) && t.Data.StartsWith(serial.Data);
             if (isMeant && t.Service == Service.IndividualAddressSerialNumberWrite) Address = (ushort)(t.Data[6] << 8 | t.Data[7]);
             else if (isMeant) yield return From(Telegram.ToAll(Service.IndividualAddressSerialNumberResponse, [.. t.Data[..6], 0, 0, 0, 0]));
@@ -330,7 +335,7 @@ internal sealed class VirtualDevice(ushort address)
                 if (!Properties.TryGetValue((d[0], d[1]), out var w)) return Say(Service.PropertyValueResponse, 0, d[0], d[1], 0, d[3]);
                 if (d[1] == 5 && d.Length == 14) { Tell(d[0], d[4..]); return Say(Service.PropertyValueResponse, 0, [.. d[..4], w.Data[0]]); }
                 d.AsSpan(4).CopyTo(w.Data.AsSpan((d[3] - 1) * w.Size));
-                if ((d[0], d[1]) == (0, 54)) IsProgramming = (d[4] & 1) != 0;
+                if ((d[0], d[1]) == (0, 54)) (IsProgramming, _programmable) = ((d[4] & 1) != 0, Environment.TickCount64 + ProgrammingTime);
                 return Say(Service.PropertyValueResponse, 0, d);
             case Service.RoutingTableOpen:
                 FilterTableOpened = true;
