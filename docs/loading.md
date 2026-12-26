@@ -8,17 +8,20 @@ Connect to the bus ([bus.md](bus.md)), select a device, a line, a room or severa
 
 | Command | What it does |
 |---|---|
-| All: address and program (Ctrl+D) | Finds the device by its serial number and gives it an address if needed. If the number is not in the project, asks to press the programming button. Then downloads everything |
-| What has changed (Ctrl+Shift+D) | Only what was changed after the last download: the parameters, the group addresses, or both. When nothing was changed, nothing is sent to the device |
-| The program, Only the parameters, Only the group addresses | The selected part. If one part is not enough (the device has another program), everything is downloaded |
-| Its address… | The address by the programming button. When the project knows the serial number, **Use Serial Number** in the sidebar goes on without the button. **Settings** → **Downloads** makes this the usual way |
-| Its address, by serial number | The address without the button, if the number is in the project |
-| Its address, over the old one… | The address without the button, if the present one is known |
-| Compare with the project | Reads the device and shows the differences: the name of the parameter, the value in the project, the value in the device. Writes nothing to the device. See [Compare](#compare) |
-| Restart, Master reset… | Restart, or a master reset after confirmation. Before that it is checked [who the device is](#what-protects-from-mistakes). The reset sends the erase code 2, "Factory Reset" in the KNX specification (Management Procedures, table 4). The device loses its address. What else it loses is up to the device, so the project counts nothing in it as loaded any more, and the next download is a whole one |
-| Unload the program, …and the address | Removes the program, and in the second case the address too: the device gets 15.15.255. The address goes by the serial number, or in programming mode when the device does not know that way. Nobody has to press its button. Afterwards the device is not in programming mode |
+| Download (Ctrl+D) | What the device needs. One that never got its address gets it, and then everything. The others get what has changed |
+| Download All (Ctrl+Shift+L) | Finds the device by its serial number and gives it an address if needed. If the number is not in the project, asks to press the programming button. Then downloads everything |
+| Download Partial (Ctrl+Shift+D) | Only what was changed after the last download: the parameters, the group addresses, or both. When nothing was changed, nothing is sent to the device |
+| Download Individual Address (Ctrl+Shift+I) | The address by the programming button. When the project knows the serial number, **Use Serial Number** in the sidebar goes on without the button. **Settings** → **Downloads** makes this the usual way |
+| Individual Address by Serial Number | The address without the button, if the number is in the project |
+| Overwrite Individual Address… (Ctrl+Shift+Alt+I) | The address without the button, if the present one is known |
+| Download Application (Ctrl+Shift+Alt+D), Download Parameters, Download Group Addresses | The selected part. If one part is not enough (the device has another program), everything is downloaded |
+| Compare Device | Reads the device and shows the differences: the name of the parameter, the value in the project, the value in the device. Writes nothing to the device. See [Compare](#compare) |
+| Restart Device (Ctrl+R), Master Reset… | Restart, or a master reset after confirmation. Before that it is checked [who the device is](#what-protects-from-mistakes). The reset sends the erase code 2, "Factory Reset" in the KNX specification (Management Procedures, table 4). The device loses its address. What else it loses is up to the device, so the project counts nothing in it as loaded any more, and the next download is a whole one |
+| Unload Application…, Unload Application and Address… (Ctrl+U) | Removes the program, and in the second case the address too: the device gets 15.15.255. The address goes by the serial number, or in programming mode when the device does not know that way. Nobody has to press its button. Afterwards the device is not in programming mode |
 
 What is being done and how it ended is seen under **Pending Operations**: in the sidebar, or in a panel with the whole list (**View** → **Pending Operations**). Devices are downloaded one by one, the queue is shared with apps and with **Device Info**. In a session only one works with devices at a time, also when it is an AI agent; the others are told who it is. Any line can be stopped. In the meantime you can go on working with the project. A device that starts again gets 3 seconds for it, as in ETS, before something else is sent to it. The others do not wait for that.
+
+An address takes about 6 seconds from the press of the button: 3 to wait for others that may be in programming mode too, and 3 until the device has started again. While others are waited for, it is looked whether the address is free.
 
 An AI agent can load devices too, when [its level](sessions.md#what-an-agent-may-do) allows it. It looks first what would be done, and the window asks you before it begins, unless you have given it full access. See [scripting.md](scripting.md#downloads).
 
@@ -47,11 +50,11 @@ A device of System B also tells of each part whether it is loaded. A part that i
 - Before a master reset the devices are asked who they are. If one has another mask or another serial number than in the project, the program names it and asks once more, in one question for all of them, before the first one is reset. So you can still reset a device of another building when you want just that. If a device does not tell its serial number, or the project does not have it, only the mask is compared. An [agent](scripting.md#what-is-known) resets a device only when both are those of the project.
 - An address is not given if someone already answers at it.
 - A device may be closed with a key, the BCU key. The one of the project is tried first. When the device does not take it, the program asks for the key and goes on, as ETS does. The key is tried with the other devices too, as long as the project is open, and it is not stored. Comparing goes on without a key, because many devices let everybody read. The program writes no key into a device.
-- If a download broke off, the marks for what did not arrive are taken off in the project, and "What has changed" downloads it again.
+- If a download broke off, the marks for what did not arrive are taken off in the project, and **Download Partial** downloads it again.
 - Download marks cannot be undone: they tell what is in the device, not in the project.
-- The device keeps what it was loaded with when you undo or redo a step. If it was loaded since that step, the marks go off for all that the step has changed in it, and "What has changed" downloads it again. A download that broke off counts too, and so does one of somebody else in the session.
+- The device keeps what it was loaded with when you undo or redo a step. If it was loaded since that step, the marks go off for all that the step has changed in it, and **Download Partial** downloads it again. A download that broke off counts too, and so does one of somebody else in the session.
 - If two devices of the project have the same address, the question before the download says so. Without a serial number in the project, nothing tells which of the two answers there. Loading one of them takes the marks off the other. An agent does not load such a device.
-- The parameters tell which group objects a device has. When other parameters bring other ones, the mark of the group addresses goes off too, and "What has changed" downloads both. Otherwise it leaves the group addresses alone.
+- The parameters tell which group objects a device has. When other parameters bring other ones, the mark of the group addresses goes off too, and **Download Partial** downloads both. Otherwise it leaves the group addresses alone.
 - A new number for an area, a line or a group of addresses changes all addresses below it. The marks go off in all devices that have one of them, so they are loaded again. The same happens when a group address goes into another group.
 
 ## Which devices
