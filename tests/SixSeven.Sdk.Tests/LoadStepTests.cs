@@ -211,6 +211,33 @@ public sealed partial class LoadStepTests
         Assert.Equal("090909090909", none.Data(6, 71));
     }
 
+    /// <summary>
+    /// One manufacturer has ten bytes where the property has eight. A device refuses them all then, and as nobody wants to know
+    /// it, its memory stayed open to more than it should.
+    /// </summary>
+    [Fact]
+    public async Task A_property_gets_no_more_than_it_has_room_for()
+    {
+        using var b = new Bench($"""
+            <LoadProcedure MergeId="2">{Room}<LdCtrlWriteProp ObjIdx="4" PropId="27" Verify="false" InlineData="00000008003200000000" /></LoadProcedure>{Write}
+            """);
+        b.Device.Set(4, 27, 24, 8, 0, 0, 0, 8, 0, 0x33, 0, 0);
+        Assert.Equal("Loaded", await b.Do(DeviceTask.Program));
+        Assert.Equal("0000000800320000", b.Data(4, 27));
+    }
+
+    [Fact]
+    public async Task A_step_may_write_several_elements_of_a_property()
+    {
+        using var b = new Bench($"""
+            <LoadProcedure MergeId="2"><LdCtrlDeclarePropDesc ObjType="50010" PropId="71" PropType="PDT_GENERIC_02" MaxElements="3" Writable="true" />
+              <LdCtrlWriteProp ObjType="50010" PropId="71" StartElement="2" Count="2" Verify="true" InlineData="01020304" />{Room}</LoadProcedure>{Write}
+            """);
+        b.Device.Set(6, 71, 18, 2, 9, 9, 9, 9, 9, 9);
+        Assert.Equal("Loaded", await b.Do(DeviceTask.Program));
+        Assert.Equal("090901020304", b.Data(6, 71));
+    }
+
     [Fact]
     public void A_program_that_breaks_off_does_so_before_the_device_is_changed()
     {

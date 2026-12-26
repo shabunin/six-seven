@@ -338,6 +338,8 @@ internal sealed class VirtualDevice(ushort address)
             case Service.PropertyValueWrite:
                 if (!Properties.TryGetValue((d[0], d[1]), out var w)) return Say(Service.PropertyValueResponse, 0, d[0], d[1], 0, d[3]);
                 if (d[1] == 5 && d.Length == 14) { Tell(d[0], d[4..]); return Say(Service.PropertyValueResponse, 0, [.. d[..4], w.Data[0]]); }
+                // It takes nothing of what is longer than the elements that are told.
+                if (d.Length - 4 > (d[2] >> 4) * w.Size) return Say(Service.PropertyValueResponse, 0, d[0], d[1], 0, d[3]);
                 d.AsSpan(4).CopyTo(w.Data.AsSpan((d[3] - 1) * w.Size));
                 if ((d[0], d[1]) == (0, 54)) (IsProgramming, _programmable) = ((d[4] & 1) != 0, Environment.TickCount64 + ProgrammingTime);
                 return Say(Service.PropertyValueResponse, 0, d);

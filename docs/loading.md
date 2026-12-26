@@ -81,6 +81,7 @@ Most programs for System B add their own steps to those of the mask version. The
 - A reset in the middle of the steps (`LdCtrlMasterReset`). The device starts again for it, and the download goes on with a new connection. The device may lose its program with the reset, so a full download writes the code too then, even if the version is the same.
 - Objects that are named by their kind instead of their place.
 - A parameter in a property, also one that is spread over several elements.
+- More bytes than the property has. Some programs have ten for the eight of `PID_MCB_TABLE`, which tells who may write the memory. The rest is left out, as ETS does it: a device takes nothing at all otherwise.
 - The messages of the manufacturer for a wrong device and for something missing.
 
 Some programs write to an impossible place when the project has an error, to break the download off. Here this is found before the start: the message of the manufacturer is shown, and the device is not touched.

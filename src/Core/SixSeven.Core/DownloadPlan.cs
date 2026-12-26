@@ -363,7 +363,8 @@ public sealed class DownloadPlan
             case "LdCtrlWriteProp" when Number(e, "PropId") == 13 && type == null && index is 4 or 5 && Uses(index): Step(new PropertyStep((byte)index, 13, start, Image.Version, Is(e, "Verify"))); break;
             case "LdCtrlWriteProp" when type != null || HasObject(index):
                 // Without data there is nothing to write: the program leaves it to the device.
-                if (DataOf(e, type, index, start) is { Length: > 0 } value) Place(new PropertyStep((byte)index, Byte("PropId"), start, value, Is(e, "Verify")));
+                if (DataOf(e, type, index, start) is { Length: > 0 } value)
+                    Place(new PropertyStep((byte)index, Byte("PropId"), start, value, Is(e, "Verify")) { Count = SizeOf(e, type, index) is { } one ? Math.Clamp(value.Length / one, 1, CountOf(e)) : CountOf(e) });
                 break;
             case "LdCtrlInvokeFunctionProp" when type != null || HasObject(index): Place(new FunctionStep((byte)index, Byte("PropId"), Inline(e) ?? [])); break;
             case "LdCtrlLoadImageProp" when type != null: Place(new KeepStep(0, Byte("PropId"), start, (int)Math.Max(1, Number(e, "Count")))); break;
@@ -409,6 +410,8 @@ public sealed class DownloadPlan
     private byte[]? DataOf(XElement e, ushort? type, uint index, int start)
     {
         var own = Inline(e);
+        // Some programs have more bytes than the property has. ETS leaves out the rest, and a device takes nothing of it at all.
+        if (own != null && SizeOf(e, type, index) * CountOf(e) is { } room && own.Length > room) own = own[..room];
         // An area coupler is one step nearer to the backbone, and what it sends there needs one step less.
         if (type == Router && Number(e, "PropId") == HopCount && own is [0, 5] && Filter is { } f && (f.CouplerAddress & 0xFFF) == 0) own = [0, 4];
         if (_isUnloading || Image.Properties.FirstOrDefault(p => IsFor(p, type, index, e)) is not { } from) return own;
@@ -420,6 +423,12 @@ public sealed class DownloadPlan
         if (data.Length % size != 0) Array.Resize(ref data, (data.Length / size + 1) * size);
         return data;
     }
+
+    private static int CountOf(XElement e) => (int)Math.Max(1, Number(e, "Count"));
+
+    /// <summary>How many bytes an element of the property has that a step is about. For its own properties the program tells it.</summary>
+    private int? SizeOf(XElement e, ushort? type, uint index) =>
+        _sizes.TryGetValue((type, index, Number(e, "PropId")), out var told) ? told : Image.SizeOf(type ?? (index == 0 ? (ushort)0 : null), Number(e, "PropId"));
 
     /// <summary>Whether the program has a step for a property that a parameter is in.</summary>
     private bool HasStep(ImageProperty p) => Image.Static.Elements().Where(e => e.Name.LocalName == "LoadProcedures").Descendants()
@@ -616,7 +625,7 @@ public sealed class DownloadPlan
         {
             foreach (var p in _direct) yield return p;
             foreach (var s in _steps.OfType<PropertyStep>().Where(s => s.IsChecked && s.Start == 1))
-                yield return new(s.Kind == Router ? "what goes through" : "the parameters", s.Object, s.Property, 0, s.Data) { Kind = s.Kind, Occurrence = s.Occurrence };
+                yield return new(s.Kind == Router ? "what goes through" : "the parameters", s.Object, s.Property, 0, s.Data) { Kind = s.Kind, Occurrence = s.Occurrence, Count = s.Count };
             if (_table != null) yield return _table;
         }
         else if (Image.Model == "SystemB")
