@@ -403,7 +403,8 @@ public sealed class BusStation : BusMemory, IBusStation, IAsyncDisposable
                 {
                     if (!t.IsOwn && !t.IsGroup) lock (_gate)
                         if (_talks.TryGetValue(t.Source, out var talk)) { if (t.Kind == TransportKind.Disconnect) _talks.Remove(t.Source); else _talks[t.Source] = talk with { Last = Environment.TickCount64 }; }
-                    var shown = !t.IsGroup && t.Service == Service.Secure && Security.TryUnwrap(t, out var unwrapped, checkReplay: false) ? unwrapped : t;
+                    // What has keys in it stays closed: it would stand on the screen, in files, and with everyone in the session.
+                    var shown = !t.IsGroup && t.Service == Service.Secure && Security.TryUnwrap(t, out var unwrapped, checkReplay: false) && !DeviceTalk.HasKeys(unwrapped) ? unwrapped : t;
                     Keep(new(++_number, DateTime.Now, shown));
                     (seat ?? _seat)?.Hear(t);
                 }

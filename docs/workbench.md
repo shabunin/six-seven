@@ -676,7 +676,7 @@ The three monitors are separate, and each has a list of its own. A small triangl
 - Without a connection **Start** connects through the interface that was used last. The button at the bottom has the same list of interfaces as the button for the bus in the header.
 - Rows in grey tell when a recording has begun and ended, and why.
 - In the Bus Monitor the column **Ack** has what the devices have answered on the line: Ack, Nack, Busy, or none. A frame that nobody has acknowledged gets a colour. **Bus load** at the bottom is the part of the last 10 seconds in which the line was taken.
-- The column **Info** has the value of a telegram to a group address. With a telegram to a device it is what it is about: the property or the place in the memory, and the data. Keys are not shown.
+- The column **Info** has the value of a telegram to a group address. With a telegram to a device it is what it is about: the property or the place in the memory, and the data. Keys are not shown. A telegram that was secured is shown open when the project or a keyring has the key for it. When it brings keys to a device, it stays closed.
 - All windows of a project show the same recordings. They go on when you close the panel. In a [session](sessions.md) everyone has recordings of their own, but the interface is the same for all: when one of them starts the Bus Monitor, it is there for the others too.
 
 The pages of the monitors have these tools:

@@ -307,6 +307,55 @@ public class SecureTests
         Assert.Null(DataSecure.Open(key, new Telegram { Source = sealedFrame.Source, Destination = sealedFrame.Destination, IsGroup = sealedFrame.IsGroup, Content = badMac }, out _, out _));
     }
 
+    /// <summary>
+    /// The monitor opens what it has the key for, so one sees what is said to a device. What brings a device its keys stays closed, or
+    /// they would stand on the screen and in every file with telegrams.
+    /// </summary>
+    [Fact]
+    public async Task The_monitor_tells_no_keys()
+    {
+        var (key, group, next) = (Key(0x88), Key(0x42), Key(0x43));
+        using var at = new VirtualInterface(new VirtualBus { Devices = { new VirtualDevice(0x1105) { ToolKey = key } } }) { MaxApdu = 220 };
+        await using var station = new BusStation();
+        station.Security.SetToolKey(0x1105, key);
+        var all = new List<Heard>();
+        station.Heard += h => { lock (all) all.Add(h); };
+        station.Open(new(BusKind.Tunnel, "Lab") { Host = "127.0.0.1", Port = at.Port });
+        for (var i = 0; i < 300 && !station.Info.IsOn; i++) await Task.Delay(20, Cancel);
+        await using (var d = new BusDevice(station.Link!, 0x1105, toolKey: key))
+        {
+            await d.WritePropertyOf(BusDevice.SecurityObject, 1, 5, 1, 1, [(byte)LoadEvent.Load, 0, 0, 0, 0, 0, 0, 0, 0, 0], Cancel);
+            await d.WritePropertyOf(BusDevice.SecurityObject, 1, 54, 1, 1, [0x11, 0x06, 0, 0, 0, 0, 0, 1], Cancel);
+            await d.WritePropertyOf(BusDevice.SecurityObject, 1, 53, 1, 1, [0, 1, .. group], Cancel);
+            await d.ChangeToolKey(next, Cancel);
+        }
+        bool IsOver() { lock (all) return all.Any(h => h.Telegram is { IsOwn: true, Kind: TransportKind.Disconnect }); }
+        for (var i = 0; i < 300 && !IsOver(); i++) await Task.Delay(20, Cancel);
+        lock (all)
+        {
+            // Who may send is no secret.
+            Assert.Contains(all, h => h.Telegram.IsSecure && DeviceTalk.Of(h.Telegram) == "object type 17, property 54: $1106000000000001");
+            string[] secrets = [Convert.ToHexString(group), Convert.ToHexString(next)];
+            Assert.DoesNotContain(all, h => secrets.Any(s => BusRecord.RawOf(h).Contains(s, StringComparison.Ordinal) || DeviceTalk.Of(h.Telegram).Contains(s, StringComparison.Ordinal)));
+            Assert.Equal(2, all.Count(h => h.Telegram is { IsOwn: true, Service: Service.Secure } && !DataSecure.IsSync(h.Telegram, SecureService.SyncRequest, out _)));
+        }
+    }
+
+    [Theory]
+    [InlineData("01CE 0011 0010 35 01 0001 0001 00112233445566778899AABBCCDDEEFF", true)]
+    [InlineData("01CE 0011 0010 34 01 0001 1105 00112233445566778899AABBCCDDEEFF", true)]
+    [InlineData("01D0 0011 0010 38 01 0001 00112233445566778899AABBCCDDEEFF", true)]
+    [InlineData("01CD 000B 0010 5B 01 0001 00112233445566778899AABBCCDDEEFF", true)]
+    [InlineData("01CE 000B 0010 5D 01 0002 00112233445566778899AABBCCDDEEFF", true)]
+    // How many there are, whether it was taken, a question, who may send, and the same property of another object.
+    [InlineData("01CE 0011 0010 35 01 0000 0000", false)]
+    [InlineData("01CF 0011 0010 38 01 0001 00", false)]
+    [InlineData("01CC 0011 0010 35 01 0001", false)]
+    [InlineData("01CE 0011 0010 36 01 0001 1106000000000001", false)]
+    [InlineData("01CE 0006 0010 38 01 0001 00112233445566778899AABBCCDDEEFF", false)]
+    public void Keys_are_known_by_their_property(string content, bool hasKeys) =>
+        Assert.Equal(hasKeys, DeviceTalk.HasKeys(new() { Destination = 0x1105, Content = Hex(content.Replace(" ", "", StringComparison.Ordinal)) }));
+
     // ------------------------------------------------------------ the worked examples of the Application Layer, annex C.1
 
     private const string Example = "000102030405060708090A0B0C0D0E0F";

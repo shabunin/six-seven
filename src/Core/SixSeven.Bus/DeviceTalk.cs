@@ -55,6 +55,17 @@ public static class DeviceTalk
     /// <summary>The same without what is written or read there. That may be a key too.</summary>
     public static string PlaceOf(Telegram t) => Of(t) is var all && all.IndexOf(": $", StringComparison.Ordinal) is >= 0 and var end ? all[..end] : all;
 
+    /// <summary>
+    /// Whether it has keys or passwords of KNX Secure in it, on their way to a device or from there. On the bus nobody can read them, so
+    /// it is not told in plain what they are.
+    /// </summary>
+    public static bool HasKeys(Telegram t) =>
+        t.Service is Service.PropertyExtValueWriteConfirmed or Service.PropertyExtValueWriteUnconfirmed or Service.PropertyExtValueResponse && t.Data is { Length: > 8 } d
+            // Those of others, of groups and of the tool; and of an IP device that of the backbone, the code of the device, and the passwords.
+            && (Word(d), (d[3] & 15) << 8 | d[4]) is (BusDevice.SecurityObject, 52 or 53 or 56) or (IpSetting.Parameters, 91 or 92 or 93)
+            // The first tells only how many there are.
+            && Word(d[6..]) > 0;
+
     private static ushort Word(ReadOnlySpan<byte> d) => BinaryPrimitives.ReadUInt16BigEndian(d);
     private static string With(string what, ReadOnlySpan<byte> data) => data.Length == 0 ? what : $"{what}: ${Convert.ToHexString(data)}";
     private static string Bytes(int count) => count == 1 ? "1 byte" : $"{count} bytes";
