@@ -49,6 +49,8 @@ internal sealed class VirtualDevice(ushort address)
     public byte ResetTime { get; set; } = 5;
     /// <summary>How long it takes to start again, in milliseconds. Until then it hears nothing.</summary>
     public int StartTime { get; set; }
+    /// <summary>How long it hears nothing when a connection is closed, in milliseconds. Some only write down then what they were told.</summary>
+    public int RestTime { get; set; }
     public bool IsStarting => Environment.TickCount64 < _awake;
     private long _awake;
     /// <summary>How long it takes until it takes an address after its programming mode was turned on from afar, in milliseconds. It says at once that it is in it.</summary>
@@ -267,7 +269,7 @@ internal sealed class VirtualDevice(ushort address)
         switch (t.Kind)
         {
             case TransportKind.Connect: (_peer, _in, _out, _level) = (t.Source, 0, 0, Key == null ? 0 : LastLevel); Connections++; break;
-            case TransportKind.Disconnect: _peer = null; break;
+            case TransportKind.Disconnect: _peer = null; if (RestTime > 0) _awake = Environment.TickCount64 + RestTime; break;
             case TransportKind.NumberedData when _peer == t.Source:
                 yield return From(Telegram.Control(t.Source, TransportKind.Ack, t.Sequence));
                 if (t.Sequence != _in) break;

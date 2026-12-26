@@ -391,6 +391,8 @@ public sealed class DeviceJob
         if (_found is { } serial)
         {
             tell($"{KnxAddress.Individual(Address)} gets the address {KnxAddress.Individual(BusNetwork.NoAddress)}");
+            // Some write down only now what they were told, and hear nothing in that time. ETS waits as long.
+            await System.Threading.Tasks.Task.Delay(500, cancel);
             try { if (await GiveBySerial(link, BusNetwork.NoAddress, serial, cancel)) return; }
             // A secured one takes it in no other way.
             catch (BusException e) when (!e.IsNoBus && !_security.IsSecure) { }

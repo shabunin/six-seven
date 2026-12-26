@@ -430,7 +430,17 @@ public sealed class LoadTests : IDisposable
         Assert.Equal(("----", 0xFFFF, false), (Flags, _device.Address, _device.IsProgramming));
     }
 
-    /// <summary>Somebody has pressed its button. There is no restart that would end that.</summary>
+    /// <summary>There are such devices. Nobody answers to the serial number then, and the other way takes three times as long.</summary>
+    [Fact]
+    public async Task A_device_may_hear_nothing_for_a_moment_after_it_was_unloaded()
+    {
+        await Do(DeviceTask.Program);
+        (_device.RestTime, var before) = (150, _bus.All.Count);
+        Assert.Equal("Its program and its address are gone", await Do(DeviceTask.UnloadAll));
+        Assert.Equal(("----", 0xFFFF), (Flags, _device.Address));
+        Assert.DoesNotContain(_bus.All.Skip(before), t => t.Service is Service.IndividualAddressRead or Service.IndividualAddressWrite);
+    }
+
     /// <summary>The master data tell how many levels of access a system has. Whoever gets the last one may only use the device.</summary>
     [Theory, InlineData(3), InlineData(15)]
     public async Task A_device_that_is_closed_with_a_key_is_told_and_left_alone(int lastLevel)
@@ -453,6 +463,7 @@ public sealed class LoadTests : IDisposable
         Assert.Equal("It has what the project has", await Load(null, DeviceTask.Compare));
     }
 
+    /// <summary>Somebody has pressed its button. There is no restart that would end that.</summary>
     [Fact]
     public async Task A_device_does_not_stay_in_programming_mode_when_it_is_unloaded()
     {
