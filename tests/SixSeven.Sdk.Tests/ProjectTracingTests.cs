@@ -66,6 +66,23 @@ public sealed class ProjectTracingTests : IDisposable
         Assert.Equal("", Last(() => Device(1).Name = "y"));
     }
 
+    /// <summary>Whoever knows the key that a device was made with can take the device over. So the log says that there is one, and not which.</summary>
+    [Fact]
+    public void Keys_of_devices_are_not_told()
+    {
+        Log.Level = TraceLevel.Detailed;
+        // As it is printed on a device: 36 letters and digits.
+        var certificate = _model.Project.DeviceCertifcates.Add("ABCDEF-GHIJKL-MNOPQR-STUVWX-YZ2345-67ABCD");
+        var key = Convert.ToBase64String(certificate.FDSK);
+        Assert.Contains("FDSK", Log.Entries[^1].Detail);
+        Assert.DoesNotContain(key, Log.Entries[^1].Detail);
+        // Nor is told what is made of a password: a device takes that in place of the password itself.
+        _model.Edit("Edit", () => Device(1).Xml.Add(new System.Xml.Linq.XElement(_model.Ns + "Security", new System.Xml.Linq.XAttribute("DeviceAuthenticationCodeHash", "c2VjcmV0IGhhc2g="))));
+        Assert.Contains("hash", Log.Entries[^1].Detail);
+        Assert.DoesNotContain("c2VjcmV0IGhhc2g=", Log.Entries[^1].Detail);
+        Assert.DoesNotContain(key, string.Concat(File.Information.Element(File.Information.Name.Namespace + "ProjectTraces")!.Elements().Select(e => $"{e}")));
+    }
+
     [Fact]
     public void It_is_saved_and_can_be_emptied()
     {

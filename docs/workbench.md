@@ -615,7 +615,7 @@ This is our own way. Split projects of other KNX tools were not tried: we had no
 
 ### The log of a project
 
-The panel **Project Tracing** writes down what is done to a project: each edit, each Undo and Redo, and each operation on a device, with the time and the user. **Log** turns it on. With details it also tells the new values, such as parameters and links. It never tells passwords and keys.
+The panel **Project Tracing** writes down what is done to a project: each edit, each Undo and Redo, and each operation on a device, with the time and the user. **Log** turns it on. With details it also tells the new values, such as parameters and links. It never tells passwords and keys, nor what is made of them: the key that a device was made with (FDSK) and the hashes of passwords.
 
 **Find** filters the entries, **Export…** writes them as a table, and **Clear…** empties the log. The log is in the project file itself and cannot be undone. In a shared session all write into the same one. What was done in the session itself is also in the panel [Session](sessions.md#the-panel-session), without turning anything on.
 

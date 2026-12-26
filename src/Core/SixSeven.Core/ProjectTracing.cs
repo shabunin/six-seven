@@ -28,7 +28,9 @@ public sealed class ProjectTracing
     // What changes along with everything else, and tells nobody anything.
     internal static readonly HashSet<string> Silent = ["LastModified", "Puid", "LastUsedPuid", "Id", "IsActivityCalculated", "LastUsedAPDULength", "ReadMaxAPDULength", "ReadMaxRoutingAPDULength", "LoadedImage", "CheckSums", "ToolKey", "SequenceNumber", "LastDownload", LevelName,
         "ApplicationProgramLoaded", "CommunicationPartLoaded", "IndividualAddressLoaded", "MediumConfigLoaded", "ParametersLoaded"];
-    private static readonly HashSet<string> Keys = ["Password", "ManagementPassword", "AuthenticationPassword", "DeviceAuthenticationCode", "DeviceManagementPassword", "Key", "BackboneKey", "BCUKey"];
+    // What lets somebody into a device or onto the line: the FDSK is the key that a device was made with, and a device
+    // takes what is made of a password in place of the password itself.
+    private static readonly string[] Secrets = ["Password", "Key", "AuthenticationCode", "FDSK", "Hash"];
     private static readonly HashSet<string> Owners = ["DeviceInstance", "GroupAddress", "GroupRange", "Segment", "Line", "Area", "Space", "BuildingPart", "Function", "Trade", "ToDoItem", "UserFile", "ProjectInformation", "Installation"];
 
     /// <summary>Whether something is a thing of its own for the user. What is in it is told as a part of it.</summary>
@@ -155,6 +157,9 @@ public sealed class ProjectTracing
     /// <summary>A thing of the project for the user, such as Device 1.1.5 Lamp.</summary>
     public string NameOf(XElement e) => NameOf(e, null);
 
+    /// <summary>Whether a value is one that nobody may read: a password, a key, or what is made of one. Its name ends with what it is.</summary>
+    internal static bool IsSecret(string attribute) => Array.Exists(Secrets, s => attribute.EndsWith(s, StringComparison.Ordinal));
+
     /// <summary>The value that a part of a thing has now, in words. Passwords and keys are not told.</summary>
     /// <param name="attribute">Empty for the text in it.</param>
     public string Said(XElement owner, XElement part, string attribute)
@@ -186,7 +191,7 @@ public sealed class ProjectTracing
         if (attribute.Length == 0) return (part != owner ? Words(part.Name.LocalName) : ProjectScripts.Is(owner) ? "Code" : "Data", null);
         // That follows from the name of the script.
         if (part == owner && ProjectScripts.Is(owner)) return null;
-        if (Keys.Contains(attribute) || attribute.EndsWith("Password", StringComparison.Ordinal) || attribute.EndsWith("Key", StringComparison.Ordinal)) return (Words(attribute), null);
+        if (IsSecret(attribute)) return (Words(attribute), null);
         if (owner.Name.LocalName == "DeviceInstance" && part != owner && (string?)part.Attribute("RefId") is { } reference)
             try
             {
