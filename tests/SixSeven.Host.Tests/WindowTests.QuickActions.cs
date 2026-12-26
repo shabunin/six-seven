@@ -210,8 +210,9 @@ public sealed partial class WindowTests
             var name = others.GetValueOrDefault(entry, entry);
             QuickNow.Field.Text = name.TrimEnd('…');
             QuickNow.Finish();
-            // Some pages of the settings are called like the panel that they are for.
-            var found = QuickNow.Rows.Where(r => !r.IsHead && r.Line!.Name == name && r.Group!.Name != "Settings").ToList();
+            // Some pages of the settings are called like the panel that they are for. The page where one types an address is called like
+            // the command for the chosen devices, and that comes first.
+            var found = QuickNow.Rows.Where(r => !r.IsHead && r.Line!.Name == name && r.Group!.Name != "Settings" && r.Line is not { Name: DiagnosticsView.DeviceInfo, Details: "Diagnostics" }).ToList();
             if (found.Count != 1 || QuickNow.Chosen != found[0]) wrong.Add($"{entry}: {found.Count} times, and the first is {QuickNow.Chosen?.Line?.Name}");
         }
         Assert.Empty(wrong);
