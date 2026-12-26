@@ -529,6 +529,9 @@ internal sealed class VirtualInterface : IDisposable
         if (isTwice) await _client!(packet);
     }
 
+    /// <summary>A packet that is broken: its header says that it is longer than the packet itself. It has the number of the next telegram, which still comes.</summary>
+    public Task TellBroken() => _client!(Packet.Make(IpService.TunnellingRequest, [200, 9, _out, 0], [0x29, 0]));
+
     public Task Throw() => _client!(Packet.Make(IpService.DisconnectRequest, [9, 0], Packet.Endpoint()));
 
     public void Dispose() { _over.Cancel(); _udp.Dispose(); _tcp.Dispose(); }

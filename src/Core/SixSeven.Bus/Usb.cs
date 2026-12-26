@@ -178,7 +178,8 @@ public sealed class UsbLink : ConfirmingLink
             Fail("it was unplugged.");
         }
         catch (OperationCanceledException) { }
-        catch (Exception e) when (e is IOException or ObjectDisposedException) { Fail(e.Message); }
+        // However the listening ends, the link is lost and says so. One that hears nothing more and seems to live is worse than none.
+        catch (Exception e) when (e is not OutOfMemoryException) { Fail(e.Message); }
     }
 
     public override async ValueTask DisposeAsync()

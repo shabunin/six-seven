@@ -312,6 +312,24 @@ public class BusTests
         Assert.Null(await IpInterface.Describe(new(System.Net.IPAddress.Loopback, port), Cancel));
     }
 
+    /// <summary>A packet may be broken on its way, or come from somebody else. What follows it is heard all the same.</summary>
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task A_broken_packet_does_not_end_the_listening(bool isTcp)
+    {
+        var (bus, _) = House();
+        using var at = new VirtualInterface(bus);
+        await using var link = await TunnelLink.Open(new("127.0.0.1", isTcp ? at.TcpPort : at.Port) { IsTcp = isTcp }, Cancel);
+        var all = new List<string>();
+        link.Received += t => { lock (all) all.Add($"{t}"); };
+        await at.TellBroken();
+        await at.Tell(Telegram.ToGroup(Service.GroupValueWrite, 0x0803, [5]).ToFrame(Telegram.Indication));
+        Assert.Equal(["0.0.0 → 1/0/3 Write 05"], await Told(all, 1));
+        Assert.False(link.IsLost);
+        // And an answer still finds its way.
+        Assert.Equal([1], (await link.ReadGroup(0x0801, cancel: Cancel))!.Value!);
+    }
+
     /// <summary>The examples of AN159 and of RFC 7748.</summary>
     [Fact]
     public void The_cryptography_is_the_one_of_the_standard()
@@ -357,6 +375,9 @@ public class BusTests
 
         public void Inject(byte protocol, byte service, byte[] body) => Say(protocol, service, body);
 
+        /// <summary>From now on nothing can be read from it, and this is why.</summary>
+        public void Break(Exception why) => _back.Writer.TryComplete(why);
+
         public ValueTask Write(byte[] report, CancellationToken cancel)
         {
             if (_joiner.Add(report) is not var (protocol, service, body)) return default;
@@ -382,7 +403,9 @@ public class BusTests
 
         public async ValueTask<int> Read(byte[] report, CancellationToken cancel)
         {
-            var r = await _back.Reader.ReadAsync(cancel);
+            byte[] r;
+            try { r = await _back.Reader.ReadAsync(cancel); }
+            catch (System.Threading.Channels.ChannelClosedException e) when (e.InnerException != null) { throw e.InnerException; }
             r.CopyTo(report, 0);
             return r.Length;
         }
@@ -406,6 +429,22 @@ public class BusTests
         }
         // It is left as it was found.
         Assert.Equal(isOld ? "0102 A91E123456789A" : "0103 F600080134100101", reports.Said[^1]);
+    }
+
+    /// <summary>However the listening ends, the link says that it is lost. One that hears nothing more and seems to live is worse than none.</summary>
+    [Fact]
+    public async Task A_link_that_cannot_listen_any_more_says_so()
+    {
+        var (bus, _) = House();
+        var reports = new FakeReports(bus, isOld: false);
+        await using var link = new UsbLink(reports) { Name = "USB" };
+        await link.Begin(Cancel);
+        var lost = new TaskCompletionSource<BusException?>();
+        link.Lost += lost.SetResult;
+        // Not one of the ways in which an interface is known to fail.
+        reports.Break(new InvalidOperationException("The driver has had enough."));
+        Assert.Contains("had enough", (await lost.Task.WaitAsync(Long, Cancel))!.Message);
+        Assert.True((await Assert.ThrowsAsync<BusException>(() => link.ReadGroup(0x0802, cancel: Cancel))).IsNoBus);
     }
 
     [Fact]

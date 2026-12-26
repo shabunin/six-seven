@@ -275,7 +275,8 @@ public sealed class TunnelLink : ConfirmingLink
             while (await _wire.Read(_over.Token) is { Body: var b } p)
                 switch (p.Service)
                 {
-                    case IpService.TunnellingRequest when b.Length > 4 && b[1] == _channel:
+                    // The first byte tells where the telegram begins. A packet where that is past its end is broken: it is not taken, and not acknowledged.
+                    case IpService.TunnellingRequest when b.Length > 4 && b[0] >= 4 && b[0] <= b.Length && b[1] == _channel:
                         if (!_wire.IsTcp)
                         {
                             var isAgain = b[2] == (byte)(_in - 1);
@@ -297,7 +298,8 @@ public sealed class TunnelLink : ConfirmingLink
             Fail("the interface has closed it");
         }
         catch (OperationCanceledException) { }
-        catch (Exception e) when (e is SocketException or IOException or ObjectDisposedException) { Fail(e.Message); }
+        // However the listening ends, the link is lost and says so. One that hears nothing more and seems to live is worse than none.
+        catch (Exception e) when (e is not OutOfMemoryException) { Fail(e.Message); }
     }
 
     /// <summary>Asks from time to time whether the connection lives.</summary>
@@ -326,7 +328,8 @@ public sealed class TunnelLink : ConfirmingLink
             }
         }
         catch (OperationCanceledException) { }
-        catch (Exception e) when (e is SocketException or IOException or ObjectDisposedException) { Fail(e.Message); }
+        // Nobody would ask any more, so the link is lost here too.
+        catch (Exception e) when (e is not OutOfMemoryException) { Fail(e.Message); }
     }
 
     public override async ValueTask DisposeAsync()
@@ -577,6 +580,8 @@ public sealed class RoutingLink : BusLink
             catch (OperationCanceledException) { }
             catch (ObjectDisposedException) { return; }
             catch (SocketException) { await Task.Delay(50); }
+            // Here anybody in the network can say anything. Whatever goes wrong with one packet, the next ones are still heard.
+            catch (Exception e) when (e is not OutOfMemoryException) { System.Diagnostics.Trace.WriteLine(e); await Task.Delay(50); }
     }
 
     public override async ValueTask DisposeAsync()
