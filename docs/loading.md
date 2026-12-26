@@ -79,6 +79,8 @@ Some programs write to an impossible place when the project has an error, to bre
 
 KNX IoT devices (mask 6800) cannot be loaded.
 
+A text of a parameter is written the way that the program names (`TextParameterEncoding`), and as UTF-8 when it names none. Its length is counted in the same way when it is set. A way that is not known here stops the download before it starts. `TextParameterEncodingSelector` and `TextParameterZeroTerminate` are not looked at: we do not know yet what a device expects with them.
+
 ## Checks
 
 ### Memory image against what ETS wrote

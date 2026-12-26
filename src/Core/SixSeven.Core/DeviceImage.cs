@@ -116,7 +116,6 @@ public sealed class DeviceImage
     private readonly XElement _device;
     private readonly Dictionary<string, ImagePart> _parts = [];
     private readonly bool _isLittleEndian, _hasHidden;
-    private readonly string _encoding;
     private readonly DeviceValues _values;
 
     /// <summary>What of the device belongs to the IP network; null when it has nothing of that.</summary>
@@ -144,7 +143,7 @@ public sealed class DeviceImage
         Static = Program.Xml.Element(ns + "Static") ?? throw new DownloadException("The program has no static part.");
         var options = Static.Element(ns + "Options");
         bool Is(string name) => (string?)options?.Attribute(name) is "true" or "1";
-        (_isLittleEndian, _encoding) = ((string?)options?.Attribute("ParameterByteOrder") == "LittleEndian", (string?)options?.Attribute("TextParameterEncoding") ?? "");
+        _isLittleEndian = (string?)options?.Attribute("ParameterByteOrder") == "LittleEndian";
         HasExtendedMemory = Is("SupportsExtendedMemoryServices");
         // What becomes of parameters that nobody sees: they get their usual values, or what the manufacturer has there stays. Programs from before ETS 5 do not tell.
         _hasHidden = (string?)options?.Attribute("DownloadInvisibleParameters") is null or "DefaultValue" && double.TryParse(Read("MinEtsVersion")?[..1], CultureInfo.InvariantCulture, out var ets) && ets >= 5;
@@ -450,12 +449,7 @@ public sealed class DeviceImage
                 if (Read("Base") == "BinaryValue") Bytes(Binary(type, value)); else Number(Whole(value));
                 return size;
             case "TypeText":
-                var text = _encoding.ToLowerInvariant() switch
-                {
-                    "" or "utf-8" => System.Text.Encoding.UTF8.GetBytes(value),
-                    "iso-8859-1" or "latin1" or "us-ascii" => System.Text.Encoding.Latin1.GetBytes(value),
-                    _ => System.Text.Encoding.GetEncoding(_encoding).GetBytes(value),
-                };
+                var text = (Program.TextEncoding ?? throw new DownloadException($"texts as {Program.TextEncodingName} are not known.")).GetBytes(value);
                 if (text.Length > size / 8) throw new DownloadException($"it is longer than {size / 8} bytes.");
                 Array.Resize(ref text, size / 8);
                 Bytes(text);
@@ -507,7 +501,7 @@ public sealed class DeviceImage
                 var isSigned = (string?)p.Type.Attribute("Type") == "signedInt" && p.Size < 64 && (n >> p.Size - 1 & 1) != 0;
                 var value = isSigned ? ((long)n - (1L << p.Size)).ToString(CultureInfo.InvariantCulture) : n.ToString(CultureInfo.InvariantCulture);
                 return format?.Choices.FirstOrDefault(c => c.Value == value)?.Text ?? (format?.Kind == ValueKind.Choice ? value : format?.Show(value) ?? value);
-            case "TypeText": return System.Text.Encoding.UTF8.GetString(bytes).TrimEnd('\0');
+            case "TypeText": return (Program.TextEncoding ?? System.Text.Encoding.UTF8).GetString(bytes).TrimEnd('\0');
             case "TypeIPAddress": return string.Join('.', bytes.ToArray());
             default: return Convert.ToHexString(bytes);
         }

@@ -73,6 +73,53 @@ public sealed class LoadTests : IDisposable
         Assert.Equal(bytes, part.Data[5..]);
     }
 
+    /// <summary>The sample with room for 32 bytes, where the delay of the second channel is a parameter of another type. It begins with the second byte.</summary>
+    /// <param name="value">What the program has there when the project says nothing.</param>
+    private static KnxProject With(string type, string value, string options = "") => KnxProject.Open(Sample.Zip(body: Sample.Program
+        .Replace("Offset=\"0\" Size=\"8\"", "Offset=\"0\" Size=\"32\"", StringComparison.Ordinal)
+        .Replace("<TypeNumber SizeInBit=\"8\" Type=\"unsignedInt\" minInclusive=\"0\" maxInclusive=\"60\" />", type, StringComparison.Ordinal)
+        .Replace("SuffixText=\"s\" Value=\"5\"", $"Value=\"{value}\"", StringComparison.Ordinal)
+        .Replace("<LoadProcedures>", $"<Options {options} /><LoadProcedures>", StringComparison.Ordinal)));
+
+    private static XElement TwoOf(KnxProject file) => file.Data.Descendants(file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2");
+
+    /// <summary>A program says how the texts of its parameters are written. How long one may be is counted in the same way.</summary>
+    [Fact]
+    public void A_text_is_as_long_as_it_is_written()
+    {
+        using var file = With("<TypeText SizeInBit=\"40\" />", "", "TextParameterEncoding=\"iso-8859-1\"");
+        // Five letters are five bytes there. As UTF-8 they would be six.
+        file.Configuration(TwoOf(file))!.Set([new("P-2_R-2", "Küche")]);
+        Assert.Equal("4BFC636865", Hex(Assert.Single(new DeviceImage(file, TwoOf(file)).Parts).Data.AsSpan(1, 5)));
+        Assert.Throws<ValueException>(() => file.Configuration(TwoOf(file))!.Set([new("P-2_R-2", "Küchen")]));
+        // A program that says nothing gets UTF-8.
+        using var usual = With("<TypeText SizeInBit=\"40\" />", "");
+        Assert.Throws<ValueException>(() => usual.Configuration(TwoOf(usual))!.Set([new("P-2_R-2", "Küche")]));
+        usual.Configuration(TwoOf(usual))!.Set([new("P-2_R-2", "Kühe")]);
+        Assert.Equal("4BC3BC6865", Hex(Assert.Single(new DeviceImage(usual, TwoOf(usual)).Parts).Data.AsSpan(1, 5)));
+    }
+
+    /// <summary>What a device has in its memory is read as it was written there. Else a text would look different though it is the same.</summary>
+    [Fact]
+    public void A_text_is_read_as_it_is_written()
+    {
+        using var file = With("<TypeText SizeInBit=\"40\" />", "Küche", "TextParameterEncoding=\"iso-8859-1\"");
+        var image = new DeviceImage(file, TwoOf(file));
+        var part = Assert.Single(image.Parts);
+        Assert.Equal("Küche", image.Show(image.Parameters.Single(p => p.Reference.EndsWith("P-2_R-2", StringComparison.Ordinal)), part.Data));
+    }
+
+    /// <summary>The program names the way, and it does not matter what else this process has had to do with ways of writing. One that nobody knows is told, and nothing is loaded.</summary>
+    [Fact]
+    public void A_text_is_written_in_any_way_that_is_known()
+    {
+        // The sign of the euro is one byte there.
+        using var file = With("<TypeText SizeInBit=\"40\" />", "5 €", "TextParameterEncoding=\"iso-8859-15\"");
+        Assert.Equal("3520A40000", Hex(Assert.Single(new DeviceImage(file, TwoOf(file)).Parts).Data.AsSpan(1, 5)));
+        using var odd = With("<TypeText SizeInBit=\"40\" />", "5", "TextParameterEncoding=\"no-such-one\"");
+        Assert.Contains("no-such-one", Assert.Throws<DownloadException>(() => new DeviceImage(odd, TwoOf(odd))).Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void The_image_has_what_the_device_needs()
     {

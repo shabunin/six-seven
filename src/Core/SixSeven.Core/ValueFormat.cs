@@ -20,10 +20,13 @@ public sealed partial class ValueFormat
     private readonly double _factor, _offset;
     private readonly string _unit = "";
     private readonly uint? _maxBytes;
+    private readonly Encoding _encoding;
 
     /// <param name="type">The element ParameterType of a program.</param>
-    public ValueFormat(XElement? type, Translations? texts = null)
+    /// <param name="encoding">How the program writes its texts into the device. Without it they are counted as UTF-8.</param>
+    public ValueFormat(XElement? type, Translations? texts = null, Encoding? encoding = null)
     {
+        _encoding = encoding ?? Encoding.UTF8;
         var t = type?.Elements().FirstOrDefault();
         string? Read(string name) => (string?)t?.Attribute(name);
         double? Number(string name) => double.TryParse(Read(name), CultureInfo.InvariantCulture, out var n) ? n : null;
@@ -118,7 +121,7 @@ public sealed partial class ValueFormat
                 if (Kind != ValueKind.Float && n != Math.Truncate(n)) throw new ValueException($"“{Show(value)}” is not a whole number.");
                 if (n < _min || n > _max) throw new ValueException($"The value has to be between {Minimum} and {Maximum}.");
                 break;
-            case ValueKind.Text when Bits > 0 && Encoding.UTF8.GetByteCount(value) > Bits / 8: throw new ValueException($"The text is longer than {Bits / 8} bytes.");
+            case ValueKind.Text when Bits > 0 && _encoding.GetByteCount(value) > Bits / 8: throw new ValueException($"The text is longer than {Bits / 8} bytes.");
             case ValueKind.Text when Pattern is { Length: > 0 } p && value.Length > 0 && !Fits(p, value): throw new ValueException($"The text has to look like {p}.");
             case ValueKind.Address when !System.Net.IPAddress.TryParse(value, out _): throw new ValueException($"“{value}” is not an IP address.");
             case ValueKind.Raw:

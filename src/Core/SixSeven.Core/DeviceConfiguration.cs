@@ -20,6 +20,30 @@ public sealed class ProgramPart
         _calculations = [.. program.Descendants().Where(e => e.Name.LocalName == "ParameterCalculation")];
         _validations = [.. program.Descendants().Where(e => e.Name.LocalName == "ParameterValidation")];
         Scripts = new ProgramScripts(program, Format, r => (string?)Dynamic.Reference(r)?.Attribute("Name") ?? (string?)Dynamic.Parameter(r)?.Attribute("Name") ?? "");
+        TextEncodingName = (string?)program.Elements().Where(e => e.Name.LocalName == "Static").Elements().FirstOrDefault(e => e.Name.LocalName == "Options")?.Attribute("TextParameterEncoding") ?? "";
+        TextEncoding = EncodingOf(TextEncodingName);
+    }
+
+    /// <summary>How the program says that its texts are written into the device. Empty when it does not say.</summary>
+    public string TextEncodingName { get; }
+
+    /// <summary>
+    /// How the texts of the parameters become bytes. It is asked in one place, so that a text is as long for who sets it
+    /// as for the device, and is read from the memory as it was written. Null when the program names a way that is not known here.
+    /// </summary>
+    public System.Text.Encoding? TextEncoding { get; }
+
+    private static System.Text.Encoding? EncodingOf(string name)
+    {
+        switch (name.ToLowerInvariant())
+        {
+            case "" or "utf-8": return System.Text.Encoding.UTF8;
+            // A device takes the bytes above 127 as they come.
+            case "iso-8859-1" or "latin1" or "us-ascii": return System.Text.Encoding.Latin1;
+        }
+        try { return System.Text.Encoding.GetEncoding(name); }
+        // .NET itself knows few names. The others are in a table that nobody has turned on for the whole program.
+        catch (ArgumentException) { return System.Text.CodePagesEncodingProvider.Instance.GetEncoding(name); }
     }
 
     public XElement Xml { get; }
@@ -49,7 +73,7 @@ public sealed class ProgramPart
     public ValueFormat Format(string reference)
     {
         var type = (string?)Dynamic.Parameter(reference)?.Attribute("ParameterType") ?? "";
-        return _formats.TryGetValue(type, out var f) ? f : _formats[type] = new ValueFormat(_types.GetValueOrDefault(type), Texts);
+        return _formats.TryGetValue(type, out var f) ? f : _formats[type] = new ValueFormat(_types.GetValueOrDefault(type), Texts, TextEncoding);
     }
 
     /// <summary>Whether two values of a parameter are the same, however the numbers are written.</summary>
