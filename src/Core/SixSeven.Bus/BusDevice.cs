@@ -74,6 +74,8 @@ public sealed class BusDevice : IAsyncDisposable
     public bool HasExtendedMemory { get; set; }
     /// <summary>True while the device answers with what it has in its memory whenever something is written there.</summary>
     public bool IsVerifying { get; private set; }
+    /// <summary>It did so before anybody here has asked for it, and goes on with it.</summary>
+    private bool _alwaysVerifies;
     /// <summary>The last it has said.</summary>
     public Telegram? Last { get; private set; }
     public BusLink Link => _link;
@@ -636,7 +638,8 @@ public sealed class BusDevice : IAsyncDisposable
     public async Task Verify(bool does, CancellationToken cancel = default)
     {
         const byte deviceControl = 14, verify = 4;
-        if (does == IsVerifying || await TryProperty(0, deviceControl, 1, 1, cancel) is not [var now]) return;
+        if (does == IsVerifying || _alwaysVerifies || await TryProperty(0, deviceControl, 1, 1, cancel) is not [var now]) return;
+        if (does && (now & verify) != 0) { (IsVerifying, _alwaysVerifies) = (true, true); return; }
         IsVerifying = await WriteProperty(0, deviceControl, 1, 1, [(byte)(does ? now | verify : now & ~verify)], cancel) is [var then] && (then & verify) != 0;
     }
 
@@ -683,7 +686,7 @@ public sealed class BusDevice : IAsyncDisposable
 
     public async Task Restart(CancellationToken cancel = default)
     {
-        IsVerifying = false;
+        (IsVerifying, _alwaysVerifies) = (false, false);
         await Tell(Telegram.To(Address, Service.Restart), true, cancel);
         _link.NoteStart(Address, _link.StartTime);
         lock (_gate) _isOpen = false;
@@ -700,7 +703,7 @@ public sealed class BusDevice : IAsyncDisposable
     {
         var a = await Ask(Service.Restart, 1, [what, channel], Service.Restart, t => (t.Short & 0x20) != 0, cancel);
         // It starts again now, and knows nothing of a connection then.
-        IsVerifying = false;
+        (IsVerifying, _alwaysVerifies) = (false, false);
         await Close();
         if (a.Data.Length >= 1 && a.Data[0] != 0) throw new RefusedException($"{Who} does not reset itself (error {a.Data[0]:X2}).");
         var time = a.Data.Length >= 3 ? TimeSpan.FromSeconds(a.Data[1] << 8 | a.Data[2]) : TimeSpan.Zero;

@@ -182,6 +182,28 @@ public class BusTests
         Assert.Equal(1 + 1 + 4, Asked());
     }
 
+    /// <summary>It was told so by somebody else, or it always does.</summary>
+    [Fact]
+    public async Task A_device_that_verifies_already_is_left_so()
+    {
+        var (bus, device) = House();
+        await using var link = new VirtualLink(bus);
+        await using var d = new BusDevice(link, 0x1105);
+        device.Set(0, 14, 5, 1, 4);
+        await d.Verify(true, Cancel);
+        Assert.True(d.IsVerifying);
+        await d.Verify(false, Cancel);
+        Assert.Equal((true, 4), (d.IsVerifying, device.Properties[(0, 14)].Data[0]));
+        Assert.Empty(bus.Changes);
+        // It starts with its usual mode, and that is asked anew. What else is set there stays.
+        await d.Restart(Cancel);
+        device.Set(0, 14, 5, 1, 1);
+        await d.Verify(true, Cancel);
+        Assert.Equal((true, 5), (d.IsVerifying, device.Properties[(0, 14)].Data[0]));
+        await d.Verify(false, Cancel);
+        Assert.Equal((false, 1), (d.IsVerifying, device.Properties[(0, 14)].Data[0]));
+    }
+
     [Fact]
     public async Task A_key_is_told_again_with_each_connection()
     {
