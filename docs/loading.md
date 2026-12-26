@@ -71,6 +71,7 @@ Most programs for System B add their own steps to those of the mask version. The
 - Steps for a part of the download: `full`, `par`, `grp` and `all`.
 - Programs that bring all the steps themselves (`ProductProcedure`). A partial download falls back to a full one when the program has no steps for the part, or when the memory of the device has moved.
 - Calling a function of the device, and waiting until a property changes.
+- A reset in the middle of the steps (`LdCtrlMasterReset`). The device starts again for it, and the download goes on with a new connection.
 - Objects that are named by their kind instead of their place.
 - A parameter in a property, also one that is spread over several elements.
 - The messages of the manufacturer for a wrong device and for something missing.

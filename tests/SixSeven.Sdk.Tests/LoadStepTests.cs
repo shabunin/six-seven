@@ -17,7 +17,6 @@ public sealed partial class LoadStepTests
     private sealed class Bench : IDisposable
     {
         private readonly VirtualBus _bus = new();
-        private readonly VirtualLink _link;
 
         public Bench(string steps, bool isOwn = false, string parameters = "", string types = "")
         {
@@ -30,18 +29,21 @@ public sealed partial class LoadStepTests
             // Its objects: itself, the four that are loaded, one more, and one of the manufacturer's own.
             foreach (var (i, kind) in new ushort[] { 0, 1, 2, 9, 3, 6, 50010 }.Index()) Device.Set((byte)i, 1, 4, 2, (byte)(kind >> 8), (byte)kind);
             _bus.Devices.Add(Device);
-            _link = new(_bus);
+            Link = new(_bus);
         }
+
+        public VirtualLink Link { get; }
 
         public KnxProject File { get; }
         public VirtualDevice Device { get; }
         public IEnumerable<Telegram> Changes => _bus.Changes;
+        public List<Telegram> Said => _bus.Said;
         public void Dispose() => File.Dispose();
         public DeviceJob Job(DeviceTask task) => new(File, File.Data.Descendants(File.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2"), task);
         public async Task<string> Do(DeviceTask task, IProgress<LoadProgress>? progress = null)
         {
             var job = Job(task);
-            try { return await job.Run(_link, progress, Cancel); } finally { job.Note(); }
+            try { return await job.Run(Link, progress, Cancel); } finally { job.Note(); }
         }
 
         public string Data(byte index, byte id) => Convert.ToHexString(Device.Properties[(index, id)].Data);
@@ -71,6 +73,27 @@ public sealed partial class LoadStepTests
         Assert.Equal(("02", "44", "55", 0x77), (b.Data(0, 200), b.Data(0, 201), b.Data(0, 202), b.Device.Memory[128]));
         Assert.Equal("The parameters are loaded", await b.Do(DeviceTask.Parameters));
         Assert.Equal("66", b.Data(0, 202));
+    }
+
+    /// <summary>A program may put the device back to what it was when it was made, and go on. The device starts again for that, so the connection is over.</summary>
+    [Fact]
+    public async Task The_download_goes_on_after_a_reset()
+    {
+        using var b = new Bench($"""<LoadProcedure MergeId="2">{Room}<LdCtrlMasterReset EraseCode="4" ChannelNumber="0" /></LoadProcedure>{Write}""");
+        // It needs longer than it says.
+        (b.Device.ResetTime, b.Device.StartTime, b.Link.StartTime) = (0, 1100, TimeSpan.FromSeconds(1.5));
+        Assert.Equal("Loaded", await b.Do(DeviceTask.Program));
+        Assert.Equal((4, 0), b.Device.LastReset);
+        Assert.Equal("0205FFFFFFFFFFFF", Convert.ToHexString(b.Device.Loaded(4, 8)));
+        Assert.All(Enumerable.Range(1, 4), i => Assert.Equal(1, b.Device.Properties[((byte)i, 5)].Data[0]));
+
+        // A part of it goes the same way.
+        b.File.Configuration(b.File.Data.Descendants(b.File.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2"))!.Set([new($"{Id}_P-2_R-2", "6")]);
+        Assert.Equal("The parameters and the group addresses are loaded", await b.Do(DeviceTask.Partial));
+        Assert.Equal(4, b.Device.Restarts);
+        // It tells again too what it has in its memory, so nothing had to be read.
+        Assert.DoesNotContain(b.Said, t => t.Service == Service.MemoryRead);
+        Assert.Equal("It has what the project has", await b.Do(DeviceTask.Compare));
     }
 
     [Fact]

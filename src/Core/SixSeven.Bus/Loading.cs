@@ -144,7 +144,7 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
     private const uint Control = 0x0104, States = 0xB6EA;
     private readonly Dictionary<(byte, byte), byte[]?> _kept = [];
     private readonly Dictionary<(ushort, int), byte> _places = [];
-    private bool _isConnected, _isLeft;
+    private bool _isConnected, _isLeft, _isStarting;
     private bool? _hasProgram;
     private bool _needsProgram;
     /// <summary>True since something in the device was changed: from then on it is not what it was, and not yet what it should be.</summary>
@@ -186,13 +186,13 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
             // Asked now, before it is unloaded.
             if (_needsProgram || options.IsPartial) _hasProgram ??= await HasProgram(cancel);
             if (options.IsPartial && _hasProgram != true) throw new MovedException($"{Who} does not have this program: it has to be loaded completely.");
-            if (options.CanVerify && !options.HasExtendedMemory) try { await device.Verify(true, cancel); } catch (RefusedException) { }
+            await Verify(cancel);
             return;
         }
         if (step is DelayStep wait) { await Task.Delay(wait.Time, cancel); return; }
         if (step is NoteStep) return;
-        // The program may hang up and go on later.
-        if (_isLeft && step is not DisconnectStep and not RestartStep) await Connect(cancel);
+        // The program may hang up and go on later, or reset the device and go on.
+        if (_isLeft && step is not DisconnectStep and not RestartStep) await Return(cancel);
         // Some have steps behind the restart that were for other devices.
         if (!_isConnected) return;
         if (step.Kind is { } kind) step = At(step, await Place(kind, step.Occurrence, cancel));
@@ -231,11 +231,9 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
                 break;
             case ResetStep s:
                 HasBegun = true;
-                var time = await device.Reset(s.What, s.Channel, cancel);
-                await device.Close();
-                _isConnected = false;
-                // It tells how long it takes; nobody waits for hours when that is nonsense.
-                await Task.Delay(time < Patience ? time : Patience, cancel);
+                await device.Reset(s.What, s.Channel, cancel);
+                // It starts again for that, so the steps behind it need another connection.
+                (_isConnected, _isLeft, _isStarting) = (false, true, true);
                 break;
             case RouterMemoryStep s: HasBegun = true; await device.WriteRouterMemory(s.IsFilter, s.Address, s.Data, s.IsChecked, progress, cancel); break;
             case PropertyStep s:
@@ -314,6 +312,22 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
         MemoryStep s => s with { Object = index },
         _ => step,
     };
+
+    /// <summary>Connects once more. A device that was reset may need longer than it has told.</summary>
+    private async Task Return(CancellationToken cancel)
+    {
+        for (var watch = System.Diagnostics.Stopwatch.StartNew(); ; await Task.Delay(1000, cancel))
+            try { await Connect(cancel); break; }
+            catch (SilentException) when (_isStarting && watch.Elapsed < Patience) { }
+        _isStarting = false;
+        await Verify(cancel);
+    }
+
+    /// <summary>Lets the device tell what it has whenever something is written, where it can.</summary>
+    private async Task Verify(CancellationToken cancel)
+    {
+        if (options.CanVerify && !options.HasExtendedMemory) try { await device.Verify(true, cancel); } catch (RefusedException) { }
+    }
 
     private async Task Connect(CancellationToken cancel)
     {
