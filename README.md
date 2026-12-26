@@ -121,8 +121,10 @@ The [156-package survey](docs/app-survey.md) compares SDK references with the pa
 | `src/Presentation` | The port of WPF: what stands in for Windows, and our changes to the sources. A project with markup imports `Wpf.targets` from here. See [docs/wpf-port.md](docs/wpf-port.md) |
 | `src/Compat` | What .NET Framework had and .NET does not, for older apps: `mscorlib`, `System`, `System.Web`, the usual controls of `System.Windows.Forms`, made of elements of WPF, and `WindowsFormsIntegration` |
 | `src/Tui` | A terminal library for `--ui console` |
+| `src/Virtual` | A KNX line whose devices exist only in a program. ETS and SixSeven load them as real ones. See [docs/virtual-devices.md](docs/virtual-devices.md) |
 | `tools/AppCheck` | Says which names an app uses that are missing here, or that only pretend, without running it |
 | `tools/TryApps` | Opens apps in separate processes and writes a report with pictures. [Match DCAs to product catalogs](docs/app-survey.md#test-with-product-catalogs) with `--products`. Add `--list-matches` to scan without running apps or `--benchmark` to [verify saved edits in a fresh process](docs/app-survey.md#vendor-panel-benchmark). Add `--cycles` to [test two edits and a restore in three processes](docs/app-survey.md#two-edits-and-a-restore). See the [Windows, Linux and macOS results](docs/app-survey.md#three-process-results). |
+| `tools/TryDevices` | Puts the devices of a project on such a line, to try them in a terminal |
 | `tools/ConsoleProbe` | Runs the program in a terminal without a screen, does what a script says and takes pictures |
 | `tools/WpfSources` | Makes the sources of WPF ready for the compiler |
 | `tools/DrawingPatch` | Leads the calls of Windows in System.Drawing to `src/Compat/Drawing`, which draws with Skia. See [docs/drawing.md](docs/drawing.md) |

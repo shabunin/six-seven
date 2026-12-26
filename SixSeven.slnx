@@ -92,6 +92,9 @@
   <Folder Name="/src/Tui/">
     <Project Path="src/Tui/SixSeven.Tui/SixSeven.Tui.csproj" />
   </Folder>
+  <Folder Name="/src/Virtual/">
+    <Project Path="src/Virtual/SixSeven.Virtual/SixSeven.Virtual.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SixSeven.Host.Tests/SixSeven.Host.Tests.csproj" />
     <Project Path="tests/SixSeven.Presentation.Tests/SixSeven.Presentation.Tests.csproj" />
@@ -104,6 +107,7 @@
     <Project Path="tests/SixSeven.Terminal.Tests/SixSeven.Terminal.Tests.csproj" />
     <Project Path="tests/SixSeven.Toolkits.Tests/SixSeven.Toolkits.Tests.csproj" />
     <Project Path="tests/SixSeven.Tui.Tests/SixSeven.Tui.Tests.csproj" />
+    <Project Path="tests/SixSeven.Virtual.Tests/SixSeven.Virtual.Tests.csproj" />
     <Project Path="tests/GatewayApp/GatewayApp.csproj" />
     <Project Path="tests/GatewayParts/GatewayParts.csproj" />
     <Project Path="tests/GatewayParts/Other/OtherParts.csproj" />
@@ -122,6 +126,7 @@
     <Project Path="tools/DrawingPatch/DrawingPatch.csproj" />
     <Project Path="tools/SdkGen/SdkGen.csproj" />
     <Project Path="tools/TryApps/TryApps.csproj" />
+    <Project Path="tools/TryDevices/TryDevices.csproj" />
     <Project Path="tools/WpfProbe.Real/WpfProbe.Real.csproj" />
     <Project Path="tools/WpfProbe/WpfProbe.csproj" />
     <Project Path="tools/WpfShow/WpfShow.csproj" />

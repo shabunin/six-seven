@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs the devices of a project without the devices: ETS and SixSeven load them over the network, and they do what they are loaded with. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>SixSeven.TryDevices</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Sdk/Knx.Ets.Sdk/Knx.Ets.Sdk.csproj" />
+    <ProjectReference Include="../../src/Virtual/SixSeven.Virtual/SixSeven.Virtual.csproj" />
+  </ItemGroup>
+</Project>
