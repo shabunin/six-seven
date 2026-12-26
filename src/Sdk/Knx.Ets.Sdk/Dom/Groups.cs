@@ -126,10 +126,12 @@ namespace Knx.Ets.Sdk.Project
         /// <summary>Moves the range with all that is in it.</summary>
         internal void Shift(int by)
         {
+            // A free range begins where it likes. A main or a middle group begins with a whole number of them.
+            var isFree = Type == GroupRangeType.Free;
             foreach (var r in Xml.DescendantsAndSelf().Where(e => e.Name.LocalName == "GroupRange"))
             {
                 // Nothing has the address 0, so the first range begins with 1.
-                r.SetAttributeValue("RangeStart", Math.Max(1, (int)r.Attribute("RangeStart")! / 256 * 256 + by));
+                r.SetAttributeValue("RangeStart", isFree ? (int)r.Attribute("RangeStart")! + by : Math.Max(1, (int)r.Attribute("RangeStart")! / 256 * 256 + by));
                 r.SetAttributeValue("RangeEnd", (int)r.Attribute("RangeEnd")! + by);
             }
             var all = Xml.Descendants().Where(e => e.Name.LocalName == "GroupAddress").Select(a => (Of: a, Now: (int)a.Attribute("Address")! + by)).ToList();
@@ -253,16 +255,45 @@ namespace Knx.Ets.Sdk.Project
 
         private GroupRange Place(XElement e, int? source, AddressAllocations how, int start)
         {
+            int from, to;
             if (Width == 0)
             {
-                Append<GroupRange>(e);
-                return Model.Wrap<GroupRange>(e);
+                // Free ranges may be anywhere, as long as they do not overlap. What is in one stays where it is in it.
+                from = (int)e.Attribute("RangeStart")!;
+                to = Room(e, (int)e.Attribute("RangeEnd")! - from, how, start, from);
             }
-            var from = (int)e.Attribute("RangeStart")! / Width * Width;
-            var to = First + Next(how, start, source) * Width;
+            else
+            {
+                from = (int)e.Attribute("RangeStart")! / Width * Width;
+                to = First + Next(how, start, source) * Width;
+            }
             var r = Append<GroupRange>(e);
             r.Shift(to - from);
             return r;
+        }
+
+        /// <summary>Where a free range finds room among the others here. It is chosen as a single address is, for as many addresses as the range has.</summary>
+        /// <param name="but">The range itself, when it is here already.</param>
+        /// <param name="width">How many addresses it has, less one.</param>
+        /// <param name="start">Where to begin with StartWith, and how far to go from the source with WithOffset.</param>
+        private int Room(XElement but, int width, AddressAllocations how, int start, int source)
+        {
+            var (least, most) = Owner is GroupRange o ? ((int)o.RangeStart, (int)o.RangeEnd) : (1, ushort.MaxValue);
+            var taken = this.Of<GroupRange>().Where(r => r.Xml != but).Select(r => (First: (int)r.RangeStart, Last: (int)r.RangeEnd)).ToList();
+            bool Fits(int first) => first >= least && first + width <= most && !taken.Exists(t => t.First <= first + width && first <= t.Last);
+            // The first room is at the very beginning, or behind one of the others.
+            var behind = taken.Select(t => t.Last + 1).Prepend(least).Order().ToList();
+            IEnumerable<int> wanted = how switch
+            {
+                AddressAllocations.Append => behind.TakeLast(1),
+                AddressAllocations.StartWith => behind.Where(n => n > start).Prepend(start),
+                AddressAllocations.WithOffset => [source + start],
+                AddressAllocations.LastFree => taken.Select(t => t.First - 1 - width).Append(most - width).OrderDescending(),
+                _ => behind,
+            };
+            var found = wanted.Where(Fits).Select(n => (int?)n).FirstOrDefault();
+            if (found == null && how == AddressAllocations.Append) found = behind.Where(Fits).Select(n => (int?)n).FirstOrDefault();
+            return found ?? throw new ValidationResultException { Text = $"There is no room for {width + 1} addresses." };
         }
     }
 

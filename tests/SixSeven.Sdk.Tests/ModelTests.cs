@@ -192,6 +192,34 @@ public class ModelTests
         Assert.Equal("2/1: 2/1/1", Of(second));
     }
 
+    /// <summary>
+    /// In a project of the free style a range may be anywhere, as long as it lies over no other one. A copy gets the
+    /// first room that is wide enough, and what is in it stays where it is in it. So no address is there twice.
+    /// </summary>
+    [Fact]
+    public void A_free_range_goes_to_where_there_is_room()
+    {
+        _model.File.Information.SetAttributeValue("GroupAddressStyle", "Free");
+        static string Of(GroupRange r) => $"{r.RangeStart}-{r.RangeEnd}: {string.Join(" ", r.AllGroupAddressesInRange.Of<GroupAddress>().Select(a => a.Address))}";
+        GroupRange Top(string name) => House.GroupRanges.Of<GroupRange>().Single(r => r.Name == name);
+        var (light, central) = (Top("Light"), Top("Central"));
+        // Light has the addresses up to 2047, and Central begins with 4096: the first room is between them.
+        var copy = House.GroupRanges.Copy([light], 1).Single();
+        Assert.Equal("2048-4094: 2048 2049", Of(copy));
+        Assert.Equal("2048-2302: 2048 2049", Of(copy.GroupRanges.Of<GroupRange>().Single()));
+        var addresses = House.AllGroupAddresses.Of<GroupAddress>().Select(a => a.Address).ToList();
+        Assert.Equal(addresses.Count, addresses.Distinct().Count());
+        // One that moves gets room where it goes to, behind what is there.
+        var all = central.GroupRanges.Of<GroupRange>().Single();
+        Assert.Equal("4352-4607: 4353", Of(all));
+        light.Move(all, AddressAllocations.FirstFree);
+        Assert.Equal("256-511: 257", Of(all));
+        // Where there is no room, nothing happens.
+        var ranges = House.GroupRanges.Count;
+        Assert.Throws<ValidationResultException>(() => all.GroupRanges.Copy([light], 1));
+        Assert.Equal((ranges, 0), (House.GroupRanges.Count, all.GroupRanges.Count));
+    }
+
     [Fact]
     public void An_address_belongs_to_its_range_and_is_used_once()
     {
