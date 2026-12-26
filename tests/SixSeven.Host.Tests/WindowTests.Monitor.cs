@@ -489,8 +489,13 @@ public sealed partial class WindowTests
         try
         {
             HearSome(at);
-            // The file is whole after each telegram.
-            Assert.Equal(3, BusRecord.Load(Assert.Single(Directory.GetFiles(folder))).Count);
+            // The file is whole after each telegram, and tells what the connection was.
+            var file = Assert.Single(Directory.GetFiles(folder));
+            string[] Written() => [.. BusRecord.Read(file).Select(e => e.Cut is { } c ? c.IsStart ? $"Start {c.Connection}" : "Stop" : "Telegram")];
+            Assert.Equal(["Start Lab", "Telegram", "Telegram", "Telegram"], Written());
+            Preferences.Current.RecordFolder = "";
+            _window.Monitors.CheckFile();
+            Assert.Equal(["Start Lab", "Telegram", "Telegram", "Telegram", "Stop"], Written());
         }
         finally { (Preferences.Current.RecordFolder, Preferences.Current.MonitorColours) = ("", []); Preferences.Current.Save(); }
 
