@@ -15,6 +15,7 @@ public static class UntriedLoading
     {
         const string untried = "was never tried on real devices, only on virtual ones";
         var all = new List<string>();
+        if (job.HasNothingToDo) return all;
         if (job.Plan is { } plan)
         {
             var mask = plan.Options.Mask;

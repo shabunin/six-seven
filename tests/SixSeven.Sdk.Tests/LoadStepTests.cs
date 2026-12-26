@@ -91,7 +91,7 @@ public sealed partial class LoadStepTests
 
         // A part of it goes the same way.
         b.File.Configuration(b.File.Data.Descendants(b.File.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2"))!.Set([new($"{Id}_P-2_R-2", "6")]);
-        Assert.Equal("The parameters and the group addresses are loaded", await b.Do(DeviceTask.Partial));
+        Assert.Equal("The parameters are loaded", await b.Do(DeviceTask.Partial));
         Assert.Equal(4, b.Device.Restarts);
         // It tells again too what it has in its memory, so nothing had to be read.
         Assert.DoesNotContain(b.Said, t => t.Service == Service.MemoryRead);

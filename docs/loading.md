@@ -9,7 +9,7 @@ Connect to the bus ([bus.md](bus.md)), select a device, a line, a room or severa
 | Command | What it does |
 |---|---|
 | All: address and program (Ctrl+D) | Finds the device by its serial number and gives it an address if needed. If the number is not in the project, asks to press the programming button. Then downloads everything |
-| What has changed (Ctrl+Shift+D) | Only what was changed after the last download |
+| What has changed (Ctrl+Shift+D) | Only what was changed after the last download: the parameters, the group addresses, or both. When nothing was changed, nothing is sent to the device |
 | The program, Only the parameters, Only the group addresses | The selected part. If one part is not enough (the device has another program), everything is downloaded |
 | Its address… | The address by the programming button. When the project knows the serial number, **Use Serial Number** in the sidebar goes on without the button. **Settings** → **Downloads** makes this the usual way |
 | Its address, by serial number | The address without the button, if the number is in the project |
@@ -48,7 +48,7 @@ Under the list are the differences of the chosen device: the object or the param
 - Download marks cannot be undone: they tell what is in the device, not in the project.
 - The device keeps what it was loaded with when you undo or redo a step. If it was loaded since that step, the marks go off for all that the step has changed in it, and "What has changed" downloads it again. A download that broke off counts too, and so does one of somebody else in the session.
 - If two devices of the project have the same address, the question before the download says so. Without a serial number in the project, nothing tells which of the two answers there. Loading one of them takes the marks off the other. An agent does not load such a device.
-- The parameters tell which group objects a device has. When other parameters bring other ones, the mark of the group addresses goes off too, and "What has changed" downloads both.
+- The parameters tell which group objects a device has. When other parameters bring other ones, the mark of the group addresses goes off too, and "What has changed" downloads both. Otherwise it leaves the group addresses alone.
 - A new number for an area, a line or a group of addresses changes all addresses below it. The marks go off in all devices that have one of them, so they are loaded again. The same happens when a group address goes into another group.
 
 ## Which devices

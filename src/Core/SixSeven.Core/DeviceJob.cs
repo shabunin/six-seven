@@ -76,12 +76,14 @@ public sealed class DeviceJob
         if (task == DeviceTask.AddressBySerial && _serial == null) throw new DownloadException("The project does not have the serial number of the device.");
         if (task is DeviceTask.Unload or DeviceTask.UnloadAll) _unload = DownloadPlan.Unload(file, device);
         if (task is DeviceTask.Address or DeviceTask.AddressBySerial or DeviceTask.Overwrite or DeviceTask.Unload or DeviceTask.UnloadAll) return;
+        // The IP settings go with the parameters. When those bring other group objects, the mark of the groups is off too.
+        var (parameters, groups) = (!Is("ParametersLoaded") || !Is("MediumConfigLoaded") && IpSettings.IsFor(file, device), !Is("CommunicationPartLoaded"));
+        HasNothingToDo = task == DeviceTask.Partial && HasProgram && !parameters && !groups;
         var kind = task switch
         {
             DeviceTask.Parameters => DownloadKind.Parameters,
             DeviceTask.Groups => DownloadKind.Groups,
-            // The parameters tell what the group objects are like.
-            DeviceTask.Partial when HasProgram => Is("ParametersLoaded") && !Is("CommunicationPartLoaded") && (Is("MediumConfigLoaded") || !IpSettings.IsFor(file, device)) ? DownloadKind.Groups : DownloadKind.ParametersAndGroups,
+            DeviceTask.Partial when HasProgram => parameters == groups ? DownloadKind.ParametersAndGroups : parameters ? DownloadKind.Parameters : DownloadKind.Groups,
             _ => DownloadKind.Full,
         };
         _plan = DownloadPlan.Of(file, device, kind);
@@ -125,6 +127,7 @@ public sealed class DeviceJob
     /// <returns>What has been done, in a few words.</returns>
     public async Task<string> Run(BusLink link, IProgress<LoadProgress>? progress = null, CancellationToken cancel = default)
     {
+        if (HasNothingToDo) return "Nothing has changed since the last download";
         void Tell(string text) => progress?.Report(new(0, 0, text));
         var who = KnxAddress.Individual(Address);
         if (Task is DeviceTask.Address or DeviceTask.AddressBySerial or DeviceTask.Overwrite || Task == DeviceTask.All && !await IsThere(link, Tell, cancel))
@@ -264,6 +267,8 @@ public sealed class DeviceJob
     internal bool IsSecure => _security.IsSecure;
     /// <summary>As far as the project knows, the device has the program of the project already.</summary>
     internal bool HasProgram { get; }
+    /// <summary>What has changed is to be loaded, and as far as the project knows nothing has.</summary>
+    public bool HasNothingToDo { get; }
 
     /// <summary>Told from any thread when somebody has to press the button of the device, and when that is over.</summary>
     public event Action<bool>? WaitsForButton;

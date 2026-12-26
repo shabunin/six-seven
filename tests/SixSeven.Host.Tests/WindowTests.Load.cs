@@ -77,7 +77,7 @@ public sealed partial class WindowTests
         // For one device of which there is nothing to say nothing is asked.
         Assert.Equal("", Answer(false, () => { Press('D', true); UntilOver(3); }));
         Assert.Equal("Download partial", _window.Jobs.Lines[2].What);
-        Assert.Equal("The parameters and the group addresses are loaded", _window.Jobs.Lines[2].State);
+        Assert.Equal("The parameters are loaded", _window.Jobs.Lines[2].State);
         Assert.Equal(9, bus.Devices[2].Loaded(4, 2)[1]);
         Assert.True(Second.ParametersLoaded);
 
@@ -313,8 +313,12 @@ public sealed partial class WindowTests
         Settle();
         Assert.Equal((9, true, false), (device.Loaded(4, 2)[1], ProjectTree.NeedsDownload(Second), Second.ParametersLoaded));
         Load('D', 3);
+        // The first change of a parameter has brought the tree of the group objects into the project, so they count as changed too.
         Assert.Equal("The parameters and the group addresses are loaded", _window.Jobs.Lines[2].State);
         Assert.Equal((5, false), (device.Loaded(4, 2)[1], ProjectTree.NeedsDownload(Second)));
+        // Now the device has what the project has.
+        Load('D', 4);
+        Assert.Equal("Nothing has changed since the last download", _window.Jobs.Lines[3].State);
     });
 
     [Fact]
@@ -370,11 +374,11 @@ public sealed partial class WindowTests
         Click(_window.DownloadQuick);
         UntilOver(2);
         Assert.Equal("Download partial", _window.Jobs.Lines[1].What);
-        Assert.Equal("The parameters and the group addresses are loaded", _window.Jobs.Lines[1].State);
+        Assert.Equal("The parameters are loaded", _window.Jobs.Lines[1].State);
 
         // How they ended stands in the sidebar. The menu splits the window for a panel with the same list.
         Assert.True(_window.SidebarOperations.IsVisible);
-        Assert.Equal("The parameters and the group addresses are loaded", ((JobLine)_window.SidebarOperations.Cards.Items[0]).State);
+        Assert.Equal("The parameters are loaded", ((JobLine)_window.SidebarOperations.Cards.Items[0]).State);
         Assert.Empty(_window.WorkPanels);
         Assert.True(_window.TablePage.IsSelected);
         Menu("View", "Pending O_perations");

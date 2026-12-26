@@ -247,8 +247,10 @@ public sealed class LoadTests : IDisposable
         Assert.NotEmpty(_bus.All);
         Assert.Empty(_bus.Changes);
 
-        Assert.Equal("The parameters and the group addresses are loaded", await Do(DeviceTask.Partial));
+        Assert.Equal("The parameters are loaded", await Do(DeviceTask.Partial));
         Assert.Equal(("0207FFFFFFFFFFFF", "APpg"), (Hex(_device.Loaded(4, 8)), Flags));
+        // The group addresses are right, so their tables are not touched.
+        Assert.DoesNotContain(_bus.All, t => t.Service == Service.PropertyValueWrite && t.Data[0] is 1 or 2 or 3);
 
         var link = Two.Descendants(_file.Ns + "ComObjectInstanceRef").Single();
         _file.History.Do("Link", () => { link.SetAttributeValue("Links", "GA-2 GA-1"); KnxProject.Changed(Two, "CommunicationPartLoaded"); });
@@ -257,6 +259,21 @@ public sealed class LoadTests : IDisposable
         // The one that it sends to comes first.
         Assert.Equal(("000200010002", "0002000200010002", "APpg"), (Hex(_device.Loaded(1, 6)), Hex(_device.Loaded(2, 10)[2..]), Flags));
         Assert.DoesNotContain(_bus.All, t => t.Service == Service.PropertyValueWrite && t.Data[0] == 4);
+
+        SetDelay("8");
+        _file.History.Do("Link", () => { link.SetAttributeValue("Links", "GA-1"); KnxProject.Changed(Two, "CommunicationPartLoaded"); });
+        Assert.Equal("The parameters and the group addresses are loaded", await Do(DeviceTask.Partial));
+        Assert.Equal(("0208FFFFFFFFFFFF", "00010001", "APpg"), (Hex(_device.Loaded(4, 8)), Hex(_device.Loaded(1, 4)), Flags));
+
+        // Then there is nothing left, and the device goes on with its work.
+        _bus.All.Clear();
+        job = new DeviceJob(_file, Two, DeviceTask.Partial);
+        Assert.True(job.HasNothingToDo);
+        Assert.Equal("Nothing has changed since the last download", await Do(DeviceTask.Partial));
+        Assert.Empty(_bus.All);
+        Assert.Equal("APpg", Flags);
+        // Who wants it all the same gets it.
+        Assert.Equal("The parameters are loaded", await Do(DeviceTask.Parameters));
     }
 
     [Fact]

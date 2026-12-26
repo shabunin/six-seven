@@ -64,7 +64,10 @@ public sealed class LoadingTests : IDisposable
         await Load(a, "1.1.2");
         Assert.Equal("0209", Convert.ToHexString(_two.Loaded(4, 2)));
         Assert.Equal("The same as in the project: 1.1.2", await Compare(a, "1.1.2"));
-        Assert.Contains("Nothing has changed", await Try(a, "1.1.2"));
+        plan = await Try(a, "1.1.2");
+        Assert.Contains("1.1.2 Two channels – partial: nothing; answers", plan);
+        Assert.Contains("Nothing has changed in the project since it was loaded last, so nothing is written.", plan);
+        Assert.StartsWith("1.1.2: Nothing has changed since the last download.", await Load(a, "1.1.2"));
         // Loading is nothing that undo takes back: only the change of the parameter is. The device keeps what it has, so it is not up to date any more.
         await a.Do("undo");
         Assert.Contains("the parameters are other ones", await Try(a, "1.1.2"));
