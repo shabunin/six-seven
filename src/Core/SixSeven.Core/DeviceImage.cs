@@ -465,9 +465,14 @@ public sealed class DeviceImage
                 };
                 Number(bits);
                 return size;
-            case "TypeIPAddress": size = 32; if (isWritten) Bytes(System.Net.IPAddress.Parse(value).GetAddressBytes()); return size;
+            case "TypeIPAddress":
+                // Such an address has sixteen bytes. In which order a device keeps them is not known here.
+                if (Read("Version") == "IPv6") return isWritten ? throw new DownloadException("addresses of IPv6 are not known.") : 128;
+                // One with more or fewer than four bytes would lie over what comes after it, or leave a part of it as it was.
+                if (isWritten) Bytes(ValueFormat.Address(value) ?? throw new DownloadException("it is no IP address with four numbers."));
+                return 32;
             case "TypeColor":
-                var color = Convert.FromHexString(value.TrimStart('#'));
+                var color = ValueFormat.Color(value, Read("Space")) ?? throw new DownloadException("it is no colour, such as FF8000.");
                 if (Read("Space") == "HSV") color = Hsv(color);
                 Bytes(color);
                 return color.Length * 8;

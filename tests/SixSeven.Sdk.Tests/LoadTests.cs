@@ -120,6 +120,55 @@ public sealed class LoadTests : IDisposable
         Assert.Contains("no-such-one", Assert.Throws<DownloadException>(() => new DeviceImage(odd, TwoOf(odd))).Message, StringComparison.Ordinal);
     }
 
+    /// <summary>An address has four bytes in a device, as it has four numbers. One of the newer kind has sixteen, and would lie over what comes after it.</summary>
+    [Theory, InlineData("::1"), InlineData("fe80::1"), InlineData("192.168.1")]
+    public void An_address_of_the_network_has_four_numbers(string other)
+    {
+        using var file = With("<TypeIPAddress AddressType=\"HostAddress\" Version=\"IPv4\" />", "192.168.1.20");
+        Assert.Equal("C0A80114", Hex(Assert.Single(new DeviceImage(file, TwoOf(file)).Parts).Data.AsSpan(1, 4)));
+        Assert.Throws<ValueException>(() => file.Configuration(TwoOf(file))!.Set([new("P-2_R-2", other)]));
+        // A file may have it all the same. Then nothing is loaded.
+        using var odd = With("<TypeIPAddress AddressType=\"HostAddress\" />", other);
+        Assert.Contains("four numbers", Assert.Throws<DownloadException>(() => new DeviceImage(odd, TwoOf(odd))).Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A program may want an address of the newer kind, and the project can have one. How a device keeps it is not known, so it is not loaded.</summary>
+    [Fact]
+    public void An_address_of_the_newer_kind_is_not_loaded()
+    {
+        using var file = With("<TypeIPAddress AddressType=\"HostAddress\" Version=\"IPv6\" />", "fe80::1");
+        file.Configuration(TwoOf(file))!.Set([new("P-2_R-2", "fe80::2")]);
+        Assert.Throws<ValueException>(() => file.Configuration(TwoOf(file))!.Set([new("P-2_R-2", "192.168.1.20")]));
+        Assert.Contains("IPv6", Assert.Throws<DownloadException>(() => new DeviceImage(file, TwoOf(file))).Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A colour has three bytes. More of them would lie over what comes after it, and with fewer the rest would stay as it was in the device.</summary>
+    [Theory, InlineData("FF80"), InlineData("FF800000FF"), InlineData(""), InlineData("red")]
+    public void A_colour_has_three_bytes(string other)
+    {
+        using var file = With("<TypeColor Space=\"RGB\" />", "FF8000");
+        Assert.Throws<ValueException>(() => file.Configuration(TwoOf(file))!.Set([new("P-2_R-2", other)]));
+        // A file may have it all the same. Then nothing is loaded, whatever the device wants the colour as.
+        using var odd = With("<TypeColor Space=\"HSV\" />", other);
+        Assert.Contains("colour", Assert.Throws<DownloadException>(() => new DeviceImage(odd, TwoOf(odd))).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_colour_is_written_as_its_space_wants_it()
+    {
+        using var file = With("<TypeColor Space=\"RGB\" />", "FF8000");
+        Assert.Equal("FF8000", Hex(Assert.Single(new DeviceImage(file, TwoOf(file)).Parts).Data.AsSpan(1, 3)));
+        // As the SDK writes it.
+        file.Configuration(TwoOf(file))!.Set([new("P-2_R-2", "#0080FF")]);
+        Assert.Equal("0080FF", Hex(Assert.Single(new DeviceImage(file, TwoOf(file)).Parts).Data.AsSpan(1, 3)));
+        // The file has red, green and blue, and the device gets hue, saturation and value.
+        using var other = With("<TypeColor Space=\"HSV\" />", "FF0000");
+        Assert.Equal("00FFFF", Hex(Assert.Single(new DeviceImage(other, TwoOf(other)).Parts).Data.AsSpan(1, 3)));
+        // Of a space that is not known here it is not known either how many bytes it has. It is taken as it comes.
+        using var four = With("<TypeColor Space=\"RGBW\" />", "FF800040");
+        Assert.Equal("FF800040", Hex(Assert.Single(new DeviceImage(four, TwoOf(four)).Parts).Data.AsSpan(1, 4)));
+    }
+
     [Fact]
     public void The_image_has_what_the_device_needs()
     {

@@ -81,6 +81,8 @@ KNX IoT devices (mask 6800) cannot be loaded.
 
 A text of a parameter is written the way that the program names (`TextParameterEncoding`), and as UTF-8 when it names none. Its length is counted in the same way when it is set. A way that is not known here stops the download before it starts. `TextParameterEncodingSelector` and `TextParameterZeroTerminate` are not looked at: we do not know yet what a device expects with them.
 
+An IP address of a parameter has four numbers, and so four bytes. A parameter for an address of IPv6 can be set, but a device with one that is in use is not loaded: we do not know how a device keeps such an address. A colour has three bytes, as RGB or as HSV. A text that is no address or no colour stops the download before it starts.
+
 ## Checks
 
 ### Memory image against what ETS wrote

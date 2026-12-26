@@ -21,6 +21,8 @@ public sealed partial class ValueFormat
     private readonly string _unit = "";
     private readonly uint? _maxBytes;
     private readonly Encoding _encoding;
+    private readonly string? _space;
+    private readonly bool _isNewer;
 
     /// <param name="type">The element ParameterType of a program.</param>
     /// <param name="encoding">How the program writes its texts into the device. Without it they are counted as UTF-8.</param>
@@ -56,6 +58,7 @@ public sealed partial class ValueFormat
         Pattern = Read("Pattern");
         Picture = Kind == ValueKind.Picture ? Read("RefId") : null;
         if (Kind == ValueKind.Raw) _maxBytes = (uint?)t!.Attribute("MaxSize");
+        (_space, _isNewer) = (Read("Space"), Read("Version") == "IPv6");
     }
 
     public ValueKind Kind { get; }
@@ -123,7 +126,8 @@ public sealed partial class ValueFormat
                 break;
             case ValueKind.Text when Bits > 0 && _encoding.GetByteCount(value) > Bits / 8: throw new ValueException($"The text is longer than {Bits / 8} bytes.");
             case ValueKind.Text when Pattern is { Length: > 0 } p && value.Length > 0 && !Fits(p, value): throw new ValueException($"The text has to look like {p}.");
-            case ValueKind.Address when !System.Net.IPAddress.TryParse(value, out _): throw new ValueException($"“{value}” is not an IP address.");
+            case ValueKind.Address when Address(value, _isNewer) == null: throw new ValueException(_isNewer ? $"“{value}” is no IPv6 address, such as fe80::1." : $"“{value}” is no IP address, such as 192.168.1.20.");
+            case ValueKind.Color when Color(value, _space) == null: throw new ValueException($"“{value}” is no colour, such as FF8000.");
             case ValueKind.Raw:
                 byte[] bytes;
                 try { bytes = Convert.FromBase64String(value); }
@@ -133,6 +137,25 @@ public sealed partial class ValueFormat
             case ValueKind.None or ValueKind.Picture or ValueKind.Unknown: throw new ValueException("This parameter has no value that can be set.");
         }
         return value;
+    }
+
+    /// <summary>The bytes of an address of the network as a device has them. Null when the text is none.</summary>
+    /// <param name="isNewer">The type wants an address of IPv6. Else it has four numbers, and so four bytes.</param>
+    internal static byte[]? Address(string value, bool isNewer = false)
+    {
+        if (!System.Net.IPAddress.TryParse(value, out var a)) return null;
+        if (isNewer) return a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? a.GetAddressBytes() : null;
+        // .NET makes four numbers of fewer in a way of its own, which nobody means here.
+        return a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && value.Count(c => c == '.') == 3 ? a.GetAddressBytes() : null;
+    }
+
+    /// <summary>The bytes of a colour as the file has it: red, green and blue, with or without # before them. Null when the text is none.</summary>
+    /// <param name="space">RGB or HSV, which have three bytes. Of another one it is not known how many it has, so it is taken as it comes.</param>
+    internal static byte[]? Color(string value, string? space)
+    {
+        var digits = value.StartsWith('#') ? value[1..] : value;
+        if (digits.Length == 0 || digits.Length % 2 != 0 || !digits.All(char.IsAsciiHexDigit)) return null;
+        return space is null or "" or "RGB" or "HSV" && digits.Length != 6 ? null : Convert.FromHexString(digits);
     }
 
     private static bool Fits(string pattern, string value)
