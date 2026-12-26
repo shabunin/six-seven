@@ -179,6 +179,8 @@ public sealed class TunnelLink : ConfirmingLink
     private readonly CancellationTokenSource _over = new();
     private readonly byte _channel;
     private byte _out, _in;
+    /// <summary>The frame that came last.</summary>
+    private byte[] _last = [];
     private TaskCompletionSource<byte>? _ack, _state;
     private TaskCompletionSource? _closed;
     private Task _listening = Task.CompletedTask;
@@ -289,12 +291,13 @@ public sealed class TunnelLink : ConfirmingLink
                     case IpService.TunnellingRequest when b.Length > 4 && b[0] >= 4 && b[0] <= b.Length && b[1] == _channel:
                         if (!_wire.IsTcp)
                         {
-                            var isAgain = b[2] == (byte)(_in - 1);
-                            if (b[2] != _in && !isAgain) break;
+                            var hasLastNumber = b[2] == (byte)(_in - 1);
+                            if (b[2] != _in && !hasLastNumber) break;
                             await _wire.SendTelegram(Packet.Make(IpService.TunnellingAck, [4, _channel, b[2], 0]), _over.Token);
-                            if (isAgain) break;
+                            // One that does not wait for the acknowledgement gives this number to the next telegram too. Only what says the same is a repeat.
+                            if (hasLastNumber && (_last.Length == 0 || b.AsSpan(b[0]).SequenceEqual(_last))) break;
                         }
-                        _in = (byte)(b[2] + 1);
+                        (_in, _last) = ((byte)(b[2] + 1), b[b[0]..]);
                         Take(b.AsSpan(b[0]));
                         break;
                     case IpService.TunnellingAck when b.Length >= 4 && b[1] == _channel && b[2] == _out: _ack?.TrySetResult(b[3]); break;

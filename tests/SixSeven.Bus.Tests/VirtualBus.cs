@@ -409,10 +409,12 @@ internal sealed class VirtualLink : BusLink
         {
             var (heard, answers) = _bus.Hear(t.AsSent(Address, false));
             Tell(t.AsSent(Address, !heard));
-            foreach (var a in answers) Tell(a);
+            foreach (var a in answers) if (AnswerTime == default || a.Service == null) Tell(a); else _ = Later(a);
             return heard;
         }
     }
+
+    private async Task Later(Telegram t) { await Task.Delay(AnswerTime); Tell(t); }
 
     public void Say(Telegram t) => Tell(t);
     public void Break() => End(new("gone") { IsNoBus = true });
@@ -571,6 +573,13 @@ internal sealed class VirtualInterface : IDisposable
         var packet = Packet.Make(IpService.TunnellingRequest, [4, 9, _out++, 0], frame);
         await _client!(packet);
         if (isTwice) await _client!(packet);
+    }
+
+    /// <summary>Gives all of them one number, as one does that has no acknowledgement yet and goes on.</summary>
+    public async Task TellAtOnce(params byte[][] frames)
+    {
+        foreach (var f in frames) await _client!(Packet.Make(IpService.TunnellingRequest, [4, 9, _out, 0], f));
+        _out++;
     }
 
     /// <summary>A packet that is broken: its header says that it is longer than the packet itself. It has the number of the next telegram, which still comes.</summary>

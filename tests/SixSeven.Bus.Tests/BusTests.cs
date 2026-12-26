@@ -304,6 +304,21 @@ public class BusTests
         Assert.True((await Assert.ThrowsAsync<BusException>(() => link.ReadGroup(0x0801, cancel: Cancel))).IsNoBus);
     }
 
+    /// <summary>One interface gives the next telegram the same number when it has no acknowledgement yet. It is no repeat when it says something else.</summary>
+    [Fact]
+    public async Task Two_telegrams_with_one_number_are_both_told()
+    {
+        var (bus, _) = House();
+        using var at = new VirtualInterface(bus);
+        await using var link = await TunnelLink.Open(new("127.0.0.1", at.Port), Cancel);
+        var all = new List<string>();
+        link.Received += t => { lock (all) all.Add($"{t}"); };
+        static byte[] Frame(byte value) => Telegram.ToGroup(Service.GroupValueWrite, 0x0803, [value]).ToFrame(Telegram.Indication);
+        await at.TellAtOnce(Frame(5), Frame(5), Frame(6), Frame(6));
+        await at.Tell(Frame(7));
+        Assert.Equal(["0.0.0 → 1/0/3 Write 05", "0.0.0 → 1/0/3 Write 06", "0.0.0 → 1/0/3 Write 07"], await Told(all, 3));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
