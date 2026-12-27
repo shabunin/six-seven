@@ -129,6 +129,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         StartEngineering(model);
         Word.Text = "";
         model.File.History.Changed += Refresh;
+        model.File.BecameChanged += ShowUnsaved;
         if (IsFirst)
         {
             Bus.Security.Clear();
@@ -183,6 +184,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
                 GiveAgentAppsTo(Beside.First());
                 EndEngineering();
                 model.File.History.Changed -= Refresh;
+                model.File.BecameChanged -= ShowUnsaved;
                 return true;
             }
             // A session goes on with what is not saved.
@@ -208,6 +210,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
             }
             EndEngineering();
             model.File.History.Changed -= Refresh;
+            model.File.BecameChanged -= ShowUnsaved;
             Detach();
             return true;
         }
@@ -269,6 +272,9 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
             if (_isRefreshWanted && _model != null) RefreshNow();
         });
     }
+
+    /// <summary>There is something to save now. An app that writes its data makes no step, so nothing else tells that.</summary>
+    private void ShowUnsaved() => Dispatcher.BeginInvoke(() => { if (_model is { File.History.Current: null }) Refreshed(); });
 
     /// <summary>Shows everything as it is in the project now.</summary>
     private void RefreshNow()

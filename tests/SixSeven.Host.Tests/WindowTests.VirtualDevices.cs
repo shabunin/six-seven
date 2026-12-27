@@ -34,6 +34,18 @@ public sealed partial class WindowTests
     private static Button ButtonIn(FrameworkElement app, string name) => Below(app).OfType<Button>().Single(b => b.IsVisible && AutomationProperties.GetName(b) == name);
 
     [Fact]
+    public void The_settings_of_an_app_are_something_to_save() => WithVirtualDevices(app =>
+    {
+        Assert.False(_window.Model!.File.IsChanged || _window.SaveItem.IsEnabled);
+        Click((Button)app.FindName("Fast"));
+        Settle();
+        // They are in the project, and no step tells of it.
+        Assert.True(_window.Model.File.IsChanged && _window.SaveItem.IsEnabled);
+        Assert.False(_window.UndoItem.IsEnabled);
+        Assert.Contains(" *", _window.Title);
+    });
+
+    [Fact]
     public void Virtual_devices_are_loaded_by_the_program_and_work() => WithVirtualDevices(app =>
     {
         // Another program may have the usual port. The app shows which one it has got.
