@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 
 namespace SixSeven.Virtual;
 
@@ -17,6 +18,8 @@ public sealed class IpInterface : IDisposable
     private readonly VirtualLine _line;
     private readonly bool _isOpen;
     private readonly UdpClient _udp;
+    /// <summary>Hears those who search. Null when they do not find this one.</summary>
+    private readonly UdpClient? _searches;
     private readonly IReadOnlyList<ushort> _addresses;
     private readonly List<Client> _clients = [];
     private volatile bool _isOver;
@@ -27,21 +30,27 @@ public sealed class IpInterface : IDisposable
     public IpInterface(VirtualLine line, IReadOnlyList<ushort> addresses, bool isOpen = false, int port = UsualPort)
     {
         (_line, _addresses, _isOpen) = (line, addresses, isOpen);
-        var usual = isOpen ? IPAddress.Any : IPAddress.Loopback;
-        // Who searches asks in the networks that this computer is in, also when the answer is only for this computer.
-        _udp = Bind(port == UsualPort ? IPAddress.Any : usual, port) ?? Bind(usual, 0)!;
-        Port = ((IPEndPoint)_udp.Client.LocalEndPoint!).Port;
-        if (IsFound)
+        var at = isOpen ? IPAddress.Any : IPAddress.Loopback;
+        // Outside Windows nobody can have the port at one address alone while others share it at all of them.
+        if (port == UsualPort && !IsTaken() && Bind(at, port, isShared: !isOpen && !RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) is { } usual)
         {
-            Join(null, EventArgs.Empty);
-            NetworkChange.NetworkAddressChanged += Join;
+            // Who searches asks in the networks that this computer is in, also when the answer is only for this computer. Programs that speak
+            // with the routers of a network listen there too, so the port is shared with them.
+            _searches = isOpen ? usual : Bind(IPAddress.Any, port, isShared: true);
+            if (_searches != null) _udp = usual; else usual.Close();
         }
-        new Thread(Listen) { IsBackground = true, Name = "Virtual interface" }.Start();
+        _udp ??= (port == UsualPort ? null : Bind(at, port)) ?? Bind(at, 0)!;
+        Port = ((IPEndPoint)_udp.Client.LocalEndPoint!).Port;
+        Listen(_udp);
+        if (_searches == null) return;
+        if (_searches != _udp) Listen(_searches);
+        Join(null, EventArgs.Empty);
+        NetworkChange.NetworkAddressChanged += Join;
     }
 
     public int Port { get; }
     /// <summary>Whether programs find it when they search. They all do that at the usual port. At another one its address must be typed.</summary>
-    public bool IsFound => Port == UsualPort;
+    public bool IsFound => _searches != null;
     /// <summary>What it is called in the lists of others.</summary>
     public string Name { get; set; } = "Virtual line";
     /// <summary>How many are connected now. Only the clock of the line may ask.</summary>
@@ -56,16 +65,36 @@ public sealed class IpInterface : IDisposable
         _isOver = true;
         NetworkChange.NetworkAddressChanged -= Join;
         _udp.Close();
+        _searches?.Close();
     });
 
+    /// <param name="isShared">Others can have the port at this address too, if they say the same.</param>
     /// <returns>Null when somebody else has this port.</returns>
-    private static UdpClient? Bind(IPAddress at, int port)
+    private static UdpClient? Bind(IPAddress at, int port, bool isShared = false)
     {
-        // It does not ask to have the port alone: a program that speaks KNX in a whole network needs it too, at an address there.
         var udp = new UdpClient(AddressFamily.InterNetwork);
+        if (isShared) udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
         try { udp.Client.Bind(new IPEndPoint(at, port)); }
         catch (SocketException e) when (e.SocketErrorCode is SocketError.AddressAlreadyInUse or SocketError.AccessDenied) { udp.Close(); return null; }
         return udp;
+    }
+
+    /// <summary>
+    /// Whether another interface is at the usual port of this computer, such as another simulator. The system would give the port to both of
+    /// them, and then those who want the other one would come here.
+    /// </summary>
+    private static bool IsTaken()
+    {
+        using var asks = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp) { ReceiveTimeout = 300 };
+        try
+        {
+            asks.Connect(new IPEndPoint(IPAddress.Loopback, UsualPort));
+            var here = ((IPEndPoint)asks.LocalEndPoint!).Port;
+            asks.Send([6, 0x10, 2, 3, 0, 14, 8, 1, 127, 0, 0, 1, (byte)(here >> 8), (byte)here]);
+            return asks.Receive(new byte[512]) > 0;
+        }
+        // Nobody is there, or somebody who only listens.
+        catch (SocketException) { return false; }
     }
 
     /// <summary>Hears those who search, in all networks that the computer is in now.</summary>
@@ -76,7 +105,7 @@ public sealed class IpInterface : IDisposable
         catch (NetworkInformationException) { }
         foreach (var a in own)
             // It is heard there already, or that network has no such thing.
-            try { _udp.JoinMulticastGroup(Everyone, a); } catch (Exception x) when (x is SocketException or ObjectDisposedException) { }
+            try { _searches!.JoinMulticastGroup(Everyone, a); } catch (Exception x) when (x is SocketException or ObjectDisposedException) { }
     }
 
     // ------------------------------------------------------------ packets
@@ -91,19 +120,22 @@ public sealed class IpInterface : IDisposable
     // Why something is not done, with the numbers of the standard.
     private const byte NoSuchClient = 0x21, NoSuchKind = 0x22, IsFull = 0x24, NoSuchLayer = 0x29;
 
-    private void Listen()
+    private void Listen(UdpClient at) => new Thread(() =>
     {
         while (!_isOver)
             try
             {
                 var from = new IPEndPoint(IPAddress.Any, 0);
-                var p = _udp.Receive(ref from);
-                if (_isOpen || IsHere(from.Address)) _line.Clock.Post(() => Take(p, from));
+                var p = at.Receive(ref from);
+                if (!_isOpen && !IsHere(from.Address)) continue;
+                // What it is can be told at any time. Who wants the port asks for that, and does not wait until the clock has done with its work.
+                if (p.Length > 3 && (p[2] << 8 | p[3]) == (int)Packet.Describe) Take(p, from);
+                else _line.Clock.Post(() => Take(p, from));
             }
             // Windows tells here that somebody to whom something was sent is not there any more.
             catch (SocketException e) when (e.SocketErrorCode == SocketError.ConnectionReset) { }
             catch (Exception e) when (e is SocketException or ObjectDisposedException) { return; }
-    }
+    }) { IsBackground = true, Name = "Virtual interface" }.Start();
 
     /// <summary>Whether that is this computer: a socket can only have an address of its own computer.</summary>
     private static bool IsHere(IPAddress address)
@@ -118,8 +150,10 @@ public sealed class IpInterface : IDisposable
     {
         var all = 6 + body.Length;
         byte[] p = [6, 0x10, (byte)((int)what >> 8), (byte)what, (byte)(all >> 8), (byte)all, .. body];
+        // From 127.0.0.1 there is only a way to the same address, and some programs want their answers at another one of this computer.
+        var by = _searches == null || IPAddress.IsLoopback(to.Address) ? _udp : _searches;
         // Packets can get lost anyway, and what matters is said again.
-        try { _udp.Send(p, p.Length, to); } catch (SocketException) { }
+        try { by.Send(p, p.Length, to); } catch (SocketException) { }
     }
 
     /// <summary>Where somebody wants to have the answer. Without an address in the packet it is where that came from.</summary>

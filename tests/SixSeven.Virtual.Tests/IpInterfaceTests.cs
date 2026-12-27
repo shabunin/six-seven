@@ -1,6 +1,8 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
+using SixSeven.Bus;
 using static SixSeven.Virtual.Tests.Bench;
 
 namespace SixSeven.Virtual.Tests;
@@ -32,17 +34,24 @@ public sealed class IpInterfaceTests : IDisposable
     private sealed class Guest : IDisposable
     {
         private readonly HandClock _clock;
-        private readonly UdpClient _udp = new(new IPEndPoint(IPAddress.Loopback, 0));
+        private readonly UdpClient _udp;
+        private readonly IPAddress _at;
         private readonly int _port;
         private byte _number;
 
-        public Guest(HandClock clock, int port) => (_clock, _port) = (clock, port);
+        /// <param name="at">The address of this computer where it wants its answers.</param>
+        public Guest(HandClock clock, int port, IPAddress? at = null)
+        {
+            (_clock, _port, _at) = (clock, port, at ?? IPAddress.Loopback);
+            _udp = new(new IPEndPoint(at == null ? IPAddress.Loopback : IPAddress.Any, 0));
+        }
+
         public void Dispose() => _udp.Dispose();
 
         public byte Channel { get; private set; }
         public ushort Address { get; private set; }
         /// <summary>Where it wants its answers.</summary>
-        private byte[] Here { get { var at = (IPEndPoint)_udp.Client.LocalEndPoint!; return [8, 1, .. at.Address.GetAddressBytes(), .. Two(at.Port)]; } }
+        private byte[] Here => [8, 1, .. _at.GetAddressBytes(), .. Two(((IPEndPoint)_udp.Client.LocalEndPoint!).Port)];
 
         public void Send(int what, params byte[] body)
         {
@@ -51,11 +60,12 @@ public sealed class IpInterfaceTests : IDisposable
         }
 
         /// <summary>The next packet, as text: what it is, and what it has.</summary>
-        public string Next()
+        /// <param name="isBusy">The clock has no time now.</param>
+        public string Next(bool isBusy = false)
         {
             for (var i = 0; i < 1000; i++)
             {
-                _clock.Go();
+                if (!isBusy) _clock.Go();
                 if (_udp.Available > 0)
                 {
                     var from = new IPEndPoint(IPAddress.Any, 0);
@@ -69,7 +79,7 @@ public sealed class IpInterfaceTests : IDisposable
 
         public string Ask(int what, params byte[] body) { Send(what, body); return Next(); }
         public string Search() => Ask(0x201, Here);
-        public string Describe() => Ask(0x203, Here);
+        public string Describe(bool isBusy = false) { Send(0x203, Here); return Next(isBusy); }
 
         /// <param name="kind">4 is a tunnel, and 3 only asks the interface about itself.</param>
         /// <param name="layer">2 is the usual one, and 0x80 is a bus monitor.</param>
@@ -233,6 +243,69 @@ public sealed class IpInterfaceTests : IDisposable
         Assert.Equal(1, _door.Clients);
         _bench.Clock.Go(120);
         Assert.Equal(0, _door.Clients);
+    }
+
+    /// <summary>A program that speaks with the routers of the network listens at this port too.</summary>
+    [Fact]
+    public async Task Routing_is_possible_while_it_is_open()
+    {
+        using (var door = new IpInterface(_bench.Line, [0x11F0]))
+        {
+            Assert.SkipUnless(door.IsFound, "Another program uses the port 3671.");
+            await using var link = RoutingLink.Open(0x11FE, local: IPAddress.Loopback);
+        }
+        _bench.Clock.Go();
+        await using var routing = RoutingLink.Open(0x11FE, local: IPAddress.Loopback);
+        using (var later = new IpInterface(_bench.Line, [0x11F0])) Assert.True(later.IsFound);
+        _bench.Clock.Go();
+    }
+
+    [Fact]
+    public async Task Programs_find_it_when_they_search()
+    {
+        using var door = new IpInterface(_bench.Line, [0x11F0]) { Name = "Found" };
+        Assert.SkipUnless(door.IsFound, "Another program uses the port 3671.");
+        IReadOnlyList<SixSeven.Bus.IpInterface> found = [];
+        using var enough = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var search = SixSeven.Bus.IpInterface.Search(TimeSpan.FromSeconds(5), all => { found = [.. all.Where(i => i.Name == "Found")]; if (found.Count > 0) enough.Cancel(); }, enough.Token);
+        for (; !search.IsCompleted; await Task.Delay(5, TestContext.Current.CancellationToken)) _bench.Clock.Go();
+        Assert.Equal($"{IPAddress.Loopback}:{IpInterface.UsualPort}", $"{Assert.Single(found).Endpoint}");
+    }
+
+    /// <summary>Another one that starts asks for that, to see whether somebody has the port. It does not wait for long.</summary>
+    [Fact]
+    public void It_tells_what_it_is_also_while_the_clock_is_busy() => Assert.StartsWith("204 ", Come().Describe(isBusy: true));
+
+    /// <summary>Another simulator is there already. Whoever wants that one must not come here.</summary>
+    [Fact]
+    public void Another_interface_keeps_its_port()
+    {
+        using var other = new UdpClient(AddressFamily.InterNetwork);
+        other.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+        try { other.Client.Bind(new IPEndPoint(IPAddress.Any, IpInterface.UsualPort)); } catch (SocketException) { Assert.Skip("Another program uses the port 3671."); }
+        using var over = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        _ = Task.Run(async () => { var asked = await other.ReceiveAsync(over.Token); await other.SendAsync(new byte[] { 6, 0x10, 2, 4, 0, 6 }, asked.RemoteEndPoint, over.Token); }, over.Token);
+        using (var door = new IpInterface(_bench.Line, [0x11F0])) Assert.Equal((false, true), (door.IsFound, door.Port != IpInterface.UsualPort));
+        _bench.Clock.Go();
+        over.Cancel();
+    }
+
+    /// <summary>ETS gives the address that the computer has in the network, also when the interface is at 127.0.0.1.</summary>
+    [Fact]
+    public void A_program_can_have_its_answers_at_another_address_of_this_computer()
+    {
+        var own = NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up).SelectMany(n => n.GetIPProperties().UnicastAddresses)
+            .Select(a => a.Address).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a));
+        Assert.SkipWhen(own == null, "This computer is in no network.");
+        using (var door = new IpInterface(_bench.Line, [0x11F0]))
+        {
+            Assert.SkipUnless(door.IsFound, "Another program uses the port 3671.");
+            using var g = new Guest(_bench.Clock, door.Port, own);
+            Assert.StartsWith("204 ", g.Describe());
+            g.Connect();
+            Assert.Equal(0x11F0, g.Address);
+        }
+        _bench.Clock.Go();
     }
 
     [Fact]
