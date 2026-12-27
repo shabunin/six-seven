@@ -25,7 +25,7 @@ public sealed class Input(ScriptParameter of, string value) : Observable
     private string _value = value;
     public ScriptParameter Of { get; } = of;
     public string Label => Of.Text.Length > 0 ? Of.Text : Of.Name;
-    public string Hint => Of.IsRequired ? $"{Of.Name} · has to be given" : Of.Name;
+    public string Hint => Of.IsRequired ? $"{Of.Name} · required" : Of.Name;
     public string Value { get => _value; set { Set(ref _value, value); Tell(nameof(IsOn)); } }
     public bool IsOn { get => _value == "true"; set => Value = value ? "true" : "false"; }
     /// <summary>The name of the file that the value came from.</summary>
@@ -81,11 +81,11 @@ public sealed class OpenScript : Observable
     public ImageSource Icon => StudioView.IconOf(Place);
     public string Where => (Kept, Place) switch
     {
-        (null, ScriptPlace.Sample) => "It comes with the program. When you save it, it is a global script of your own.",
-        (null, ScriptPlace.Project) => "Not saved. It will be kept in this project.",
-        (null, _) => "Not saved. It will be a global script, for all projects.",
-        ({ Path: { } file }, _) => $"A global script, for all projects: {file}",
-        _ => "A script of this project. It goes with its file.",
+        (null, ScriptPlace.Sample) => "Sample. Saving creates a global script.",
+        (null, ScriptPlace.Project) => "Not saved. Will be saved as a project script.",
+        (null, _) => "Not saved. Will be saved as a global script.",
+        ({ Path: { } file }, _) => $"Global script: {file}",
+        _ => "Project script, saved in the project file",
     };
     public bool IsChanged => Document.Text != _saved;
     /// <summary>A new script in which nobody has done anything yet.</summary>

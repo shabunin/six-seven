@@ -150,7 +150,7 @@ public partial class StudioView : UserControl
         if (((FrameworkElement)sender).DataContext is OpenScript s) Close(s);
     }
 
-    private void Close(OpenScript s) { if (!s.IsChanged || IsYes("Close", $"\"{s.Title}\" is not saved. Close it all the same?")) Remove(s); }
+    private void Close(OpenScript s) { if (!s.IsChanged || IsYes("Close", $"“{s.Title}” is not saved. Close without saving?")) Remove(s); }
 
     private void Remove(OpenScript s)
     {
@@ -168,8 +168,8 @@ public partial class StudioView : UserControl
     /// <summary>Asks before scripts are lost that were not saved.</summary>
     internal bool MayClose()
     {
-        var lost = _open.Where(s => s.IsChanged).Select(s => $"\"{s.Title}\"").ToList();
-        return lost.Count == 0 || MessageBox.Show($"{string.Join(", ", lost)} {(lost.Count == 1 ? "is" : "are")} not saved. Close Scripts all the same?", "Close", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
+        var lost = _open.Where(s => s.IsChanged).Select(s => $"“{s.Title}”").ToList();
+        return lost.Count == 0 || MessageBox.Show($"{string.Join(", ", lost)} {(lost.Count == 1 ? "is" : "are")} not saved. Close without saving?", "Close", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
     }
 
     // ------------------------------------------------------------ what is seen
@@ -268,7 +268,7 @@ public partial class StudioView : UserControl
         // Looking after the breaks makes a script slower, so it is only done when there are some.
         _breaks = isStepping || Breaks(s).Count > 0 || s.Document.Text.Contains("debugger", StringComparison.Ordinal) ? new(Paused) { Breaks = Breaks(s), IsStepping = isStepping } : null;
         _ran = s;
-        Tell(RowKind.Run, $"{s.Title} – {(mode == ScriptMode.Trial ? "only a try" : "for real")}, {DateTime.Now:HH:mm:ss}");
+        Tell(RowKind.Run, $"{s.Title} – {(mode == ScriptMode.Trial ? "Try" : "Apply")}, {DateTime.Now:HH:mm:ss}");
         using (_running = new())
         using (new Lock(this, Refused, End))
         {
@@ -298,7 +298,7 @@ public partial class StudioView : UserControl
     private BusAccess Access => (BusAccess)Math.Max(0, BusMode.SelectedIndex);
     private void ShowBus(object sender, SelectionChangedEventArgs e)
     {
-        if (sender is ComboBox { SelectedIndex: > 0 and var i }) Tell(RowKind.Info, i == 1 ? "Scripts may listen to the bus and ask devices now." : "Scripts may send values and restart devices now, but never in a try.");
+        if (sender is ComboBox { SelectedIndex: > 0 and var i }) Tell(RowKind.Info, i == 1 ? "Bus access of scripts: Read" : "Bus access of scripts: Write. Nothing is sent with Try.");
     }
 
     /// <summary>Lets the window draw itself and take a click on Stop while a script runs.</summary>
@@ -306,7 +306,7 @@ public partial class StudioView : UserControl
 
     private void Refused()
     {
-        if (_pause != null) StripText.Text = $"The script has stopped in the middle of its work, at line {_pause.Line}. Let it go on, or stop it, before you do something else.";
+        if (_pause != null) StripText.Text = $"The script has stopped at line {_pause.Line}. Continue or stop it first.";
     }
 
     /// <summary>Nothing else has been done since the script. The steps are given out as new objects each time, so they are asked.</summary>
@@ -333,14 +333,14 @@ public partial class StudioView : UserControl
         Strip.SetResourceReference(Border.BackgroundProperty, Looks.Key(_pause != null ? "Here" : r is { IsOk: false } ? "ErrorBack" : "Strip"));
         ApplyThese.Visibility = _pause == null && r is { IsOk: true, Mode: ScriptMode.Trial } && r.ChangeCount + r.SentCount > 0 ? Visibility.Visible : Visibility.Collapsed;
         UndoButton.IsEnabled = IsLastStep;
-        if (_pause is { } p) StripText.Text = $"Stopped at line {p.Line}{(p.File == null ? "" : $" of {p.File}")}{(p.Changes.Count > 0 ? $", after {Count(p.Changes.Count)}" : "")}. The console sees the variables of this place.";
+        if (_pause is { } p) StripText.Text = $"Stopped at line {p.Line}{(p.File == null ? "" : $" of {p.File}")}{(p.Changes.Count > 0 ? $", after {Count(p.Changes.Count)}" : "")}.";
         else if (r != null)
         {
             var (count, time) = (Count(r.ChangeCount), $"{r.Elapsed.TotalSeconds:0.00} s");
-            var sent = r.SentCount == 0 ? "" : r.Mode == ScriptMode.Trial ? $" {Sent(r)} would go to the bus." : $" {Sent(r)} went to the bus, which cannot be taken back.";
-            StripText.Text = (r.Error is { } e ? $"{e}{(r.ChangeCount > 0 ? $" Its {count} were taken back." : "")}"
-                : r.ChangeCount == 0 ? $"Done in {time}. The project needs no changes."
-                : r.IsApplied ? $"{count} made in {time}. They are one step that can be undone." : $"{count} in {time}, and none is made yet. This was only a try.") + sent;
+            var sent = r.SentCount == 0 ? "" : r.Mode == ScriptMode.Trial ? $" {Sent(r)} for the bus, not sent." : $" {Sent(r)} sent to the bus. This cannot be undone.";
+            StripText.Text = (r.Error is { } e ? $"{e}{(r.ChangeCount > 0 ? $" {count} undone." : "")}"
+                : r.ChangeCount == 0 ? $"No changes, {time}."
+                : r.IsApplied ? $"{count} applied in {time}." : $"{count} in {time}, not applied.") + sent;
         }
         ShowResults(this, null);
     }

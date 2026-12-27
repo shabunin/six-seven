@@ -138,7 +138,7 @@ It speaks the [Model Context Protocol](https://modelcontextprotocol.io) with `Si
    ```
 
    The line is for one agent and this session. Claude Code keeps nothing of it. For another program, **Copy Settings** copies what it has to know.
-4. Ask for something: "Which group addresses are linked to nothing?"
+4. Ask for something: "Which group addresses are not linked?"
 
 It is your agent now, and that is in its name: "Claude Code (Anna)". Everybody sees it like that, in the list of people, at each step and at each question. You can go on working while it does. Select something and say "this one": the agent can read what you have selected in the window.
 

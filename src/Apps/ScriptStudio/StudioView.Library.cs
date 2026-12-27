@@ -45,7 +45,7 @@ public partial class StudioView
         public ScriptHeader Header => script.Header;
         /// <summary>One line, so that all rows have the same height.</summary>
         public string About => Header.Description.ReplaceLineEndings(" ");
-        public string Whole => $"{Header.Description}\n\nOther scripts import it from \"{script.Key}\".".Trim();
+        public string Whole => $"{Header.Description}\n\nImport name: \"{script.Key}\"".Trim();
         /// <summary>Its name is being written anew, in the list itself.</summary>
         public bool IsNaming { get => _isNaming; set => Set(ref _isNaming, value); }
         public string NewName { get => _newName; set => Set(ref _newName, value); }
@@ -66,9 +66,9 @@ public partial class StudioView
 
     private static Shelf[] Shelves(string folder) =>
     [
-        new(ScriptPlace.Project, GroupOf(ScriptPlace.Project), "They are kept in this project. They go with its file, and everybody who works on it has them.", "None yet. They go with the project, and everybody who works on it has them.", "A new script in this project"),
-        new(ScriptPlace.Global, GroupOf(ScriptPlace.Global), $"Your own ones, for all projects. They are files in {folder}.", "None yet. They are your own, for all projects.", "A new global script"),
-        new(ScriptPlace.Sample, GroupOf(ScriptPlace.Sample), "They come with the program. When you save one, it is a script of your own."),
+        new(ScriptPlace.Project, GroupOf(ScriptPlace.Project), "Saved in the project file, available to everybody who works on the project", "None. Project scripts are saved in the project file.", "New project script"),
+        new(ScriptPlace.Global, GroupOf(ScriptPlace.Global), $"Available in all projects. Folder: {folder}", "None. Global scripts are available in all projects.", "New global script"),
+        new(ScriptPlace.Sample, GroupOf(ScriptPlace.Sample), "Supplied with the program. A changed sample is saved as a global script."),
     ];
 
     // ------------------------------------------------------------ what there is
@@ -88,7 +88,7 @@ public partial class StudioView
         if (_isStale) return;
         var all = _scripts.All();
         foreach (var s in _open)
-            if (s.Follow(all.FirstOrDefault(s.IsIn))) Tell(RowKind.Warning, $"“{s.Title}” was changed where it is kept, and you have changes of your own in it. When you save yours, you are asked which one stays.");
+            if (s.Follow(all.FirstOrDefault(s.IsIn))) Tell(RowKind.Warning, $"“{s.Title}” was changed in the library. It also has unsaved changes here.");
         _listed = [.. all.Select(s => new Listed(_shelves.First(p => p.Place == s.Place), s))];
         var view = new ListCollectionView(_listed);
         var by = new PropertyGroupDescription(nameof(Listed.Shelf));
@@ -125,7 +125,7 @@ public partial class StudioView
         PlaceButton.Icon = s.Icon;
         PlaceButton.Content = ActualWidth < 760 ? null : s.Place switch { ScriptPlace.Project => "Project script", ScriptPlace.Global => "Global script", _ => "Sample" };
         PlaceButton.ToolTip = s.Where;
-        SaveButton.ToolTip = $"Saves the script {(s.Place == ScriptPlace.Project ? "in the project" : "among your global ones")} (Ctrl+S), or all of them (Ctrl+Shift+S)";
+        SaveButton.ToolTip = $"Save to {GroupOf(s.Place == ScriptPlace.Project ? ScriptPlace.Project : ScriptPlace.Global)} (Ctrl+S). Save all: Ctrl+Shift+S";
     }
 
     // ------------------------------------------------------------ open and new
@@ -175,7 +175,7 @@ public partial class StudioView
         {
             var (text, now) = (s.Document.Text, _scripts.All().FirstOrDefault(s.IsIn));
             if (now is { IsSample: true }) now = null;
-            if (now != null && now.Code != text && !s.Knows(now) && !IsYes("Save", $"“{s.Title}” was changed where it is kept since you have opened it. Put yours in its place?")) return false;
+            if (now != null && now.Code != text && !s.Knows(now) && !IsYes("Save", $"“{s.Title}” was changed in the library after it was opened. Overwrite it?")) return false;
             s.Saved(_scripts.Save(place, NameFor(s, place, now), text, false, now));
             return true;
         });
@@ -201,7 +201,7 @@ public partial class StudioView
     {
         if (place == ScriptPlace.Project && _running != null)
         {
-            Tell(RowKind.Warning, "A script is at work. The scripts of the project can be changed when it has come to its end.");
+            Tell(RowKind.Warning, "A script is running. Project scripts can only be changed after it has ended.");
             return false;
         }
         try { return work(); }
@@ -220,7 +220,7 @@ public partial class StudioView
     private void Copy(SavedScript s, ScriptPlace to) => Change(to, "Copy", () =>
     {
         var code = OpenOne(s)?.Document.Text ?? s.Code;
-        if (_scripts.At(to, s.Name) is { IsSample: false } there && there.Code != code && !IsYes("Copy", $"There is a script “{there.Title}” in {GroupOf(to)} already. Put this one in its place?")) return false;
+        if (_scripts.At(to, s.Name) is { IsSample: false } there && there.Code != code && !IsYes("Copy", $"“{there.Title}” already exists in {GroupOf(to)}. Replace it?")) return false;
         Open(_scripts.Save(to, s.Name, code, true));
         return true;
     });
@@ -228,7 +228,7 @@ public partial class StudioView
     private void Delete(SavedScript s)
     {
         // What goes out of the project comes back with undo.
-        if (s.Place == ScriptPlace.Global && !IsYes("Delete", $"Delete the global script “{s.Title}”? Its last versions stay in the folder .history beside it.")) return;
+        if (s.Place == ScriptPlace.Global && !IsYes("Delete", $"The global script “{s.Title}” will be deleted. Its previous versions are kept in the folder .history.")) return;
         Change(s.Place, "Delete", () =>
         {
             var open = OpenOne(s);

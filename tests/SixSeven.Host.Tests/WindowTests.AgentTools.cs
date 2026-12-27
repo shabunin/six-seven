@@ -141,7 +141,7 @@ public sealed partial class WindowTests
             Assert.Equal((hasBus ? 1 : 0, 1), (bus.Devices[0].Groups[1][0], bus.Devices[0].Groups[2][0]));
 
             // The app asks before a script is lost. The agent answers that as a person does.
-            Assert.Contains("- \"Names\" is not saved. Close Scripts all the same?", Meanwhile(Task.Run(() => agent.Fail("use_app", new { actions = new[] { "leave" } }))));
+            Assert.Contains("- “Names” is not saved. Close without saving?", Meanwhile(Task.Run(() => agent.Fail("use_app", new { actions = new[] { "leave" } }))));
             var end = App("press \"OK\"");
             Assert.StartsWith("The app Scripts is closed.", end);
             if (isProposal)
