@@ -13,10 +13,10 @@ public sealed class Button : Thing
 
     internal Button(Channel c) : base(c)
     {
-        (_switch, _other, _dim) = (c.Out(IsSwitch), c.Out(IsSwitch, 1), c.Out(IsDim));
+        (_switch, _other, _dim) = (c.Out(IsPress), c.Out(IsPress, 1), c.Out(IsDim));
         (_move, _step) = (c.Out(IsMove), c.Out(IsStep));
         (_scene, _learn) = (c.Out(IsScene), c.Out(IsScene, 1));
-        _light = c.In(IsSwitch) ?? c.In(IsLevel) ?? (IsToggle(_switch) ? _switch : null);
+        _light = c.In(IsState) ?? c.In(IsLevel) ?? (IsToggle(_switch) ? _switch : null);
         foreach (var o in c.Objects) o.Changed += _ => Show();
     }
 

@@ -63,15 +63,26 @@ public abstract class Thing(Channel channel)
 
     internal static Thing Of(Channel c)
     {
-        // An output is told what to do, and a button tells others. The first object is what it is all about, the others tell about the state.
-        var isButton = c.Objects.FirstOrDefault(o => o.IsWritable || o.Transmits)?.Transmits == true;
-        if (isButton) return c.Out(IsSwitch) != null || c.Out(IsMove) != null || c.Out(IsDim) != null || c.Out(IsScene) != null ? new Button(c) : new Values(c);
+        // An output is told what to do, and a button tells others. The first order is what it is all about, the others tell about the state.
+        var orders = c.Objects.Where(o => (o.IsWritable || o.Transmits) && IsOrder(o.Type)).ToList();
+        if (orders.Count == 0) return new Values(c);
+        if (orders[0].Transmits) return IsButton(c) ? new Button(c) : new Values(c);
+        // What is told a scene and gives orders itself is a module for scenes, and not a lamp.
+        if (orders.Find(o => !IsScene(o.Type))?.Transmits != false) return new Values(c);
         if (c.In(IsMove) != null) return new Blind(c);
         return c.In(IsSwitch) != null || c.In(IsDim) != null ? new Lamp(c) : new Values(c);
     }
 
+    /// <summary>What can be asked and takes nothing itself does not give orders. It tells how something is.</summary>
+    private static bool IsButton(Channel c) => c.Out(IsMove) != null || c.Out(IsDim) != null || (c.Out(IsPress) ?? c.Out(IsScene)) is { } o && (o.IsWritable || !o.IsReadable);
+
     // What the types of values are used for. One without its second part may be any of its kind, and then it is what most are.
-    internal static bool IsSwitch(DataType t) => t is (1, 0 or 1 or 2 or 3 or 11);
+    private static bool IsOrder(DataType t) => IsSwitch(t) || IsMove(t) || IsStep(t) || IsDim(t) || IsLevel(t) || IsScene(t);
+    internal static bool IsSwitch(DataType t) => t is (1, 0 or 1 or 2);
+    /// <summary>What a button sends. A detector or a contact says that something is true, and it is no button.</summary>
+    internal static bool IsPress(DataType t) => t is (1, 0 or 1);
+    /// <summary>Whether something is on.</summary>
+    internal static bool IsState(DataType t) => t is (1, 0 or 1 or 2 or 11);
     internal static bool IsMove(DataType t) => t is (1, 8);
     internal static bool IsStep(DataType t) => t is (1, 7 or 10 or 17);
     internal static bool IsDim(DataType t) => t is (3, 0 or 7);

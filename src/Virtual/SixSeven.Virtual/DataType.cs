@@ -20,8 +20,9 @@ public readonly record struct DataType(int Main, int Sub = 0)
     /// <summary>What 0 and 1 mean.</summary>
     private (string Zero, string One) Two => (Main, Sub) switch
     {
-        (1, 2) => ("False", "True"), (1, 3) => ("Disable", "Enable"), (1, 5) => ("No alarm", "Alarm"), (1, 7) => ("Step up", "Step down"), (1, 8) => ("Up", "Down"),
-        (1, 9) => ("Open", "Closed"), (1, 10) => ("Stop", "Start"), (1, 11) => ("Inactive", "Active"), (1, 19) => ("Closed", "Open"), (1, 24) => ("Day", "Night"),
+        (1, 2) => ("False", "True"), (1, 3) => ("Disable", "Enable"), (1, 5) => ("No alarm", "Alarm"), (1, 6) => ("Low", "High"), (1, 7) => ("Step up", "Step down"), (1, 8) => ("Up", "Down"),
+        (1, 9) => ("Open", "Closed"), (1, 10) => ("Stop", "Start"), (1, 11) => ("Inactive", "Active"), (1, 17) => ("Trigger", "Trigger"),
+        (1, 18) => ("Not occupied", "Occupied"), (1, 19) => ("Closed", "Open"), (1, 24) => ("Day", "Night"), (1, 100) => ("Cooling", "Heating"),
         _ => ("Off", "On"),
     };
 
@@ -59,7 +60,7 @@ public readonly record struct DataType(int Main, int Sub = 0)
     {
         text = text.Trim();
         bool Is(string word) => text.Equals(word, StringComparison.OrdinalIgnoreCase);
-        if (Main == 1) return text == "0" || Is(Two.Zero) || Is("Off") ? [0] : text == "1" || Is(Two.One) || Is("On") ? [1] : null;
+        if (Main == 1) return text == "1" || Is(Two.One) || Is("On") ? [1] : text == "0" || Is(Two.Zero) || Is("Off") ? [0] : null;
         if (Main == 16) return text.Length <= size && text.All(c => c < 256) ? [.. text.PadRight(size, '\0').Select(c => (byte)c)] : null;
         if (Main == 10) return TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out var time) && time >= TimeSpan.Zero && time.Days == 0 ? [(byte)time.Hours, (byte)time.Minutes, (byte)time.Seconds] : null;
         if (Main == 11) return DateTime.TryParse(text, CultureInfo.CurrentCulture, DateTimeStyles.None, out var date) && date.Year is >= 1990 and < 2090 ? [(byte)date.Day, (byte)date.Month, (byte)(date.Year % 100)] : null;

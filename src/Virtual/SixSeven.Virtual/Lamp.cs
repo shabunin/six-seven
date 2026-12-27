@@ -10,7 +10,7 @@ public sealed class Lamp : Thing
 
     internal Lamp(Channel c) : base(c)
     {
-        (_state, _brightness) = (c.Out(IsSwitch), c.Out(IsLevel));
+        (_state, _brightness) = (c.Out(IsState), c.Out(IsLevel));
         IsDimmable = c.In(IsDim) != null || c.In(IsLevel) != null;
         OffAfter = c.Time(Staircase);
         Hear(c.In(IsSwitch), v => Turn(v[0] != 0));

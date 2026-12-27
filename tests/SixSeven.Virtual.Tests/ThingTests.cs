@@ -239,6 +239,37 @@ public sealed class ThingTests
     [InlineData(-671088.64)]
     public void Numbers_of_two_bytes_come_back_as_they_were(double value) => Assert.Equal(value, DataType.ToDouble(DataType.OfDouble(value)), Math.Max(0.005, Math.Abs(value) / 2000));
 
+    public static TheoryData<string, string[]> Channels => new()
+    {
+        { "Lamp", ["1.001 W", "1.001 RT"] },
+        { "Lamp", ["1.003 W", "1.001 W", "1.011 RT"] },
+        { "Lamp", ["18.001 W", "1.001 W", "5.001 W"] },
+        { "Blind", ["1.007 W", "1.008 W"] },
+        { "Button", ["1.001 T"] },
+        { "Button", ["1.001 WT"] },
+        { "Button", ["1.003 W", "1.001 WT"] },
+        { "Button", ["1.001 RT", "3.007 RT"] },
+        { "Button", ["18.001 T"] },
+        // They only tell how something is.
+        { "Values", ["1.001 RT"] },
+        { "Values", ["17.001 RT"] },
+        // A detector, a contact and a valve.
+        { "Values", ["1.002 T", "1.003 W"] },
+        { "Values", ["1.009 T"] },
+        { "Values", ["5.001 T"] },
+        // It is told a scene, and tells lamps what to do then.
+        { "Values", ["18.001 W", "1.001 T", "5.001 T", "1.001 W", "5.001 W"] },
+        { "Values", ["17.001 W"] },
+        { "Values", ["9.001 RT", "9.004 RT"] },
+    };
+
+    [Theory, MemberData(nameof(Channels))]
+    public void The_objects_of_a_channel_tell_what_it_is(string kind, string[] objects)
+    {
+        var all = objects.Select((o, i) => o.Split('.', ' ') is [var main, var sub, var flags] ? new Obj(i + 1, flags, new(int.Parse(main), int.Parse(sub)), (ushort)(G1 + i)) : throw new FormatException(o)).ToArray();
+        Assert.Equal(kind, Assert.Single(_bench.Load(all).Things).GetType().Name);
+    }
+
     [Fact]
     public void Each_channel_of_a_device_is_a_thing_of_its_own()
     {
