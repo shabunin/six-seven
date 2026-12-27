@@ -171,6 +171,32 @@ public sealed class BusTests : IAsyncLifetime
         Assert.Equal(1, _bus.Devices[1].Restarts);
     }
 
+    /// <summary>All that a script changes is one step, and that is not over yet when it asks the device. What is only tried leaves nothing behind.</summary>
+    [Fact]
+    public async Task A_device_is_asked_with_its_key_right_after_it_has_got_another_address()
+    {
+        var (path, key, cancel) = (Path.Combine(_desk.Folder, "house.knxproj"), new byte[16], TestContext.Current.CancellationToken);
+        var file = _desk.Model.File;
+        file.Data.Descendants(file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2")
+            .Add(new System.Xml.Linq.XElement(file.Ns + "Security", new System.Xml.Linq.XAttribute("ToolKey", Convert.ToBase64String(key))));
+        file.Save(path);
+        _bus.Devices.Add(new VirtualDevice(0x1108) { ToolKey = key }.Empty(0, 0xFA, 8, 8, 8, 8));
+        // Secured telegrams are long.
+        using var at = new VirtualInterface(_bus) { MaxApdu = 55 };
+        await using var station = new BusStation();
+        station.Open(new(BusKind.Tunnel, "Lab") { Host = "127.0.0.1", Port = at.Port });
+        for (var i = 0; i < 200 && !station.Info.IsOn; i++) await Task.Delay(20, cancel);
+        using var project = OpenProject.Open(path, bus: station);
+        string Known() => string.Join(", ", new ushort[] { 0x1102, 0x1108 }.Where(a => station.Security.ToolKey(a) != null).Select(KnxAddress.Individual));
+        foreach (var mode in new[] { ScriptMode.Trial, ScriptMode.Apply })
+        {
+            Assert.Equal("1.1.2", Known());
+            var r = await project.Run(new("project.device('1.1.2').number = 8; bus.info('1.1.8').facts['Serial number']") { Mode = mode, Bus = BusAccess.Read, Cancellation = cancel });
+            Assert.Equal((null, "00FA:08080808"), (r.Error, r.Value));
+        }
+        Assert.Equal("1.1.8", Known());
+    }
+
     [Fact]
     public void Samples_ask_the_devices()
     {

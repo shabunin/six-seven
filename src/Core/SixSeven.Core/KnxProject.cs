@@ -30,6 +30,7 @@ public sealed partial class KnxProject : IDisposable
         IpSettings.Watch(this);
         Marks = new(this);
         Tracing = new(this);
+        Keys = new(this);
         History.Edited += (x, around, change) =>
         {
             IsChanged = true;
@@ -80,6 +81,8 @@ public sealed partial class KnxProject : IDisposable
     public ProjectTracing Tracing { get; }
     /// <summary>Keeps true what the project says of what the devices were loaded with.</summary>
     internal LoadedMarks Marks { get; }
+    /// <summary>The keys of KNX Data Secure, for the connections that the project is used with.</summary>
+    public ProjectKeys Keys { get; }
     /// <summary>The namespace says which version of ETS the file is for: .../project/23.</summary>
     public XNamespace Ns { get; }
     public int SchemaVersion => int.TryParse(Ns.NamespaceName.Split('/')[^1], CultureInfo.InvariantCulture, out var v) ? v : 0;

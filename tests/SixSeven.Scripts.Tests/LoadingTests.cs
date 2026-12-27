@@ -46,7 +46,7 @@ public sealed class LoadingTests : IDisposable
         var file = _house.Anna.File;
         file.Data.Descendants(file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2")
             .Add(new System.Xml.Linq.XElement(file.Ns + "Security", new System.Xml.Linq.XAttribute("ToolKey", Convert.ToBase64String(new byte[16]))));
-        // An agent takes the keys of the project when it comes.
+        // The copy that the agent gets has it already.
         Assert.True(_house.Anna.Arrive(TimeSpan.FromSeconds(10)));
         return await _house.Invite(AgentLevel.Full);
     }
@@ -58,6 +58,39 @@ public sealed class LoadingTests : IDisposable
         Assert.Contains("Serial number: 00FA:01020304", await a.Do("ask_devices", For("1.1.2", "info")));
         Assert.Equal("1.1.2: It starts again.", await Load(a, "1.1.2", "restart"));
         Assert.Equal(1, _two.Restarts);
+    }
+
+    /// <summary>The project gets the key while the agent is there, and later the agent gives the device another address.</summary>
+    [Fact]
+    public async Task Asks_with_the_keys_that_the_project_has_now()
+    {
+        // Secured telegrams are long.
+        _way.MaxApdu = 55;
+        await using var a = await Start();
+        var (file, key) = (_house.Anna.File, new byte[16]);
+        file.History.Do("Secure", () => file.Data.Descendants(file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2")
+            .Add(new System.Xml.Linq.XElement(file.Ns + "Security", new System.Xml.Linq.XAttribute("ToolKey", Convert.ToBase64String(key)))));
+        Assert.Contains("Anna: Secure", await a.Do("changes", new { wait_seconds = 30 }));
+        _two.ToolKey = key;
+        Assert.Contains("Serial number: 00FA:01020304", await a.Do("ask_devices", For("1.1.2", "info")));
+
+        await a.Apply("project.device('1.1.2').number = 3");
+        _bus.Devices.Add(new VirtualDevice(0x1103) { ToolKey = key }.Empty(0, 0xFA, 1, 2, 3, 5));
+        Assert.Contains("Serial number: 00FA:01020305", await a.Do("ask_devices", For("1.1.3", "info")));
+    }
+
+    /// <summary>The project has its key at the new address, and the device is still at the old one.</summary>
+    [Fact]
+    public async Task Gives_a_secured_device_the_address_that_it_has_in_the_project()
+    {
+        _way.MaxApdu = 55;
+        await using var a = await StartWithKey();
+        _two.ToolKey = new byte[16];
+        await a.Apply("project.device('1.1.2').number = 3");
+        Assert.Contains("answers, mask version 07B0", await Try(a, "1.1.3", "overwrite", "1.1.2"));
+        Assert.Equal(0x1102, _two.Address);
+        await a.Do("change_devices", new { devices = new[] { "1.1.3" }, what = "overwrite", from_address = "1.1.2" });
+        Assert.Equal(0x1103, _two.Address);
     }
 
     /// <summary>The window tells its user the same.</summary>

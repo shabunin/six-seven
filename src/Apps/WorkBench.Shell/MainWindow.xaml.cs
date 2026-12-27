@@ -131,8 +131,9 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         model.File.History.Changed += Refresh;
         if (IsFirst)
         {
-            Bus.Security.Clear();
-            Bus.Security.Add(SecurityKeys.FromProject(model.File));
+            // The connection of a session has them already.
+            _ownBus.Security.Clear();
+            model.File.Keys.Supply(_ownBus.Security);
         }
         var tree = new ObservableCollection<ProjectNode>();
         ProjectTree.Fit(tree, ProjectTree.WithFolders(model.Project, _treePart));
@@ -177,6 +178,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
             _together.InterfaceTold = null;
             // The next project may be of another house.
             _together.Keys.Clear();
+            model.File.Keys.Leave(_ownBus.Security);
         }
         bool Confirm()
         {

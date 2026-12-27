@@ -10,8 +10,12 @@ namespace SixSeven.Scripting;
 /// <summary>What the public types of the SDK do not have. It is all in one place, and the rest works without it.</summary>
 internal static class Inside
 {
-    /// <summary>The connection to the bus of the program that has opened the project.</summary>
-    public static IBusStation? Bus(Project p) => p.Root.Host?.Bus;
+    /// <summary>The connection to the bus of the program that has opened the project. It has the keys of the project as they are now, also when a script has just changed them and its step is not over yet.</summary>
+    public static IBusStation? Bus(Project p)
+    {
+        p.Model.File.Keys.Update();
+        return p.Root.Host?.Bus;
+    }
     /// <summary>The file that the project was opened from.</summary>
     public static string? PathOf(Project p) => p.Model.File.Path;
     /// <summary>The key that the devices of the project ask for, when it has one.</summary>
@@ -31,6 +35,7 @@ internal static class Inside
     public static void NoteReset(Device d) => DeviceJob.NoteReset(d.Model.File, d.Xml);
     /// <summary>The project wants it to be secured.</summary>
     public static bool IsSecure(Device d) => SecurityPlan.Of(d.Model.File, d.Xml).IsSecure;
+    public static byte[]? ToolKey(Device d) => SecurityPlan.Of(d.Model.File, d.Xml).ToolKey;
     public static bool HasCertificate(Device d) => SecurityPlan.Of(d.Model.File, d.Xml).Fdsk != null;
     /// <summary>A product that a project has. The lists of the project know a new one only after the step that brings it.</summary>
     public static Knx.Ets.Sdk.Product.CatalogItem? Product(Project p, string id) => p.Model.Find(id) as Knx.Ets.Sdk.Product.CatalogItem;

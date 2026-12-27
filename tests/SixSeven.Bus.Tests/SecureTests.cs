@@ -414,6 +414,73 @@ public class SecureTests
         Assert.True(ring.TryUnwrap(Of(2, 21), out _));
     }
 
+    /// <summary>A project gives other keys than before. What has come from a keyring stays, and the last one counts when both have something for an address.</summary>
+    [Fact]
+    public void Keys_from_a_project_change_and_those_from_a_keyring_stay()
+    {
+        static Keyring Project(byte backbone, params (ushort Address, byte ToolKey, byte Fdsk)[] devices) => new()
+        {
+            Backbone = backbone == 0 ? null : new(IPAddress.Parse("224.0.23.12"), Key(backbone)),
+            Devices = [.. devices.Select(d => new KeyringDevice(d.Address, d.ToolKey == 0 ? null : Key(d.ToolKey), d.Fdsk == 0 ? null : Key(d.Fdsk)))],
+            GroupAddresses = devices.ToDictionary(d => (ushort)(d.Address & 0xFF), d => Key((byte)(d.ToolKey + 1))),
+        };
+        var ring = new SecurityRing();
+        string Now() => $"{ring.Backbone?.Key[0]:X2}: " + string.Join(", ", Enumerable.Range(0x1101, 9).Select(a => (ushort)a)
+            .Select(a => (Address: a, Tool: ring.ToolKey(a), Fdsk: ring.Fdsk(a), Group: ring.GroupKey((ushort)(a & 0xFF)))).Where(d => d.Tool != null || d.Fdsk != null || d.Group != null)
+            .Select(d => $"{d.Address & 0xFF} {d.Tool?[0]:X2}/{d.Fdsk?[0]:X2}/{d.Group?[0]:X2}"));
+        var before = Project(1, (0x1101, 0x10, 0x18), (0x1102, 0x20, 0x28), (0x1103, 0x30, 0), (0x1106, 0x60, 0x68));
+        ring.Add(before);
+        ring.Add(Project(2, (0x1102, 0x70, 0x78), (0x1106, 0x74, 0x7C), (0x1109, 0x90, 0x98)));
+        Assert.Equal("02: 1 10/18/11, 2 70/78/71, 3 30//31, 6 74/7C/75, 9 90/98/91", Now());
+
+        // The first has gone and the second too, but that one has another key by now. The third has another address, and a new one is there.
+        (ushort, byte, byte)[] those = [(0x1104, 0x30, 0), (0x1105, 0x50, 0x58), (0x1106, 0x60, 0x68)];
+        ring.Change(before, Project(1, those));
+        Assert.Equal("02: 2 70/78/71, 4 30//31, 5 50/58/51, 6 74/7C/75, 9 90/98/91", Now());
+        // The backbone of the project is not secured any more, and the key from the keyring is another one.
+        ring.Change(Project(1, those), Project(0, those));
+        Assert.Equal("02: 2 70/78/71, 4 30//31, 5 50/58/51, 6 74/7C/75, 9 90/98/91", Now());
+        // What the project says anew counts.
+        ring.Change(Project(0, those), Project(3, (0x1102, 0x20, 0x28), (0x1104, 0x30, 0), (0x1106, 0x64, 0x68)));
+        Assert.Equal("03: 2 20/28/21, 4 30//31, 6 64/7C/65, 9 90/98/91", Now());
+        // Two devices have one address for a while. The last one counts, as when the project is opened.
+        ring.Change(Project(3, (0x1102, 0x20, 0x28), (0x1104, 0x30, 0), (0x1106, 0x64, 0x68)), new Keyring { Devices = [new(0x1102, Key(0x40)), new(0x1102, Key(0x41))] });
+        Assert.Equal(": 2 41//, 6 /7C/, 9 90/98/91", Now());
+
+        // Another connection to the same installation gets all of it.
+        ring.SetBackbone(new(IPAddress.Parse("239.1.2.3"), Key(4), 500));
+        ring.Add(new Keyring { Interfaces = [new("Tunneling", 0x1100, 0x11FA, 2, null, null, new Dictionary<ushort, IReadOnlyList<ushort>>())] });
+        ring = ring.ToKeyring().ToSecurityRing();
+        Assert.Equal(("04: 2 41//, 6 /7C/, 9 90/98/91", 0x11FA), (Now(), ring.Interfaces.Single().Address));
+    }
+
+    /// <summary>The numbers that a device counts its telegrams with are its own. Another one may have its address now, and begins with less.</summary>
+    [Fact]
+    public void Another_device_at_an_address_is_heard_from_its_first_telegram()
+    {
+        var (ring, key) = (new SecurityRing(), Key(1));
+        ring.SetGroupKey(1, key);
+        var (one, two) = (new Keyring { Devices = [new(0x1105, Key(0x10)), new(0x1106, Key(0x20))] }, new Keyring { Devices = [new(0x1105, Key(0x20)), new(0x1107, Key(0x10))] });
+        ring.Add(one);
+        bool Hears(ushort from, ulong number) => ring.TryUnwrap(DataSecure.Seal(key, new Telegram { Source = from, Destination = 1, IsGroup = true, Content = Telegram.ToGroup(Service.GroupValueWrite, 1, [1], true).Content }, number), out _);
+        // The answers to a tool have numbers of their own.
+        bool HearsTool(ushort from, ulong number) => ring.TryUnwrap(DataSecure.Seal(ring.ToolKey(from)!, new Telegram { Source = from, Destination = 0x11FA, Content = [3, 0x40, 7, 0xB0] }, number, isTool: true), out _);
+        Assert.True(Hears(0x1105, 20));
+        Assert.True(Hears(0x1108, 20));
+        Assert.False(Hears(0x1105, 5));
+        Assert.True(HearsTool(0x1105, 30));
+        Assert.False(HearsTool(0x1105, 6));
+        // Another connection does not take the old ones either.
+        var known = ring.ToKeyring().ToSecurityRing();
+        Assert.Equal((20UL, 20UL, 0UL), (known.PeerSequence(0x1105), known.PeerSequence(0x1108), known.PeerSequence(0x1106)));
+        ring.Change(one, two);
+        Assert.True(Hears(0x1105, 5));
+        Assert.False(Hears(0x1105, 5));
+        Assert.True(HearsTool(0x1105, 6));
+        // Nothing has changed at this one.
+        Assert.False(Hears(0x1108, 5));
+    }
+
     [Fact]
     public async Task A_lost_telegram_is_repeated_as_it_was()
     {

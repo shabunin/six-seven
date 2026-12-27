@@ -28,6 +28,8 @@ internal sealed record PlannedDevice(Device Dom, ushort Address, string Name, De
     public List<string> Blockers { get; init; } = [];
     /// <summary>What would go into it, to see whether that is still the same later.</summary>
     public string? Content { get; init; }
+    /// <summary>Its key in the project. The connection has it only for the address that the device is going to have.</summary>
+    public byte[]? Key { get; init; }
     public string Answer { get; set; } = "not asked";
 }
 
@@ -146,7 +148,8 @@ internal static class Loading
         // The first reason may hide others, which the whole program would show.
         if (job == null && !isUnload && task != DeviceTask.Program && blockers.Count > 0) Try(DeviceTask.Program);
         var plan = job?.Plan;
-        var isSecure = Inside.IsSecure(d);
+        var key = Inside.ToolKey(d);
+        var isSecure = key != null;
         var untried = job == null ? [] : UntriedLoading.Of(job, info.Way?.Kind).ToList();
         warnings.AddRange(untried);
         if (isSecure && !Inside.HasCertificate(d)) warnings.Add("The project has no device certificate for it. If it was not secured by this project before, it cannot be loaded without the certificate.");
@@ -157,7 +160,7 @@ internal static class Loading
         if (job?.HasNothingToDo == true) warnings.Add("Nothing has changed in the project since it was loaded last, so nothing is written. The task program loads all of it again.");
         return new(d, address, NameOf(d), task, from)
         {
-            IsCoupler = Inside.IsCoupler(d), Mask = plan?.Options.Mask, HasSerial = hasSerial, Changed = changed, Warnings = warnings, Untried = untried, Blockers = blockers,
+            IsCoupler = Inside.IsCoupler(d), Mask = plan?.Options.Mask, HasSerial = hasSerial, Key = key, Changed = changed, Warnings = warnings, Untried = untried, Blockers = blockers,
             Content = job == null ? null : Content(job),
             What = task switch { DeviceTask.Unload => "loses its program", DeviceTask.UnloadAll => "loses its program and its address", _ => job?.HasNothingToDo == true ? "nothing" : null } ?? (GivesAddress(task) ? "its address" + (plan == null ? "" : ", ") : "") + plan?.Kind switch
             {
@@ -175,7 +178,7 @@ internal static class Loading
     {
         if (d.Address == link.Address) return;
         var at = d.Task == DeviceTask.Overwrite && d.From is { } from ? from : d.Address;
-        var found = await link.Ping(at, cancel);
+        var found = await link.Ping(at, cancel, d.Key);
         var who = KnxAddress.Individual(at);
         d.Answer = found switch { null => "does not answer", { Mask: { } mask } => $"answers, mask version {mask:X4}", _ => $"is there: {found.Error}" };
         if (found == null)
