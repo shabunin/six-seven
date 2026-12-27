@@ -383,6 +383,20 @@ public sealed class ViewTests : Desk, IDisposable
     });
 
     [Fact]
+    public void A_group_address_with_another_number_waits_for_a_download_as_well() => With(() =>
+    {
+        var group = _model.Project.DefaultInstallation.AllGroupAddresses.Cast<GroupAddress>().Single(g => g.AddressString == "1/1/1");
+        Change(() => group.Address = 0x0909);
+        Assert.Equal("1/1/9", group.AddressString);
+        Assert.Equal(["Differs from project: group addresses", "Differs from project: group addresses", ""], new[] { House.Button, House.Dimmer, House.Blind }.Select(id => Row(id).Difference));
+        // The devices have the old one until then, and the project has no name for it any more.
+        Click(By<HoldButton>("Worktop light, up"));
+        Go(1);
+        Assert.StartsWith("1.1.1 1/1/1 : On; ", Telegrams);
+        Assert.Equal("100 %", Tiles.First(t => t.Key is { Device: House.Dimmer, Look: Look.Lamp }).State);
+    });
+
+    [Fact]
     public void Devices_come_and_go_with_the_project() => With(() =>
     {
         var before = Rows.Count();
