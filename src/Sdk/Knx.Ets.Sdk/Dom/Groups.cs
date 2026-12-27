@@ -228,7 +228,7 @@ namespace Knx.Ets.Sdk.Project
                     if (addressAllocations == AddressAllocations.StartWith) start = startAddressOrOffset;
                     foreach (var r in this.Of<GroupRange>().OrderBy(r => r.RangeStart)) if (start <= r.RangeEnd && start + rangeWidth > r.RangeStart) start = r.RangeEnd + 1;
                     end = start + rangeWidth - 1;
-                    if (end > last) throw new ValidationResultException { Text = $"No free range of {rangeWidth} group addresses." };
+                    if (end > last) throw new ValidationResultException { Text = $"No free group address range of width {rangeWidth}." };
                 }
                 return Append<GroupRange>(Model.New("GroupRange", "GR", InstallationXml, new XAttribute("RangeStart", Math.Max(1, start)), new XAttribute("RangeEnd", end),
                     new XAttribute("Name", Unique(!string.IsNullOrEmpty(name) ? name : Width == 256 ? "New middle group" : Width == 2048 ? "New main group" : "New group range", count > 1))));
@@ -296,7 +296,7 @@ namespace Knx.Ets.Sdk.Project
             };
             var found = wanted.Where(Fits).Select(n => (int?)n).FirstOrDefault();
             if (found == null && how == AddressAllocations.Append) found = behind.Where(Fits).Select(n => (int?)n).FirstOrDefault();
-            return found ?? throw new ValidationResultException { Text = $"No free range of {width + 1} group addresses." };
+            return found ?? throw new ValidationResultException { Text = $"No free group address range of width {width + 1}." };
         }
     }
 
