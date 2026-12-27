@@ -65,6 +65,8 @@ internal sealed partial class StagedApp : IShellCallbacks
     /// <summary>So long it is waited when only words change, when telegrams go on and on, and while the app says that it is at work.</summary>
     private static readonly TimeSpan MostWords = TimeSpan.FromSeconds(8), MostSending = TimeSpan.FromSeconds(15), MostWork = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan MostClosing = TimeSpan.FromSeconds(8);
+    /// <summary>So long it is waited for the session. When it cannot be reached, the app works with what it has.</summary>
+    private static readonly TimeSpan MostCatchingUp = TimeSpan.FromSeconds(2);
     /// <summary>So much is told of what has happened besides.</summary>
     private const int MostNews = 5, MostWordsOfNews = 300;
 
@@ -180,6 +182,9 @@ internal sealed partial class StagedApp : IShellCallbacks
     /// <returns>Whether that was so.</returns>
     public Task<bool> Renew(CancellationToken cancel) => Do(async stop =>
     {
+        // The order of the agent can be here before that. What was done in the session first counts first. While something is half done here,
+        // nothing of the others comes in.
+        if (_client.File.History.Current == null) try { await Task.WhenAny(_client.CatchingUp(), Task.Delay(MostCatchingUp, stop)); } catch (IOException) { }
         if (!_hasOthers) return false;
         _hasOthers = false;
         var back = _client.Steps.Where(s => s.Person == _client.Number && s.TakenBackBy != null).Select(s => s.Number).ToHashSet();

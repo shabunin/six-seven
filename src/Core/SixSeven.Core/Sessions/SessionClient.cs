@@ -871,6 +871,9 @@ public sealed partial class SessionClient : IDisposable
     /// <summary>Waits until all is here that was done in the session before that, by whomever.</summary>
     /// <exception cref="IOException">The session cannot be reached now.</exception>
     public void CatchUp() => Get(Want(Say.Sync));
+    /// <summary>The same, where one can go on meanwhile.</summary>
+    /// <exception cref="IOException">The session cannot be reached now.</exception>
+    public Task CatchingUp() => Want(Say.Sync);
 
     /// <summary>Saves the project for all, in a file on this computer. When it does not belong here, this makes a copy.</summary>
     public void Save(string path)

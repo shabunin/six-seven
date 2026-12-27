@@ -570,7 +570,7 @@ public sealed partial class WindowTests
         Use(agent, app.Number, "press \"More\"", "set \"Emergency lamps\" = on");
         Until(() => Setting("emergency") is 1u);
         _window.Session!.TakeBack([_window.Session.Steps[^1]]);
-        Settle();
+        Assert.True(_window.Session.Arrive());
         var anew = Use(agent, app.Number, "press \"Orange\"");
         Assert.StartsWith("Something that was done in this app was taken back meanwhile, so the app was opened anew. Nothing was done now, for all numbers are new.\n- Gateway 1.1.20 in Sample", anew);
         Assert.Equal((0u, "#00CC66"), (Setting("emergency"), System.Drawing.ColorTranslator.ToHtml((System.Drawing.Color)Setting("light")!)));
