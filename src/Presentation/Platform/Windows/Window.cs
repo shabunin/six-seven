@@ -293,6 +293,7 @@ public sealed unsafe partial class Window
         ToHost(show, hide, (place.Flags & SWP.NoActivate) == 0);
         (place.X, place.Y, place.Width, place.Height) = (Bounds.Left, Bounds.Top, Bounds.Width, Bounds.Height);
         Send(WM.WindowPosChanged, 0, (nint)(&place));
+        if (Bounds.Left != old.Left || Bounds.Top != old.Top) Mouse.Carried(this);
         if (show && (place.Flags & SWP.NoActivate) == 0) Activate();
         if (hide) Leave();
         if (IsChild) Root.Redraw();

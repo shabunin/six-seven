@@ -132,6 +132,17 @@ public static class Mouse
         w.Post(WM.MouseMove, Held, Inside(w, x, y));
     }
 
+    /// <summary>
+    /// A window was moved while it has the mouse, so the mouse is at another place of it. Windows tells that by itself. WPF needs it: a
+    /// window that goes with the mouse in equal steps finds it at the same place each time, and would take the next step for none.
+    /// </summary>
+    internal static void Carried(Window by)
+    {
+        if (Captured is not { IsEnabled: true } w || w != by && !w.IsWithin(by)) return;
+        var (x, y) = Position;
+        w.Post(WM.MouseMove, Held, Inside(w, x, y));
+    }
+
     /// <summary>The part of the window at this point, 1 for the inside: a window without a frame of the host tells itself where its title and its edges are.</summary>
     private static int Part(Window w, int x, int y) => w.IsChild ? 1 : (int)w.Send(WM.NcHitTest, 0, Window.Pair(x, y)) is var part and > 1 ? part : 1;
 
