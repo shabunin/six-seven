@@ -6,7 +6,8 @@ namespace SixSeven.Bus;
 
 /// <summary>A device that has answered. Without a mask it was there, but did not tell what it is.</summary>
 /// <param name="Hops">How many couplers its answer could still have gone through: 6 in the line of the interface, and one less for each coupler between them.</param>
-public sealed record FoundDevice(ushort Address, ushort? Mask, string? Error = null, int? Hops = null);
+/// <param name="IsWithoutKey">A tool key is known for it, but it has answered only without one: it has not got the key yet.</param>
+public sealed record FoundDevice(ushort Address, ushort? Mask, string? Error = null, int? Hops = null, bool IsWithoutKey = false);
 
 /// <summary>The one device whose programming button is pressed.</summary>
 /// <param name="Address">The address that it has now.</param>
@@ -283,16 +284,26 @@ public static class BusNetwork
 
     private static async Task<FoundDevice?> PingNow(BusLink link, ushort address, byte[]? toolKey, CancellationToken cancel)
     {
-        await using var d = new BusDevice(link, address, patience: Patience.Short, toolKey: toolKey ?? link.Security?.ToolKey(address)) { Security = link.Security };
-        try { return new(address, await d.Descriptor(cancel), Hops: d.Last?.Hops); }
-        // It has said something, or acknowledged T_Connect on Layer 2 (e.g. a Data Secure device without key): it is there.
-        catch (RefusedException e) { return new(address, null, e.Message, d.Last?.Hops); }
-        catch (BusException e) when (!e.IsNoBus && e is not NotSentException)
+        var (wasConnected, hasAnswered) = (false, false);
+        // The project may have a key that the device has not got yet. It answers only to a question without one then.
+        byte[]?[] keys = (toolKey ?? link.Security?.ToolKey(address)) is { } known ? [known, null] : [null];
+        foreach (var key in keys)
         {
-            if (d.Last is { } last) return new(address, null, e.Message, last.Hops);
-            return link.IsConfirming && d.WasConnected && !await AcknowledgesAll(link, address, cancel)
-                ? new(address, null, "Present on the bus, no response to the device descriptor read (Data Secure or locked).") : null;
+            await using var d = new BusDevice(link, address, patience: Patience.Short, toolKey: key) { Security = link.Security };
+            try { return new(address, await d.Descriptor(cancel), Hops: d.Last?.Hops, IsWithoutKey: key == null && keys.Length > 1); }
+            // It has said something: it is there.
+            catch (RefusedException e) { return new(address, null, e.Message, d.Last?.Hops); }
+            catch (BusException e) when (!e.IsNoBus && e is not NotSentException)
+            {
+                if (d.Last is { } last) return new(address, null, e.Message, last.Hops);
+                // Nobody has acknowledged T_Connect, so nobody would hear the next question either.
+                if (!d.WasConnected) break;
+                (wasConnected, hasAnswered) = (true, hasAnswered || d.HasAnswered);
+            }
         }
+        // It has acknowledged the question, or T_Connect on Layer 2 (e.g. a Data Secure device without key): it is there too.
+        return hasAnswered || link.IsConfirming && wasConnected && !await AcknowledgesAll(link, address, cancel)
+            ? new(address, null, "Present on the bus, no response to the device descriptor read (Data Secure or locked).") : null;
     }
 
     /// <summary>

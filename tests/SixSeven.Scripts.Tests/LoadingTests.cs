@@ -43,12 +43,15 @@ public sealed class LoadingTests : IDisposable
     [Fact]
     public async Task Tells_what_was_never_tried_on_real_devices()
     {
-        await using var a = await Start();
+        await _house.Connect(_way);
         var file = _house.Anna.File;
         file.Data.Descendants(file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2")
             .Add(new System.Xml.Linq.XElement(file.Ns + "Security", new System.Xml.Linq.XAttribute("ToolKey", Convert.ToBase64String(new byte[16]))));
-        var plan = "";
-        for (var i = 0; i < 100 && !plan.Contains("Data Secure", StringComparison.Ordinal); i++) plan = await Try(a, "1.1.2", "program");
+        // An agent takes the keys of the project when it comes. The device has not got its key yet, and answers without it.
+        Assert.True(_house.Anna.Arrive(TimeSpan.FromSeconds(10)));
+        await using var a = await _house.Invite(AgentLevel.Full);
+        var plan = await Try(a, "1.1.2", "program");
+        Assert.Contains("answers, mask version 07B0", plan);
         Assert.Contains("\n  Warning: Loading of KNX Data Secure devices was tested with virtual devices only.", plan);
         Assert.Empty(_bus.Changes);
     }
