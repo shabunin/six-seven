@@ -264,10 +264,27 @@ public sealed class ThingTests
     };
 
     [Theory, MemberData(nameof(Channels))]
-    public void The_objects_of_a_channel_tell_what_it_is(string kind, string[] objects)
+    public void The_objects_of_a_channel_tell_what_it_is(string kind, string[] objects) => Assert.Equal(kind, With(objects).GetType().Name);
+
+    /// <summary>The thing with these objects, each with a type and flags as in "1.001 WT".</summary>
+    private Thing With(string[] objects) =>
+        Assert.Single(_bench.Load([.. objects.Select((o, i) => o.Split('.', ' ') is [var main, var sub, var flags] ? new Obj(i + 1, flags, new(int.Parse(main), int.Parse(sub)), (ushort)(G1 + i)) : throw new FormatException(o))]).Things);
+
+    [Theory]
+    [InlineData(true, false, "1.001 T")]
+    // One value for each side, and one long press for each side
+    [InlineData(true, false, "1.001 WT", "1.001 WT")]
+    [InlineData(true, false, "1.001 WT", "3.007 T")]
+    [InlineData(true, false, "1.008 T", "1.007 T")]
+    [InlineData(true, false, "1.008 T", "18.001 T")]
+    // It only changes over.
+    [InlineData(false, false, "1.001 WT")]
+    [InlineData(false, true, "18.001 T")]
+    [InlineData(false, true, "1.001 T", "18.001 T")]
+    public void A_button_tells_whether_its_sides_do_something_else(bool hasSides, bool isForScenes, params string[] objects)
     {
-        var all = objects.Select((o, i) => o.Split('.', ' ') is [var main, var sub, var flags] ? new Obj(i + 1, flags, new(int.Parse(main), int.Parse(sub)), (ushort)(G1 + i)) : throw new FormatException(o)).ToArray();
-        Assert.Equal(kind, Assert.Single(_bench.Load(all).Things).GetType().Name);
+        var button = Assert.IsType<Button>(With(objects));
+        Assert.Equal((hasSides, isForScenes), (button.HasSides, button.IsForScenes));
     }
 
     [Fact]

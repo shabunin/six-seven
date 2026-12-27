@@ -29,6 +29,10 @@ public sealed class Button : Thing
     public int DimStep { get; set; } = 1;
     /// <summary>The scene that it calls, counted from 1.</summary>
     public int Scene { get; set; } = 1;
+    /// <summary>A short press calls a scene, and a long one makes a scene of what the lamps are like now.</summary>
+    public bool IsForScenes => _move == null && _scene != null;
+    /// <summary>Whether its two sides do something else. They do the same when it calls a scene, or only changes over.</summary>
+    public bool HasSides => _move != null || _dim != null || _scene == null && (_other != null || !IsToggle(_switch));
 
     /// <summary>Which side is pressed now: true for on and up, false for off and down.</summary>
     public bool? Held => _held;
