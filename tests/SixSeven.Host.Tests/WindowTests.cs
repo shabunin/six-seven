@@ -617,8 +617,10 @@ public sealed partial class WindowTests : Desk, IDisposable
 
     private static void Until(Func<bool> what, int most = 300)
     {
-        for (var i = 0; i < most && !what(); i++) { Thread.Sleep(5); Settle(); }
-        Assert.True(what());
+        // Once is enough: what another thread does may be different a moment later.
+        var isSo = what();
+        for (var i = 0; i < most && !isSo; i++) { Thread.Sleep(5); Settle(); isSo = what(); }
+        Assert.True(isSo);
         Settle();
     }
 

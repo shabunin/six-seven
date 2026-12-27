@@ -606,14 +606,15 @@ public class SecureTests
         Assert.Equal(0x110A, device.Address);
     }
 
-    [Fact]
-    public async Task Ping_detects_data_secure_device_with_and_without_tool_key()
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task Ping_detects_data_secure_device_with_and_without_tool_key(bool isRouting)
     {
         var toolKey = Key(0x40);
         var bus = new VirtualBus { Devices = { new VirtualDevice(0x1109) { Mask = 0x07B0, ToolKey = toolKey } } };
-        await using var link = new VirtualLink(bus, 55);
+        await using var link = new VirtualLink(bus, 55) { IsRouting = isRouting };
 
-        // Without tool key, the device still ACKs T_Connect on Layer 2: Ping must report it as present (mask unknown), not absent.
+        // Without tool key, the device still ACKs T_Connect on Layer 2, and the question on the transport layer: Ping must report it as present (mask unknown), not absent.
         var withoutKey = await link.Ping(0x1109, Cancel);
         Assert.NotNull(withoutKey);
         Assert.Equal(0x1109, withoutKey!.Address);
@@ -629,6 +630,24 @@ public class SecureTests
         var withKey = await link.Ping(0x1109, Cancel);
         Assert.NotNull(withKey);
         Assert.Equal((ushort)0x07B0, withKey!.Mask);
+        Assert.False(withKey.IsWithoutKey);
+    }
+
+    /// <summary>The project has a key for it that was not loaded yet. It answers to those who ask without one, and must not be taken for absent.</summary>
+    [Theory]
+    [InlineData(55, false)] [InlineData(55, true)]
+    // The interface takes no telegram that is long enough for a question with the key.
+    [InlineData(15, false)] [InlineData(15, true)]
+    public async Task Ping_finds_a_device_that_has_not_got_the_key_of_the_project_yet(int maxApdu, bool isRouting)
+    {
+        var bus = new VirtualBus { Devices = { new VirtualDevice(0x1109) { Mask = 0x07B0 } } };
+        var ring = new SecurityRing();
+        foreach (var address in new ushort[] { 0x1109, 0x110A }) ring.SetToolKey(address, Key(0x40));
+        await using var link = new VirtualLink(bus, maxApdu) { IsRouting = isRouting, Security = ring };
+        var found = await Task.WhenAll(link.Ping(0x1109, Cancel), link.Ping(0x110A, Cancel));
+        Assert.Equal((ushort)0x07B0, found[0]?.Mask);
+        Assert.True(found[0]!.IsWithoutKey);
+        Assert.Null(found[1]);
     }
 
     [Fact]

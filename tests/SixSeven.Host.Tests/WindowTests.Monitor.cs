@@ -528,10 +528,11 @@ public sealed partial class WindowTests
         // The Bus Monitor leaves no connection behind when there was none.
         GoToPage("Bus Monitor");
         Click("Start");
-        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
+        // The page hears of it a little later than the station knows it. Until then it has no row for it, and nothing to stop.
+        Until(() => Rows is [.., "Start Connected to Lab"]);
         Click("Stop");
-        Until(() => _window.Bus.Info.State == BusState.Off);
-        Assert.Equal("Stop Disconnected", Rows[^1]);
+        Until(() => Rows is [.., "Stop Disconnected"]);
+        Assert.Equal(BusState.Off, _window.Bus.Info.State);
     }, isOpen: false);
 
     /// <summary>What "Save telegrams…" in the menu writes into a file: the senders of all telegrams in it.</summary>
