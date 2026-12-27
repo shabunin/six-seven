@@ -49,7 +49,14 @@ It is the same app in a terminal. There the program does not load the apps of it
 
 ### What is kept
 
-What is loaded stays when the app is closed. The next time the devices work at once. Each project has a folder for it, by its number, in `SixSeven/virtual-devices` where the system keeps settings, or in `virtual-devices` in the folder of `--data`. To have all devices new again, close the app and delete the folder. Values are not kept: after a start the lamps are off and the blinds are up.
+What is loaded stays when the app is closed. The next time the devices work at once. Each project has a folder for it, by its number, in `SixSeven/virtual-devices` where the system keeps settings, or in `virtual-devices` in the folder of `--data`. Values are not kept: after a start the lamps are off and the blinds are up.
+
+The project has two things of the app, where the SDK has the data of all apps (`Project.AddinData`, under `LOCAL-VirtualDevices`):
+
+- `Settings`: rooms or devices, whether channels that are not linked are shown, the speed, and automatic programming mode. A change there is a change of the project, so it has to be saved. It is no step that can be undone.
+- `Devices`: a copy of what is loaded. It is written when a project with changes is saved. So the devices of the project work on another computer too.
+
+When both the folder and the project know a device, the newer state counts. To have a device new again, unload it.
 
 The devices of a project are in one window at a time. **Open here** takes them away from another window of the program. Another program has to close them first.
 
@@ -141,7 +148,8 @@ The question for devices in programming mode does not say which device is meant.
 | `ProjectDevices.cs`, `ProjectNames.cs` | Read from a project what the devices have to know, and the names and rooms. They use only the SDK of ETS |
 | `ProjectWatch.cs` | Follows the project. A large one is read a few devices at a time, so the window can be used meanwhile |
 | `Simulation.cs`, `Pictures.cs` | The line with all its devices. It hands out pictures of them, and takes what a person does |
-| `DeviceStore.cs` | Keeps what is loaded |
+| `DeviceStore.cs` | Keeps what is loaded, in the folder and as a copy for the project |
+| `ProjectData.cs` | What the app has in the project: its settings, and that copy |
 | `Places.cs` | Finds a name and a room for each lamp |
 | `DevicesView.xaml`, `Tiles.cs`, `Drawings.cs` | The window |
 
