@@ -96,9 +96,9 @@ public sealed class PermissionTests : IDisposable
     [
         new("run_script", new { code = "bus.write('0/0/1', true)", mode = "apply" }, "Write: script of the AI agent [0/0/1 ", t => t.Service == Service.GroupValueWrite),
         new("run_script", new { code = "bus.restart('1.1.2')", mode = "apply", about = "Wake it up" }, "Reset: Wake it up [1.1.2 Two channels: restart]", t => t.Service == Service.Restart),
-        new("change_devices", new { devices = new[] { "1.1.2" }, what = "restart" }, "Reset: Restart 1.1.2 [1.1.2 Two channels: starts again]", t => t.Service == Service.Restart),
-        new("change_devices", new { devices = new[] { "1.1.2" }, what = "program" }, "Load: Download application 1.1.2 Two channels [1.1.2 Two channels: the whole program with parameters and group addresses]", t => t.Service == Service.MemoryExtWrite || t.Service == Service.MemoryWrite || t.Service == Service.PropertyValueWrite),
-        new("change_devices", new { devices = new[] { "1.1.2" }, what = "unload" }, "Reset: Unload application 1.1.2 Two channels [1.1.2 Two channels: loses its program]", t => t.Service == Service.PropertyValueWrite),
+        new("change_devices", new { devices = new[] { "1.1.2" }, what = "restart" }, "Reset: Restart 1.1.2 [1.1.2 Two channels: restart]", t => t.Service == Service.Restart),
+        new("change_devices", new { devices = new[] { "1.1.2" }, what = "program" }, "Load: Download application 1.1.2 Two channels [1.1.2 Two channels: application, parameters, group addresses]", t => t.Service == Service.MemoryExtWrite || t.Service == Service.MemoryWrite || t.Service == Service.PropertyValueWrite),
+        new("change_devices", new { devices = new[] { "1.1.2" }, what = "unload" }, "Reset: Unload application 1.1.2 Two channels [1.1.2 Two channels: application will be unloaded]", t => t.Service == Service.PropertyValueWrite),
     ];
 
     [Theory, MemberData(nameof(All))]
@@ -302,7 +302,7 @@ public sealed class PermissionTests : IDisposable
 
         // A question goes with its job. The script was the second one.
         await a.Do("change_devices", new { devices = new[] { "1.1.2" }, what = "unload" });
-        Assert.Contains("It does nothing any more until it is loaded again.", (await _house.Question()).Note);
+        Assert.Contains("The device does not work until the next download.", (await _house.Question()).Note);
         Assert.Contains("It was stopped.", await a.Fail("job", new { id = 3, stop = "soon" }));
         await _house.Until(() => Anna.Questions.Count == 0);
     }
@@ -316,7 +316,7 @@ public sealed class PermissionTests : IDisposable
         // While Anna looks at the question, somebody changes a parameter.
         await a.Apply("project.device('1.1.2').set('delay', 9)");
         await _house.Answer("Load: ", true);
-        Assert.Contains("The project was changed after the question", await load);
+        Assert.Contains("The project was changed after the request", await load);
         Assert.Empty(Changed(t => t.Service == Service.MemoryWrite || t.Service == Service.MemoryExtWrite));
     }
 

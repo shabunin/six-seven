@@ -138,13 +138,13 @@ internal sealed partial class AgentTools
         {
             List<ushort> all = [.. devices.SelectMany(Loading.AddressesOf).Distinct()];
             if (all.Count > MostScanned) throw new ScriptMistake($"These are {all.Count} addresses. Look at no more than {MostScanned} in one go, which are {MostScanned / 256} lines.");
-            return await Follow(projects.Jobs.Begin($"Look for devices at {names}", p, p.Bus, [], job => Scan(job, names, all)), progress, cancel);
+            return await Follow(projects.Jobs.Begin($"Scan {names}", p, p.Bus, [], job => Scan(job, names, all)), progress, cancel);
         }
         var those = await p.Use((dom, _) => Loading.Asked(dom, devices, what == "compare"), cancel);
         if (what != "compare" && those.Count > MostAsked) throw new ScriptMistake($"These are {those.Count} devices. Ask no more than {MostAsked} in one go.");
         // What stands against it is told at once.
         if (what == "compare" && those is [{ Dom: { } only }]) await p.Use((_, _) => Inside.Compare(only), cancel);
-        return await Follow(projects.Jobs.Begin($"{(what == "compare" ? "Compare" : "Ask")} {names}", p, p.Bus, [], job => Ask(job, what, those)), progress, cancel);
+        return await Follow(projects.Jobs.Begin($"{(what == "compare" ? "Compare" : "Read")} {names}", p, p.Bus, [], job => Ask(job, what, those)), progress, cancel);
     });
 
     private async Task<string> Scan(Job job, string names, IReadOnlyList<ushort> all)
@@ -179,7 +179,7 @@ internal sealed partial class AgentTools
         var (link, ring) = (BusQuestions.Sending(p.Bus), p.Bus!.Security);
         // Nobody else can see that a protected device is only asked.
         var secured = await p.Use((_, _) => devices.Where(d => ring.ToolKey(d.Address) != null || d.Dom is { } dom && Inside.IsThere(dom) && Inside.IsSecure(dom)).ToList());
-        if (secured.Count > 0) await AskFirst(job, BusDeed.Look, [.. secured.Select(d => new BusPart(d.Address, false, d.Name ?? "", "is only read"))], "These devices are protected, so the session cannot see what is read there.");
+        if (secured.Count > 0) await AskFirst(job, BusDeed.Look, [.. secured.Select(d => new BusPart(d.Address, false, d.Name ?? "", "read only"))], "The telegrams are encrypted (KNX Data Secure). The session cannot check what is read.");
         var (told, same, failed) = (new List<string>(), new List<string>(), 0);
         for (var i = 0; i < devices.Count; i++)
         {
@@ -196,7 +196,7 @@ internal sealed partial class AgentTools
             }
             catch (Exception e) when (Jobs.IsExpected(e) && !(e is BusException { IsNoBus: true }))
             {
-                var why = e is SilentException ? "does not answer" : e.Message;
+                var why = e is SilentException ? "does not respond" : e.Message;
                 projects.Journal.Note("ask_devices", p, text, $"{what}: {why}");
                 if (devices.Count == 1) throw new ScriptMistake(e is SilentException ? $"{text} does not answer. Check the connection and the address; scan shows which devices are there." : e.Message);
                 failed++;
@@ -224,7 +224,7 @@ internal sealed partial class AgentTools
     private async Task<string?> Compare(Job job, BusLink link, Device device, string text, string name, Action<string> tell)
     {
         var p = job.Project;
-        var work = await p.Use((_, _) => Inside.IsThere(device) ? Inside.Compare(device) : throw new BusException("It is not in the project any more."), job.Soon);
+        var work = await p.Use((_, _) => Inside.IsThere(device) ? Inside.Compare(device) : throw new BusException("The device is no longer in the project."), job.Soon);
         await Task.Run(() => work.Run(link, new Telling<LoadProgress>(at => tell(at.Text)), job.Soon), CancellationToken.None);
         var found = await p.Use((_, _) => work.Comparison());
         projects.Journal.Note("ask_devices", p, text, $"compare: {found.Text}");
@@ -245,7 +245,7 @@ internal sealed partial class AgentTools
     {
         try { await p.Use((_, file) => { file.Tracing.Note($"{what}: {address} {name}".TrimEnd(), result); return 0; }); }
         // The session has ended in the meantime. The journal still has it.
-        catch (ScriptMistake e) { Console.Error.WriteLine($"{address}: it could not be noted in the project. {e.Message}"); }
+        catch (ScriptMistake e) { Console.Error.WriteLine($"{address}: the result could not be saved in the project. {e.Message}"); }
     }
 
     // ------------------------------------------------------------ changing devices
@@ -298,7 +298,7 @@ internal sealed partial class AgentTools
         // Full access takes the questions away, and not this.
         if (isMaster && !isTry && (string.IsNullOrWhiteSpace(confirm) || BusQuestions.Device(confirm) != those[0].Address)) throw new ScriptMistake($"A master reset takes everything out of the device. Give its address in confirm too, \"{KnxAddress.Individual(those[0].Address)}\", when the user really wants that.");
         if (those.FirstOrDefault(d => d.Address == p.Bus!.Info.Address) is { Address: > 0 } own) throw new ScriptMistake($"{KnxAddress.Individual(own.Address)} is the address of the interface itself. It is not touched.");
-        var (what, detail) = isMaster ? ("Master reset", "loses its address, program, parameters and keys") : ("Restart", "starts again");
+        var (what, detail) = isMaster ? ("Master reset", "individual address, application, parameters and keys will be deleted") : ("Restart", "restart");
         var title = $"{what} {(those.Count > 5 ? $"{those.Count} devices" : string.Join(", ", those.Select(d => KnxAddress.Individual(d.Address))))}";
         return projects.Jobs.Begin(title, p, p.Bus, isTry ? [] : [.. those.Select(d => new JobPart(KnxAddress.Individual(d.Address), d.Name ?? ""))], async job =>
         {
@@ -314,10 +314,10 @@ internal sealed partial class AgentTools
                 var (text, said) = (KnxAddress.Individual(those[i].Address), "Stopped");
                 try
                 {
-                    said = isMaster ? await MasterReset(p, link, those[i], job.Now) : await BusQuestions.With(link, those[i].Address, await p.Use((dom, _) => Inside.Key(dom.DefaultInstallation)), async (d, c) => { await d.Restart(c); return "It starts again"; }, job.Now);
+                    said = isMaster ? await MasterReset(p, link, those[i], job.Now) : await BusQuestions.With(link, those[i].Address, await p.Use((dom, _) => Inside.Key(dom.DefaultInstallation)), async (d, c) => { await d.Restart(c); return "Device restarted"; }, job.Now);
                     job.Set(i, "done", said);
                 }
-                catch (SilentException) { throw Failed($"{text} does not answer. Check the connection and the address; ask_devices with scan shows which devices are there."); }
+                catch (SilentException) { throw Failed($"{text} does not respond. Check the connection and the address. ask_devices with scan lists the devices that respond."); }
                 catch (Exception e) when (e is BusException or ScriptMistake) { throw Failed(e.Message); }
                 finally
                 {
@@ -338,13 +338,13 @@ internal sealed partial class AgentTools
         var (key, wanted) = await p.Use((dom, _) => (Inside.Key(dom.DefaultInstallation), Inside.Identity(Loading.Find(dom, text))));
         var said = await BusQuestions.With(link, device.Address, key, async (d, c) =>
         {
-            if (Doubt(wanted, await DeviceIdentity.Ask(d, c)) is { } doubt) throw new BusException($"{doubt}. {text} was not reset. Only the user can do that all the same, with Master Reset in the menu Download of the program.");
+            if (Doubt(wanted, await DeviceIdentity.Ask(d, c)) is { } doubt) throw new BusException($"{doubt}. {text} was not reset. Only the user can reset it anyway, with Master Reset in the menu Download.");
             var wait = await d.Reset(BusDevice.FactoryReset, 0, c);
-            return $"It resets itself{(wait > TimeSpan.Zero ? $", which takes up to {(int)wait.TotalSeconds} s" : "")}. Nothing in it counts as loaded any more, its address neither: load it again with all";
+            return $"Reset to the ex-factory state{(wait > TimeSpan.Zero ? $", takes up to {(int)wait.TotalSeconds} s" : "")}. The individual address and the application must be downloaded again (task all)";
         }, cancel);
         try { await p.Use((dom, _) => { if (Loading.All(dom).FirstOrDefault(d => d.IndividualAddress == device.Address) is { } d) Inside.NoteReset(d); return 0; }, CancellationToken.None); }
         // The session has ended in the meantime. The journal still has it.
-        catch (ScriptMistake e) { Console.Error.WriteLine($"{text}: it could not be noted in the project. {e.Message}"); }
+        catch (ScriptMistake e) { Console.Error.WriteLine($"{text}: the result could not be saved in the project. {e.Message}"); }
         return said;
     }
 
@@ -352,7 +352,7 @@ internal sealed partial class AgentTools
     /// Why it is not sure that the device of the project has answered. The user can look at a device before it is reset, and an
     /// agent cannot. So a number that is missing is a doubt here, for the mask is the same in many devices.
     /// </summary>
-    private static string? Doubt(DeviceIdentity wanted, DeviceIdentity found) => wanted.Differences(found) is { Count: > 0 } others ? $"It is another device than the one of the project: {string.Join("; ", others)}"
-        : wanted.Serial == null ? "The project does not have the serial number of the device, so it may be another one"
-        : found.Serial == null ? "The device does not tell its serial number, so it may be another one than that of the project" : null;
+    private static string? Doubt(DeviceIdentity wanted, DeviceIdentity found) => wanted.Differences(found) is { Count: > 0 } others ? $"The device does not match the project: {string.Join("; ", others)}"
+        : wanted.Serial == null ? "The serial number of the device is missing in the project, so it may be a different device"
+        : found.Serial == null ? "The device does not report its serial number, so it may be a different device" : null;
 }

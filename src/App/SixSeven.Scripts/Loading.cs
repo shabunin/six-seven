@@ -149,23 +149,23 @@ internal static class Loading
         var isSecure = Inside.IsSecure(d);
         var untried = job == null ? [] : UntriedLoading.Of(job, info.Way?.Kind).ToList();
         warnings.AddRange(untried);
-        if (isSecure && !Inside.HasCertificate(d)) warnings.Add("The project has no device certificate for it. If it was not secured by this project before, it cannot be loaded without the certificate.");
+        if (isSecure && !Inside.HasCertificate(d)) warnings.Add("The device certificate is missing in the project. It is required unless the device was already secured with this project.");
         string[] marks = ["ApplicationProgramLoaded", "ParametersLoaded", "CommunicationPartLoaded", "IndividualAddressLoaded"];
         string[] words = ["the program was not loaded yet", "the parameters are other ones than those loaded last", "the group addresses are other ones than those loaded last", "the address was not loaded yet"];
         List<string> changed = isUnload ? [] : [.. marks.Zip(words).Where(m => !Inside.Has(d, m.First)).Select(m => m.Second)];
-        if (isUnload) warnings.Add("It does nothing any more until it is loaded again.");
-        if (job?.HasNothingToDo == true) warnings.Add("Nothing has changed in the project since it was loaded last, so nothing is written. The task program loads all of it again.");
+        if (isUnload) warnings.Add("The device does not work until the next download.");
+        if (job?.HasNothingToDo == true) warnings.Add("Nothing has changed since the last download, so nothing will be written. The task program downloads everything again.");
         return new(d, address, NameOf(d), task, from)
         {
             IsCoupler = Inside.IsCoupler(d), Mask = plan?.Options.Mask, HasSerial = hasSerial, Changed = changed, Warnings = warnings, Untried = untried, Blockers = blockers,
             Content = job == null ? null : Content(job),
-            What = task switch { DeviceTask.Unload => "loses its program", DeviceTask.UnloadAll => "loses its program and its address", _ => job?.HasNothingToDo == true ? "nothing" : null } ?? (GivesAddress(task) ? "its address" + (plan == null ? "" : ", ") : "") + plan?.Kind switch
+            What = task switch { DeviceTask.Unload => "application will be unloaded", DeviceTask.UnloadAll => "application and individual address will be unloaded", _ => job?.HasNothingToDo == true ? "no changes" : null } ?? (GivesAddress(task) ? "individual address" + (plan == null ? "" : ", ") : "") + plan?.Kind switch
             {
                 null => "",
-                DownloadKind.Full => "the whole program with parameters and group addresses",
-                DownloadKind.Parameters => "the parameters",
-                DownloadKind.Groups => "the group addresses",
-                _ => "the parameters and the group addresses",
+                DownloadKind.Full => "application, parameters, group addresses",
+                DownloadKind.Parameters => "parameters",
+                DownloadKind.Groups => "group addresses",
+                _ => "parameters, group addresses",
             },
         };
     }
@@ -182,10 +182,10 @@ internal static class Loading
         {
             if (d.Task == DeviceTask.Overwrite) d.Blockers.Add($"No device answers at {who}, the address that it is said to have now.");
             else if (!GivesAddress(d.Task)) d.Blockers.Add($"{who} does not answer. Check the connection, or load its address first with the task address.");
-            else if (d.Task != DeviceTask.AddressBySerial && !d.HasSerial) d.Warnings.Add("Somebody has to press its programming button when it is its turn.");
+            else if (d.Task != DeviceTask.AddressBySerial && !d.HasSerial) d.Warnings.Add("The programming button must be pressed when the download of this device starts.");
         }
         else if (d.Mask is { } wanted && found.Mask is { } has && has != wanted) d.Blockers.Add($"{who} has the mask version {has:X4}, and its program in the project is for {wanted:X4}: it is another kind of device.");
-        else if (d.Task is DeviceTask.Address or DeviceTask.All && !Inside.Has(d.Dom, "IndividualAddressLoaded")) d.Warnings.Add($"A device answers at {who} already, though the project never loaded this address. It may be another one.");
+        else if (d.Task is DeviceTask.Address or DeviceTask.All && !Inside.Has(d.Dom, "IndividualAddressLoaded")) d.Warnings.Add($"A device already responds at {who}, although this address was never downloaded from the project. It may be a different device.");
     }
 
     /// <summary>What would be done with each device, and what there is to say about it. Those of which the same is said are told together.</summary>
@@ -242,7 +242,7 @@ internal static class Loading
     private static IEnumerable<BusPart> PartsOf(PlannedDevice d)
     {
         yield return new(d.Address, false, d.Name, d.What);
-        if (d.From is { } from) yield return new(from, false, d.Name, $"gets the address {d.Text}");
+        if (d.From is { } from) yield return new(from, false, d.Name, $"new individual address {d.Text}");
     }
 
     /// <summary>
@@ -289,17 +289,17 @@ internal static class Loading
             {
                 work = await project.Use((_, _) =>
                 {
-                    if (!Inside.IsThere(d.Dom) || d.Dom.IndividualAddress != d.Address) throw new BusException("It is not in the project any more, or has another address there now.");
+                    if (!Inside.IsThere(d.Dom) || d.Dom.IndividualAddress != d.Address) throw new BusException("The device is no longer in the project, or its individual address has changed.");
                     var made = Inside.Job(d.Dom, d.Task, d.From);
                     // Nobody has said yes to that.
-                    return !wasAsked || Content(made) == d.Content ? made : throw new BusException("The project was changed after the question, and other things would be loaded than those that were allowed. Try it again.");
+                    return !wasAsked || Content(made) == d.Content ? made : throw new BusException("The project was changed after the request. The permission does not cover the new data. Try again.");
                 }, job.Now);
-                if (station.Link != link) throw new BusException("The connection to the bus is another one now. Try it again.");
+                if (station.Link != link) throw new BusException("The bus connection has changed. Try again.");
                 work.WaitsForButton += isSo => job.WaitForButton(isSo ? d.Text : null);
                 text = await Task.Run(() => work.Run(link, new Telling<LoadProgress>(tell), job.Now), CancellationToken.None);
             }
             catch (OperationCanceledException) when (job.Now.IsCancellationRequested) { text = "Stopped"; throw; }
-            catch (Exception e) when (e is not OutOfMemoryException) { error = e is SilentException ? $"{e.Message.TrimEnd('.')}. Check the connection, or load its address first with the task address." : Jobs.IsExpected(e) || e is OperationCanceledException ? e.Message : Jobs.Unexpected(e); }
+            catch (Exception e) when (e is not OutOfMemoryException) { error = e is SilentException ? $"{e.Message.TrimEnd('.')}. Check the connection, or download the individual address first (task address)." : Jobs.IsExpected(e) || e is OperationCanceledException ? e.Message : Jobs.Unexpected(e); }
             finally
             {
                 // Also when it has stopped halfway: the device is not what it was. The session knows it before the turn is over.
@@ -336,7 +336,7 @@ internal static class Loading
             });
         }
         // The session has ended in the meantime. The journal still has it.
-        catch (ScriptMistake e) { Console.Error.WriteLine($"{d.Text}: it could not be noted in the project. {e.Message}"); }
+        catch (ScriptMistake e) { Console.Error.WriteLine($"{d.Text}: the result could not be saved in the project. {e.Message}"); }
     }
 }
 

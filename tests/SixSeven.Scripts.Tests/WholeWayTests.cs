@@ -63,9 +63,9 @@ public sealed class WholeWayTests : IDisposable
             return await what;
         }
         await Allowed(a.Do("connection", new { action = "connect", to = $"127.0.0.1:{way.Port}" }), "Connect: connect the session to the bus through 127.0.0.1");
-        Assert.Contains("1.1.2 Lamp – all: its address, the whole program with parameters and group addresses; does not answer", await a.Do("change_devices", new { devices = new[] { "1.1.2" }, @try = true }));
+        Assert.Contains("1.1.2 Lamp – all: individual address, application, parameters, group addresses; does not answer", await a.Do("change_devices", new { devices = new[] { "1.1.2" }, @try = true }));
         Assert.Empty(bus.Changes);
-        said = await Allowed(a.Do("change_devices", new { devices = new[] { "1.1.2" } }), "Load: Download all 1.1.2 Lamp [1.1.2 Lamp: its address, the whole program with parameters and group addresses]");
+        said = await Allowed(a.Do("change_devices", new { devices = new[] { "1.1.2" } }), "Load: Download all 1.1.2 Lamp [1.1.2 Lamp: individual address, application, parameters, group addresses]");
         Assert.Contains("SOMEBODY HAS TO PRESS A BUTTON: the programming button of the device that is to be 1.1.2, and of no other. Tell the user at once.", said);
         lamp.IsProgramming = true;
         var id = int.Parse(said.Split(',')[0]["Job ".Length..], System.Globalization.CultureInfo.InvariantCulture);
