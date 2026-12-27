@@ -343,8 +343,15 @@ public class FormsParts : Desk
             F.Help.ShowHelp(null, $"{file}::/first.htm");
             F.Help.ShowHelp(null, file, F.HelpNavigator.Index);
             Assert.Equal(["the file -", "the file page.htm", "the file other.htm", "the file /first.htm", "the file -"], asked);
+
+            var said = new List<string>();
+            Portable.Windows.HiddenHost.Answer = text => { said.Add(text); return null; };
+            Page(new F.Panel());
+            F.Help.ShowHelp(null, "missing.chm", "page.htm");
+            Assert.Equal(["The help file does not exist.\nmissing.chm"], said);
+            Assert.Equal(5, asked.Count);
         }
-        finally { Portable.HelpOfApps.Show = was; File.Delete(file); }
+        finally { Portable.HelpOfApps.Show = was; Portable.Windows.HiddenHost.Answer = null; File.Delete(file); }
     });
 
     [Fact]

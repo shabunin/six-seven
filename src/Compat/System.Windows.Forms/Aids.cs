@@ -36,10 +36,10 @@ namespace System.Windows.Forms
             CommonDialog.OnUi(() =>
             {
                 if (IO.File.Exists(file)) file = IO.Path.GetFullPath(file);
-                else if (!Uri.TryCreate(file, UriKind.Absolute, out var at) || at.IsFile) { MessageBox.Show(parent, $"There is no such file with help:\n{file}", "Help", MessageBoxButtons.OK, MessageBoxIcon.Information); return false; }
+                else if (!Uri.TryCreate(file, UriKind.Absolute, out var at) || at.IsFile) { MessageBox.Show(parent, $"The help file does not exist.\n{file}", "Help", MessageBoxButtons.OK, MessageBoxIcon.Information); return false; }
                 if (Portable.HelpOfApps.Show?.Invoke(file, page, CommonDialog.Front) == true) return true;
                 try { global::System.Diagnostics.Process.Start(new global::System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true })?.Dispose(); return true; }
-                catch (Win32Exception e) { MessageBox.Show(parent, $"The help is in\n{file}\n{e.Message}", "Help", MessageBoxButtons.OK, MessageBoxIcon.Information); return false; }
+                catch (Win32Exception e) { MessageBox.Show(parent, $"The help cannot be opened.\n{file}\n{e.Message}", "Help", MessageBoxButtons.OK, MessageBoxIcon.Information); return false; }
             });
         }
     }

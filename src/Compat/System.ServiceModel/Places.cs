@@ -213,7 +213,7 @@ namespace System.ServiceModel
                 if (asked.HttpMethod != "POST")
                 {
                     answer.ContentType = "text/plain; charset=utf-8";
-                    answer.Close(Encoding.UTF8.GetBytes($"This is the service {Operations.Name}. Programs talk to it with SOAP."), false);
+                    answer.Close(Encoding.UTF8.GetBytes($"SOAP service {Operations.Name}"), false);
                     return;
                 }
                 if (asked.ContentLength64 > Most || !Encoders.Encoder.IsContentTypeSupported(asked.ContentType ?? "")) { answer.StatusCode = asked.ContentLength64 > Most ? 413 : 415; answer.Close(); return; }
