@@ -36,6 +36,8 @@ An AI agent can load devices too, when [its level](sessions.md#what-an-agent-may
 | Errors | They were not found, or could not be read. A device that is on the bus and does not answer is told apart from one that is not there |
 | Success | They have what the project has |
 
+A device that was not compared because you have stopped it is in none of these.
+
 Under the list are the differences of the chosen device: the object or the parameter, the value in the project and the value in the device. The list can be printed.
 
 A device of System B also tells of each part whether it is loaded. A part that is not does not work, even if all of its memory is right: a download may have stopped just before its end. So that is a difference too, and the rest of this part is not compared then.

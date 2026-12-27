@@ -371,7 +371,8 @@ public sealed partial class ProjectView
         if (state == OnlineOperationState.Finished) { line.Percent = 100; o.Percent?.Invoke(100); }
         (line.WaitsForButton, line.IsSerialPossible) = (false, false);
         line.IsOver = true;
-        o.Compared?.End(o.Device!, text);
+        // One that was stopped has told nothing of the device.
+        if (line.IsCanceled) o.Compared?.Tell(o.Device!, text); else o.Compared?.End(o.Device!, text);
         o.Tell(state, error);
     }
 
