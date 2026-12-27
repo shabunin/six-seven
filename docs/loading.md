@@ -232,7 +232,7 @@ Learned from the images of ETS and the answers of devices:
 
 - If parameters lie on top of each other, the one with the higher reference number wins (`_R-12` is stronger than `_R-3`).
 - What happens to hidden parameters depends on the program: `DownloadInvisibleParameters` and `MinEtsVersion`. Either they get their usual values, or what the manufacturer put there stays.
-- A parameter without a `ParameterRef` is not written. What the manufacturer put there stays, or what the device has when the program tells nothing.
+- A parameter in the memory is only written when a `ParameterRef` refers to it, or when it has `LegacyPatchAlways`. Otherwise what the manufacturer put there stays, or what the device has when the program tells nothing. We write a parameter in a property also when nothing refers to it.
 - An object without a group address loses its communication flag.
 - In System 7, ETS does not touch the device's own address and all that lies after the last entry of the tables.
 - `TypeRawData` has its length before the data, 4 bytes. In a property it has none.
