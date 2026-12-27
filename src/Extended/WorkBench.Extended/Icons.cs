@@ -76,6 +76,14 @@ public static class Icons
     /// <param name="accent">What is drawn in the colour of the theme on top of it, if anything.</param>
     public static ImageSource Draw(string lines, string? accent = null) => Icon(lines, accent);
 
+    /// <summary>The same, with the letter that a terminal shows for it. Without one it is a dot there.</summary>
+    public static ImageSource Draw(string lines, string? accent, string letter)
+    {
+        var icon = Icon(lines, accent);
+        lock (Drawn) Cells[icon] = letter;
+        return icon;
+    }
+
     private static DrawingImage Icon(string lines, string? accent = null, Brush? ink = null, Brush? color = null)
     {
         var group = new DrawingGroup();
@@ -208,5 +216,5 @@ public static class Icons
     };
 
     /// <summary>The same as a letter, for a terminal.</summary>
-    internal static string Cell(ImageSource image) => Cells.TryGetValue(image, out var letter) ? letter : "•";
+    internal static string Cell(ImageSource image) { lock (Drawn) return Cells.TryGetValue(image, out var letter) ? letter : "•"; }
 }

@@ -60,7 +60,7 @@ Our panel for ETS is a whole example: [src/Apps/WorkBench](../src/Apps/WorkBench
 | `Flyout` | The ground of a small window that opens over the page, for a `Popup` |
 | `DialogWindow` | A window that asks something |
 | `Sheet` | The ground of a panel. In some themes panels are sheets with round corners |
-| `Glyph`, `Icons` | An icon in the colours of the theme, and our icons |
+| `Glyph`, `Icons` | An icon in the colours of the theme, and our icons. `Icons.Draw` makes one of your own from its lines, with the letter that a terminal shows for it |
 | `Relief` | The frame that all of these are drawn with: flat, round, raised or sunken. With `CutsCorners` what is in it ends at its round corners too |
 | `Stripes` | Slanted stripes of two colours, for a bar that shows that something goes on |
 | `NoticeBar` | Notices at the edge of a page. See [below](#notices) |
