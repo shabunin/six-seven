@@ -50,7 +50,7 @@ namespace Knx.Ets.Sdk.Usage
         /// <summary>Begins with the channels that the program has itself.</summary>
         public Usage Add(Device device)
         {
-            var program = device?.Program ?? throw new ArgumentException("The device has no program.", nameof(device));
+            var program = device?.Program ?? throw new ArgumentException("The device has no application program.", nameof(device));
             if (this.Of<Usage>().FirstOrDefault(u => u.ApplicationProgramId == program.Id) is { } known) return known;
             var e = new XElement("Usage", new XAttribute("ApplicationProgramId", program.Id), new XAttribute("Name", program.Name));
             static IEnumerable<string> Objects(IEnumerable<XElement> all) => all.Where(o => o.Name.LocalName == "ComObjectRefRef").Select(o => (string?)o.Attribute("RefId")).OfType<string>().Distinct();
@@ -93,7 +93,7 @@ namespace Knx.Ets.Sdk.Usage
                     Xml.Add(last);
                     Model.Renew();
                 }
-            return last == null ? throw new ArgumentException("There is no name.", nameof(names)) : Model.Wrap<UsageChannel>(last);
+            return last == null ? throw new ArgumentException("A name is required.", nameof(names)) : Model.Wrap<UsageChannel>(last);
         }
     }
 

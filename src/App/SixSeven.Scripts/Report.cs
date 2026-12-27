@@ -14,7 +14,8 @@ internal sealed record Report(int Most = 12_000, int MostChanges = 150, int Most
 {
     public static readonly Report Full = new(int.MaxValue, int.MaxValue, int.MaxValue);
 
-    public string Of(ScriptResult r, IEnumerable<string>? written = null, bool isWithLog = true)
+    /// <param name="isFile">Whether the project is a file that only this script works in. Nobody can undo a step there; a copy of the file is kept.</param>
+    public string Of(ScriptResult r, IEnumerable<string>? written = null, bool isWithLog = true, bool isFile = false)
     {
         var b = new StringBuilder();
         var time = r.Elapsed.TotalSeconds.ToString("0.00", CultureInfo.InvariantCulture);
@@ -22,16 +23,16 @@ internal sealed record Report(int Most = 12_000, int MostChanges = 150, int Most
         {
             b.AddLine($"FAILED after {time} s: {e}");
             if (e.Excerpt.Length > 0) b.AddLine(e.Excerpt);
-            b.AddLine(r.ChangeCount > 0 ? $"Its {Count(r.ChangeCount, "change")} {(r.ChangeCount == 1 ? "was" : "were")} taken back." : "Nothing was changed in the project.");
+            b.AddLine(r.ChangeCount > 0 ? $"{Count(r.ChangeCount, "change")} undone." : "The project was not changed.");
         }
-        else b.AddLine(r.Mode == ScriptMode.Trial ? $"Done in {time} s. This was only a try: nothing is changed."
-            : r.ChangeCount == 0 ? $"Done in {time} s. The project needed no changes." : $"Done in {time} s. {Count(r.ChangeCount, "change")} made, as one step that can be undone.");
-        if (r.SentCount > 0) b.AddLine(r.Mode == ScriptMode.Trial ? $"{Count(r.SentCount, "command")} would go to the bus." : $"{Count(r.SentCount, "command")} went to the bus. That cannot be taken back.");
+        else b.AddLine(r.Mode == ScriptMode.Trial ? $"Done in {time} s. Try only, no changes were applied."
+            : r.ChangeCount == 0 ? $"Done in {time} s. No changes." : $"Done in {time} s. {Count(r.ChangeCount, "change")} applied{(isFile ? "" : " as one undo step")}.");
+        if (r.SentCount > 0) b.AddLine(r.Mode == ScriptMode.Trial ? $"{Count(r.SentCount, "command")} for the bus, not sent." : $"{Count(r.SentCount, "command")} sent to the bus. This cannot be undone.");
         if (r.Value is { } value) b.AddLine($"\nResult: {Short(value)}");
         if (isWithLog && r.Lines.Count > 0) b.AddLine("\nLog:").AddLine(Short(string.Join('\n', r.Lines.Select(Line))));
         if (r.IsOk && r.Changes.Count > 0)
         {
-            b.AddLine($"\n{(r.Mode == ScriptMode.Trial ? "It would make these changes" : "Changes")}:");
+            b.AddLine($"\n{(r.Mode == ScriptMode.Trial ? "Planned changes" : "Changes")}:");
             var few = r.Changes.Take(r.Mode == ScriptMode.Trial ? MostChanges : MostMade).ToList();
             foreach (var c in few) b.AddLine($"  {c}");
             if (r.ChangeCount + r.SentCount - few.Count is > 0 and var rest) b.AddLine($"  … and {rest} more");

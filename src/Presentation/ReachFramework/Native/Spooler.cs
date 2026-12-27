@@ -112,12 +112,12 @@ internal static class User32
     {
         [COMPSTUISR.IDS_CPSUI_NO] = "No", [COMPSTUISR.IDS_CPSUI_YES] = "Yes", [COMPSTUISR.IDS_CPSUI_NONE] = "None",
         [COMPSTUISR.IDS_CPSUI_ORIENTATION] = "Orientation", [COMPSTUISR.IDS_CPSUI_SCALING] = "Scaling", [COMPSTUISR.IDS_CPSUI_NUM_OF_COPIES] = "Copies", [COMPSTUISR.IDS_CPSUI_SOURCE] = "Paper source",
-        [COMPSTUISR.IDS_CPSUI_PRINTQUALITY] = "Print quality", [COMPSTUISR.IDS_CPSUI_RESOLUTION] = "Resolution", [COMPSTUISR.IDS_CPSUI_COLOR_APPERANCE] = "Color", [COMPSTUISR.IDS_CPSUI_DUPLEX] = "Both sides",
+        [COMPSTUISR.IDS_CPSUI_PRINTQUALITY] = "Print quality", [COMPSTUISR.IDS_CPSUI_RESOLUTION] = "Resolution", [COMPSTUISR.IDS_CPSUI_COLOR_APPERANCE] = "Color", [COMPSTUISR.IDS_CPSUI_DUPLEX] = "Two-sided printing",
         [COMPSTUISR.IDS_CPSUI_TTOPTION] = "TrueType fonts", [COMPSTUISR.IDS_CPSUI_FORMNAME] = "Paper size", [COMPSTUISR.IDS_CPSUI_ICMMETHOD] = "Color management", [COMPSTUISR.IDS_CPSUI_ICMINTENT] = "Color intent",
-        [COMPSTUISR.IDS_CPSUI_MEDIA] = "Paper", [COMPSTUISR.IDS_CPSUI_PORTRAIT] = "Portrait", [COMPSTUISR.IDS_CPSUI_LANDSCAPE] = "Landscape", [COMPSTUISR.IDS_CPSUI_ROT_LAND] = "Landscape, turned",
+        [COMPSTUISR.IDS_CPSUI_MEDIA] = "Paper", [COMPSTUISR.IDS_CPSUI_PORTRAIT] = "Portrait", [COMPSTUISR.IDS_CPSUI_LANDSCAPE] = "Landscape", [COMPSTUISR.IDS_CPSUI_ROT_LAND] = "Landscape, rotated",
         [COMPSTUISR.IDS_CPSUI_COLLATE] = "Collate", [COMPSTUISR.IDS_CPSUI_COLLATED] = "Collated", [COMPSTUISR.IDS_CPSUI_COLOR] = "Color", [COMPSTUISR.IDS_CPSUI_MONOCHROME] = "Black and white",
-        [COMPSTUISR.IDS_CPSUI_SIMPLEX] = "One side", [COMPSTUISR.IDS_CPSUI_HORIZONTAL] = "Both sides, turned over the short edge", [COMPSTUISR.IDS_CPSUI_VERTICAL] = "Both sides, turned over the long edge",
-        [COMPSTUISR.IDS_CPSUI_DEFAULT_TRAY] = "Automatic", [COMPSTUISR.IDS_CPSUI_MANUALFEED] = "Manual feed", [COMPSTUISR.IDS_CPSUI_NUP] = "Pages on one side",
+        [COMPSTUISR.IDS_CPSUI_SIMPLEX] = "One-sided", [COMPSTUISR.IDS_CPSUI_HORIZONTAL] = "Two-sided, short edge", [COMPSTUISR.IDS_CPSUI_VERTICAL] = "Two-sided, long edge",
+        [COMPSTUISR.IDS_CPSUI_DEFAULT_TRAY] = "Automatic", [COMPSTUISR.IDS_CPSUI_MANUALFEED] = "Manual feed", [COMPSTUISR.IDS_CPSUI_NUP] = "Pages per sheet",
     };
 
     public static int LoadStringW(SafeModuleHandle hInstance, uint uID, StringBuilder lpBuffer, int nBufferMax)

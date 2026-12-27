@@ -163,7 +163,7 @@ public sealed class ConnectionTests : IDisposable
             await Call("run_script", ("code", "JSON.stringify(project)"));
         }
         Assert.Contains(said, s => s.StartsWith("describe_project: ", StringComparison.Ordinal) && s.Contains("Your level is “Full”"));
-        Assert.Contains(errors, e => e.Contains("--bus and --interface mean nothing for mcp any more.", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Contains("--bus and --interface are ignored by mcp.", StringComparison.Ordinal));
         var all = string.Join('\n', said.Concat(errors)) + house.Shop.Journal;
         Assert.All(new[] { password, code, project }, secret => Assert.DoesNotContain(secret, all, StringComparison.OrdinalIgnoreCase));
     }

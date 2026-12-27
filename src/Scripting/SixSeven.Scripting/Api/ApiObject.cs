@@ -45,7 +45,7 @@ internal abstract class ApiObject<T>(Scope scope, T dom) : ApiObject(scope) wher
 
     internal T Dom => _gone == null ? dom : throw new ScriptMistake($"{_gone} has been removed.");
 
-    [Doc("Its identifier in the project. It stays the same for as long as it is there.")]
+    [Doc("Identifier in the project. It does not change as long as the object exists.")]
     public string Id => Dom.Id;
 
     /// <summary>Takes it out of the project, and out of use.</summary>

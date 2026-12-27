@@ -41,7 +41,7 @@ namespace Knx.Ets.Sdk.Project
         {
             const string Digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
             var letters = code.Where(c => !char.IsWhiteSpace(c) && c is not '-').Select(char.ToUpperInvariant).ToList();
-            if (letters.Count != 36 || letters.Exists(c => !Digits.Contains(c))) throw new FormatException("This is no certificate of a KNX device: it has 36 letters and digits from 2 to 7.");
+            if (letters.Count != 36 || letters.Exists(c => !Digits.Contains(c))) throw new FormatException("The code is not a valid device certificate (36 characters, A to Z and 2 to 7).");
             var bytes = new byte[22];
             for (var bit = 0; bit < bytes.Length * 8; bit++)
                 if ((Digits.IndexOf(letters[bit / 5]) >> 4 - bit % 5 & 1) != 0) bytes[bit / 8] |= (byte)(0x80 >> bit % 8);

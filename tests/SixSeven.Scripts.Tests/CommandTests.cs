@@ -20,7 +20,7 @@ public sealed class CommandTests : IDisposable
         var before = File.ReadAllBytes(_shop.Project);
         var r = _shop.Run(_shop.Script("rename.js", Rename), _shop.Project);
         Assert.Equal(0, r.Code);
-        Assert.Contains("This was only a try", r.Out);
+        Assert.Contains("Try only, no changes were applied.", r.Out);
         Assert.Contains("change GroupAddress 0/0/1", r.Out);
         Assert.Equal(before, File.ReadAllBytes(_shop.Project));
     }
@@ -36,10 +36,12 @@ public sealed class CommandTests : IDisposable
         var kept = Assert.Single(Directory.GetFiles(_shop.Folder, "house.before-*.knxproj"));
         Assert.Contains(kept, r.Out);
         Assert.Equal(before, File.ReadAllBytes(kept));
+        // The copy is all that there is to go back to. An undo step needs a session.
+        Assert.Contains("1 change applied.\n", r.Out);
 
         // Once more there is nothing to do, and so nothing is written.
         var written = File.GetLastWriteTimeUtc(_shop.Project);
-        Assert.Contains("needed no changes", _shop.Run(script, _shop.Project, "--apply", "--param", "name=A = B").Out);
+        Assert.Contains("No changes.", _shop.Run(script, _shop.Project, "--apply", "--param", "name=A = B").Out);
         Assert.Equal(written, File.GetLastWriteTimeUtc(_shop.Project));
         Assert.Single(Directory.GetFiles(_shop.Folder, "house.before-*.knxproj"));
     }
@@ -71,7 +73,7 @@ public sealed class CommandTests : IDisposable
         Assert.Equal(1, r.Code);
         Assert.Contains("Device 7.7.7 and line 7.7 do not exist.", r.Errors);
         Assert.Contains("(line 3)", r.Errors);
-        Assert.Contains("Its 1 change was taken back.", r.Errors);
+        Assert.Contains("1 change undone.", r.Errors);
         Assert.Equal(before, File.ReadAllBytes(_shop.Project));
         Assert.False(Directory.Exists(_shop.PathOf("out")));
     }
@@ -107,18 +109,19 @@ public sealed class CommandTests : IDisposable
     }
 
     [Theory]
-    [InlineData("needs a script and a project", "a.js")]
-    [InlineData("There is no option --aply", "a.js", "b.knxproj", "--aply")]
-    [InlineData("--param needs a name and a value", "a.js", "b.knxproj", "--param", "x")]
-    [InlineData("--time needs a value", "a.js", "b.knxproj", "--time")]
-    [InlineData("--bus needs --interface", "a.js", "b.knxproj", "--bus", "read")]
-    [InlineData("--bus is read or write, and not full", "a.js", "b.knxproj", "--bus", "full", "--interface", "usb")]
-    [InlineData("--bus and --interface are for a project from a file", "a.js", "--session", "x", "--bus", "read")]
-    [InlineData("--bus and --interface are for a project from a file", "a.js", "--session", "x", "--interface", "usb")]
-    [InlineData("--invitation needs --session", "a.js", "b.knxproj", "--invitation", "x")]
-    [InlineData("is not the address of an interface", "a.js", "b.knxproj", "--interface", "1.2.3.4:x")]
-    [InlineData("does not go together", "a.js", "b.knxproj", "--check", "--apply")]
-    [InlineData("nothing else beside --session", "a.js", "b.knxproj", "--session", "x")]
+    [InlineData("requires a script and a project file", "a.js")]
+    [InlineData("Unknown option --aply", "a.js", "b.knxproj", "--aply")]
+    [InlineData("--param requires a name and a value", "a.js", "b.knxproj", "--param", "x")]
+    [InlineData("--time requires a value", "a.js", "b.knxproj", "--time")]
+    [InlineData("--time must be a number of seconds greater than 0", "a.js", "b.knxproj", "--time", "0")]
+    [InlineData("--bus requires --interface", "a.js", "b.knxproj", "--bus", "read")]
+    [InlineData("--bus must be read or write, not full", "a.js", "b.knxproj", "--bus", "full", "--interface", "usb")]
+    [InlineData("--bus and --interface require a project file", "a.js", "--session", "x", "--bus", "read")]
+    [InlineData("--bus and --interface require a project file", "a.js", "--session", "x", "--interface", "usb")]
+    [InlineData("--invitation requires --session", "a.js", "b.knxproj", "--invitation", "x")]
+    [InlineData("is not a valid interface address", "a.js", "b.knxproj", "--interface", "1.2.3.4:x")]
+    [InlineData("--check cannot be combined", "a.js", "b.knxproj", "--check", "--apply")]
+    [InlineData("requires a script and no project file", "a.js", "b.knxproj", "--session", "x")]
     public void A_wrong_command_line_is_explained(string says, params string[] args)
     {
         try { _ = Settings.Read(["run", .. args]); }
@@ -157,8 +160,8 @@ public sealed class CommandTests : IDisposable
         Assert.StartsWith("project:lamps – All lamps\nproject:use\n", Say("list", _shop.Project));
         Assert.DoesNotContain("project:", Say("list"));
         Assert.EndsWith("log('In the project');\n", Say("show", "lamps", _shop.Project));
-        Assert.Contains("There is no script lamps", Assert.Throws<Scripting.Binding.ScriptMistake>(() => Say("show", "lamps")).Message);
-        Assert.Contains("There is no script halls, neither a saved one nor a file.", Assert.Throws<Scripting.Binding.ScriptMistake>(() => _shop.Run("halls", _shop.Project)).Message);
+        Assert.Contains("Script lamps does not exist.", Assert.Throws<Scripting.Binding.ScriptMistake>(() => Say("show", "lamps")).Message);
+        Assert.Contains("Script halls does not exist, neither as a saved script nor as a file.", Assert.Throws<Scripting.Binding.ScriptMistake>(() => _shop.Run("halls", _shop.Project)).Message);
 
         // The user has one too. Those of the project still get their own.
         Directory.CreateDirectory(_shop.PathOf("scripts"));
@@ -194,9 +197,11 @@ public sealed class CommandTests : IDisposable
         Assert.Contains("bus", _shop.Run([read, _shop.Project, .. connected]).Errors);
         Assert.Contains("Result: true", _shop.Run([read, _shop.Project, "--bus", "read", .. connected]).Out);
         Assert.Contains("has read-only access to the bus", _shop.Run([write, _shop.Project, "--apply", "--bus", "read", .. connected]).Errors);
-        Assert.Contains("1 command would go to the bus.", _shop.Run([write, _shop.Project, "--bus", "write", .. connected]).Out);
+        Assert.Contains("1 command for the bus, not sent.", _shop.Run([write, _shop.Project, "--bus", "write", .. connected]).Out);
+        // It changes nothing in the project, and that is what --check looks for.
+        Assert.Equal(0, _shop.Run([write, _shop.Project, "--check", "--bus", "write", .. connected]).Code);
         Assert.Empty(bus.Changes);
-        Assert.Contains("1 command went to the bus.", _shop.Run([write, _shop.Project, "--apply", "--bus", "write", .. connected]).Out);
+        Assert.Contains("1 command sent to the bus.", _shop.Run([write, _shop.Project, "--apply", "--bus", "write", .. connected]).Out);
         Assert.Contains(bus.Said, t => t.Service == Service.GroupValueWrite);
         // The connection is over with the script.
         Assert.True(way.IsClosed);
@@ -250,7 +255,7 @@ public sealed class CommandTests : IDisposable
         try
         {
             Environment.SetEnvironmentVariable("KNX_PROJECT_PASSWORD", "wrong");
-            Assert.Contains("is not that of house.knxproj", Assert.Throws<Scripting.Binding.ScriptMistake>(() => shop.Run(script, shop.Project)).Message);
+            Assert.Contains("is not valid for house.knxproj", Assert.Throws<Scripting.Binding.ScriptMistake>(() => shop.Run(script, shop.Project)).Message);
             Environment.SetEnvironmentVariable("KNX_PROJECT_PASSWORD", "secret");
             Assert.Equal(0, shop.Run(script, shop.Project, "--apply").Code);
         }

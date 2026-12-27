@@ -64,7 +64,7 @@ public abstract class Printer(string name)
     /// <summary>The number that the system has given it, or 0. Null when the user has changed their mind.</summary>
     public abstract int? Print(PrintWork work);
     /// <summary>Gives it a document that is made already.</summary>
-    public virtual int PrintFile(string path, string name) => throw new PrinterException($"{Name} takes no documents of others.");
+    public virtual int PrintFile(string path, string name) => throw new PrinterException($"{Name} does not support this file type.");
 }
 
 /// <summary>All that prints here. There is always one at least: a file.</summary>
@@ -112,13 +112,13 @@ public static class Printers
 public sealed class PdfPrinter() : Printer("PDF file")
 {
     public override string Port => "FILE:";
-    public override string Comment => "Writes a file instead of printing";
+    public override string Comment => "Saves the document as a PDF file";
 
     public override bool Prepare(PrintWork work)
     {
         if (work.File != null) return true;
         var name = string.Join('_', work.Name.Split([.. "\\/:*?\"<>|", .. Enumerable.Range(0, 32).Select(i => (char)i)])).Trim();
-        work.File = Ask(new("Print to a file", Save: true, Name: name.Length == 0 ? "print" : name[..Math.Min(name.Length, 100)], Extension: "pdf", Filters: [("PDF", ["*.pdf"])], Filter: 1));
+        work.File = Ask(new("Print to file", Save: true, Name: name.Length == 0 ? "print" : name[..Math.Min(name.Length, 100)], Extension: "pdf", Filters: [("PDF", ["*.pdf"])], Filter: 1));
         return work.File != null;
     }
 
@@ -142,7 +142,7 @@ public sealed class PdfPrinter() : Printer("PDF file")
 
     public override int PrintFile(string path, string name)
     {
-        if (Ask(new("Print to a file", Save: true, Name: name, Extension: "pdf", Filters: [("PDF", ["*.pdf"])], Filter: 1)) is { } to) File.Copy(path, to, true);
+        if (Ask(new("Print to file", Save: true, Name: name, Extension: "pdf", Filters: [("PDF", ["*.pdf"])], Filter: 1)) is { } to) File.Copy(path, to, true);
         return 0;
     }
 }

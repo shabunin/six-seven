@@ -180,7 +180,7 @@ public abstract partial class DomCollectionBase
 
     internal IEnumerator<T> Each<T>() => List.Cast<T>().GetEnumerator();
     internal T At<T>(int index) => List is var list && index >= 0 && index < list.Count ? (T)(object)list[index]
-        : throw new ArgumentOutOfRangeException(nameof(index), index, $"There are {list.Count} {typeof(T).Name}, counted from 0.");
+        : throw new ArgumentOutOfRangeException(nameof(index), index, $"Index out of range. Number of {typeof(T).Name} objects: {list.Count}.");
     internal IEnumerable<T> Of<T>() => List.OfType<T>();
 
     /// <summary>What an indexer finds by a name or a number: the first that has it.</summary>
@@ -189,7 +189,7 @@ public abstract partial class DomCollectionBase
         ArgumentNullException.ThrowIfNull(value);
         var text = XmlValue.Format(value);
         return List.Find(d => d.Key(key) == text) as T
-            ?? (IsLenient ? null! : throw new ArgumentOutOfRangeException(key, value, $"There is no {typeof(T).Name} with this {key}."));
+            ?? (IsLenient ? null! : throw new ArgumentOutOfRangeException(key, value, $"{typeof(T).Name} with this {key} is not in the collection."));
     }
 
     /// <summary>The few collections that answer with nothing instead of an error.</summary>

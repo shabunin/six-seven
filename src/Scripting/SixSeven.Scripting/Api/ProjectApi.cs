@@ -9,43 +9,43 @@ using SixSeven.Scripting.Binding;
 
 namespace SixSeven.Scripting.Api;
 
-[Doc("The project that is open. A function named after a thing gives that thing or stops the script with a helpful message; find… gives null instead; ensure… makes it when it is not there.")]
+[Doc("Current project. device(), address() and similar functions stop the script with an error message if the object does not exist; find… returns the first match or null instead, ensure… creates it.")]
 internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(scope, dom)
 {
     private Installation Here => Scope.Installation;
     public override string ToString() => Dom.Name;
 
-    [Doc("The name.")]
+    [Doc("Name.")]
     public string Name { get => Dom.Name; set => Change("name", Dom.Name, Named(value), () => Dom.Name = value); }
-    [Doc("The comment.")]
+    [Doc("Comment.")]
     public string Comment { get => Dom.Comment; set => Change("comment", Dom.Comment, value ?? "", () => Dom.Comment = value ?? ""); }
-    [Doc("The project number.")]
+    [Doc("Project number.")]
     public string Number { get => Dom.ProjectNumber; set => Change("number", Dom.ProjectNumber, value ?? "", () => Dom.ProjectNumber = value ?? ""); }
-    [Doc("The contract number.")]
+    [Doc("Contract number.")]
     public string Contract { get => Dom.ContractNumber; set => Change("contract", Dom.ContractNumber, value ?? "", () => Dom.ContractNumber = value ?? ""); }
-    [Doc("How far the work on it is.")]
+    [Doc("Completion status.")]
     public CompletionStatus Status { get => Dom.CompletionStatus; set => Change("status", Dom.CompletionStatus, value, () => Dom.CompletionStatus = value); }
-    [Doc("What kind of building it is for.")]
+    [Doc("Building type.")]
     public ProjectType Type { get => Dom.ProjectType; set => Change("type", Dom.ProjectType, value, () => Dom.ProjectType = value); }
-    [Doc("When the work on it began, or null.")]
+    [Doc("Start date of the project, or null.")]
     public DateTime StartDate { get => Dom.ProjectStart; set => Change("start date", Dom.ProjectStart, value, () => Dom.ProjectStart = value); }
-    [Doc("When the work on it ends, or null.")]
+    [Doc("End date of the project, or null.")]
     public DateTime EndDate { get => Dom.ProjectEnd; set => Change("end date", Dom.ProjectEnd, value, () => Dom.ProjectEnd = value); }
-    [Doc("How group addresses are written: 2/515, 2/2/3 or 4611.")]
+    [Doc("Group address style: 2/515 (two levels), 2/2/3 (three levels) or 4611 (free).")]
     public GroupAddressStyle GroupAddressStyle => Dom.GroupAddressStyle;
-    [Doc("When it was changed last.")]
+    [Doc("Time of the last change.")]
     public DateTime LastModified => Dom.LastModified;
 
-    [Doc("The names of its installations. Most projects have only one.")]
+    [Doc("Names of the installations. Most projects have only one.")]
     public string[] Installations => [.. Dom.Installations.Of<Installation>().Select(i => i.ToString()!)];
-    [Doc("The installation that everything here is about. Set it to the name of another one.")]
+    [Doc("Name of the current installation, to which all functions apply. Set another name to switch.")]
     public string Installation
     {
         get => Here.ToString()!;
         set => Scope.Installation = Dom.Installations.Of<Installation>().FirstOrDefault(i => i.ToString() == value) ?? throw new ScriptMistake($"Installation \"{value}\" does not exist. Available: {Near.Some(Installations)}.");
     }
 
-    [Doc("The multicast address of its IP backbone: \"224.0.23.12\".")]
+    [Doc("Multicast address of the IP backbone, for example \"224.0.23.12\".")]
     public string MulticastAddress
     {
         get => Here.RoutingMulticastAddress.ToString();
@@ -56,24 +56,24 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
 
     [Doc("All areas.")]
     public AreaApi[] Areas => Scope.All<AreaApi>(Here.Areas);
-    [Doc("All lines of all areas.")]
+    [Doc("All lines.")]
     public LineApi[] Lines => Scope.All<LineApi>(Here.Areas.Of<Area>().SelectMany(a => a.Lines.Of<Line>()));
-    [Doc("All devices, also those without a line.")]
+    [Doc("All devices, including those without a line.")]
     public DeviceApi[] Devices => Scope.All<DeviceApi>(Here.AllDevices);
-    [Doc("The devices that are in no line.")]
+    [Doc("Devices without a line.")]
     public DeviceApi[] UnassignedDevices => Scope.All<DeviceApi>(Here.UnassignedDevices);
-    [Doc("The products that devices can be added of.")]
+    [Doc("Products in the project, from which devices can be added.")]
     public ProductApi[] Products => Scope.All<ProductApi>(Scope.ProductsOf(Dom).Union(Scope.Brought));
 
-    [Doc("An area by its number or name.")]
+    [Doc("Area with this number or name.")]
     public AreaApi Area([Accepts("string | number")] string address) => FindArea(address) ?? throw new ScriptMistake($"Area \"{address}\" does not exist. Available: {Near.Some(Areas.Select(a => a.ToString()))}.");
-    [Doc("The same, but null when there is none.")]
+    [Doc("Area with this number or name, or null if it does not exist.")]
     public AreaApi? FindArea([Accepts("string | number")] string address) => Areas.FirstOrDefault(a => a.Address == address) ?? Areas.FirstOrDefault(a => a.Name.Length > 0 && a.Name.Equals(address, StringComparison.OrdinalIgnoreCase));
-    [Doc("A line by its address \"1.1\" or its name.")]
+    [Doc("Line with this address, for example \"1.1\", or with this name.")]
     public LineApi Line(string address) => FindLine(address) ?? throw new ScriptMistake($"Line \"{address}\" does not exist. Available: {Near.Some(Lines.Select(l => l.ToString()), 12)}.");
-    [Doc("The same, but null when there is none.")]
+    [Doc("Line with this address or name, or null if it does not exist.")]
     public LineApi? FindLine(string address) => Lines.FirstOrDefault(l => l.Address == address) ?? Lines.FirstOrDefault(l => l.Name.Length > 0 && l.Name.Equals(address, StringComparison.OrdinalIgnoreCase));
-    [Doc("A device by its address \"1.1.5\", or by its name when only one has it.")]
+    [Doc("Device with this address, for example \"1.1.5\", or with this name if it is unique.")]
     public DeviceApi Device(string address)
     {
         if (Scope.Devices.TryGetValue(address, out var d)) return Scope.Of<DeviceApi>(d);
@@ -81,10 +81,10 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
             throw new ScriptMistake(FindLine($"{a}.{l}") is { } line ? $"Device {address} does not exist. Devices on line {line}: {Near.Some(line.Devices.Select(o => o.ToString()), 12)}." : $"Device {address} and line {a}.{l} do not exist.");
         return Scope.Only([.. Devices.Where(o => o.Name.Equals(address, StringComparison.OrdinalIgnoreCase) || o.Id == address)], "device", address, () => Devices.Select(o => o.Name));
     }
-    [Doc("The same, but null when there is none.")]
+    [Doc("Device with this address, or the first one with this name; null if there is none.")]
     public DeviceApi? FindDevice(string address) => Scope.Devices.TryGetValue(address, out var d) ? Scope.Of<DeviceApi>(d) : Devices.FirstOrDefault(o => address.Length > 0 && (o.Name.Equals(address, StringComparison.OrdinalIgnoreCase) || o.Id == address));
 
-    [Doc("Adds an area. null takes the first free number.")]
+    [Doc("Adds an area. With null, the first free number is used.")]
     public AreaApi AddArea(int? number, string name)
     {
         Named(name);
@@ -95,7 +95,7 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
         Scope.Note(ChangeKind.Add, api.Label);
         return api;
     }
-    [Doc("The line with this address. It is made, with its area, when it is not there.")]
+    [Doc("Line with this address. The line and its area are created if they do not exist.")]
     public LineApi EnsureLine(string address, string name = "", string? medium = null)
     {
         if (Lines.FirstOrDefault(l => l.Address == address) is { } known) return known;
@@ -109,7 +109,7 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
         return parts.All(p => int.TryParse(p, NumberStyles.None, CultureInfo.InvariantCulture, out _)) ? [.. parts.Select(p => int.Parse(p, CultureInfo.InvariantCulture))] : [];
     }
 
-    [Doc("A product by its order number or its name in the catalog.")]
+    [Doc("Product of the project with this order number or catalog name.")]
     public ProductApi Product(string name) => Products.Where(p => p.OrderNumber == name || p.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || p.Id == name).ToArray() switch
     {
         [var one] => one,
@@ -117,7 +117,7 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
         [var first, ..] all when all.All(p => p.OrderNumber == first.OrderNumber) => all.OrderByDescending(p => p.ProgramVersion, StringComparer.Ordinal).First(),
         var all => Scope.Only(all, "product", name, () => Products.SelectMany(p => new[] { p.Name, p.OrderNumber }), " Only products of the project are searched. Use addProduct() to add one from the catalog."),
     };
-    [Doc("Brings a product from the catalog of the program into the project, by its order number or its id there. Nothing happens when the project has it already.")]
+    [Doc("Adds a product from the catalog to the project, by order number or catalog ID. Nothing is changed if the project already contains it.")]
     public ProductApi AddProduct(string name)
     {
         name = name.Trim();
@@ -142,20 +142,20 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
 
     // ------------------------------------------------------------ group addresses
 
-    [Doc("The main groups.")]
+    [Doc("Main groups.")]
     public GroupApi[] Groups => Scope.All<GroupApi>(Here.GroupRanges);
     [Doc("All main and middle groups.")]
     public GroupApi[] AllGroups => Scope.All<GroupApi>(Here.AllGroupRanges);
     [Doc("All group addresses.")]
     public GroupAddressApi[] Addresses => Scope.All<GroupAddressApi>(Here.AllGroupAddresses);
 
-    [Doc("A group by its address \"2\" or \"2/1\", or by its path \"Light/Switching\".")]
+    [Doc("Group with this address, for example \"2\" or \"2/1\", or with this path, for example \"Light/Switching\".")]
     public GroupApi Group(string address) => FindGroup(address) ?? throw new ScriptMistake($"Group \"{address}\" does not exist.{Near.Suggest(address, AllGroups.SelectMany(g => new[] { g.Path, g.Name }))} Available: {Near.Some(Groups.Select(g => g.ToString()), 12)}.");
-    [Doc("The same, but null when there is none.")]
+    [Doc("Group with this address or path, or null if it does not exist.")]
     public GroupApi? FindGroup(string address) => AllGroups.FirstOrDefault(g => g.Address == address) ?? AllGroups.FirstOrDefault(g => g.Path.Equals(address, StringComparison.OrdinalIgnoreCase)) ?? AllGroups.FirstOrDefault(g => g.Id == address);
-    [Doc("Adds a main group. null takes the first free number.")]
+    [Doc("Adds a main group. With null, the first free number is used.")]
     public GroupApi AddGroup(int? number, string name) => GroupApi.Make(Scope, Here.GroupRanges, null, number, name);
-    [Doc("The group with this address, \"2\" or \"2/1\". It is made, with its main group, when it is not there. One that is there keeps its name.")]
+    [Doc("Group with this address, \"2\" or \"2/1\". The group and its main group are created if they do not exist. An existing group keeps its name.")]
     public GroupApi EnsureGroup(string address, string name = "")
     {
         if (AllGroups.FirstOrDefault(g => g.Address == address) is { } known) return known;
@@ -176,17 +176,17 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
         _ => AllGroups.Where(g => g.Start <= address && g.End >= address).OrderBy(g => g.End - g.Start).FirstOrDefault() ?? throw new ScriptMistake($"No group contains the address {address}."),
     };
 
-    [Doc("A group address: \"2/1/5\", or its name when only one has it.")]
+    [Doc("Group address with this address, for example \"2/1/5\", or with this name if it is unique.")]
     public GroupAddressApi Address(string address)
     {
         if (Scope.AddressOf(address) is { } n)
             return Scope.Addresses.TryGetValue(n, out var g) ? Scope.Of<GroupAddressApi>(g) : throw new ScriptMistake($"Group address {address} does not exist. Use project.ensureAddress(\"{address}\", name, dpt) to create it.");
         return Scope.Only([.. Addresses.Where(g => g.Name.Equals(address, StringComparison.OrdinalIgnoreCase) || g.Id == address)], "group address", address, () => Addresses.Select(g => g.Name));
     }
-    [Doc("The same, but null when there is none.")]
+    [Doc("Group address with this address, or the first one with this name; null if there is none.")]
     public GroupAddressApi? FindAddress(string address) => Scope.AddressOf(address) is { } n ? Scope.Addresses.TryGetValue(n, out var g) ? Scope.Of<GroupAddressApi>(g) : null
         : Addresses.FirstOrDefault(o => address.Length > 0 && (o.Name.Equals(address, StringComparison.OrdinalIgnoreCase) || o.Id == address));
-    [Doc("Adds a group address, with its groups when they are not there. It stops the script when the address exists.")]
+    [Doc("Adds a group address. Its groups are created if they do not exist. Stops the script if the address already exists.")]
     public GroupAddressApi AddAddress(string address, string name, string? dpt = null)
     {
         var n = Scope.AddressOf(address) ?? throw new ScriptMistake($"\"{address}\" is not a valid group address.");
@@ -194,33 +194,33 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
         var group = GroupFor(n);
         return group.Add(Dom.GroupAddressStyle == GroupAddressStyle.Free ? n : n - group.Start / 256 * 256, name, dpt);
     }
-    [Doc("The group address, made with this name and type when it is not there. One that is there stays as it is.")]
+    [Doc("Group address. It is created with this name and datapoint type if it does not exist. An existing address is not changed.")]
     public GroupAddressApi EnsureAddress(string address, string name = "", string? dpt = null) => FindAddress(Scope.AddressOf(address) is { } ? address : throw new ScriptMistake($"\"{address}\" is not a valid group address.")) ?? AddAddress(address, name, dpt);
 
-    [Doc("All datapoint types, or those with this text in the number, the name or the description.")]
+    [Doc("All datapoint types, or those with this text in the number, name or description.")]
     public DatapointTypeApi[] DatapointTypes(string? text = null) => [.. Scope.All<DatapointTypeApi>(Scope.Master.DatapointTypes.Of<Knx.Ets.Sdk.MasterData.DatapointType>().SelectMany(t => t.DatapointSubtypes.Of<DomObject>().Prepend(t)))
         .Where(t => text == null || new[] { t.Dpt, t.Name, t.Text }.Any(s => s.Contains(text, StringComparison.OrdinalIgnoreCase)))];
 
     // ------------------------------------------------------------ buildings and trades
 
-    [Doc("The types that functions of rooms can have, as \"switchable light\". There are none in projects from ETS 4 and the first ETS 5.")]
+    [Doc("Types of room functions, for example \"switchable light\". Empty in projects of ETS 4 and early versions of ETS 5.")]
     public string[] FunctionTypes => [.. Scope.Master.AllFunctionTypes.Of<Knx.Ets.Sdk.MasterData.FunctionType>().Select(t => t.Text).Distinct()];
 
-    [Doc("The buildings, or what else is at the top.")]
+    [Doc("Spaces at the top level, usually buildings.")]
     public SpaceApi[] Spaces => Scope.All<SpaceApi>(Here.Buildings);
     [Doc("All spaces: buildings, floors, rooms, cabinets.")]
     public SpaceApi[] AllSpaces => [.. Spaces.SelectMany(s => s.AllSpaces.Prepend(s))];
-    [Doc("The trades at the top.")]
+    [Doc("Trades at the top level.")]
     public TradeApi[] Trades => Scope.All<TradeApi>(Here.Trades);
 
-    [Doc("A space by its path \"House/Ground floor/Kitchen\", or by its name when only one has it.")]
+    [Doc("Space with this path, for example \"House/Ground floor/Kitchen\", or with this name if it is unique.")]
     public SpaceApi Space(string path) => BySpacePath(path) ?? Scope.Only([.. AllSpaces.Where(s => s.Name.Equals(path, StringComparison.OrdinalIgnoreCase) || s.Id == path)], "space", path, () => AllSpaces.Select(s => s.Name));
-    [Doc("The same, but null when there is none.")]
+    [Doc("Space with this path, or the first one with this name; null if there is none.")]
     public SpaceApi? FindSpace(string path) => BySpacePath(path) ?? AllSpaces.FirstOrDefault(s => s.Name.Equals(path, StringComparison.OrdinalIgnoreCase) || s.Id == path);
     private SpaceApi? BySpacePath(string path) => AllSpaces.FirstOrDefault(s => s.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
-    [Doc("Adds a space at the top.")]
+    [Doc("Adds a space at the top level.")]
     public SpaceApi AddSpace(SpaceType type, string name) => SpaceApi.Make(Scope, Here.Buildings, type, name);
-    [Doc("The space with this path. What is missing is made: a building at the top, floors in buildings, and the last one of the given type, or a room.")]
+    [Doc("Space with this path. Missing spaces are created: a building at the top level, floors below it, and the last one with the given type (default: room).")]
     public SpaceApi EnsureSpace(string path, SpaceType? type = null)
     {
         SpaceApi? at = null;
@@ -235,27 +235,27 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
         return at!;
     }
     private IEnumerable<TradeApi> AllTrades(TradeApi[] from) => from.SelectMany(t => AllTrades(t.Trades).Prepend(t));
-    [Doc("A trade by its path or name.")]
+    [Doc("Trade with this path or name.")]
     public TradeApi Trade(string path) => FindTrade(path) ?? throw new ScriptMistake($"Trade \"{path}\" does not exist. Available: {Near.Some(AllTrades(Trades).Select(t => t.Path))}.");
-    [Doc("The same, but null when there is none.")]
+    [Doc("Trade with this path or name, or null if it does not exist.")]
     public TradeApi? FindTrade(string path) => AllTrades(Trades).FirstOrDefault(t => t.Path.Equals(path, StringComparison.OrdinalIgnoreCase)) ?? AllTrades(Trades).FirstOrDefault(t => t.Name.Equals(path, StringComparison.OrdinalIgnoreCase));
-    [Doc("Adds a trade at the top.")]
+    [Doc("Adds a trade at the top level.")]
     public TradeApi AddTrade(string name) => TradeApi.Make(Scope, Here.Trades, name);
 
     // ------------------------------------------------------------ the rest
 
-    [Doc("Notes about what is to be done.")]
+    [Doc("To-do items of the project.")]
     public TodoApi[] Todos => Scope.All<TodoApi>(Dom.ToDoItems);
-    [Doc("Adds a note about something that is to be done. Good for what a script finds and a person has to decide.")]
+    [Doc("Adds a to-do item, for example for a decision by the user.")]
     public TodoApi AddTodo(string text)
     {
         var api = Scope.Of<TodoApi>(Dom.ToDoItems.Add(text, "", ToDoItemStatus.Open));
         Scope.Note(ChangeKind.Add, api.Label);
         return api;
     }
-    [Doc("What has been written into the history of the project.", Type = "{ date: string; text: string; detail: string; user: string }[]")]
+    [Doc("Entries of the project history.", Type = "{ date: string; text: string; detail: string; user: string }[]")]
     public Dictionary<string, object?>[] History => [.. Dom.ProjectHistories.Of<ProjectHistory>().Select(h => new Dictionary<string, object?> { ["date"] = h.Date, ["text"] = h.Text, ["detail"] = h.Detail, ["user"] = h.User })];
-    [Doc("Adds an entry to the history of the project.")]
+    [Doc("Adds an entry to the project history.")]
     public void AddHistory(string text, string detail = "")
     {
         var made = Dom.ProjectHistories.Add(text);
@@ -263,9 +263,9 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
         Scope.Note(ChangeKind.Add, $"History {text}");
     }
 
-    [Doc("Its tags, for finding it among others.")]
+    [Doc("Tags of the project.")]
     public string[] Tags => [.. Dom.Tags.Of<Tag>().Select(t => t.Label)];
-    [Doc("Gives it a tag, when it has none with this text. The color is written as \"#FF8800\".")]
+    [Doc("Adds a tag if it does not exist. color is an RGB value, for example \"#FF8800\".")]
     public void AddTag(string text, string color = "#808080")
     {
         if (Tags.Contains(text)) return;
@@ -273,21 +273,21 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
         Dom.Tags.Add(text, System.Drawing.Color.FromArgb(rgb >> 16, rgb >> 8 & 255, rgb & 255));
         Scope.Note(ChangeKind.Add, $"Tag {text}");
     }
-    [Doc("Takes a tag away.")]
+    [Doc("Removes a tag.")]
     public void RemoveTag(string text)
     {
         if (Dom.Tags.Of<Tag>().FirstOrDefault(t => t.Label == text) is not { } tag) return;
         Dom.Tags.Delete(tag);
         Scope.Note(ChangeKind.Remove, $"Tag {text}");
     }
-    [Doc("The files that are kept in the project.", Type = "{ name: string; comment: string; size: number }[]")]
+    [Doc("Files stored in the project.", Type = "{ name: string; comment: string; size: number }[]")]
     public Dictionary<string, object?>[] Files => [.. Dom.UserFiles.Of<UserFile>().Select(f => new Dictionary<string, object?> { ["name"] = f.Filename, ["comment"] = f.Comment, ["size"] = f.DataLength })];
 
-    [Doc("Any object of the project by its identifier, or null.", Type = "any")]
+    [Doc("Device, group address, group, space, line or area with this identifier, or null if it does not exist.", Type = "any")]
     public object? Find(string id) => Devices.FirstOrDefault(d => d.Id == id) ?? Addresses.FirstOrDefault(g => g.Id == id) ?? AllGroups.FirstOrDefault(g => g.Id == id) ?? (object?)AllSpaces.FirstOrDefault(s => s.Id == id)
         ?? Lines.FirstOrDefault(l => l.Id == id) ?? (object?)Areas.FirstOrDefault(a => a.Id == id);
 
-    [Doc("Devices, group addresses, groups, lines and spaces with this text in the address, the name, the description or the product.", Type = "(Device | GroupAddress | Group | Line | Space)[]")]
+    [Doc("Devices, group addresses, groups, lines and spaces with this text in the address, name, description, product or order number.", Type = "(Device | GroupAddress | Group | Line | Space)[]")]
     public ApiObject[] Search(string text)
     {
         bool Has(params string?[] all) => all.Any(s => s != null && s.Contains(text, StringComparison.OrdinalIgnoreCase));

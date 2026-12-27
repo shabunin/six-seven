@@ -126,7 +126,7 @@ public sealed class InvitedTests : IDisposable
         Assert.Equal("", _house.Others);
         // Until somebody has answered, the agent can tell its user why it cannot begin.
         agent.Projects.Patience = TimeSpan.FromMilliseconds(100);
-        Assert.Contains("The user is asked in the window of the program whether you may come in, and has not answered yet.", await agent.Fail("describe_project"));
+        Assert.Contains("The request to join is shown in the window of the program, and the user must allow it there.", await agent.Fail("describe_project"));
         Assert.Equal(q.Id, (await _house.Question()).Id);
 
         Anna.Answer(q, true);
@@ -171,7 +171,7 @@ public sealed class InvitedTests : IDisposable
         await using var agent = await _house.Enter(invitation);
         // The question waits for whoever comes to a window.
         agent.Projects.Patience = TimeSpan.FromMilliseconds(100);
-        Assert.Contains("has not answered yet. Tell them, and try it again when they have answered.", await agent.Fail("describe_project"));
+        Assert.Contains("the user must allow it there. Try again afterwards.", await agent.Fail("describe_project"));
         try
         {
             Environment.SetEnvironmentVariable("KNX_PROJECT_PASSWORD", Password);

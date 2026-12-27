@@ -36,7 +36,7 @@ namespace Knx.Ets.Sdk.Reconstruction
     internal sealed class Reconstructor : IReconstructionSupport
     {
         private static ReconstructionException NoPlugin(ApplicationProgram? program) =>
-            new(ReconstructionExceptionReason.PluginDoesNotSupportReconstruction, $"There is no plug-in that could reconstruct devices with {program?.Name ?? "this program"}.");
+            new(ReconstructionExceptionReason.PluginDoesNotSupportReconstruction, $"No reconstruction plug-in available for {program?.Name ?? "this application program"}.");
 
         public ImageSegments ConstructDeviceImage(Device device, MaskVersion targetDeviceDescriptor, IAdditionalDeviceProperties additionalProperties, DeviceAccessType deviceAccessType, IReconstructionImpl impl)
         {
@@ -44,7 +44,7 @@ namespace Knx.Ets.Sdk.Reconstruction
             DeviceImage image;
             try { image = new DeviceImage(device.Model.File, device.Xml); }
             catch (DownloadException e) { throw new ReconstructionException(ReconstructionExceptionReason.Generic, e.Message, e); }
-            if (image.Model is not ("SystemB" or "BimM112" or "Bcu1" or "Bcu2")) throw new ReconstructionException(ReconstructionExceptionReason.Generic, $"The memory of devices with the mask version {image.Mask:X4} is not known yet.");
+            if (image.Model is not ("SystemB" or "BimM112" or "Bcu1" or "Bcu2")) throw new ReconstructionException(ReconstructionExceptionReason.Generic, $"Reconstruction of devices with mask version {image.Mask:X4} is not supported yet.");
             var all = new ImageSegments();
             static ImageSegment Relative(ushort at, byte[] data, byte[]? mask = null) => new(new() { AddressSpace = ResourceAddressSpace.RelativeMemory, InterfaceObjectRef = at }, data, mask!);
             if (image.Model == "SystemB")

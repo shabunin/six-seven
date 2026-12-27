@@ -41,7 +41,7 @@
       <PasswordBox x:Name="Code" Grid.Row="2" Grid.Column="3" VerticalAlignment="Center" Margin="0,4,0,0" ToolTip="KNX IP Secure: device authentication code (optional)" />
       <Label Grid.Row="3" Margin="0,4,0,0" Content="_Backbone key:" Target="{Binding ElementName=Backbone}" Padding="0,0,8,0" VerticalAlignment="Center" />
       <PasswordBox x:Name="Backbone" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" VerticalAlignment="Center" Margin="0,4,0,0" ToolTip="KNX IP Secure routing: 16-byte key in Base64" />
-      <CheckBox x:Name="Keep" Grid.Row="4" Grid.ColumnSpan="4" Margin="0,8,0,0" ToolTip="Otherwise the password is asked for each time" />
+      <CheckBox x:Name="Keep" Grid.Row="4" Grid.ColumnSpan="4" Margin="0,8,0,0" ToolTip="If not selected, the password is requested for each connection" />
       <CheckBox x:Name="Listen" Grid.Row="5" Grid.ColumnSpan="4" Content="_Listen only" Margin="0,6,0,0" ToolTip="Receive telegrams only. Sending, device access and downloads are blocked, also for apps and scripts." />
     </Grid>
     <TextBlock x:Name="Error" Grid.Row="3" Foreground="{DynamicResource Theme.Error}" TextWrapping="Wrap" Margin="0,8,0,0" />

@@ -21,6 +21,7 @@ public sealed class ProjectTests : IDisposable
     [InlineData("project.addHistory('Checked', 'All of it'); project.history.at(-1).detail", "All of it")]
     [InlineData("const l = project.line('1.1'); l.status = 'editing'; l.extraAddresses = ['5/0/1', '5/0/2']; l.extraAddresses = ['5/0/2', '5/0/3']; l.extraAddresses", "[\"5/0/2\", \"5/0/3\"]")]
     [InlineData("const a = project.addArea(7, 'Seven'); project.line('1.1').moveTo(a, 4); project.devices.map(d => d.address)", "[\"7.4.1\", \"7.4.2\"]")]
+    [InlineData("const l = project.line('1.1'); l.addSegment('Two').put('1.1.2'); l.segments[1].remove(); [l.segments.length, l.devices.map(d => d.address)]", "[1, [\"1.1.1\"]]")]
     [InlineData("project.area(1).status = 'accepted'; project.area(1).status", "accepted")]
     [InlineData("const d = project.device('1.1.1'); d.status = 'finishedDesign'; d.status", "finishedDesign")]
     [InlineData("const d = project.device('1.1.2'); d.set('delay', 7); d.set('channels', 'one'); [d.resetParameters() > 0, d.resetParameters(), d.allParameters.every(p => p.isDefault)]", "[true, 0, true]")]
@@ -161,5 +162,22 @@ public sealed class ProjectTests : IDisposable
         }
         var r = _desk.Runner.Run(new("table([{ name: 'Lamp', n: 1 }, { name: 'Blind of the kitchen' }])") { IsShort = true });
         Assert.Equal("name | n\nLamp | 1\nBlind of the kitchen |", Assert.Single(r.Lines).Text);
+    }
+
+    /// <summary>Only what the name and the type of a member say already is left out for agents.</summary>
+    [Theory]
+    [InlineData("Project", "device", "Device with this address, for example \"1.1.5\", or with this name if it is unique")]
+    [InlineData("Project", "findDevice", null)]
+    [InlineData("Project", "find", "Device, group address, group, space, line or area with this identifier, or null if it does not exist")]
+    [InlineData("Bus", "findSerial", "Individual address of the device with this serial number (12 hexadecimal digits), or null if it does not respond")]
+    [InlineData("Area", "lines", null)]
+    [InlineData("Area", "devices", "All devices of the area")]
+    [InlineData("Device", "line", null)]
+    [InlineData("Device", "space", "Room, cabinet or other space of the device, or null. Set it to move the device")]
+    public void Leaves_out_for_agents_what_a_name_says(string type, string member, string? text)
+    {
+        var all = Binding.TypeScript.Declare(Binding.TypeScript.Types.Single(t => t.Name == type), true).Split('\n');
+        var line = all.Single(l => l.StartsWith($"  {member}(", StringComparison.Ordinal) || l.StartsWith($"  {member}:", StringComparison.Ordinal));
+        Assert.Equal(text, line.Split(" // ") is [_, var told] ? told : null);
     }
 }

@@ -282,7 +282,7 @@ internal sealed class Projects : IAsyncDisposable
             catch (PasswordException) { }
         var key = await KeyOf(session, patience, cancel);
         try { return await Task.Run(() => Join(session, of, key, cancel), cancel); }
-        catch (PasswordException) { throw new ScriptMistake($"The password of {session} has just changed. Try it again."); }
+        catch (PasswordException) { throw new ScriptMistake($"The password of {session} was just changed. Try again."); }
     }
 
     /// <summary>Asks those at a window of a session whether the agent may come in, and waits some time for the answer.</summary>
@@ -292,19 +292,19 @@ internal sealed class Projects : IAsyncDisposable
         if (await Task.WhenAny(asked, Task.Delay(patience, cancel)) != asked)
         {
             cancel.ThrowIfCancellationRequested();
-            throw new ScriptMistake($"The project of {session} has a password. The user is asked in the window of the program whether you may come in, and has not answered yet. Tell them, and try it again when they have answered.");
+            throw new ScriptMistake($"The project of {session} is protected by a password. The request to join is shown in the window of the program, and the user must allow it there. Try again afterwards.");
         }
         try { return await asked; }
-        catch (IOException e) { throw new ScriptMistake($"The project of {session} has a password. {e.Message}"); }
+        catch (IOException e) { throw new ScriptMistake($"The project of {session} is protected by a password. {e.Message}"); }
     }
 
     private OpenProject Join(string session, OpenProject? of, string? password, CancellationToken cancel)
     {
-        if (of != null && Computer == null && _sessions.Drafts(of.Session!).All(d => d.Name != session)) throw new ScriptMistake($"There is no draft or proposal {session}, or it is over.");
+        if (of != null && Computer == null && _sessions.Drafts(of.Session!).All(d => d.Name != session)) throw new ScriptMistake($"Draft or proposal {session} does not exist or is closed.");
         try { return OpenProject.Join(_sessions, session, Person, password, Library, _settings.Command == "mcp" ? "agent" : "script", _settings.Invitation, of, () => Products, cancel); }
         catch (SessionOverException)
         {
-            throw new ScriptMistake(Computer is { } there && of == null ? $"There is no session {session[..^(there.Length + 1)]} on {there}. SixSeven --sessions {there} shows those that there are." : $"The session {session} has ended.");
+            throw new ScriptMistake(Computer is { } there && of == null ? $"Session {session[..^(there.Length + 1)]} does not exist on {there}. SixSeven --sessions {there} lists the sessions there." : $"The session {session} has ended.");
         }
     }
 

@@ -162,7 +162,7 @@ internal sealed record Message(Say Kind, byte[] Data)
 }
 
 /// <summary>Somebody has said something that cannot be read. That is a mistake of theirs, and not one of those who listen.</summary>
-internal sealed class UnreadableException(Exception? why = null) : IOException("What was said cannot be read.", why);
+internal sealed class UnreadableException(Exception? why = null) : IOException("Incomplete or invalid message.", why);
 
 /// <summary>Reads a message. Anything can be in there, so what goes wrong with that is told apart from what goes wrong with doing it.</summary>
 internal sealed class MessageReader(byte[] data) : BinaryReader(new MemoryStream(data, false))
@@ -297,7 +297,7 @@ internal static class Binary
         var data = r.ReadData();
         if (data is [BusmonFrame.Code, ..] && BusmonFrame.TryRead(data, out var bm))
             return Heard.FromMonitor(number, time, bm);
-        return new(number, time, Telegram.TryRead(data, out var t) ? t.By(who) : throw new InvalidDataException("This is no telegram."));
+        return new(number, time, Telegram.TryRead(data, out var t) ? t.By(who) : throw new InvalidDataException("Invalid telegram."));
     }
 
     public static void WriteWork(this BinaryWriter w, BusWork? work) { w.WriteOptional(work?.Who); w.Write(work?.What ?? ""); }

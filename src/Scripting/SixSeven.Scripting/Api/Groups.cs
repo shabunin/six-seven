@@ -9,14 +9,14 @@ using SixSeven.Scripting.Binding;
 
 namespace SixSeven.Scripting.Api;
 
-[Doc("A main or a middle group.")]
+[Doc("Main or middle group.")]
 internal sealed class GroupApi(Scope scope, GroupRange dom) : ApiObject<GroupRange>(scope, dom)
 {
     public override string ToString() => $"{Address} {Dom.Name}".Trim();
 
-    [Doc("\"2\" for a main group, \"2/1\" for a middle group; null when the project has free addresses.")]
+    [Doc("Address: \"2\" for a main group, \"2/1\" for a middle group; null with the group address style Free.")]
     public string? Address => Dom.Address is not { } n ? null : Dom.ParentRange?.Address is { } main ? $"{main}/{n}" : n.ToString(CultureInfo.InvariantCulture);
-    [Doc("The number of the group alone. Setting it moves the group with all addresses in it.")]
+    [Doc("Number of the group. Setting it moves the group with all its addresses.")]
     public int? Number
     {
         get => Dom.Address;
@@ -26,32 +26,32 @@ internal sealed class GroupApi(Scope scope, GroupRange dom) : ApiObject<GroupRan
             Change("number", Dom.Address, (ushort)n, () => { Dom.Address = checked((ushort)n); Scope.AddressesChanged(); });
         }
     }
-    [Doc("The name.")]
+    [Doc("Name.")]
     public string Name { get => Dom.Name; set => Change("name", Dom.Name, Named(value), () => Dom.Name = value); }
-    [Doc("The description.")]
+    [Doc("Description.")]
     public string Description { get => Dom.Description; set => Change("description", Dom.Description, value ?? "", () => Dom.Description = value ?? ""); }
-    [Doc("The comment.")]
+    [Doc("Comment.")]
     public string Comment { get => Dom.Comment; set => Change("comment", Dom.Comment, value ?? "", () => Dom.Comment = value ?? ""); }
-    [Doc("The names from the top: \"Light/Switching\".")]
+    [Doc("Path of names, for example \"Light/Switching\".")]
     public string Path => Dom.ParentRange is { } p ? $"{Scope.Of<GroupApi>(p).Path}/{Dom.Name}" : Dom.Name;
-    [Doc("Couplers let all telegrams of this group through.")]
+    [Doc("True if couplers forward the telegrams of this group without filtering.")]
     public bool Unfiltered { get => Dom.Unfiltered; set => Change("unfiltered", Dom.Unfiltered, value, () => Dom.Unfiltered = value); }
-    [Doc("How its addresses are used with KNX Data Secure.")]
+    [Doc("Use of KNX Data Secure for the addresses of the group.")]
     public SecurityMode Security { get => Dom.SecurityMode; set => Change("security", Dom.SecurityMode, value, () => Dom.SecurityMode = value); }
-    [Doc("The first address that belongs to the group, as a number.")]
+    [Doc("First address of the group, as a number.")]
     public int Start => Dom.RangeStart;
-    [Doc("The last address that belongs to the group, as a number.")]
+    [Doc("Last address of the group, as a number.")]
     public int End => Dom.RangeEnd;
-    [Doc("The main group of a middle group.")]
+    [Doc("Main group of a middle group, or null.")]
     public GroupApi? Parent => (GroupApi?)Scope.Of(Dom.ParentRange);
-    [Doc("The middle groups of a main group.")]
+    [Doc("Middle groups of a main group.")]
     public GroupApi[] Groups => Scope.All<GroupApi>(Dom.GroupRanges);
-    [Doc("The group addresses directly in this group.")]
+    [Doc("Group addresses directly in this group.")]
     public GroupAddressApi[] Addresses => Scope.All<GroupAddressApi>(Dom.GroupAddresses);
-    [Doc("The group addresses in this group and in all groups below.")]
+    [Doc("Group addresses in this group and its subgroups.")]
     public GroupAddressApi[] AllAddresses => Scope.All<GroupAddressApi>(Dom.AllGroupAddressesInRange);
 
-    [Doc("Adds a group address. The number is the last part of the address; null takes the first free one.")]
+    [Doc("Adds a group address. number is the last part of the address; with null, the first free one is used.")]
     public GroupAddressApi Add(int? number, string name, string? dpt = null)
     {
         if (Dom.ParentRange == null && Scope.Dom.GroupAddressStyle == GroupAddressStyle.ThreeLevel) throw new ScriptMistake($"{Label} is a main group. Group addresses require a middle group: use addGroup() first, or project.ensureAddress(\"{Address}/0/1\", …).");
@@ -70,7 +70,7 @@ internal sealed class GroupApi(Scope scope, GroupRange dom) : ApiObject<GroupRan
         return api;
     }
 
-    [Doc("Adds a middle group to a main group. null takes the first free number.")]
+    [Doc("Adds a middle group to a main group. With null, the first free number is used.")]
     public GroupApi AddGroup(int? number, string name) => Make(Scope, Dom.GroupRanges, this, number, name);
 
     internal static GroupApi Make(Scope scope, GroupRangeCollection to, GroupApi? parent, int? number, string name)
@@ -89,14 +89,14 @@ internal sealed class GroupApi(Scope scope, GroupRange dom) : ApiObject<GroupRan
         return api;
     }
 
-    [Doc("The first number in this group that no address has, or null when it is full.")]
+    [Doc("First free address number in the group, or null if the group is full.")]
     public int? FreeNumber()
     {
         for (int a = Dom.RangeStart; a <= Dom.RangeEnd; a++) if (!Scope.Addresses.ContainsKey((ushort)a)) return Scope.Dom.GroupAddressStyle == GroupAddressStyle.Free ? a : a - Dom.RangeStart / 256 * 256;
         return null;
     }
 
-    [Doc("Moves a middle group with its addresses to another main group. Without a number it gets the first free one. The links stay.")]
+    [Doc("Moves a middle group with its addresses to another main group. Without a number, the first free one is used. The links are kept.")]
     public void MoveTo(GroupApi main, int? number = null)
     {
         if (Dom.ParentRange == null) throw new ScriptMistake($"{Label} is a main group. Only middle groups can be moved. Set its number instead.");
@@ -109,7 +109,7 @@ internal sealed class GroupApi(Scope scope, GroupRange dom) : ApiObject<GroupRan
         Scope.Note(ChangeKind.Move, label, $"to {Address}");
     }
 
-    [Doc("Removes the group with all addresses in it, and the links to them.")]
+    [Doc("Removes the group with its addresses and their links.")]
     public void Remove()
     {
         Gone(() => Dom.ParentRangeCollection().Delete(Dom));
@@ -117,12 +117,12 @@ internal sealed class GroupApi(Scope scope, GroupRange dom) : ApiObject<GroupRan
     }
 }
 
-[Doc("A group address.")]
+[Doc("Group address.")]
 internal sealed class GroupAddressApi(Scope scope, GroupAddress dom) : ApiObject<GroupAddress>(scope, dom)
 {
     public override string ToString() => $"{Dom.AddressString} {Dom.Name}".Trim();
 
-    [Doc("The address in the style of the project: \"2/1/5\". Setting it moves the address; its links stay.")]
+    [Doc("Address in the style of the project, for example \"2/1/5\". Setting it moves the address; its links are kept.")]
     public string Address
     {
         get => Dom.AddressString;
@@ -139,17 +139,17 @@ internal sealed class GroupAddressApi(Scope scope, GroupAddress dom) : ApiObject
             });
         }
     }
-    [Doc("The address as one number, 1 to 65535.")]
+    [Doc("Address as a number, 1 to 65535.")]
     public int Number => Dom.Address;
-    [Doc("The last part of the address: 5 of 2/1/5.")]
+    [Doc("Last part of the address, for example 5 in 2/1/5.")]
     public int Sub => Dom.SubGroupAddress;
-    [Doc("The name.")]
+    [Doc("Name.")]
     public string Name { get => Dom.Name; set => Change("name", Dom.Name, Named(value), () => Dom.Name = value); }
-    [Doc("The description.")]
+    [Doc("Description.")]
     public string Description { get => Dom.Description; set => Change("description", Dom.Description, value ?? "", () => Dom.Description = value ?? ""); }
-    [Doc("The comment.")]
+    [Doc("Comment.")]
     public string Comment { get => Dom.Comment; set => Change("comment", Dom.Comment, value ?? "", () => Dom.Comment = value ?? ""); }
-    [Doc("The datapoint type: \"1.001\", \"5\" for any of its main type, or null.")]
+    [Doc("Datapoint type, for example \"1.001\", or \"5\" for a main type without subtype; null if it is not defined.")]
     public string? Dpt
     {
         get => Scope.NameOf(Dom.DatapointTypeObject);
@@ -162,29 +162,29 @@ internal sealed class GroupAddressApi(Scope scope, GroupAddress dom) : ApiObject
         }
     }
     internal static ObjectSize SizeOf(DomObject type) => type is DatapointSubtype s ? s.Parent.ObjectSize : ((DatapointType)type).ObjectSize;
-    [Doc("The size of its values: \"1 bit\", \"2 bytes\"; null when neither a type nor a link tells it.")]
+    [Doc("Size of the value, for example \"1 bit\" or \"2 bytes\"; null if neither a datapoint type nor a link defines it.")]
     public string? Size => Dom.ObjectSize is { } s ? Scope.NameOf(s) : null;
-    [Doc("It is a central address, which many devices listen to.")]
+    [Doc("True for a central address (not duplicated when rooms are copied).")]
     public bool Central { get => Dom.Central; set => Change("central", Dom.Central, value, () => Dom.Central = value); }
-    [Doc("Couplers let its telegrams through in any case.")]
+    [Doc("True if couplers forward its telegrams without filtering.")]
     public bool Unfiltered { get => Dom.Unfiltered; set => Change("unfiltered", Dom.Unfiltered, value, () => Dom.Unfiltered = value); }
-    [Doc("Whether its telegrams are encrypted by KNX Data Secure.")]
+    [Doc("Use of KNX Data Secure for the telegrams of the address.")]
     public SecurityMode Security { get => Dom.SecurityMode; set => Change("security", Dom.SecurityMode, value, () => Dom.SecurityMode = value); }
-    [Doc("The group that it is in.")]
+    [Doc("Group of the address.")]
     public GroupApi Group => Scope.Of<GroupApi>(Dom.Parent);
-    [Doc("Some group object is linked to it.")]
+    [Doc("True if a group object is linked.")]
     public bool IsLinked => Dom.IsConnected;
-    [Doc("The group objects that are linked to it.")]
+    [Doc("Linked group objects.")]
     public GroupObjectApi[] Objects => Scope.All<GroupObjectApi>(Dom.Connectors.Of<Connector>().Select(c => c.Parent));
-    [Doc("The devices with a group object that is linked to it.")]
+    [Doc("Devices with a linked group object.")]
     public DeviceApi[] Devices => [.. Objects.Select(o => o.Device).Distinct()];
 
-    [Doc("Links group objects to it. With { sending: true } it becomes the address that they send to.")]
+    [Doc("Links group objects to the address. With { sending: true }, it becomes their sending address.")]
     public void Link(GroupObjectApi[] objects, LinkOptions? options = null) { foreach (var o in objects) o.Link([this], options); }
-    [Doc("Takes away the links to these group objects, or all links.")]
+    [Doc("Removes the links to these group objects, or all links.")]
     public void Unlink(GroupObjectApi[]? objects = null) { foreach (var o in objects ?? Objects) o.Unlink([this]); }
 
-    [Doc("Removes the address and all links to it.")]
+    [Doc("Removes the group address and its links.")]
     public void Remove()
     {
         var address = Dom.Address;
@@ -196,21 +196,21 @@ internal sealed class GroupAddressApi(Scope scope, GroupAddress dom) : ApiObject
 [Doc("Options for links.")]
 internal sealed class LinkOptions : Options
 {
-    [Doc("It becomes the address that the object sends to.")]
+    [Doc("True to make the address the sending address of the group object.")]
     public bool Sending { get; set; }
 }
 
-[Doc("A datapoint type: what the bits of a value mean.")]
+[Doc("Datapoint type.")]
 internal sealed class DatapointTypeApi(Scope scope, DomObject dom) : ApiObject<DomObject>(scope, dom)
 {
     public override string ToString() => $"{Dpt} {Text}";
-    [Doc("The number, as group addresses have it: \"1.001\".")]
+    [Doc("Number, for example \"1.001\".")]
     public string Dpt => Scope.NameOf(Dom)!;
-    [Doc("The name in the specification: \"DPT_Switch\".")]
+    [Doc("Name in the KNX specification, for example \"DPT_Switch\".")]
     public string Name => Dom is DatapointSubtype s ? s.Name : ((DatapointType)Dom).Name;
-    [Doc("What it is for.")]
+    [Doc("Description, for example \"switch\".")]
     public string Text => Dom is DatapointSubtype s ? s.Text : ((DatapointType)Dom).Text;
-    [Doc("How many bits a value has.")]
+    [Doc("Size of the value in bits.")]
     public int Bits => (int)(Dom is DatapointSubtype s ? s.Parent : (DatapointType)Dom).SizeInBit;
 }
 

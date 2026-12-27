@@ -82,7 +82,7 @@ namespace Knx.Ets.Common.Types
             "G3" => ThreeLevelString,
             "X" => UpperCaseHexString,
             "x" => LowerCaseHexString,
-            _ => throw new FormatException($"{format} is no format for a group address."),
+            _ => throw new FormatException($"“{format}” is not a valid group address format."),
         };
         public string ToString(string? format, IFormatProvider? formatProvider) => ToString(format);
 
@@ -97,7 +97,7 @@ namespace Knx.Ets.Common.Types
             return result._address != 0;
         }
 
-        public static GroupAddressValue Parse(string addressString) => TryParse(addressString, out var r) ? r : throw new ArgumentOutOfRangeException(nameof(addressString), addressString, "This is no group address.");
+        public static GroupAddressValue Parse(string addressString) => TryParse(addressString, out var r) ? r : throw new ArgumentOutOfRangeException(nameof(addressString), addressString, $"“{addressString}” is not a valid group address.");
         public bool IsThreeLevelGroupAddressString(string addressString) => AddressText.Parts(addressString, 3) is [< 32, < 8, < 256];
         public bool IsTwoLevelGroupAddressString(string addressString) => AddressText.Parts(addressString, 2) is [< 32, < 2048];
         public bool IsInRange(ushort start, ushort end) => _address >= start && _address <= end;
@@ -121,7 +121,7 @@ namespace Knx.Ets.Common.Types
             _address = areaAddress is { } a && lineAddress is { } l && deviceAddress is { } d ? (ushort)(a << 12 | l << 8 | d) : null;
 
         public bool HasAddress => _address != null;
-        public ushort Address => _address ?? throw new NotSupportedException("There is no address.");
+        public ushort Address => _address ?? throw new NotSupportedException("No individual address is assigned.");
         public ushort AreaAddress => (ushort)(Address >> 12);
         public ushort LineAddress => (ushort)(Address >> 8 & 15);
         public ushort AreaAndLineAddress => (ushort)(Address >> 8);
@@ -135,7 +135,7 @@ namespace Knx.Ets.Common.Types
 
         public Range(ushort start, ushort end)
         {
-            if (end < start) throw new ArgumentOutOfRangeException(nameof(end), "The end is before the start.");
+            if (end < start) throw new ArgumentOutOfRangeException(nameof(end), "The end of the range is lower than the start.");
             (_start, _end) = (start, end);
         }
         public Range(byte mainAddress)
@@ -192,7 +192,7 @@ namespace Knx.Ets.Common.Types
             else return false;
             return true;
         }
-        public static Range Parse(string rangeString) => TryParse(rangeString, out var r) ? r : throw new ArgumentOutOfRangeException(nameof(rangeString), rangeString, "This is no range.");
+        public static Range Parse(string rangeString) => TryParse(rangeString, out var r) ? r : throw new ArgumentOutOfRangeException(nameof(rangeString), rangeString, $"“{rangeString}” is not a valid range.");
 
         public override string ToString() => $"{_start}-{_end}";
         public string ToString(string? format, IFormatProvider? formatProvider) => ToString(format);
@@ -225,7 +225,7 @@ namespace Knx.Ets.Common.Types
         private readonly long _value;
         public MacAddress(byte[] macAddressBytes)
         {
-            if (macAddressBytes.Length != 6) throw new ArgumentException("A MAC address has six bytes.", nameof(macAddressBytes));
+            if (macAddressBytes.Length != 6) throw new ArgumentException("A MAC address must have 6 bytes.", nameof(macAddressBytes));
             foreach (var b in macAddressBytes) _value = _value << 8 | b;
         }
         public MacAddress(string macAddressString) => _value = Parse(macAddressString)._value;
@@ -240,7 +240,7 @@ namespace Knx.Ets.Common.Types
             macAddress = new([.. parts.Select(p => Convert.ToByte(p, 16))]);
             return true;
         }
-        public static MacAddress Parse(string macAddressString) => TryParse(macAddressString, out var m) ? m : throw new FormatException("This is no MAC address.");
+        public static MacAddress Parse(string macAddressString) => TryParse(macAddressString, out var m) ? m : throw new FormatException($"“{macAddressString}” is not a valid MAC address.");
         public override string ToString() => string.Join(':', AddressBytes.Select(b => b.ToString("X2", CultureInfo.InvariantCulture)));
         public bool Equals(MacAddress other) => _value == other._value;
         public override bool Equals(object? obj) => obj is MacAddress m && Equals(m);

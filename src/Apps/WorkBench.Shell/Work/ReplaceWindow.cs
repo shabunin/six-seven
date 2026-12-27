@@ -18,7 +18,7 @@ internal sealed class ReplaceRow(ReplacedObject present, DeviceReplacement all) 
     public string Groups => string.Join(", ", Present.Groups);
     public ReplacedObject? New => all.Of(Present);
     public string NewTitle => New?.Title ?? "Not assigned";
-    public string How => all.HowSure(Present) switch { ReplacementMatch.Sure => "Same", ReplacementMatch.Guessed => "Similar", ReplacementMatch.Chosen => "Chosen", _ => "" };
+    public string How => all.HowSure(Present) switch { ReplacementMatch.Sure => "Same", ReplacementMatch.Guessed => "Similar", ReplacementMatch.Chosen => "Manual", _ => "" };
     public object Ink => all.HowSure(Present) switch { ReplacementMatch.Sure or ReplacementMatch.Chosen => Palette.Good, ReplacementMatch.Guessed => Palette.Warning, _ => Palette.Error };
     public void Renew() => Raise("");
 }

@@ -49,6 +49,20 @@ public sealed partial class WindowTests
     });
 
     [Fact]
+    public void A_comparison_leaves_no_device_in_the_middle() => WithBus((bus, at) =>
+    {
+        // It acknowledges and does not answer, so there is time to ask.
+        bus.Devices.Add(new VirtualDevice(0x1102) { IsMute = true });
+        Menu("View", "Pending O_perations");
+        Select("1.1.2");
+        Menu("Download", "_Compare Device");
+        Until(() => _window.Jobs.Lines is [{ IsRunning: true }]);
+        Assert.Equal("1.1.2: Compare device is not finished.", Answer(false, () => Assert.False(_window.CloseProject())));
+        Click("Stop _all");
+        UntilOver(1);
+    });
+
+    [Fact]
     public void Compared_devices_are_in_one_window_and_their_states_can_be_noted() => WithBus((bus, at) =>
     {
         bus.Devices.RemoveAll(d => d.Address == 0x1101);

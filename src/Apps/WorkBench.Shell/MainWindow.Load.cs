@@ -464,7 +464,9 @@ public sealed partial class ProjectView
     private bool MayEndLoading()
     {
         if (_operating is not { Task: not null } now || _together.Operator != this) return true;
-        if (MessageBox.Show(Frame, $"{now.Line!.Address}: {now.Line.What} is not finished. If it is canceled, the device has to be loaded again.", "Cancel the operation?", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return false;
+        // Comparing only reads.
+        var harm = now.Task == DeviceTask.Compare ? "" : " If it is canceled, the device may not work until the next download.";
+        if (MessageBox.Show(Frame, $"{now.Line!.Address}: {now.Line.What} is not finished.{harm}", "Cancel the operation?", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return false;
         ((IShellCallbacks)this).CancelOperations();
         // The project still has to hear of it.
         var until = DateTime.UtcNow.AddSeconds(5);

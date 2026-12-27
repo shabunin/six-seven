@@ -149,7 +149,7 @@ internal sealed class Jobs : IAsyncDisposable
     public static string Unexpected(Exception e)
     {
         Console.Error.WriteLine(e);
-        return $"This is a mistake in the program and not in what you have asked for: {e.GetType().Name}: {e.Message}";
+        return $"Internal program error, not caused by the request: {e.GetType().Name}: {e.Message}";
     }
 
     public async ValueTask DisposeAsync()
@@ -160,6 +160,6 @@ internal sealed class Jobs : IAsyncDisposable
         var all = Task.WhenAll(_all.Values.Select(j => j.Work));
         if (await Task.WhenAny(all, Task.Delay(TimeSpan.FromSeconds(10))) == all) return;
         foreach (var j in All) j.Stop(true);
-        if (await Task.WhenAny(all, Task.Delay(TimeSpan.FromSeconds(10))) != all) Console.Error.WriteLine("Something on the bus has not come to its end.");
+        if (await Task.WhenAny(all, Task.Delay(TimeSpan.FromSeconds(10))) != all) Console.Error.WriteLine("A bus operation was not completed.");
     }
 }

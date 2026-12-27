@@ -264,7 +264,7 @@ All that an agent does on the bus is written down: time, agent, tool, session, d
 
 ## How it is made
 
-- `src/Scripting/SixSeven.Scripting`: the engine [Jint](https://github.com/sebastienros/jint) and the objects that scripts see. They stand on the public types of the SDK; what those do not have is in `Inside.cs` alone. The attribute `Doc` on each member is the source of the reference in the editor, of the completion and of the TypeScript.
+- `src/Scripting/SixSeven.Scripting`: the engine [Jint](https://github.com/sebastienros/jint) and the objects that scripts see. They stand on the public types of the SDK; what those do not have is in `Inside.cs` alone. The attribute `Doc` on each member is the source of the reference in the editor, of the completion and of the TypeScript. Its text names a property ("Completion status.") or says what a function does ("Removes a tag."). Agents get only the texts that say more than the name.
 - `src/Apps/ScriptStudio`: the editor, an app like any other, with [AvalonEdit](https://github.com/icsharpcode/AvalonEdit).
 - `src/App/SixSeven.Scripts`: the command line and the server for agents.
 - An agent has the descriptions of the tools before it all the time, so they are short: 15 tools, about 3,900 tokens. `ToolTests` keeps them like that. All answers are plain text, and long lists come in parts.
