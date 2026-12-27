@@ -87,7 +87,7 @@ internal static class Program
         if (s.IsJson) to.WriteLine(Report.Json(result, written));
         else
         {
-            (result.IsOk ? to : errors).WriteLine(Report.Full.Of(result, written, false));
+            (result.IsOk ? to : errors).WriteLine(Report.Full.Of(result, written, false, own != null));
             if (saved != null) to.WriteLine(Saved(saved));
         }
         return !result.IsOk || missing != null ? 1 : s.IsCheck && result.ChangeCount > 0 ? 3 : 0;
@@ -107,7 +107,7 @@ internal static class Program
         station.Changed += i => { if (i.State is not BusState.Connecting) done.TrySetResult(i); };
         station.Open(way);
         // Without a connection a script that needs none still runs, and one that does says why it cannot.
-        try { if (await done.Task.WaitAsync(TimeSpan.FromSeconds(20), cancel) is { IsOn: false, Error: { } why }) Console.Error.WriteLine($"No connection to {way.Name}: {why}"); }
+        try { if (await done.Task.WaitAsync(TimeSpan.FromSeconds(20), cancel) is { IsOn: false, Error: { } why }) Console.Error.WriteLine($"No connection to the bus: {why}"); }
         catch (TimeoutException) { Console.Error.WriteLine($"No response from {way.Name} yet."); }
     }
 

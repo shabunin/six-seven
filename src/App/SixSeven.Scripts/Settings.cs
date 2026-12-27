@@ -16,7 +16,8 @@ internal sealed record Settings
         SixSeven.Scripts run <script> --session <name> [options]
             <script>: name of a saved script, a file with the extension .js, or - for the standard input.
             project:<name> is a script of the project, global:<name> a global script.
-            Without --apply or --to the project is not changed, and the result lists the planned changes.
+            Without --apply or --to the project is not changed, and nothing is written to the bus.
+            The result lists the planned changes.
               --apply                     apply the changes to the file (with a backup copy) or to the session
                                           (as a proposal, unless the invitation allows direct changes)
               --to <file>                 apply the changes and save the project to another file;
@@ -24,7 +25,8 @@ internal sealed record Settings
               --param <name>=<value>      value of a script parameter; can be repeated
               --out <folder>              folder for the files of the script (default: current folder)
               --replace                   overwrite existing files (default: a number is added to the name)
-              --check                     change nothing; exit code 3 if there are planned changes
+              --check                     change nothing and write no files;
+                                          exit code 3 if the script would change the project
               --json                      print the result as JSON
             For a project file:
               --bus read|write            bus access of the script (default: none)
@@ -61,7 +63,7 @@ internal sealed record Settings
               KNX_BUS_USER, KNX_BUS_PASSWORD, KNX_BUS_CODE    for a secure interface; only for run
               KNX_BUS_BACKBONE_KEY        for secure routing (Base64); only for run
 
-        Exit codes: 0 success, 1 error, 2 invalid command line, 3 planned changes found with --check.
+        Exit codes: 0 success, 1 error, 2 invalid command line, 3 the script would change the project (--check).
         """;
 
     public string Command { get; init; } = "";
@@ -130,7 +132,7 @@ internal sealed record Settings
                     break;
                 case "--interface": s = s with { Interface = Next(), HasBus = true }; break;
                 case "--time":
-                    if (!double.TryParse(Next(), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) || seconds is not (> 0 and <= 86_400)) throw new UsageException("--time must be a number of seconds, maximum 86400.");
+                    if (!double.TryParse(Next(), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) || seconds is not (> 0 and <= 86_400)) throw new UsageException("--time must be a number of seconds greater than 0, maximum 86400.");
                     s = s with { Time = TimeSpan.FromSeconds(seconds) };
                     break;
                 case { Length: > 1 } when option[0] == '-': throw new UsageException($"Unknown option {option}.");
@@ -165,7 +167,7 @@ internal sealed record Settings
         BusKind.Tunnel => way with
         {
             Password = Secret("KNX_BUS_PASSWORD"), Code = Secret("KNX_BUS_CODE"),
-            User = Secret("KNX_BUS_USER") is { } user ? byte.TryParse(user, NumberStyles.None, CultureInfo.InvariantCulture, out var u) ? u : throw new UsageException("KNX_BUS_USER must be a number, for example 2.") : (byte)2,
+            User = Secret("KNX_BUS_USER") is { } user ? byte.TryParse(user, NumberStyles.None, CultureInfo.InvariantCulture, out var u) ? u : throw new UsageException("KNX_BUS_USER must be a number between 1 and 127, for example 2.") : (byte)2,
         },
         BusKind.Routing => way with { BackboneKey = Secret("KNX_BUS_BACKBONE_KEY") },
         _ => way,

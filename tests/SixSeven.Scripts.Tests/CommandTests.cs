@@ -36,6 +36,8 @@ public sealed class CommandTests : IDisposable
         var kept = Assert.Single(Directory.GetFiles(_shop.Folder, "house.before-*.knxproj"));
         Assert.Contains(kept, r.Out);
         Assert.Equal(before, File.ReadAllBytes(kept));
+        // The copy is all that there is to go back to. An undo step needs a session.
+        Assert.Contains("1 change applied.\n", r.Out);
 
         // Once more there is nothing to do, and so nothing is written.
         var written = File.GetLastWriteTimeUtc(_shop.Project);
@@ -111,6 +113,7 @@ public sealed class CommandTests : IDisposable
     [InlineData("Unknown option --aply", "a.js", "b.knxproj", "--aply")]
     [InlineData("--param requires a name and a value", "a.js", "b.knxproj", "--param", "x")]
     [InlineData("--time requires a value", "a.js", "b.knxproj", "--time")]
+    [InlineData("--time must be a number of seconds greater than 0", "a.js", "b.knxproj", "--time", "0")]
     [InlineData("--bus requires --interface", "a.js", "b.knxproj", "--bus", "read")]
     [InlineData("--bus must be read or write, not full", "a.js", "b.knxproj", "--bus", "full", "--interface", "usb")]
     [InlineData("--bus and --interface require a project file", "a.js", "--session", "x", "--bus", "read")]
@@ -195,6 +198,8 @@ public sealed class CommandTests : IDisposable
         Assert.Contains("Result: true", _shop.Run([read, _shop.Project, "--bus", "read", .. connected]).Out);
         Assert.Contains("has read-only access to the bus", _shop.Run([write, _shop.Project, "--apply", "--bus", "read", .. connected]).Errors);
         Assert.Contains("1 command for the bus, not sent.", _shop.Run([write, _shop.Project, "--bus", "write", .. connected]).Out);
+        // It changes nothing in the project, and that is what --check looks for.
+        Assert.Equal(0, _shop.Run([write, _shop.Project, "--check", "--bus", "write", .. connected]).Code);
         Assert.Empty(bus.Changes);
         Assert.Contains("1 command sent to the bus.", _shop.Run([write, _shop.Project, "--apply", "--bus", "write", .. connected]).Out);
         Assert.Contains(bus.Said, t => t.Service == Service.GroupValueWrite);

@@ -218,6 +218,7 @@ public sealed class ProposalTests : IDisposable
         string[] invited = right is { } r ? ["--invitation", Anna.Invite(new(r, BusRight.None))] : [];
         var (code, text, errors) = await Task.Run(() => shop.Run([shop.Script("name.js", Rename), "--session", "house", "--apply", "--sessions-in", shop.PathOf("sessions"), .. invited]), Cancel);
         Assert.True(code == 0, errors + text);
+        Assert.Contains("1 change applied as one undo step.", text);
         if (right == Right.Work) { await _house.Until(() => NameSeen() == "Blind drive"); Assert.Equal("Script (Anna)", Anna.Steps[^1].By); return; }
         Assert.Contains($"The changes are in the proposal {Proposal}. They are applied to the project when the proposal is accepted in the window.", text);
         var d = await Waits("name");
