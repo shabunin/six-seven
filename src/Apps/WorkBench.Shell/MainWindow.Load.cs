@@ -155,7 +155,7 @@ public sealed partial class ProjectView
         {
             if (task == DeviceTask.Compare) return null;
             var (isOne, what) = devices is [var one] ? (true, $"{one.IndividualAddressString} {ProjectTree.NameOf(one)}".TrimEnd()) : (false, $"{devices.Count} devices, {devices[0].IndividualAddressString} – {devices[^1].IndividualAddressString}");
-            var twins = Twins(devices);
+            var twins = Twins(devices, isUnload);
             if (isUnload) return ($"{what}: the application {(task == DeviceTask.UnloadAll ? "and the individual address " : "")}will be unloaded. {(isOne ? "The device does" : "The devices do")} not work until the next download.{twins}", MessageBoxImage.Warning);
             var untried = twins + await Untried(workspace!.File, devices, d => each?.Invoke(d) ?? task, from);
             if (isOne && review == null && untried == "") return null;
@@ -187,7 +187,7 @@ public sealed partial class ProjectView
     private bool _looksThrough;
 
     /// <summary>Which of them share their address with another device of the project, for the question before something is written.</summary>
-    private static string Twins(IReadOnlyList<Device> devices)
+    private static string Twins(IReadOnlyList<Device> devices, bool isUnload)
     {
         var chosen = devices.ToHashSet();
         var some = devices.Select(d => d.Workspace()).Distinct().SelectMany(w => w.Project.Installations.Of<Installation>()).SelectMany(i =>
@@ -199,7 +199,7 @@ public sealed partial class ProjectView
         if (some.Count == 0) return "";
         // A device with another serial number than in the project is not touched.
         var isKnown = some.All(d => d.SerialNumber is { Length: 6 });
-        return $"\n\n{(devices.Count == 1 ? "" : List([.. some.Select(d => d.IndividualAddressString).Distinct()]) + ": ")}Another device of the project has the same address.{(isKnown ? "" : " The device that responds is loaded.")}";
+        return $"\n\n{(devices.Count == 1 ? "" : List([.. some.Select(d => d.IndividualAddressString).Distinct()]) + ": ")}Another device of the project has the same address.{(isKnown ? "" : $" The device that responds is {(isUnload ? "unloaded" : "loaded")}.")}";
     }
 
     /// <summary>The first ones by their names, and how many more there are.</summary>

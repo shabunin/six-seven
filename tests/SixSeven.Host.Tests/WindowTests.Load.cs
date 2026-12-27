@@ -144,7 +144,8 @@ public sealed partial class WindowTests
         // The serial number came with the download. Without it nothing tells the two apart.
         _window.Model.File.History.Quietly(() => own.Xml.SetAttributeValue("SerialNumber", null));
         Assert.Equal($"{Written}\n\n{twin} The device that responds is loaded.", Answer(false, () => Menu("Download", "Download _Group Addresses")));
-        Assert.EndsWith($"\n\n{twin} The device that responds is loaded.", Answer(false, () => Menu("Download", "_Unload Application")), StringComparison.Ordinal);
+        foreach (var way in new[] { "_Unload Application…", "Unload Application a_nd Address…" })
+            Assert.EndsWith($"\n\n{twin} The device that responds is unloaded.", Answer(false, () => Menu("Download", way)), StringComparison.Ordinal);
         Assert.Empty(bus.Said);
         Assert.Equal(2, _window.Jobs.Lines.Count);
     });
