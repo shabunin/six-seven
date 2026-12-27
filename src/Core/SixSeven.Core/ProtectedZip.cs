@@ -7,7 +7,7 @@ namespace SixSeven.Core;
 
 /// <summary>A project cannot be opened without its password.</summary>
 /// <param name="isWrong">A password was given, and it is another one.</param>
-public sealed class PasswordException(bool isWrong) : IOException(isWrong ? "This is not the password of the project." : "The project is protected by a password.")
+public sealed class PasswordException(bool isWrong) : IOException(isWrong ? "The project password is wrong." : "The project is protected by a password.")
 {
     public bool IsWrong { get; } = isWrong;
 }
@@ -53,7 +53,7 @@ internal static class ProtectedZip
     {
         ushort Short(int at) => BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan(at));
         uint Long(int at) => BinaryPrimitives.ReadUInt32LittleEndian(zip.AsSpan(at));
-        InvalidDataException Broken() => new("The data of the project are no archive.");
+        InvalidDataException Broken() => new("The project data is not a valid archive.");
         var end = zip.AsSpan().LastIndexOf("PK\u0005\u0006"u8);
         if (end < 0 || end + 22 > zip.Length) throw Broken();
         var at = (long)Long(end + 16);
@@ -100,7 +100,7 @@ internal static class ProtectedZip
         var (salt, key) = Lengths(e.Strength);
         var keys = Keys(secret, data[..salt], key);
         var body = data[(salt + Check)..^Mark].ToArray();
-        if (!CryptographicOperations.FixedTimeEquals(HMACSHA1.HashData(keys.AsSpan(key, key), body).AsSpan(0, Mark), data[^Mark..])) throw new InvalidDataException($"{e.Name} is damaged, or somebody has changed it.");
+        if (!CryptographicOperations.FixedTimeEquals(HMACSHA1.HashData(keys.AsSpan(key, key), body).AsSpan(0, Mark), data[^Mark..])) throw new InvalidDataException($"{e.Name} is damaged or was modified.");
         Mix(keys[..key], body);
         return body;
     }
@@ -108,10 +108,10 @@ internal static class ProtectedZip
     private static byte[] Unpack(Entry e, ReadOnlySpan<byte> data)
     {
         if (e.Method == 0) return data.ToArray();
-        if (e.Method != Deflated) throw new InvalidDataException($"{e.Name} is packed in a way that is not known.");
+        if (e.Method != Deflated) throw new InvalidDataException($"{e.Name} uses an unsupported compression method.");
         var to = new byte[e.Size];
         using var from = new DeflateStream(new MemoryStream(data.ToArray()), CompressionMode.Decompress);
-        try { from.ReadExactly(to); } catch (EndOfStreamException) { throw new InvalidDataException($"{e.Name} is shorter than it should be."); }
+        try { from.ReadExactly(to); } catch (EndOfStreamException) { throw new InvalidDataException($"{e.Name} is incomplete."); }
         return to;
     }
 

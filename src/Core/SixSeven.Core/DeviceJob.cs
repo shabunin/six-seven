@@ -65,7 +65,7 @@ public sealed class DeviceJob
     {
         (_file, Device, Task, _from, _taken) = (file, device, task, from, file.Marks.Take());
         bool Is(string flag) => (string?)device.Attribute(flag) is "true" or "1";
-        Address = Now ?? throw new DownloadException("The device has no address in the project.");
+        Address = Now ?? throw new DownloadException("The device has no individual address in the project.");
         _modified = (string?)device.Attribute("LastModified");
         var who = DeviceIdentity.Of(file, device);
         (_mask, _serial) = (who.Mask, who.Serial);
@@ -73,7 +73,7 @@ public sealed class DeviceJob
         _certificates = _security.IsSecure ? SecurityPlan.FdsksOf(file) : new Dictionary<string, byte[]>();
         _master = file.Master;
         HasProgram = Is("ApplicationProgramLoaded");
-        if (task == DeviceTask.AddressBySerial && _serial == null) throw new DownloadException("The project does not have the serial number of the device.");
+        if (task == DeviceTask.AddressBySerial && _serial == null) throw new DownloadException("The serial number of the device is missing in the project.");
         if (task is DeviceTask.Unload or DeviceTask.UnloadAll) _unload = DownloadPlan.Unload(file, device);
         if (task is DeviceTask.Address or DeviceTask.AddressBySerial or DeviceTask.Overwrite or DeviceTask.Unload or DeviceTask.UnloadAll) return;
         // The IP settings go with the parameters. When those bring other group objects, the mark of the groups is off too.
@@ -137,10 +137,10 @@ public sealed class DeviceJob
         {
             switch (Task)
             {
-                case DeviceTask.Overwrite: await Overwrite(link, _from ?? throw new BusException("The address that the device has now is missing."), Address, Tell, cancel); break;
+                case DeviceTask.Overwrite: await Overwrite(link, _from ?? throw new BusException("The current individual address of the device is missing."), Address, Tell, cancel); break;
                 case DeviceTask.AddressBySerial:
                     Tell($"Searching for serial number {DeviceIdentity.Text(_serial!)}");
-                    if (!await GiveBySerial(link, Address, _serial!, cancel)) throw new BusException($"No device has answered to the serial number {DeviceIdentity.Text(_serial!)}.");
+                    if (!await GiveBySerial(link, Address, _serial!, cancel)) throw new BusException($"No device with serial number {DeviceIdentity.Text(_serial!)} responds.");
                     break;
                 default: await GiveAddress(link, Tell, cancel); break;
             }
@@ -198,7 +198,7 @@ public sealed class DeviceJob
                 }) + (_refused.Count > 0 ? $", not accepted by the device: {string.Join(", ", _refused)}" : "");
             }
             catch (MovedException) when (_whole != null && plan != _whole) { }
-            catch (MovedException) when (_noWhole != null) { throw new DownloadException($"All of the device has to be loaded, and that is not possible. {_noWhole.Message}"); }
+            catch (MovedException) when (_noWhole != null) { throw new DownloadException($"A complete download is required, but not possible. {_noWhole.Message}"); }
             finally { _hasBegun |= loader.HasBegun; }
         }
     }
@@ -300,7 +300,7 @@ public sealed class DeviceJob
             {
                 tell($"Searching for serial number {DeviceIdentity.Text(_serial!)}");
                 if (await GiveBySerial(link, Address, _serial!, cancel)) return;
-                before = $"No device has answered to the serial number {DeviceIdentity.Text(_serial!)}. ";
+                before = $"No device with serial number {DeviceIdentity.Text(_serial!)} responds. ";
                 continue;
             }
             WaitsForButton?.Invoke(true);
@@ -310,10 +310,10 @@ public sealed class DeviceJob
                 _mayHaveAddress = true;
                 if (!_security.IsSecure) { await link.GivePressed(Address, was, wait.Token); return; }
                 // One that is secured already takes no address without its key, and that needs its serial number.
-                if (await SerialOfPressed(link, wait.Token) is not { } serial) throw new BusException($"{KnxAddress.Individual(was.Address)} does not tell its serial number, and is to be secured: it is another device than the one in the project.");
+                if (await SerialOfPressed(link, wait.Token) is not { } serial) throw new BusException($"{KnxAddress.Individual(was.Address)} does not match the device in the project: it reports no serial number, which KNX Data Secure requires.");
                 _found = serial;
                 if (await GiveBySerial(link, Address, serial, wait.Token)) return;
-                throw new BusException($"No device has answered to the serial number {DeviceIdentity.Text(serial)}.");
+                throw new BusException($"No device with serial number {DeviceIdentity.Text(serial)} responds.");
             }
             catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { }
             finally { lock (_wish) _wait = null; WaitsForButton?.Invoke(false); }
@@ -378,7 +378,7 @@ public sealed class DeviceJob
             if (await link.Ping(Address, cancel, _key) != null) return;
             await System.Threading.Tasks.Task.Delay(1000, cancel);
         }
-        throw new BusException($"{KnxAddress.Individual(Address)} does not answer any more since it was started again.");
+        throw new BusException($"{KnxAddress.Individual(Address)} does not respond after the restart.");
     }
 
     /// <summary>Another device than the one of the project must not be loaded: it may be another installation that the bus belongs to.</summary>
@@ -386,7 +386,7 @@ public sealed class DeviceJob
     {
         _found ??= await DeviceIdentity.SerialOf(device, cancel);
         if (_serial != null && _found != null && !_hasGivenAddress && !_found.AsSpan().SequenceEqual(_serial))
-            throw new BusException($"{KnxAddress.Individual(Address)} has the serial number {DeviceIdentity.Text(_found)}, and the one in the project {DeviceIdentity.Text(_serial)}. If it was replaced by another, give it its address first.");
+            throw new BusException($"The serial number of {KnxAddress.Individual(Address)} does not match the project ({DeviceIdentity.Text(_found)} instead of {DeviceIdentity.Text(_serial)}). If the device was replaced, download its individual address first.");
     }
 
     /// <summary>Takes the address from the device: by its serial number, or in programming mode when it does not know that way.</summary>
@@ -411,20 +411,20 @@ public sealed class DeviceJob
         // Both take some seconds, and before both are known nothing is changed.
         var (pressed, isTaken) = (link.Programming(cancel), link.IsTaken(to, cancel));
         await System.Threading.Tasks.Task.WhenAll(pressed, isTaken);
-        if (await pressed is { Count: > 0 } others && !others.SequenceEqual([from])) throw new BusException($"{string.Join(", ", others.Select(KnxAddress.Individual))}: in programming mode already. Press the button there once more.");
+        if (await pressed is { Count: > 0 } others && !others.SequenceEqual([from])) throw new BusException($"Already in programming mode: {string.Join(", ", others.Select(KnxAddress.Individual))}. Turn programming mode off there first.");
         if (await isTaken) throw BusNetwork.Taken(to);
         byte[]? serial = null;
         await using (var d = new BusDevice(link, from, toolKey: _security.IsSecure ? null : link.Security?.ToolKey(from)))
         {
             await Authenticate(d, cancel);
-            if (_security.IsSecure) serial = await DeviceIdentity.SerialOf(d, cancel) ?? throw new BusException($"{KnxAddress.Individual(from)} does not tell its serial number.");
+            if (_security.IsSecure) serial = await DeviceIdentity.SerialOf(d, cancel) ?? throw new BusException($"{KnxAddress.Individual(from)} reports no serial number.");
             var mask = await d.Descriptor(cancel);
-            if (to != BusNetwork.NoAddress && _mask is { } wanted && wanted != mask) throw new BusException($"{KnxAddress.Individual(from)} has the mask version {mask:X4}, and its program in the project is for {wanted:X4}: it is another device.");
-            if (serial == null && !await new DeviceReader(_master, d, mask).SetProgramming(true, cancel)) throw new BusException($"{KnxAddress.Individual(from)} cannot be put into programming mode from here: press its button.");
+            if (to != BusNetwork.NoAddress && _mask is { } wanted && wanted != mask) throw new BusException($"{KnxAddress.Individual(from)} does not match the device type in the project (mask version: {mask:X4} instead of {wanted:X4}).");
+            if (serial == null && !await new DeviceReader(_master, d, mask).SetProgramming(true, cancel)) throw new BusException($"Programming mode of {KnxAddress.Individual(from)} cannot be turned on remotely. Press its programming button.");
         }
         if (serial != null)
         {
-            if (!await GiveBySerial(link, to, serial, cancel)) throw new BusException($"No device has answered to the serial number {DeviceIdentity.Text(serial)}.");
+            if (!await GiveBySerial(link, to, serial, cancel)) throw new BusException($"No device with serial number {DeviceIdentity.Text(serial)} responds.");
         }
         // Some answer that they are in programming mode, and take an address only a moment later.
         else try { _mayHaveAddress = true; await System.Threading.Tasks.Task.Delay(250, cancel); await link.GivePressed(to, new(from, IsTaken: false), cancel); }

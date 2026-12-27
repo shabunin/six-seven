@@ -160,14 +160,14 @@ public sealed class IpSettingsTests : IDisposable
     }
 
     [Theory]
-    [InlineData(null, "255.255.255.0", null, "does not have one")]
-    [InlineData("192.168.1.20", null, null, "the subnet mask is missing")]
-    [InlineData("192.168.1.20", "255.0.255.0", null, "is not a subnet mask")]
-    [InlineData("192.168.1.255", "255.255.255.0", null, "is the address of a network")]
-    [InlineData("192.168.1.0", "255.255.255.0", null, "is the address of a network")]
-    [InlineData("224.0.0.5", "255.255.255.0", null, "cannot be the address of a device")]
-    [InlineData("192.168.1.20", "255.255.255.0", "192.168.2.1", "is not in the network")]
-    [InlineData("192.168.1.20", "255.255.255.0", "192.168.1.20", "cannot be the device itself")]
+    [InlineData(null, "255.255.255.0", null, "The fixed IP address of the device is missing")]
+    [InlineData("192.168.1.20", null, null, "The subnet mask of the device is missing")]
+    [InlineData("192.168.1.20", "255.0.255.0", null, "is not a valid subnet mask")]
+    [InlineData("192.168.1.255", "255.255.255.0", null, "is not a valid IP address for a device with the subnet mask")]
+    [InlineData("192.168.1.0", "255.255.255.0", null, "is not a valid IP address for a device with the subnet mask")]
+    [InlineData("224.0.0.5", "255.255.255.0", null, "is not a valid IP address for a device")]
+    [InlineData("192.168.1.20", "255.255.255.0", "192.168.2.1", "is not in the subnet")]
+    [InlineData("192.168.1.20", "255.255.255.0", "192.168.1.20", "have the same IP address")]
     public void Settings_that_would_cut_the_device_off_are_refused(string? address, string? mask, string? gateway, string why)
     {
         Fix(address, mask, gateway);
@@ -180,10 +180,10 @@ public sealed class IpSettingsTests : IDisposable
     public void Too_many_tunnels_and_a_wrong_routing_address_are_refused()
     {
         Tunnels(20, 21, 22);
-        Assert.Contains("2 tunnels", Assert.Throws<DownloadException>(() => IpSettings.Of(_file, Two)).Message, StringComparison.Ordinal);
+        Assert.Contains("maximum 2", Assert.Throws<DownloadException>(() => IpSettings.Of(_file, Two)).Message, StringComparison.Ordinal);
         Tunnels();
         Installation.SetAttributeValue("IPRoutingMulticastAddress", "192.168.1.1");
-        Assert.Contains("not an address for routing", Assert.Throws<DownloadException>(() => IpSettings.Of(_file, Two)).Message, StringComparison.Ordinal);
+        Assert.Contains("must be between 224.0.0.0 and 239.255.255.255", Assert.Throws<DownloadException>(() => IpSettings.Of(_file, Two)).Message, StringComparison.Ordinal);
     }
 
     [Fact]

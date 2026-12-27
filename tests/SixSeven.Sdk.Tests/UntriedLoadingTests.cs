@@ -7,7 +7,7 @@ namespace SixSeven.Sdk.Tests;
 /// <summary>What is told before a download because it was never tried on real devices.</summary>
 public sealed class UntriedLoadingTests : IDisposable
 {
-    private const string Untried = "was never tried on real devices, only on virtual ones.";
+    private const string Untried = "was tested with virtual devices only.";
 
     private readonly KnxProject _file = KnxProject.Open(Sample.Zip());
     private XElement Two => _file.Data.Descendants(_file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2");
@@ -25,12 +25,12 @@ public sealed class UntriedLoadingTests : IDisposable
     public void So_are_keys_IP_settings_and_routing()
     {
         Two.SetAttributeValue("ApplicationProgramLoaded", "true");
-        Assert.Equal($"Loading over routing {Untried}", Of(DeviceTask.Parameters, BusKind.Routing));
+        Assert.Equal($"Loading over KNXnet/IP Routing {Untried}", Of(DeviceTask.Parameters, BusKind.Routing));
         Assert.Equal(("", ""), (Of(DeviceTask.Parameters, BusKind.Usb), Of(DeviceTask.Parameters)));
         IpSettingsTests.Allow(_file, Two);
         // The group addresses are loaded without them.
-        Assert.Equal(($"Loading the IP settings {Untried}", ""), (Of(DeviceTask.Parameters), Of(DeviceTask.Groups)));
+        Assert.Equal(($"Loading of IP settings {Untried}", ""), (Of(DeviceTask.Parameters), Of(DeviceTask.Groups)));
         Two.Add(new XElement(_file.Ns + "Security", new XAttribute("ToolKey", Convert.ToBase64String(new byte[16]))));
-        Assert.Equal($"Loading a device with KNX Data Secure {Untried}", Of(DeviceTask.Groups));
+        Assert.Equal($"Loading of KNX Data Secure devices {Untried}", Of(DeviceTask.Groups));
     }
 }

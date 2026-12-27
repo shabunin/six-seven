@@ -91,7 +91,7 @@ public sealed partial class WindowTests
         Assert.Empty(_window.Jobs.Lines);
     });
 
-    private const string Untried = "Loading a device with KNX Data Secure was never tried on real devices, only on virtual ones.", Written = "1.1.2 Two channels: the project data will be written and the device restarted.";
+    private const string Untried = "Loading of KNX Data Secure devices was tested with virtual devices only.", Written = "1.1.2 Two channels: the project data will be written and the device restarted.";
 
     /// <summary>The project has a key for the device, or none any more.</summary>
     private void Secure(Device device, bool isSo) => _window.Model!.File.History.Quietly(() =>
@@ -441,7 +441,7 @@ public sealed partial class WindowTests
         UntilOver(3);
         Assert.Contains("LoadDevice Waiting", events);
         Assert.Contains("LoadDevice Running", events);
-        Assert.Equal(["LoadDevice Finished", "LoadDevice Failed 1.1.1: in programming mode already. Press the button there once more.", "UnloadDevice Finished"], events.Where(e => e.Contains("ed", StringComparison.Ordinal) && e.Contains(" F", StringComparison.Ordinal)));
+        Assert.Equal(["LoadDevice Finished", "LoadDevice Failed Already in programming mode: 1.1.1. Turn programming mode off there first.", "UnloadDevice Finished"], events.Where(e => e.Contains("ed", StringComparison.Ordinal) && e.Contains(" F", StringComparison.Ordinal)));
         Assert.Contains("%", events);
         Assert.False(Second.ApplicationProgramLoaded);
     });

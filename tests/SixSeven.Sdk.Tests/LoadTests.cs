@@ -49,7 +49,7 @@ public sealed class LoadTests : IDisposable
         var body = Sample.Program.Replace("</Static>", "<Extension EtsDownloadPlugin=\"{5B3A0D0E-9B52-4B38-8F0E-0D8F3A1C2B11}\" EtsUiPlugin=\"\" /></Static>", StringComparison.Ordinal);
         using var file = KnxProject.Open(Sample.Zip(body: body));
         var device = file.Data.Descendants(file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2");
-        foreach (var kind in Enum.GetValues<DownloadKind>()) Assert.Contains("Only ETS", Assert.Throws<DownloadException>(() => DownloadPlan.Of(file, device, kind)).Message, StringComparison.Ordinal);
+        foreach (var kind in Enum.GetValues<DownloadKind>()) Assert.Contains("only be loaded with ETS", Assert.Throws<DownloadException>(() => DownloadPlan.Of(file, device, kind)).Message, StringComparison.Ordinal);
         Assert.True(file.ProgramOf(device)!.HasDownloadPlugin);
         Assert.False(file.ProgramOf(device)!.HasOwnWindow);
         Assert.False(_file.ProgramOf(Two)!.HasDownloadPlugin);
@@ -129,7 +129,7 @@ public sealed class LoadTests : IDisposable
         Assert.Throws<ValueException>(() => file.Configuration(TwoOf(file))!.Set([new("P-2_R-2", other)]));
         // A file may have it all the same. Then nothing is loaded.
         using var odd = With("<TypeIPAddress AddressType=\"HostAddress\" />", other);
-        Assert.Contains("four numbers", Assert.Throws<DownloadException>(() => new DeviceImage(odd, TwoOf(odd))).Message, StringComparison.Ordinal);
+        Assert.Contains("not a valid IPv4 address", Assert.Throws<DownloadException>(() => new DeviceImage(odd, TwoOf(odd))).Message, StringComparison.Ordinal);
     }
 
     /// <summary>A program may want an address of the newer kind, and the project can have one. How a device keeps it is not known, so it is not loaded.</summary>
@@ -310,7 +310,7 @@ public sealed class LoadTests : IDisposable
     {
         Two.SetAttributeValue("SerialNumber", Convert.ToBase64String([0, 0xFA, 9, 9, 9, 9]));
         var e = await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Program));
-        Assert.Equal("1.1.2 has the serial number 00FA:01020304, and the one in the project 00FA:09090909. If it was replaced by another, give it its address first.", e.Message);
+        Assert.Equal("The serial number of 1.1.2 does not match the project (00FA:01020304 instead of 00FA:09090909). If the device was replaced, download its individual address first.", e.Message);
         Two.SetAttributeValue("SerialNumber", null);
 
         _bus.Devices[0] = new VirtualDevice(0x1102) { Mask = 0x0705 }.Empty(Serial);
@@ -341,7 +341,7 @@ public sealed class LoadTests : IDisposable
         Assert.Equal("Individual address 1.1.2 assigned", await Do(DeviceTask.AddressBySerial));
         Assert.Equal((0x1102, false), (other.Address, other.IsProgramming));
         other.Set(0, 11, 22, 6, 1, 1, 1, 1, 1, 1);
-        Assert.Equal("No device has answered to the serial number 00FA:07070707.", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.AddressBySerial))).Message);
+        Assert.Equal("No device with serial number 00FA:07070707 responds.", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.AddressBySerial))).Message);
     }
 
     /// <summary>Others that answer are waited for, and it is looked whether the address is free. Both take seconds, so both are done at the same time.</summary>

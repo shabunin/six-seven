@@ -252,7 +252,7 @@ internal sealed class Meeting
     public bool TellGone(string? id)
     {
         if (id == null || !_deleted.TryGetValue(id, out var gone) && !_deleted.TryGetValue($"{_file.Id}-0_{id}", out gone)) return false;
-        Tell($"{gone.Name} is not there any more. {Has(gone.By)} deleted it.");
+        Tell($"{gone.Name} no longer exists. {Has(gone.By)} deleted it.");
         return true;
     }
 
@@ -731,7 +731,7 @@ internal sealed class Meeting
             }
         }
 
-        private string NoWay(Way w) => $"{own.NameOf(w.Part)} cannot be brought to its place any more.";
+        private string NoWay(Way w) => $"{own.NameOf(w.Part)} cannot be moved to its location.";
 
         private Way? WayOf(HistoryEdit edit) => edit is PartEdit { Part: XElement e } p && RecordOf(p, e) == null && KeyOf(e, p.Around) is { } key ? _ways.GetValueOrDefault(key) : null;
 
@@ -863,7 +863,7 @@ internal sealed class Meeting
             // The place that it should have left has to stay with it.
             foreach (var w in things)
                 if (w is { Stays: true, From: not null } && own.IsLive(w.Part) && Keep(w.Part, false).FindLast(w.Part.Ancestors().Contains) is { } place)
-                    own.Tell($"{own.NameOf(place)} stays, because {own.NameOf(w.Part)} is still in it.");
+                    own.Tell($"{own.NameOf(place)} is not deleted, it contains {own.NameOf(w.Part)}.");
             foreach (var w in things.Concat(things.SelectMany(w => w.Saved))) if (w is { Stays: false, From: null }) foreach (var d in w.Part.DescendantsAndSelf()) if (IdOf(d) is { } id) _coming.Add(ProjectParts.Short(id));
             foreach (var w in _ways.Values) if (w.IsName) DecideName(w);
         }
@@ -874,12 +874,12 @@ internal sealed class Meeting
             if (edit is ValueEdit { Name.LocalName: "Hardware2ProgramRefId" or "ProductRefId" } v && v.Of == device && v.From != v.To && own.TouchedBy(device, since) is { } by)
             {
                 Leave(false);
-                if (_closed.Add(device)) own.Tell($"{own.NameOf(device)} keeps its program. {Has(by)} worked on it since.");
+                if (_closed.Add(device)) own.Tell($"{own.NameOf(device)} keeps its application program. {Has(by)} edited it since.");
             }
             else if (own.TouchedBy(device, Program, since) is { } other)
             {
                 Leave(false);
-                if (_others.Add(device)) own.Tell($"{own.NameOf(device)} has another program now. {Has(other)} changed it.");
+                if (_others.Add(device)) own.Tell($"{own.NameOf(device)} has a different application program. {Has(other)} changed it.");
             }
         }
 
@@ -889,7 +889,7 @@ internal sealed class Meeting
             var touched = new Dictionary<XElement, string>();
             foreach (var w in _ways.Values) if (w is { IsName: false, IsLeaving: true } && own.IsLive(w.Part) && own.TouchedBy(w.Part, since) is { } by) touched[w.Part] = by;
             // A line that stays for one of its devices need not be told.
-            foreach (var (e, by) in touched) if (!touched.Keys.Any(o => o != e && o.Ancestors().Contains(e))) own.Tell($"{own.NameOf(e)} stays. {Has(by)} worked on it since.");
+            foreach (var (e, by) in touched) if (!touched.Keys.Any(o => o != e && o.Ancestors().Contains(e))) own.Tell($"{own.NameOf(e)} is not deleted. {Has(by)} edited it since.");
             foreach (var e in touched.Keys) Keep(e, true);
         }
 
@@ -948,14 +948,14 @@ internal sealed class Meeting
                     if (w.To == w.Came || w.Part.Parent is not { } first || own.At(w.Came!) != first || !CanCome(w) || Up(w.To).Contains(w.Part)) w.Stays = true;
                     else (w.From, w.HasLeft) = (first, false);
                 }
-                else if (isUndo && own.TakenOutBy(w.Part, since) is { } by) { w.Stays = true; own.Tell($"{own.NameOf(w.Part)} does not come back. {Has(by)} deleted it since."); }
+                else if (isUndo && own.TakenOutBy(w.Part, since) is { } by) { w.Stays = true; own.Tell($"{own.NameOf(w.Part)} is not restored. {Has(by)} deleted it since."); }
                 else if (!CanCome(w) && !(Save(w, w.Part) && CanCome(w))) { w.Stays = true; if (!w.IsPassing) { Leave(false); TellPlace(w); } }
                 else
                     foreach (var d in w.Part.DescendantsAndSelf())
                     {
                         if (IdOf(d) is not { } id || _file.Find(id) is not { } other || other == d || _file.CameTwice(id)) continue;
                         if (_ways.TryGetValue(other, out var old) && old.IsLeaving) { w.Stays |= old.Stays; continue; }
-                        own.Refuse($"Something else has the identifier {id} now.");
+                        own.Refuse($"The identifier {id} is already in use.");
                         return;
                     }
             }
@@ -964,7 +964,7 @@ internal sealed class Meeting
             {
                 w.Stays = true;
                 // It may be where it should go. A place in between was not there any more, or somebody else has put it there.
-                if (own.At(w.To!) != w.Part.Parent) own.Tell($"{own.NameOf(w.Part)} stays where it is.{(own.TouchedBy(w.Part, since) is { } by ? $" {Has(by)} moved it." : "")}");
+                if (own.At(w.To!) != w.Part.Parent) own.Tell($"{own.NameOf(w.Part)} is not moved.{(own.TouchedBy(w.Part, since) is { } by ? $" {Has(by)} moved it since." : "")}");
             }
             // Somebody has put the place into what should go there.
             else if (!CanCome(w) || Up(w.To).Contains(w.Part)) { w.Stays = true; if (!w.IsPassing) { Leave(false); TellPlace(w); } }
@@ -998,7 +998,7 @@ internal sealed class Meeting
             var now = NamesOf(w).ToList();
             w.Stays = w.From == null ? now.Count > 0 || own.TakenOutBy(PlaceOf(w.Part, w.Came!), since) != null
                 : !IsComing(w.From) && (own.At(w.From) is { } from ? !now.Exists(n => n.Parent == from) || !IsFree(PlaceOf(w.Part, w.From)) : now.Count > 0);
-            if (w.Stays && _file.Find(name) is { } device && now is [{ Parent: { } room }, ..] && own.At(w.To!) != room) own.Tell($"{own.NameOf(device)} stays in {own.NameOf(room)}.");
+            if (w.Stays && _file.Find(name) is { } device && now is [{ Parent: { } room }, ..] && own.At(w.To!) != room) own.Tell($"{own.NameOf(device)} remains in {own.NameOf(room)}.");
         }
 
         /// <summary>The elements that name the same device in the rooms or in the trades.</summary>
@@ -1072,7 +1072,7 @@ internal sealed class Meeting
         private void TellPlace(Way w)
         {
             for (var e = w.To; e != null; e = ProjectParts.HomeOf(e)) if (ProjectParts.IsThing(e) && !own.IsLive(e) && own.TellGone(IdOf(e))) break;
-            own.Tell(w.From != null ? $"{own.NameOf(w.Part)} stays where it is." : $"{own.NameOf(w.Part)} has no place now.");
+            own.Tell(w.From != null ? $"{own.NameOf(w.Part)} is not moved." : $"{own.NameOf(w.Part)} has no location.");
         }
 
         private void Miss(XElement e)
@@ -1100,7 +1100,7 @@ internal sealed class Meeting
             }
             if (i != w.Last) return;
             if (w.To == null) { Depart(w); return; }
-            if (own.At(w.To, true) is not { } to) { own.Refuse($"There is no place for {own.NameOf(w.Part)} any more."); return; }
+            if (own.At(w.To, true) is not { } to) { own.Refuse($"The location of {own.NameOf(w.Part)} no longer exists."); return; }
             if (to.AncestorsAndSelf().Contains(w.Part)) { own.Refuse(NoWay(w)); return; }
             Depart(w);
             // Who comes last has put it there.

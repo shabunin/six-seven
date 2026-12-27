@@ -49,7 +49,7 @@ public sealed class LoadingTests : IDisposable
             .Add(new System.Xml.Linq.XElement(file.Ns + "Security", new System.Xml.Linq.XAttribute("ToolKey", Convert.ToBase64String(new byte[16]))));
         var plan = "";
         for (var i = 0; i < 100 && !plan.Contains("Data Secure", StringComparison.Ordinal); i++) plan = await Try(a, "1.1.2", "program");
-        Assert.Contains("\n  Warning: Loading a device with KNX Data Secure was never tried on real devices, only on virtual ones.", plan);
+        Assert.Contains("\n  Warning: Loading of KNX Data Secure devices was tested with virtual devices only.", plan);
         Assert.Empty(_bus.Changes);
     }
 
@@ -127,7 +127,7 @@ public sealed class LoadingTests : IDisposable
         _bus.Devices.Add(new VirtualDevice(0x1102).Empty(0, 0xFA, 9, 9, 9, 9));
         await a.Apply("project.device('1.1.2').set('delay', 9)");
         lock (_bus.All) _bus.All.Clear();
-        Assert.Contains("has the serial number 00FA:09090909", await a.Fail("change_devices", For("1.1.2")));
+        Assert.Contains("The serial number of 1.1.2 does not match the project (00FA:09090909 instead of", await a.Fail("change_devices", For("1.1.2")));
         Assert.DoesNotContain(_bus.Changes, t => t.Service is Service.MemoryWrite or Service.PropertyValueWrite);
     }
 

@@ -663,7 +663,7 @@ public sealed class ProjectMergeTests : IDisposable
         Write(draft, "Stairs", "log('Doors');\n", "Doors");
         var merge = look();
         // Two who make a script with the same name have made the same one. So another name is another script here.
-        Assert.Equal("Changed Script Rooms: 1 line changed, 1 new\nNew Script Stairs: 1 line\nNew Script Lamps: 1 line\nGone Script Halls: \nGone Script Doors: ", Told(merge));
+        Assert.Equal("Changed Script Rooms: 1 line changed, 1 added\nNew Script Stairs: 1 line\nNew Script Lamps: 1 line\nGone Script Halls: \nGone Script Doors: ", Told(merge));
         Assert.Equal(["- let a = 1;\n+ let a = 2;\n  log(a);\n+ log('More');", "log('Doors');\n", "log('Lamps');\n", "log('Halls');\n", "log('Doors');\n"], merge.Items.Select(i => i.Code));
         merge.Items[3].Take = MergeTake.Nothing;
         merge.Do(true);
@@ -676,7 +676,7 @@ public sealed class ProjectMergeTests : IDisposable
         Write(_master, "Halls", "log('All halls');\n");
         Write(_master, "Lamps", "log('Ours');\n");
         merge = look();
-        Assert.Contains("Changed Script Rooms: 1 line changed, 1 new (changed here) ! Same value changed", Told(merge));
+        Assert.Contains("Changed Script Rooms: 1 line changed, 1 added (changed here) ! Same value changed", Told(merge));
         Assert.Contains("Changed Script Lamps: 1 line changed (changed here) ! Different", Told(merge));
         Assert.Contains("Gone Script Halls:  ! Changed here", Told(merge));
         Assert.Equal("- let a = 3;\n+ let a = 2;\n  log(a);\n+ log('More');", merge.Items.Single(i => i.Name == "Script Rooms").Code);

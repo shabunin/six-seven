@@ -252,7 +252,7 @@ public sealed class WorkTests : IDisposable
         Assert.Equal((IpConfigAssignments.Fixed, "192.168.1.20", "255.255.255.0", ""), (ip.Assign, $"{ip.IpAddress}", $"{ip.SubnetMask}", Line("Gateway").Text));
         var wrong = Line("IP address");
         wrong.Text = "192.168.1";
-        Assert.StartsWith("“192.168.1” is no IP address", wrong.Error, StringComparison.Ordinal);
+        Assert.StartsWith("“192.168.1” is not a valid IP address", wrong.Error, StringComparison.Ordinal);
         Line("IP address").Text = "";
         Assert.Null(Device(0).Read("IPConfig/IPAddress"));
 

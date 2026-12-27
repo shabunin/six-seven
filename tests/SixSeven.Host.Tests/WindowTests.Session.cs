@@ -289,7 +289,7 @@ public sealed partial class WindowTests
             Click(RowOf(view, Lines(view)[2]));
             _window.Notices.CloseAll();
             _window.Session!.Allow(_window.Session.People.Single(p => p.Name == "Boris"), Right.Look);
-            var asked = agent.Bus.Ask(BusDeed.Load, "Download application 1.1.2 Living room", [new(0x1102, false, "Living room", "the whole program with parameters and group addresses")], "Waiting for the programming button was never tried on real devices, only on virtual ones.");
+            var asked = agent.Bus.Ask(BusDeed.Load, "Download application 1.1.2 Living room", [new(0x1102, false, "Living room", "the whole program with parameters and group addresses")], "Waiting for the programming button was tested with virtual devices only.");
             for (var i = 0; i < 400 && _window.Session.Questions.Count == 0; i++) All();
             _window.Notices.Tell(new("Session sample reconnected. All changes sent.") { Kind = NoticeKind.Good });
             _window.Notices.Tell(new("Boris changed Name of Device 1.1.1 to “Hall light” at the same time. Your value “Hall” was kept.", new NoticeAction("Show", () => { }), new NoticeAction("Use Theirs", () => { })));
@@ -550,7 +550,7 @@ public sealed partial class WindowTests
         Answer("Use Mine");
         Settle();
         Assert.Equal("And again", DeviceOf(m, 0).Name);
-        Assert.Equal("Warning: Restore own value: nothing was done, for all of it was changed since.", Assert.Single(NoticesNow));
+        Assert.Equal("Warning: Restore own value: no effect, all of it was changed since.", Assert.Single(NoticesNow));
     });
 
     [Fact]

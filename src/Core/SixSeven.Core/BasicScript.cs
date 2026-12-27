@@ -56,14 +56,14 @@ internal sealed partial class BasicScript
         var next = 0;
         foreach (Match m in Tokens().Matches(text))
         {
-            if (m.Index != next) throw new FormatException($"“{text[next]}” is not understood.");
+            if (m.Index != next) throw new FormatException($"“{text[next]}” is not valid here.");
             next = m.Index + m.Length;
             var kind = m.Groups.Values.First(g => g.Success && g.Name != "0").Name;
             if (kind != "space") s._tokens.Add((kind, kind == "name" ? m.Value.ToLowerInvariant() : m.Value));
         }
-        if (next != text.Length) throw new FormatException($"“{text[next]}” is not understood.");
+        if (next != text.Length) throw new FormatException($"“{text[next]}” is not valid here.");
         s.Block();
-        if (s._at < s._tokens.Count) throw new FormatException($"“{s.Now}” is not expected.");
+        if (s._at < s._tokens.Count) throw new FormatException($"Unexpected “{s.Now}”.");
         return s._out.ToString();
     }
 
@@ -71,8 +71,8 @@ internal sealed partial class BasicScript
     private string Kind => _at < _tokens.Count ? _tokens[_at].Kind : "end";
     private string Ahead => _at + 1 < _tokens.Count ? _tokens[_at + 1].Text : "";
     private bool Take(string text) { if (Now != text || Kind == "text") return false; _at++; return true; }
-    private void Need(string text) { if (!Take(text)) throw new FormatException($"“{text}” is expected instead of “{Now.Trim()}”."); }
-    private string Name() => Kind == "name" ? _tokens[_at++].Text : throw new FormatException($"A name is expected instead of “{Now.Trim()}”.");
+    private void Need(string text) { if (!Take(text)) throw new FormatException($"“{text}” expected instead of “{Now.Trim()}”."); }
+    private string Name() => Kind == "name" ? _tokens[_at++].Text : throw new FormatException($"Name expected instead of “{Now.Trim()}”.");
 
     // ------------------------------------------------------------ statements
 
@@ -201,14 +201,14 @@ internal sealed partial class BasicScript
             case "name" when text is "empty" or "null" or "nothing": return "null";
             case "name":
                 if (Now != "(") return text;
-                if (!Known.Contains(text)) throw new FormatException($"The function {text} is not known.");
+                if (!Known.Contains(text)) throw new FormatException($"Unknown function {text}.");
                 _at++;
                 var all = new List<string>();
                 while (Now != ")") { all.Add(Expression()); if (!Take(",")) break; }
                 Need(")");
                 return $"{text}({string.Join(", ", all)})";
             case "sign" when text == "(": var e = Expression(); Need(")"); return $"({e})";
-            default: throw new FormatException($"“{text.Trim()}” is not expected.");
+            default: throw new FormatException($"Unexpected “{text.Trim()}”.");
         }
     }
 }

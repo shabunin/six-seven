@@ -21,7 +21,7 @@ public sealed class ImagePart
         byte[]? Bytes(string name) => segment.Elements().FirstOrDefault(e => e.Name.LocalName == name)?.Value.Trim() is { Length: > 0 } s ? Convert.FromBase64String(s) : null;
         var (data, mask) = (Bytes("Data"), Bytes("Mask"));
         if (data == null) return;
-        if (data.Length > Data.Length) throw new DownloadException($"The program has more data for {Id} than there is room.");
+        if (data.Length > Data.Length) throw new DownloadException($"The data of the application program exceeds the size of {Id}.");
         data.CopyTo(Data, 0);
         HasData = true;
         // The mask tells which of the data the manufacturer means; the rest is not told, or comes from the project.
@@ -126,10 +126,10 @@ public sealed class DeviceImage
     public DeviceImage(KnxProject file, XElement device)
     {
         (_file, _device) = (file, device);
-        Program = file.ProgramOf(device) ?? throw new DownloadException("The program of the device is not in the project.");
+        Program = file.ProgramOf(device) ?? throw new DownloadException("The application program of the device is missing in the project.");
         string? Read(string name) => (string?)Program.Xml.Attribute(name);
         MaskId = Read("MaskVersion") ?? "";
-        MaskVersion = file.FindMaster(MaskId) ?? throw new DownloadException($"The master data of the project do not know {MaskId}.");
+        MaskVersion = file.FindMaster(MaskId) ?? throw new DownloadException($"{MaskId} is missing in the master data of the project.");
         Mask = ushort.Parse((string)MaskVersion.Attribute("MaskVersion")!, CultureInfo.InvariantCulture);
         Model = (string?)MaskVersion.Attribute("ManagementModel") ?? "";
         ushort Number(string name) => ushort.TryParse(Read(name), CultureInfo.InvariantCulture, out var n) ? n : (ushort)0;
@@ -140,7 +140,7 @@ public sealed class DeviceImage
         PeiType = (byte)Number("PeiType");
 
         var ns = Program.Xml.Name.Namespace;
-        Static = Program.Xml.Element(ns + "Static") ?? throw new DownloadException("The program has no static part.");
+        Static = Program.Xml.Element(ns + "Static") ?? throw new DownloadException("The application program has no static section.");
         var options = Static.Element(ns + "Options");
         bool Is(string name) => (string?)options?.Attribute(name) is "true" or "1";
         _isLittleEndian = (string?)options?.Attribute("ParameterByteOrder") == "LittleEndian";
@@ -154,7 +154,7 @@ public sealed class DeviceImage
         var values = _values = configuration.Values();
         var shown = Program.Dynamic.Evaluate(values);
         if (shown.Modules.FirstOrDefault(m => !_device.Descendants(_file.Ns + "ModuleInstance").Any(i => Program.Full((string?)i.Attribute("Id") ?? "") == m.Name)) is { } missing)
-            throw new DownloadException($"The project does not tell where the module {Program.Short(missing.Name)} is: open the parameters of the device once.");
+            throw new DownloadException($"The memory location of module {Program.Short(missing.Name)} is missing in the project. Open the parameters of the device once.");
         Objects = ReadObjects(shown);
         Addresses = [.. Objects.Where(o => o.IsUsed).SelectMany(o => o.Groups).Distinct().Order()];
         Associations = Associate();
@@ -280,10 +280,10 @@ public sealed class DeviceImage
                     case >= 15 and <= 248: return (byte)(n + 6);
                 }
         }
-        throw new DownloadException($"A group object has the size “{size}”, which is not known.");
+        throw new DownloadException($"Unknown size “{size}” of a group object.");
     }
 
-    private static int PriorityBits(string priority) => priority switch { "" or "Low" => 3, "High" => 1, "Alert" => 2, "System" => 0, _ => throw new DownloadException($"A group object has the priority “{priority}”, which is not known.") };
+    private static int PriorityBits(string priority) => priority switch { "" or "Low" => 3, "High" => 1, "Alert" => 2, "System" => 0, _ => throw new DownloadException($"Unknown priority “{priority}” of a group object.") };
 
     /// <summary>A table as System B has it: 1 addresses, 2 associations, 3 group objects.</summary>
     public byte[] Table(int number)
@@ -305,7 +305,7 @@ public sealed class DeviceImage
         foreach (var o in Objects)
         {
             if (!o.IsUsed) continue;
-            if (o.Number < 1) throw new DownloadException("The program has a group object with the number 0.");
+            if (o.Number < 1) throw new DownloadException("The application program has a group object with the number 0.");
             var bits = PriorityBits(o.Priority) << 8 | SizeCode(o.Size);
             // An object without a group address has nobody to talk to.
             if (o.Flags.HasFlag(GroupFlags.Communication) && o.Groups.Count > 0) bits |= 1 << 10;
@@ -328,9 +328,9 @@ public sealed class DeviceImage
 
     private void PutTables()
     {
-        if (Place("AddressTable") is not { } addresses || Place("AssociationTable") is not { } links || Place("ComObjectTable") is not { } objects) throw new DownloadException("The program does not tell where its tables are.");
-        if (Addresses.Count > Math.Min(addresses.Most, 254)) throw new DownloadException($"The device has {Addresses.Count} group addresses, and there is room for {addresses.Most}.");
-        if (Associations.Count > Math.Min(links.Most, 255)) throw new DownloadException($"The device has {Associations.Count} links to group addresses, and there is room for {links.Most}.");
+        if (Place("AddressTable") is not { } addresses || Place("AssociationTable") is not { } links || Place("ComObjectTable") is not { } objects) throw new DownloadException("The application program does not define the location of its tables.");
+        if (Addresses.Count > Math.Min(addresses.Most, 254)) throw new DownloadException($"Too many group addresses: {Addresses.Count}, maximum {addresses.Most}.");
+        if (Associations.Count > Math.Min(links.Most, 255)) throw new DownloadException($"Too many links to group addresses: {Associations.Count}, maximum {links.Most}.");
         // The individual address is counted too; it comes behind the number, and stays as it is.
         addresses.Part.Put(addresses.At, [(byte)(Addresses.Count + 1)]);
         addresses.Part.Leave(addresses.At + 1, 2);
@@ -354,7 +354,7 @@ public sealed class DeviceImage
         for (var n = 0; n < count; n++)
         {
             var at = objects.At + 1 + pointer + (pointer + 2) * n + pointer;
-            if (at >= objects.Part.Data.Length) throw new DownloadException($"There is no room for the group object {n}.");
+            if (at >= objects.Part.Data.Length) throw new DownloadException($"No memory for group object {n}.");
             var was = objects.Part.Data[at];
             // The table may have places for objects that the program does not tell of.
             var o = known.GetValueOrDefault(n) ?? new(n, false, [], "", "", GroupFlags.None);
@@ -393,12 +393,12 @@ public sealed class DeviceImage
             {
                 if ((string?)p.Attribute("BaseValue") is not { } argument || values.ContainsKey(reference)) return;
                 Argument(argument, scope);
-                if (!Program.Dynamic.IsArgument(reference)) throw new DownloadException("an argument of the module is added to it, and it is not the least value of its type. What ETS makes of that is not known.");
+                if (!Program.Dynamic.IsArgument(reference)) throw new DownloadException("a module argument is added to a value that is not the minimum of its type. This is not supported.");
             }
             void Put(XElement p, XElement memory, int bit, string value, bool isWritten, string reference)
             {
                 var id = (string?)memory.Attribute("CodeSegment") ?? "";
-                if (!_parts.TryGetValue(id, out var to)) throw new DownloadException($"The parameter {Program.Short((string)p.Attribute("Id")!)} is in {id}, which the program does not have.");
+                if (!_parts.TryGetValue(id, out var to)) throw new DownloadException($"Parameter {Program.Short((string)p.Attribute("Id")!)} is in {id}, which is missing in the application program.");
                 int Number(string name) => (int?)memory.Attribute(name) ?? 0;
                 var at = (Number("Offset") + Argument((string?)memory.Attribute("BaseOffset"), scope)) * 8 + Number("BitOffset") + bit;
                 var type = types.GetValueOrDefault((string?)p.Attribute("ParameterType") ?? "");
@@ -409,10 +409,10 @@ public sealed class DeviceImage
                     if (isWritten && size > 0) _parameters.Add(new(to, at, size, reference, type));
                     var end = (at + size + 7) / 8;
                     to.ParameterEnd = Math.Max(to.ParameterEnd, end);
-                    if (end > to.Data.Length) throw new DownloadException($"it does not fit at {at / 8} of {to.Id}.");
+                    if (end > to.Data.Length) throw new DownloadException($"exceeds the size of {to.Id} at {at / 8}.");
                     to.IsParameter.AsSpan(at / 8, end - at / 8).Fill(true);
                 }
-                catch (Exception e) when (e is FormatException or OverflowException or DownloadException) { throw new DownloadException($"The parameter {Program.Short((string)p.Attribute("Id")!)} ({(string?)p.Attribute("Name")}) is “{value}”: {e.Message}"); }
+                catch (Exception e) when (e is FormatException or OverflowException or DownloadException) { throw new DownloadException($"Parameter {Program.Short((string)p.Attribute("Id")!)} ({(string?)p.Attribute("Name")}), value “{value}”: {e.Message}"); }
             }
             foreach (var e in part.Elements().Where(e => e.Name.LocalName == "Parameters").Elements())
             {
@@ -457,7 +457,7 @@ public sealed class DeviceImage
         void Bytes(byte[] bytes)
         {
             if (!isWritten) return;
-            if (at % 8 != 0) throw new DownloadException("it does not begin with a whole byte.");
+            if (at % 8 != 0) throw new DownloadException("not aligned to a byte.");
             to.Put(at / 8, bytes);
         }
         switch (type?.Name.LocalName)
@@ -467,8 +467,8 @@ public sealed class DeviceImage
                 if (Read("Base") == "BinaryValue") Bytes(Binary(type, value)); else Number(Whole(value));
                 return size;
             case "TypeText":
-                var text = (Program.TextEncoding ?? throw new DownloadException($"texts as {Program.TextEncodingName} are not known.")).GetBytes(value);
-                if (text.Length > size / 8) throw new DownloadException($"it is longer than {size / 8} bytes.");
+                var text = (Program.TextEncoding ?? throw new DownloadException($"text encoding {Program.TextEncodingName} is not supported.")).GetBytes(value);
+                if (text.Length > size / 8) throw new DownloadException($"longer than {size / 8} bytes.");
                 Array.Resize(ref text, size / 8);
                 Bytes(text);
                 return size;
@@ -479,18 +479,18 @@ public sealed class DeviceImage
                     "DPT 9" => (16, Float16(number)),
                     "IEEE-754 Single" => (32, BitConverter.SingleToUInt32Bits((float)number)),
                     "IEEE-754 Double" => (64, BitConverter.DoubleToUInt64Bits(number)),
-                    var other => throw new DownloadException($"numbers as {other} are not known."),
+                    var other => throw new DownloadException($"number format {other} is not supported."),
                 };
                 Number(bits);
                 return size;
             case "TypeIPAddress":
                 // Such an address has sixteen bytes. In which order a device keeps them is not known here.
-                if (Read("Version") == "IPv6") return isWritten ? throw new DownloadException("addresses of IPv6 are not known.") : 128;
+                if (Read("Version") == "IPv6") return isWritten ? throw new DownloadException("IPv6 addresses are not supported.") : 128;
                 // One with more or fewer than four bytes would lie over what comes after it, or leave a part of it as it was.
-                if (isWritten) Bytes(ValueFormat.Address(value) ?? throw new DownloadException("it is no IP address with four numbers."));
+                if (isWritten) Bytes(ValueFormat.Address(value) ?? throw new DownloadException("not a valid IPv4 address."));
                 return 32;
             case "TypeColor":
-                var color = ValueFormat.Color(value, Read("Space")) ?? throw new DownloadException("it is no colour, such as FF8000.");
+                var color = ValueFormat.Color(value, Read("Space")) ?? throw new DownloadException("not a valid colour, for example FF8000.");
                 if (Read("Space") == "HSV") color = Hsv(color);
                 Bytes(color);
                 return color.Length * 8;
@@ -505,7 +505,7 @@ public sealed class DeviceImage
                 Bytes([(byte)day.Day, (byte)day.Month, (byte)(day.Year % 100)]);
                 return 24;
             case "TypeNone" or "TypePicture" or null: return 0;
-            case var other: throw new DownloadException($"values of {other} are not known.");
+            case var other: throw new DownloadException($"value type {other} is not supported.");
         }
     }
 
@@ -531,12 +531,12 @@ public sealed class DeviceImage
     }
 
     private static byte[] Binary(XElement type, string value) =>
-        Convert.FromBase64String((string?)type.Elements().FirstOrDefault(e => (string?)e.Attribute("Value") == value)?.Attribute("BinaryValue") ?? throw new DownloadException("it has no binary value."));
+        Convert.FromBase64String((string?)type.Elements().FirstOrDefault(e => (string?)e.Attribute("Value") == value)?.Attribute("BinaryValue") ?? throw new DownloadException("no binary value."));
 
     /// <summary>The number with two bytes that datapoint type 9 has: the smallest exponent that will do.</summary>
     private static ulong Float16(double v)
     {
-        if (!(v is >= -671088.64 and <= 670760.96)) throw new DownloadException("the number does not fit.");
+        if (!(v is >= -671088.64 and <= 670760.96)) throw new DownloadException("outside of the range of the parameter.");
         var e = 0;
         var m = Math.Round(v * 100, MidpointRounding.AwayFromZero);
         while (m is > 2047 or < -2048) m = Math.Round(v * 100 / (1 << ++e), MidpointRounding.AwayFromZero);
@@ -568,7 +568,7 @@ public sealed class DeviceImage
         {
             count = (int?)type?.Attribute("SizeInBit") ?? 0;
             var size = (count + 7) / 8 ?? 0;
-            if (type?.Name.LocalName is not ("TypeNumber" or "TypeRestriction") || size == 0) throw new DownloadException($"The parameter {name} is in a property, which is not possible yet for {type?.Name.LocalName}.");
+            if (type?.Name.LocalName is not ("TypeNumber" or "TypeRestriction") || size == 0) throw new DownloadException($"Parameter {name} is in a property. This is not supported yet for {type?.Name.LocalName}.");
             var n = long.Parse(value, CultureInfo.InvariantCulture);
             data = [.. Enumerable.Range(0, size).Select(i => (byte)(n >> 8 * (size - 1 - i)))];
         }

@@ -181,7 +181,7 @@ public sealed class SameThingTests : SeveralPeople
         Same(a, b);
         // Who links it needs it. But what is gone cannot be linked.
         Assert.Equal((isLinkFirst ? "Hall" : "", isLinkFirst), (Links(a, 1), a.Groups.Contains("Hall")));
-        Assert.Contains(b.Heard, h => h.StartsWith(isLinkFirst ? "gone Delete: Group address 0/0/2 Hall stays. Anna " : "gone Link group object: Group address 0/0/2 Hall is not there any more. Anna ", StringComparison.Ordinal));
+        Assert.Contains(b.Heard, h => h.StartsWith(isLinkFirst ? "gone Delete: Group address 0/0/2 Hall is not deleted. Anna " : "gone Link group object: Group address 0/0/2 Hall no longer exists. Anna ", StringComparison.Ordinal));
         Assert.Empty(b.File.History.Undoable);
         a.File.History.Undo();
         Same(a, b);
@@ -307,7 +307,7 @@ public sealed class SameThingTests : SeveralPeople
             _ => $"{Address(a, "Hall").GroupRange.Name}: {Group(a, "Old").GroupAddresses.Count}",
         };
         Assert.Equal("Old: 1", stays);
-        Assert.Contains(b.Heard, h => h.Contains("still in it", StringComparison.Ordinal));
+        Assert.Contains(b.Heard, h => h.Contains("is not deleted, it contains", StringComparison.Ordinal));
         // Nobody has worked on them since, so it can be done again.
         a.File.History.Undo();
         Same(a, b);

@@ -102,7 +102,7 @@ public sealed class OldDeviceTests : IDisposable
         _bus.Devices.Add(device);
         var plan = DownloadPlan.Of(_file, Two);
         Assert.Equal("Bcu1", plan.Image.Model);
-        Assert.Contains("BCU 1 was never tried on real devices", Untried, StringComparison.Ordinal);
+        Assert.Contains("BCU 1 devices was tested with virtual devices only", Untried, StringComparison.Ordinal);
         Assert.Equal("Loaded", await Do(DeviceTask.Program));
 
         var m = device.Memory;
@@ -154,7 +154,7 @@ public sealed class OldDeviceTests : IDisposable
         var device = new VirtualDevice(0x1102) { Mask = 0x0025 }.Empty(0, 0xFA, 1, 2, 3, 4);
         device.Set(0, 78, 0, 6, 0, 0, 0, 0, 0x25, 0);
         _bus.Devices.Add(device);
-        Assert.Contains("BCU 2 was never tried on real devices", Untried, StringComparison.Ordinal);
+        Assert.Contains("BCU 2 devices was tested with virtual devices only", Untried, StringComparison.Ordinal);
         Assert.Equal("Loaded", await Do(DeviceTask.Program));
 
         var m = device.Memory;

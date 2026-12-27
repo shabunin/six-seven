@@ -239,7 +239,7 @@ public sealed partial class SessionTests(ITestOutputHelper output) : SeveralPeop
         if (!isAtOnce) Same(a, b);
         a.File.History.Undo();
         Same(a, b);
-        Assert.Contains($"gone Undo Delete: Something else has the identifier {id} now.", a.Heard);
+        Assert.Contains($"gone Undo Delete: The identifier {id} is already in use.", a.Heard);
         Assert.Equal("From elsewhere", (string?)a.File.Find(id)!.Attribute("Name"));
         Assert.Equal(("Delete", 0), (a.File.History.Undoable[^1].Description, a.File.History.Redoable.Count));
         Assert.Equal(["Delete", "Merge"], b.File.Tracing.Entries.Skip(1).Select(e => e.Text));
@@ -292,7 +292,7 @@ public sealed partial class SessionTests(ITestOutputHelper output) : SeveralPeop
         a.File.History.UndoTo(a.File.History.Undoable[^2]);
         Same(a, b);
         Assert.Equal(("Second", "From Boris"), (Two(b)!.Line.Name, Two(b)!.Name));
-        Assert.Equal("gone Undo Add line: Line 1.3 Second stays. Boris has worked on it since. Device 1.3.2 Two channels stays where it is. Boris has moved it.", Told(a));
+        Assert.Equal("gone Undo Add line: Line 1.3 Second is not deleted. Boris has edited it since. Device 1.3.2 Two channels is not moved. Boris has moved it since.", Told(a));
         Assert.Equal(["Add line"], a.File.History.Undoable.Select(s => s.Description));
     }
 
@@ -312,7 +312,7 @@ public sealed partial class SessionTests(ITestOutputHelper output) : SeveralPeop
         a.File.History.Redo();
         Same(a, b);
         Assert.Equal(("Living", "From Boris"), (Two(b)!.Line.Name, Two(b)!.Name));
-        Assert.Equal("gone Redo Move devices to line: Line 1.2 First is not there any more. Boris has deleted it. Device 1.1.2 Two channels stays where it is.", Told(a));
+        Assert.Equal("gone Redo Move devices to line: Line 1.2 First no longer exists. Boris has deleted it. Device 1.1.2 Two channels is not moved.", Told(a));
         Assert.Empty(a.File.History.Undoable.Concat(a.File.History.Redoable));
     }
 

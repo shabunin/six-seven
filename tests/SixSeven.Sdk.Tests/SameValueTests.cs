@@ -328,18 +328,18 @@ public sealed class SameValueTests : SeveralPeople
         GroupAddress Address(string name) => a.All.AllGroupAddresses.Of<GroupAddress>().Single(g => g.Name == name);
         var area = a.All.Areas.Of<Area>().First();
 
-        Assert.Equal(["Device 1.1.1 Lamp: Name: nothing → Lamp"], After(() => one.Name = "Lamp"));
+        Assert.Equal(["Device 1.1.1 Lamp: Name: none → Lamp"], After(() => one.Name = "Lamp"));
         Assert.Equal("Change name of device", a.File.History.Undoable[^1].Description);
-        Assert.Equal(["Device 1.1.1 Light: Name: Lamp → Light; Comment: nothing → Here"], After(() => one.Edit("Two values", () => { one.Name = "Light"; one.Comment = "Here"; })));
+        Assert.Equal(["Device 1.1.1 Light: Name: Lamp → Light; Comment: none → Here"], After(() => one.Edit("Two values", () => { one.Name = "Light"; one.Comment = "Here"; })));
         Assert.Equal(["Device 1.1.2 Two channels: Delay: 5 s → 7 s"], After(() => Set(a, 1, Delay, "7")));
         Assert.Equal(["Device 1.1.1 Light: Object 1 links: 0/0/1, 2/1/1 → 0/0/1, 2/1/1, 0/0/2"], After(() => object1.Link(Address("Hall"))));
         Assert.Equal(["New: Line 1.2 Upstairs"], After(() => area.Lines.Add("Upstairs", 1)));
         var line = area.Lines.Of<Line>().Last();
         Assert.Equal(["Device 1.2.2 Two channels: Moved from Line 1.1 Living to Line 1.2 Upstairs"], After(() => line.Link([two])));
-        Assert.Equal(["Device 1.1.1 Light: Taken out of Room Kitchen"], After(() => Workplace(a, "Kitchen").Unlink([one])));
-        Assert.Equal(["Device 1.1.1 Light: Put into Room Kitchen"], After(() => Workplace(a, "Kitchen").Link([one])));
-        Assert.Equal(["Gone: Group address 0/0/2 Hall", "Device 1.1.1 Light: Object 1 links: 0/0/1, 2/1/1, 0/0/2 → 0/0/1, 2/1/1", "Device 1.2.2 Two channels: Object 2 links: 0/0/2 → nothing"], After(() => a.Delete(Address("Hall"))));
-        Assert.Equal(["Gone: Line 1.2 Upstairs"], After(() => a.Delete(line)));
+        Assert.Equal(["Device 1.1.1 Light: Removed from Room Kitchen"], After(() => Workplace(a, "Kitchen").Unlink([one])));
+        Assert.Equal(["Device 1.1.1 Light: Added to Room Kitchen"], After(() => Workplace(a, "Kitchen").Link([one])));
+        Assert.Equal(["Deleted: Group address 0/0/2 Hall", "Device 1.1.1 Light: Object 1 links: 0/0/1, 2/1/1, 0/0/2 → 0/0/1, 2/1/1", "Device 1.2.2 Two channels: Object 2 links: 0/0/2 → none"], After(() => a.Delete(Address("Hall"))));
+        Assert.Equal(["Deleted: Line 1.2 Upstairs"], After(() => a.Delete(line)));
         Assert.True(a.Client.TakeBack([a.Client.Steps.Last(s => s.CanTakeBack)]));
         Same(a, b);
         Assert.Equal(["New: Line 1.2 Upstairs"], Report(b));

@@ -140,7 +140,7 @@ public sealed class BusTests : IAsyncLifetime
     [InlineData("bus.read('0/0/1')", BusAccess.None, "may not use the bus")]
     [InlineData("bus.write('0/0/1', true)", BusAccess.Read, "may only read")]
     [InlineData("bus.restart('1.1.1')", BusAccess.Read, "may only read")]
-    [InlineData("bus.write('0/0/1', 'blue')", BusAccess.Write, "The value is Off or On")]
+    [InlineData("bus.write('0/0/1', 'blue')", BusAccess.Write, "The value must be Off or On")]
     [InlineData("bus.write('5/0/1', 300)", BusAccess.Write, "Name its type")]
     [InlineData("bus.info('1.1.7')", BusAccess.Read, "1.1.7")]
     [InlineData("bus.scan('1.1.1')", BusAccess.Read, "is no address of a line")]
