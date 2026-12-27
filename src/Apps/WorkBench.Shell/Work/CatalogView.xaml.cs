@@ -98,7 +98,7 @@ public sealed partial class CatalogView : UserControl
 
     private void DeleteTemplate(object sender, RoutedEventArgs e)
     {
-        if (ChosenTemplate is not { } t || MessageBox.Show(Window.GetWindow(this)!, $"Delete the template “{t.Name}”? The devices in projects that were made from it stay as they are.", "Device Templates", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (ChosenTemplate is not { } t || MessageBox.Show(Window.GetWindow(this)!, $"The template “{t.Name}” will be deleted. Devices created from it are not changed.", "Device Templates", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         try { _templates!.Delete(t); }
         catch (Exception x) when (x is System.IO.IOException or UnauthorizedAccessException) { Found.Text = x.Message; }
     }
@@ -191,10 +191,10 @@ public sealed partial class CatalogView : UserControl
     {
         var chosen = Products.SelectedItem as CatalogEntry;
         AddButton.IsEnabled = chosen != null && _hasProject;
-        Found.Text = _left > 0 ? $"{_left} files are still to be read"
+        Found.Text = _left > 0 ? $"Reading files, {_left} left"
             : chosen != null && DeviceTemplate.Is(chosen) ? (chosen.Description.Length > 0 ? $"{chosen.Product} – {chosen.Description}" : chosen.Product)
             : chosen != null ? string.Join(" › ", chosen.Sections) is { Length: > 0 } way ? way : chosen.Product
-            : _all.Count == 0 ? "No products yet: add .knxprod files, or a folder with them, with Sources" : $"{Products.Items.Count} of {_all.Count} products";
+            : _all.Count == 0 ? "No products. Add .knxprod files or folders under Sources." : $"{Products.Items.Count} of {_all.Count} products";
         Found.ToolTip = chosen?.Description is { Length: > 0 } d ? d : null;
     }
 
@@ -231,7 +231,7 @@ public sealed partial class CatalogView : UserControl
 
     private void AddFolder(object sender, RoutedEventArgs e)
     {
-        var ask = new OpenFolderDialog { Title = "Choose a folder with product databases" };
+        var ask = new OpenFolderDialog { Title = "Select Folder with Product Databases" };
         if (ask.ShowDialog(Window.GetWindow(this)) == true) _ = _library.Add([ask.FolderName]);
     }
 

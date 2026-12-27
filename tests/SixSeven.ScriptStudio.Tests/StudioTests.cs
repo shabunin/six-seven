@@ -96,11 +96,11 @@ public sealed partial class StudioTests : Desk, IDisposable
         var before = Project;
         Click(Part<Button>("TryButton"));
         Assert.Contains("1 change in", Strip);
-        Assert.Contains("none is made yet", Strip);
+        Assert.Contains("not applied", Strip);
         Assert.Equal(before, Project);
         Assert.True(Sees("9 Nine"));
         Click(Part<Button>("ApplyThese"));
-        Assert.Contains("1 change made", Strip);
+        Assert.Contains("1 change applied", Strip);
         Assert.NotEqual(before, Project);
         Click(Part<Button>("UndoButton"));
         Assert.Equal(before, Project);
@@ -239,7 +239,7 @@ public sealed partial class StudioTests : Desk, IDisposable
         {
             Click(_outside);
             Assert.Equal(0, _clicks);
-            Assert.Contains("in the middle of its work", Strip);
+            Assert.Contains("Continue or stop it first.", Strip);
             // The window stays until the script has ended.
             _window.Close();
         });
@@ -459,12 +459,12 @@ public sealed partial class StudioTests : Desk, IDisposable
         var settings = System.Text.Json.Nodes.JsonNode.Parse(Part<TextBox>("AgentSettings").Text)!["mcpServers"]!["knx"]!;
         Assert.Contains("SixSeven.Scripts", (string)settings["command"]!);
         Assert.Equal("mcp", string.Join(' ', settings["args"]!.AsArray()));
-        Assert.Contains("Each change is a proposal that waits for your yes, and it does nothing on the bus.", Part<TextBlock>("AgentBus").Text);
+        Assert.Contains("Its changes are proposals, and it has no access to the bus.", Part<TextBlock>("AgentBus").Text);
         Part<System.Windows.Controls.Primitives.Popup>("AgentPopup").IsOpen = false;
 
         // The switch is for scripts here. What an agent may do on the bus is said in the session.
         Part<ComboBox>("BusMode").SelectedIndex = 1;
-        Assert.Contains(Console, l => l.Contains("ask devices now"));
+        Assert.Contains(Console, l => l.Contains("Bus access of scripts: Read"));
         Click(Part<Button>("Agent"));
         Settle();
         Assert.EndsWith("mcp", Part<TextBox>("AgentCommand").Text);

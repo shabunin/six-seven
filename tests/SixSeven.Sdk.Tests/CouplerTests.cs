@@ -177,7 +177,7 @@ public sealed partial class CouplerTests
     {
         var isOld = !isNew;
         using var house = new House((ushort)mask, isNew, isOld ? "DefaultProcedure" : "MergedProcedure", isOld ? Segment : "", isOld ? Parameter(1, 8, 0xA5, InMemory(14)) : "");
-        Assert.StartsWith("Loading a coupler was never tried on real devices", UntriedLoading.Of(house.Job(0x1100, DeviceTask.Program), null)[0], StringComparison.Ordinal);
+        Assert.StartsWith("Loading of couplers was tested with virtual devices only", UntriedLoading.Of(house.Job(0x1100, DeviceTask.Program), null)[0], StringComparison.Ordinal);
         await house.Load();
         house.CheckTraffic(areHighFree: mask != 0x2920);
         // What was in the tables of an earlier project is gone, and nothing else has come.

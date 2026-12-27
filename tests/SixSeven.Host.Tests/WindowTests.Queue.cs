@@ -229,7 +229,7 @@ public partial class WindowTests
         Choose("info 2", "restart 2");
         Press(Delete);
         Assert.Equal("address 2, info 1, compare 1, restart 1", Queue);
-        Assert.Equal(["Not begun", "Not begun"], _window.Jobs.Lines.Where(l => l.IsOver).Select(l => l.State));
+        Assert.Equal(["Not started", "Not started"], _window.Jobs.Lines.Where(l => l.IsOver).Select(l => l.State));
         EndQueue();
         Assert.Equal(["address 2", "info 1", "compare 1", "restart 1"], begun);
     });

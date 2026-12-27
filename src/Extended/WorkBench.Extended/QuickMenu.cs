@@ -351,7 +351,7 @@ public class QuickMenu : Control
         Add(found.ToArray());
         if (rows.Count == 0 && text.Trim().Length > 0)
         {
-            rows.Add(new(null, $"Nothing fits “{text.Trim()}”", 0));
+            rows.Add(new(null, $"No matches for “{text.Trim()}”", 0));
             Add(stage.Groups.Where(g => g.When == QuickWhen.Nothing).Select(g =>
             {
                 var made = g.Made?.Invoke(text).ToArray();
@@ -455,14 +455,14 @@ public class QuickMenu : Control
         if (_keys == null || _stages.Count == 0) return;
         var all = new List<string>();
         var line = Chosen?.Line;
-        if (Rows.Count(r => r.CanChoose) > 1) all.Add("↑ ↓  choose");
+        if (Rows.Count(r => r.CanChoose) > 1) all.Add("↑ ↓  select");
         if (Chosen is { IsHead: true }) all.Add("Enter  show all");
         else if (line is { Off: null })
         {
-            var does = line.Act == null ? "go on" : Chosen!.Group!.Does;
+            var does = line.Act == null ? "next" : Chosen!.Group!.Does;
             all.Add($"Enter  {does}");
-            if (line is { Act: not null, Next: not null }) all.Add("→  what else");
-            if (line.Act != null && Now.Step.Help != null) all.Add("Ctrl+Enter  and stay");
+            if (line is { Act: not null, Next: not null }) all.Add("→  more");
+            if (line.Act != null && Now.Step.Help != null) all.Add("Ctrl+Enter  keep open");
         }
         if (Now.Step.Help is { Length: > 0 } help) all.Add(help);
         all.Add(_stages.Count > 1 ? "Esc  back" : "Esc  close");

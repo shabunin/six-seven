@@ -32,10 +32,10 @@ internal sealed class SessionSeal(string password, string salt) : IDisposable
     /// <exception cref="InvalidDataException">It was sealed with another password, or is damaged.</exception>
     public byte[] Open(ReadOnlySpan<byte> all)
     {
-        if (all.Length < NonceSize + TagSize) throw new InvalidDataException("A sealed step is too short.");
+        if (all.Length < NonceSize + TagSize) throw new InvalidDataException("An encrypted step is too short.");
         var clear = new byte[all.Length - NonceSize - TagSize];
         try { _key.Decrypt(all[..NonceSize], all[(NonceSize + TagSize)..], all.Slice(NonceSize, TagSize), clear); }
-        catch (CryptographicException e) { throw new InvalidDataException("A step of the session cannot be read with the password of the project.", e); }
+        catch (CryptographicException e) { throw new InvalidDataException("A step of the session cannot be decrypted with the project password.", e); }
         return clear;
     }
 

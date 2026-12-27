@@ -6,16 +6,16 @@
   <UserControl.Resources><ResourceDictionary Source="/WorkBench.Shell;component/Work/Lists.xaml" /></UserControl.Resources>
   <DockPanel Background="{DynamicResource Theme.FormPage}">
     <e:Band Kind="Strap" DockPanel.Dock="Top" Padding="8,5"><DockPanel>
-      <e:ToolButton x:Name="SourcesButton" DockPanel.Dock="Right" HasList="True" Icon="{x:Static e:Icons.Folder}" Content="_Sources" Margin="8,0,0,0" Click="ShowSources" ToolTip="The files and folders that the products come from">
+      <e:ToolButton x:Name="SourcesButton" DockPanel.Dock="Right" HasList="True" Icon="{x:Static e:Icons.Folder}" Content="_Sources" Margin="8,0,0,0" Click="ShowSources" ToolTip="Product files and folders">
         <e:ToolButton.ContextMenu><ContextMenu>
           <MenuItem Header="Add product _files…" Click="AddFiles" />
           <MenuItem Header="Add _folder…" Click="AddFolder" />
-          <MenuItem Header="_Read again" Click="ReadAgain" />
+          <MenuItem Header="_Reload" Click="ReadAgain" />
           <Separator />
-          <MenuItem Header="Forget _all" Click="Forget" />
+          <MenuItem Header="Remove _all" Click="Forget" />
         </ContextMenu></e:ToolButton.ContextMenu>
       </e:ToolButton>
-      <e:SearchBox x:Name="Search" Hint="Search products by name, order number, manufacturer or application" MinHeight="{e:Size 28}" TextChanged="Filter" ToolTip="Looks in the part of the catalog that is chosen on the left" />
+      <e:SearchBox x:Name="Search" Hint="Search products by name, order number, manufacturer or application" MinHeight="{e:Size 28}" TextChanged="Filter" ToolTip="Search in the selected branch of the catalog" />
     </DockPanel></e:Band>
     <e:Band Kind="Status" DockPanel.Dock="Bottom" Padding="8,5"><Grid>
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="{e:Size 48}" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -62,7 +62,7 @@
           <GridViewColumn Header="Security" Width="{e:Size 76}">
             <GridViewColumn.CellTemplate>
               <DataTemplate>
-                <e:Glyph x:Name="Shield" Source="{x:Static e:Icons.Shield}" Width="15" Height="15" HorizontalAlignment="Left" ToolTip="The application can use KNX Data Secure" />
+                <e:Glyph x:Name="Shield" Source="{x:Static e:Icons.Shield}" Width="15" Height="15" HorizontalAlignment="Left" ToolTip="Supports KNX Data Secure" />
                 <DataTemplate.Triggers>
                   <DataTrigger Binding="{Binding IsSecure}" Value="False"><Setter TargetName="Shield" Property="Visibility" Value="Hidden" /></DataTrigger>
                 </DataTemplate.Triggers>

@@ -42,7 +42,7 @@ public sealed class PeopleMarks : Decorator
     }
 
     /// <summary>Who they are, for a tip and for those who cannot see the colours.</summary>
-    internal static string Tell(IReadOnlyList<Person> people) => $"{string.Join(", ", people.Select(p => p.Away == null ? p.Name : $"{p.Name} (away)"))} {(people.Count == 1 ? "is" : "are")} here";
+    internal static string Tell(IReadOnlyList<Person> people) => string.Join(", ", people.Select(p => p.Away == null ? p.Name : $"{p.Name} (away)"));
 
     private void Show()
     {

@@ -139,7 +139,7 @@ public sealed class ModuleNumberTests
         // Something else than the least value of the type: no program is known that has it.
         var (d, c) = Start(Body.Replace("Access=\"None\" Value=\"0\" BaseValue=\"~_MD-1_A-1\">", "Access=\"None\" Value=\"3\" BaseValue=\"~_MD-1_A-1\">", StringComparison.Ordinal));
         c.Set([To("P-1_R-1", "1")]);
-        Assert.Contains("not known", Assert.Throws<DownloadException>(() => Image(d)).Message, StringComparison.Ordinal);
+        Assert.Contains("This is not supported.", Assert.Throws<DownloadException>(() => Image(d)).Message, StringComparison.Ordinal);
         // And a project that does not tell the number of a module.
         (d, c) = Start();
         c.Set([To("P-1_R-1", "1")]);
@@ -151,7 +151,7 @@ public sealed class ModuleNumberTests
     public void There_is_only_room_for_so_many_modules()
     {
         var (d, c) = Start(Body.Replace("Name=\"groups\" Start=\"1\" maxInclusive=\"5\"", "Name=\"groups\" Start=\"1\" maxInclusive=\"2\"", StringComparison.Ordinal));
-        Assert.Contains("no room", Assert.Throws<ValueException>(() => c.Set([To("P-1_R-1", "3")])).Message, StringComparison.Ordinal);
+        Assert.Contains("The maximum number of modules of the application program is reached", Assert.Throws<ValueException>(() => c.Set([To("P-1_R-1", "3")])).Message, StringComparison.Ordinal);
         Assert.Empty(d.ModuleInstances.Of<ModuleInstance>());
         Assert.Empty(c.Values());
         c.Set([To("P-1_R-1", "2")]);

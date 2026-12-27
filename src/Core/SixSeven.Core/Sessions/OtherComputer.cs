@@ -33,10 +33,10 @@ internal static class OtherComputer
     /// <exception cref="IOException">The computer cannot be reached, does not let one in, or does not have the program.</exception>
     public static Line Call(string computer, CancellationToken cancel = default)
     {
-        if (!IsName(computer)) throw new IOException($"“{computer}” cannot be the name of a computer.");
+        if (!IsName(computer)) throw new IOException($"“{computer}” is not a valid computer name.");
         foreach (var command in Known.TryRemove(computer, out var known) ? new[] { known, Usual, InPowerShell }.Distinct() : [Usual, InPowerShell])
             if (Start(computer, command, cancel) is { } line) { Known[computer] = command; return line; }
-        throw new IOException($"The program was not found on {computer}. Start it there once, in this version or a newer one: then it leaves word of where it is. Or put its folder into the PATH there.");
+        throw new IOException($"The program was not found on {computer}. Start it there once, in this version or a newer one, or add its folder to PATH.");
     }
 
     /// <summary>
@@ -62,7 +62,7 @@ internal static class OtherComputer
     {
         Process ssh;
         try { ssh = Process.Start(Ssh(computer, command))!; }
-        catch (Win32Exception) { throw new IOException($"There is no program ssh on this computer, and others are reached with it.{(OperatingSystem.IsWindows() ? " It is one of the optional features of Windows: OpenSSH Client." : "")}"); }
+        catch (Win32Exception) { throw new IOException($"ssh is not installed on this computer.{(OperatingSystem.IsWindows() ? " Install the optional feature “OpenSSH Client” of Windows." : "")}"); }
         var said = new StringBuilder();
         var hasSaidAll = new TaskCompletionSource();
         ssh.ErrorDataReceived += (_, e) =>
@@ -74,9 +74,9 @@ internal static class OtherComputer
         var version = Task.Run(() => Greeting(ssh.StandardOutput.BaseStream), CancellationToken.None);
         try
         {
-            if (!version.Wait(Patience, cancel)) throw new IOException($"{computer} does not answer.");
+            if (!version.Wait(Patience, cancel)) throw new IOException($"{computer} does not respond.");
             if (version.Result == SessionRelay.Version) return Over(ssh);
-            if (version.Result != null) throw new IOException($"The program on {computer} is of another version, and cannot pass sessions on to this one.");
+            if (version.Result != null) throw new IOException($"The program on {computer} has an incompatible version.");
             if (!ssh.WaitForExit(5000)) return null;
         }
         catch { Stop(ssh); throw; }
@@ -138,15 +138,15 @@ internal static class OtherComputer
     {
         bool Says(string what) => words.Contains(what, StringComparison.OrdinalIgnoreCase);
         var hand = $"“ssh {computer}”";
-        if (Says("IDENTIFICATION HAS CHANGED")) return $"{computer} has shown another key than the last time. It may have been set up anew, or it is not the computer that you mean. Type {hand} in a terminal to see more.";
-        if (Says("Host key verification failed")) return $"ssh does not know {computer} yet. Type {hand} in a terminal once, and look there whether it is the right computer.";
+        if (Says("IDENTIFICATION HAS CHANGED")) return $"The host key of {computer} has changed. The computer was set up again, or it is a different computer. Run {hand} in a terminal for details.";
+        if (Says("Host key verification failed")) return $"The host key of {computer} is unknown. Run {hand} in a terminal once and verify the key.";
         if (Says("Permission denied") || Says("Too many authentication failures"))
-            return $"{computer} does not let you in without a password, and ssh cannot ask for one here. It needs a key: {(OperatingSystem.IsWindows() ? "ssh-keygen makes one, and its public part goes into .ssh/authorized_keys there" : $"ssh-keygen makes one, and “ssh-copy-id {computer}” takes it there")}. When the key has a passphrase, “ssh-add” tells it to ssh. As soon as {hand} asks for nothing in a terminal, it works here too.";
-        if (Says("Could not resolve hostname")) return $"{computer} was not found in the network. The name may be wrong, or the computer is switched off.";
+            return $"{computer} requires a password. Sign-in with a key is required: {(OperatingSystem.IsWindows() ? "create one with “ssh-keygen” and add its public part to .ssh/authorized_keys there" : $"create one with “ssh-keygen” and copy it with “ssh-copy-id {computer}”")}. Add a key with a passphrase to the agent with “ssh-add”. {hand} must connect in a terminal without a prompt.";
+        if (Says("Could not resolve hostname")) return $"{computer} was not found in the network. Check the name and whether the computer is switched on.";
         // On macOS and Windows nothing listens for ssh until one wants it.
         const string Server = "“Remote Login” in the settings of macOS, the optional feature “OpenSSH Server” on Windows, sshd on Linux";
-        if (Says("Connection refused")) return $"{computer} does not take connections over ssh. The server for that has to run there: {Server}.";
-        if (Says("timed out")) return $"{computer} does not answer. It may be switched off, or the server for ssh does not run there: {Server}.";
+        if (Says("Connection refused")) return $"{computer} refuses ssh connections. An ssh server is required there: {Server}.";
+        if (Says("timed out")) return $"{computer} does not respond. It is switched off, or no ssh server is running there: {Server}.";
         var last = words.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
         return $"{computer} cannot be reached{(last == null ? "" : $": {last.TrimEnd('.')}")}.";
     }

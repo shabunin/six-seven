@@ -23,7 +23,7 @@ public sealed partial class WindowTests
         m.Edit("Delete", () => m.Remove([m.Project.DefaultInstallation.AllDevices.Of<Device>().Last().Element()]));
         m.File.History.Undo();
         Settle(300);
-        Assert.Equal(["Undo Delete", "Delete", "Rename device", "The log is on, with details"], view.List.Items.Cast<TracingLine>().Select(l => l.Text));
+        Assert.Equal(["Undo Delete", "Delete", "Rename device", "Log turned on, with details"], view.List.Items.Cast<TracingLine>().Select(l => l.Text));
         CaptureDemo(System.Windows.Window.GetWindow(_window)!, "tracing");
         view.Search.Text = "lamp";
         Settle();
@@ -37,7 +37,7 @@ public sealed partial class WindowTests
         Assert.Equal("Note 299", ((TracingLine)view.List.Items[0]!).Text);
         m.File.Tracing.Clear();
         Settle(300);
-        Assert.Equal("The log was emptied", Assert.Single(view.List.Items.Cast<TracingLine>()).Text);
+        Assert.Equal("Log cleared", Assert.Single(view.List.Items.Cast<TracingLine>()).Text);
         _window.RemovePanel(panel);
         m.Edit("Rename device", () => d.Name = "Another");
     });

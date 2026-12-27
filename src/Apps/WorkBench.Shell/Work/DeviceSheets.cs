@@ -20,11 +20,11 @@ internal static class DeviceSheets
         {
             var s = new Sheets(page);
             s.Head(name, 0);
-            s.Text($"The coupler lets {(routed.Count == 1 ? "1 group address" : $"{routed.Count} group addresses")} through between {inside} and {outside}. All others stay on their side.");
-            s.Text("An address goes through when group objects on both sides have it, or when it is set to go through couplers always. A device that works as a repeater has no filter table.");
+            s.Text($"Routed between {inside} and {outside}: {(routed.Count == 1 ? "1 group address" : $"{routed.Count} group addresses")}. All others are blocked.");
+            s.Text("Routed are group addresses that are used on both sides or marked with “Passes couplers”. Repeaters have no filter table.");
             if (routed.Count > 0)
-                s.Table([1, 3, 2, 2], ["Address", "Name", "Data type", "Why"], routed.Select(a => known.TryGetValue(a, out var g)
-                    ? new[] { g.AddressString, g.Name, Tables.NameOf(g.DatapointTypeObject), g.Read("Unfiltered") is "true" or "1" ? "Always goes through" : "Used on both sides" }
+                s.Table([1, 3, 2, 2], ["Address", "Name", "Data type", "Reason"], routed.Select(a => known.TryGetValue(a, out var g)
+                    ? new[] { g.AddressString, g.Name, Tables.NameOf(g.DatapointTypeObject), g.Read("Unfiltered") is "true" or "1" ? "Passes couplers" : "Used on both sides" }
                     : [Workbench.Style(style, a), "", "", ""]));
             return s.Document;
         });

@@ -64,8 +64,8 @@ public sealed partial class WindowTests
         Has(["0  "], "0 Light", "Add middle group…", "Open", "Copy", "Delete", "Properties");
         Has(["0/0  "], "0/0 Switching", "Add group addresses…", "Open", "Copy", "Delete", "Properties");
         Has(["0/0/1"], "0/0/1 Kitchen", "Link with…", "Copy", "Delete", "Properties");
-        Has(["Buildings"], "Buildings", "Add part of a building…");
-        Has(["House"], "House", "Add part of a building…", "Add device…");
+        Has(["Buildings"], "Buildings", "Add building part…");
+        Has(["House"], "House", "Add building part…", "Add device…");
         Has(["Trades"], "Trades", "Add trade…");
         // Several of a kind have less, and different kinds only what each of them has. Then each kind can be taken for itself.
         Has(["1.1.1", "1.1.2"], "2 devices", "Download", "Put into Room…", "Copy", "Delete", "Properties");
@@ -92,7 +92,7 @@ public sealed partial class WindowTests
         string[] things = ["1  ", "1.1  ", "1.1.1", "0  ", "0/0  ", "0/0/1", "House", "Shading"];
         var one = things.ToDictionary(t => t, t => { Choose(t); return ActionsNow(); });
         // Only for one thing at a time, or only for things of one kind.
-        string[] alone = ["Open", "Properties", "Split Project…", "Move to…", "Add device…", "Add part of a building…"];
+        string[] alone = ["Open", "Properties", "Split Project…", "Move to…", "Add device…", "Add building part…"];
         foreach (var a in things)
             foreach (var b in things.SkipWhile(t => t != a).Skip(1))
             {
@@ -182,7 +182,7 @@ public sealed partial class WindowTests
         Choose("Kitchen");
         Press(32, true);
         Type("copy addr");
-        Assert.Equal(("Copy Address", "Choose a line first"), (ChosenOf(QuickNow), QuickNow.Chosen!.Line!.Off));
+        Assert.Equal(("Copy Address", "Select a line first"), (ChosenOf(QuickNow), QuickNow.Chosen!.Line!.Off));
     });
 
     [Fact]
@@ -195,9 +195,9 @@ public sealed partial class WindowTests
         // These only open a panel, and the panel has a line.
         var others = new Dictionary<string, string>
         {
-            ["Bus"] = "Diagnostics", ["Monitor"] = "Diagnostics", ["Find in project"] = "Project Search", ["Device from the catalog…"] = "Add device…", ["Columns"] = "Table Columns", ["Who is here, and what was done"] = "Session",
+            ["Bus"] = "Diagnostics", ["Monitor"] = "Diagnostics", ["Find in project"] = "Project Search", ["Device from the catalog…"] = "Add device…", ["Columns"] = "Table Columns", ["Members and history"] = "Session",
             ["Area…"] = "Add area…", ["Line…"] = "Add line…", ["Segment…"] = "Add segment…", ["Main group…"] = "Add main group…", ["Middle group…"] = "Add middle group…", ["Group addresses…"] = "Add group addresses…",
-            ["Part of a building…"] = "Add part of a building…", ["Function…"] = "Add function…", ["Trade…"] = "Add trade…",
+            ["Building part…"] = "Add building part…", ["Function…"] = "Add function…", ["Trade…"] = "Add trade…",
         };
         IEnumerable<string> Entries(MenuItem menu) => menu == _window.ColumnsMenu ? ["Columns"]
             : menu.Items.OfType<MenuItem>().SelectMany(i => i.Items.Count > 0 || i == _window.ColumnsMenu ? Entries(i) : [((string)i.Header).Replace("_", "", StringComparison.Ordinal)]);
@@ -331,7 +331,7 @@ public sealed partial class WindowTests
         string[] Last()
         {
             Press(32, true);
-            var last = Under("Used last", LinesOf(QuickNow));
+            var last = Under("Recent", LinesOf(QuickNow));
             Press(EscapeKey);
             return last;
         }
@@ -411,7 +411,7 @@ public sealed partial class WindowTests
     public void Quick_without_a_project_has_the_projects() => With(() =>
     {
         Press(32, true);
-        Assert.Equal(["To begin with:", "*New project…", "Open project…", "Attach to a session…"], LinesOf(QuickNow));
+        Assert.Equal(["Start:", "*New project…", "Open project…", "Attach to a session…"], LinesOf(QuickNow));
         // What needs a project comes only when nothing else fits better, and says what it needs.
         Type("new");
         Assert.Equal("New project…", ChosenOf(QuickNow));
@@ -439,7 +439,7 @@ public sealed partial class WindowTests
         Press(32, true);
         QuickNow.Finish();
         // Enter is for the first that can be done.
-        Assert.Equal(("Example", "The file is not there any more"), (QuickNow.Rows[1].Line!.Name, QuickNow.Rows[1].Line!.Off));
+        Assert.Equal(("Example", "The file no longer exists"), (QuickNow.Rows[1].Line!.Name, QuickNow.Rows[1].Line!.Off));
         Assert.Equal("New project…", ChosenOf(QuickNow));
     });
 
@@ -475,14 +475,14 @@ public sealed partial class WindowTests
         Select("1.1  ");
         Press(32, true);
         Type("download");
-        Assert.Equal(("Download", "2 devices, asks for the bus first"), (ChosenOf(QuickNow), QuickNow.Chosen!.Line!.Details));
+        Assert.Equal(("Download", "2 devices, requires a bus connection"), (ChosenOf(QuickNow), QuickNow.Chosen!.Line!.Details));
         Press(EnterKey);
         Assert.Contains("Connect to", Text);
         Press(EscapeKey); Press(EscapeKey);
         // Where nothing fits, one can look elsewhere with the same words.
         Press(32, true);
         Type("zzz");
-        Assert.Equal("Look for “zzz” in the whole project", ChosenOf(QuickNow));
+        Assert.Equal("Search the project for “zzz”", ChosenOf(QuickNow));
         Press(EnterKey);
         Settle();
         Assert.Equal("zzz", _window.WorkPanels.Single(p => p.Search != null).Search!.Query.Text);

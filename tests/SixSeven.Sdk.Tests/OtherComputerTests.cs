@@ -69,7 +69,7 @@ public sealed class OtherComputerTests : SeveralPeople
         Serve();
         var (a, b) = (Begin(), Far());
         Assert.Equal((null, false), (b.Client.FilePath, b.File.IsChanged));
-        Assert.Equal("The project has no file there yet.", Assert.Throws<IOException>(() => b.Client.SaveThere()).Message);
+        Assert.Equal("The project has no file yet.", Assert.Throws<IOException>(() => b.Client.SaveThere()).Message);
         b.Device(0).Name = "First";
         // The ending is added when somebody leaves it out.
         Assert.Equal(At("house.knxproj"), b.Client.SaveThere(At("house")).Path);
@@ -91,13 +91,13 @@ public sealed class OtherComputerTests : SeveralPeople
 
         // Another file is not written over by mistake.
         File.WriteAllText(At("other.knxproj"), "somebody's");
-        Assert.Contains("There is a file", Assert.Throws<FileIsThereException>(() => b.Client.SaveThere(At("other.knxproj"))).Message, StringComparison.Ordinal);
+        Assert.Contains("already exists", Assert.Throws<FileIsThereException>(() => b.Client.SaveThere(At("other.knxproj"))).Message, StringComparison.Ordinal);
         Assert.Equal(("somebody's", At("house.knxproj")), (File.ReadAllText(At("other.knxproj")), b.Client.FilePath));
         b.Client.SaveThere(At("other.knxproj"), true);
         Assert.Equal(("Third", At("other.knxproj")), (NameIn(At("other.knxproj")), b.Client.FilePath));
         a.Wait(() => a.File.Path == At("other.knxproj"));
         // Without a folder it is in that of the user, and there has to be such a folder.
-        Assert.Equal($"There is no folder {Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "no-such-folder")} there.",
+        Assert.Equal($"Folder {Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "no-such-folder")} does not exist.",
             Assert.Throws<IOException>(() => b.Client.SaveThere("no-such-folder/house")).Message);
         Assert.Empty(Directory.EnumerateFiles(_folder, "*.new"));
 
@@ -126,7 +126,7 @@ public sealed class OtherComputerTests : SeveralPeople
         var third = b.Client.SavingThere();
         b.Client.Cut();
         b.Wait(() => third.IsCompleted);
-        if (third.IsFaulted) Assert.Contains("broke", third.Exception.InnerException!.Message, StringComparison.Ordinal);
+        if (third.IsFaulted) Assert.Contains("lost while saving", third.Exception.InnerException!.Message, StringComparison.Ordinal);
         Same(a, b);
         b.Client.SaveThere();
         Assert.Equal("Later", NameIn(At("house.knxproj")));
@@ -205,7 +205,7 @@ public sealed class OtherComputerTests : SeveralPeople
         Assert.Empty(_here.All());
         Assert.Empty(_here.Drafts());
 
-        Assert.Equal("There is no session garage@there.", Assert.Throws<SessionOverException>(() => Far(session: "garage")).Message);
+        Assert.Equal("Session garage@there does not exist.", Assert.Throws<SessionOverException>(() => Far(session: "garage")).Message);
         a.Client.End();
         Assert.Throws<SessionOverException>(() => Far());
         _road.Trouble = "there cannot be reached.";
@@ -273,7 +273,7 @@ public sealed class OtherComputerTests : SeveralPeople
         var b = Attach();
         Same(a, b);
         Assert.Equal(At("theirs.knxproj"), b.File.Path);
-        Assert.Contains("There is a session house already", Assert.Throws<IOException>(() => { SessionClient.Begin(_here, "house@there", Sample.Open().File, "Boris", "window", _ => { }); }).Message, StringComparison.Ordinal);
+        Assert.Contains("Session house already exists", Assert.Throws<IOException>(() => { SessionClient.Begin(_here, "house@there", Sample.Open().File, "Boris", "window", _ => { }); }).Message, StringComparison.Ordinal);
     }
 
     /// <summary>Interfaces are looked for where the session is, for it is from there that they are reached.</summary>
@@ -318,18 +318,18 @@ public sealed class OtherComputerTests : SeveralPeople
     public void Not_all_can_be_the_name_of_a_computer(string name, bool can)
     {
         Assert.Equal(can, OtherComputer.IsName(name));
-        if (!can) Assert.Contains("cannot be the name", Assert.Throws<IOException>(() => OtherComputer.Call(name, TestContext.Current.CancellationToken)).Message, StringComparison.Ordinal);
+        if (!can) Assert.Contains("is not a valid computer name", Assert.Throws<IOException>(() => OtherComputer.Call(name, TestContext.Current.CancellationToken)).Message, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData("Host key verification failed.", "does not know there yet")]
-    [InlineData("@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.", "another key than the last time")]
-    [InlineData("anna@there: Permission denied (publickey,password).", "does not let you in without a password")]
-    [InlineData("ssh: connect to host there port 22: Connection refused\n", "there does not take connections over ssh")]
+    [InlineData("Host key verification failed.", "The host key of there is unknown")]
+    [InlineData("@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.", "The host key of there has changed")]
+    [InlineData("anna@there: Permission denied (publickey,password).", "there requires a password")]
+    [InlineData("ssh: connect to host there port 22: Connection refused\n", "there refuses ssh connections")]
     // So it is told on Windows.
-    [InlineData("banner exchange: Connection to UNKNOWN port -1: Connection refused\r\n", "there does not take connections over ssh")]
-    [InlineData("ssh: connect to host there port 22: Connection timed out\n", "there does not answer. It may be switched off")]
-    [InlineData("Connection timed out during banner exchange\nConnection to 10.0.0.1 port 22 timed out\n", "there does not answer. It may be switched off")]
+    [InlineData("banner exchange: Connection to UNKNOWN port -1: Connection refused\r\n", "there refuses ssh connections")]
+    [InlineData("ssh: connect to host there port 22: Connection timed out\n", "there does not respond. It is switched off")]
+    [InlineData("Connection timed out during banner exchange\nConnection to 10.0.0.1 port 22 timed out\n", "there does not respond. It is switched off")]
     [InlineData("ssh: Could not resolve hostname there: No such host is known. \r\n", "there was not found in the network")]
     [InlineData("kex_exchange_identification: Connection closed by remote host\n", "there cannot be reached: kex_exchange_identification: Connection closed by remote host.")]
     [InlineData("", "there cannot be reached.")]

@@ -84,7 +84,7 @@ public sealed partial class SessionServer : IDisposable
     /// <param name="quit">Ends the process when it cannot go on. Without it only the session does not run any more, as in tests, which have more than that in one process.</param>
     public SessionServer(SessionStore store, string name, Action<int>? quit = null)
     {
-        if (!SessionStore.CanBe(name)) throw new ArgumentException($"{name} cannot be the name of a session: letters, digits, '-', '_' and '.' can.");
+        if (!SessionStore.CanBe(name)) throw new ArgumentException($"{name} is not a valid session name. Allowed are letters, digits, '-', '_' and '.'.");
         (_store, Name, _quit, _program) = (store, name, quit, store.Program());
         (_socket, _held) = store.Listen(name);
         _bus.Changed += i => { lock (_lock) ToAll(StateOf(i)); };
@@ -191,10 +191,10 @@ public sealed partial class SessionServer : IDisposable
     {
         try { Hear(g, m); }
         // It is over for the one who has said it, and only for that one.
-        catch (UnreadableException e) { No(g, $"The session {Name} has got something that it cannot read: {(e.InnerException ?? e).Message}"); }
+        catch (UnreadableException e) { No(g, $"Session {Name} received unreadable data: {(e.InnerException ?? e).Message}"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            var why = $"The session could not write: {e.Message}";
+            var why = $"The session cannot save changes: {e.Message}";
             if (g.Seat == null) No(g, why); else g.Line.Send(Message.Of(Say.Wait, w => w.Write(why)));
         }
     }
@@ -303,7 +303,7 @@ public sealed partial class SessionServer : IDisposable
                 if (_stopping || _alone != now || !CanSuspend) return;
                 // When it cannot be removed now, it only goes to sleep, as any other session does.
                 if (_isBackground && !_book!.IsChanged && _drafts.Count == 0)
-                    try { Finish(DraftState.Gone, "Everybody has left."); return; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                    try { Finish(DraftState.Gone, "All members have left."); return; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }
             TrySuspend();
         });
@@ -328,8 +328,8 @@ public sealed partial class SessionServer : IDisposable
                 var isNew = m.Kind is Say.Begin or Say.Open or Say.Make;
                 if (r.ReadInt32() is var version && version != Message.Version) Differ(g, version);
                 else if (g.IsAway) No(g, CannotAsk);
-                else if (isNew && (_book != null || _isOpening)) No(g, $"There is a session {Name} already.");
-                else if (!isNew && _book == null) No(g, $"The session {Name} has no project yet.");
+                else if (isNew && (_book != null || _isOpening)) No(g, $"Session {Name} already exists.");
+                else if (!isNew && _book == null) No(g, $"Session {Name} has no project yet.");
                 else switch (m.Kind)
                 {
                     case Say.Begin: Begin(g, r); break;
@@ -359,10 +359,10 @@ public sealed partial class SessionServer : IDisposable
     /// <summary>Somebody comes with another version of the program. When it is newer, and nobody is here, the session goes on in that one.</summary>
     private void Differ(Guest g, int version)
     {
-        if (version < Message.Version) { No(g, $"The session {Name} goes on in a newer version of the program."); return; }
+        if (version < Message.Version) { No(g, $"Session {Name} is running in a newer version of the program."); return; }
         if (_guests.Count > 0)
         {
-            No(g, $"The session {Name} is open in an older version of the program, and {string.Join(", ", _guests.Select(o => o.Seat!.Name))} {(_guests.Count == 1 ? "is" : "are")} in it. When nobody is any more, it can go on in this one.");
+            No(g, $"Session {Name} is running in an older version of the program and is in use by {string.Join(", ", _guests.Select(o => o.Seat!.Name))}. It can continue in this version after all members have left.");
             return;
         }
         // The connection to the bus is ended too, and what it tells then needs the lock.
@@ -433,7 +433,7 @@ public sealed partial class SessionServer : IDisposable
     private void Submit(Guest g, SessionStore.Seat p, BinaryReader r, SessionBook book)
     {
         // The program there does not let them do it, so this is one that has gone wrong. What was done before they had heard of it still counts.
-        if (!p.IsAgent && p.Right != Right.Work && g.KnowsRight) { No(g, $"You may not change the project of the session {Name}."); return; }
+        if (!p.IsAgent && p.Right != Right.Work && g.KnowsRight) { No(g, $"Changing the project of session {Name} requires full access."); return; }
         var (turn, known, count) = (r.ReadInt32(), r.ReadInt64(), r.ReadInt32());
         var now = DateTime.UtcNow;
         var said = new List<Entry>();
@@ -443,14 +443,14 @@ public sealed partial class SessionServer : IDisposable
         // For an agent a new level counts at once.
         if ((p.IsAgent || g.IsApp) && WhyNotStep(g, p, all) is { } why) { g.Line.Send(Message.Of(Say.Refused, w => { w.Write(turn); w.Write(why); })); return; }
         g.App?.Did = DateTime.UtcNow;
-        if (_hold != null) { g.Line.Send(Message.Of(Say.Wait, w => w.Write("Somebody decides on the draft just now."))); return; }
+        if (_hold != null) { g.Line.Send(Message.Of(Say.Wait, w => w.Write("The draft is being reviewed."))); return; }
         // Only what was done to the project as it is now fits to it.
         if (known != book.Count) { Late(g, turn, book); return; }
         // What a step is, the session says, and not whoever hands it in. With a password every step is sealed, and without
         // one none is: else the others could not read it, or anybody could. Another password comes its own way, where it is
         // looked at who may give one. Only one that knows the project as it is now knows which of the two it is.
         var kind = book.Note.Salt == null ? EntryKind.Step : EntryKind.Sealed;
-        if (Array.Exists(all, e => e.Kind != kind)) { No(g, $"The session {Name} takes no step of this kind."); return; }
+        if (Array.Exists(all, e => e.Kind != kind)) { No(g, $"Session {Name} does not accept a step of this kind."); return; }
         _store.Writing?.Invoke();
         book.Add(all);
         g.Lates = 0;
@@ -508,7 +508,7 @@ public sealed partial class SessionServer : IDisposable
                 {
                     // Nobody has heard of them. They are sent again after a while.
                     book.Drop();
-                    ToAll(Message.Of(Say.Wait, w => w.Write($"The session could not write: {error.Message}")));
+                    ToAll(Message.Of(Say.Wait, w => w.Write($"The session cannot save changes: {error.Message}")));
                 }
                 foreach (var g in _guests) Tell(g, book);
             }
@@ -558,7 +558,7 @@ public sealed partial class SessionServer : IDisposable
     private int? Lane(Guest g)
     {
         if (FreeLane() is { } lane) return lane;
-        No(g, $"There are {Lanes} people and agents in the session {Name} already.");
+        No(g, $"Session {Name} already has {Lanes} members.");
         return null;
     }
 
@@ -572,7 +572,7 @@ public sealed partial class SessionServer : IDisposable
         var draft = r.ReadBoolean() ? r.ReadDraft() : null;
         // Whatever an agent brings here, nobody would know where it comes from.
         if (draft == null && Person.IsAgentAt(ui)) { No(g, "An agent cannot bring a project. The session opens the file itself."); return; }
-        if (draft != null && g.Known?.Key == null) { No(g, $"The session {draft.Session} knows nothing of this draft."); return; }
+        if (draft != null && g.Known?.Key == null) { No(g, $"Session {draft.Session} has no such draft."); return; }
         if (Lane(g) is not { } lane) return;
         _started = DateTime.Now;
         if (draft != null) (_own, _keys) = (draft, new() { [draft.Number] = g.Known!.Key! });
@@ -619,14 +619,14 @@ public sealed partial class SessionServer : IDisposable
     private void Return(Guest g, BinaryReader r, SessionBook book)
     {
         var (token, started, known) = (r.ReadString(), r.ReadInt64(), r.ReadInt64());
-        if (started != _started.Ticks) { No(g, $"The session {Name} has ended, and another one has its name now."); return; }
+        if (started != _started.Ticks) { No(g, $"Session {Name} has ended. Another session now has this name."); return; }
         // The line may be broken at the other end only.
         if (_guests.Find(o => o.Seat!.Token == token) is { } same) { same.Line.Dispose(); Lose(same); }
-        if (_lost.Find(s => s.Token == token) is not { } seat) { No(g, $"The session {Name} has gone on without you for too long."); return; }
-        if (known > book.Count) { No(g, $"The log of the session {Name} was damaged, and the project here has more than the session now."); return; }
-        if (known < book.Note.First) { No(g, $"The session {Name} does not have the steps any more that were done meanwhile."); return; }
+        if (_lost.Find(s => s.Token == token) is not { } seat) { No(g, $"The connection to session {Name} was interrupted for too long."); return; }
+        if (known > book.Count) { No(g, $"The log of session {Name} was damaged. The local project contains changes that are missing in the session."); return; }
+        if (known < book.Note.First) { No(g, $"Session {Name} no longer has the steps made in the meantime."); return; }
         // The log does not have the first password of a project, see Lock.
-        if (known < book.Count && book[known].IsSilent) { No(g, $"The project of the session {Name} has got a password meanwhile. Come into the session again with it."); return; }
+        if (known < book.Count && book[known].IsSilent) { No(g, $"The project of session {Name} is now protected by a password. Attach again and enter it."); return; }
         _lost.Remove(seat);
         g.Told = known;
         Come(g, seat.IsAgent && _own == null ? ComeBack(seat) : seat with { Left = null, Name = FreeName(seat.Name) });

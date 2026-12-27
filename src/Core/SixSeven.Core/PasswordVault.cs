@@ -42,7 +42,7 @@ public static partial class PasswordVault
         public bool IsAvailable { get; } = Native.CredRead(Target("?"), Generic, 0, out _) || Marshal.GetLastPInvokeError() != NotLoggedOn;
         private static string Target(string key) => $"{Service}:{key}";
         private static IOException Refusal(int error) => new(error == NotLoggedOn
-            ? "Windows gives passwords only to somebody who has signed in at the computer itself, and not over ssh."
+            ? "Windows Credential Manager is not available in an ssh session."
             : new Win32Exception(error).Message);
 
         public string? Read(string key)
@@ -95,9 +95,9 @@ public static partial class PasswordVault
 
         private static IOException Refusal(int state) => new(state switch
         {
-            MayNotAsk => "The keychain is locked, and macOS cannot ask for its password here. That is so over ssh.",
-            Cancelled or NotAllowed => "The keychain was not opened.",
-            _ => $"The keychain does not answer: error {state}.",
+            MayNotAsk => "The keychain is locked and cannot be unlocked in an ssh session.",
+            Cancelled or NotAllowed => "Access to the keychain denied.",
+            _ => $"Keychain error {state}.",
         });
 
         public string Name => "macOS Keychain";
@@ -152,7 +152,7 @@ public static partial class PasswordVault
     {
         private const string Tool = "secret-tool";
 
-        public string Name => "the keyring of the desktop";
+        public string Name => "the desktop keyring";
         public bool IsAvailable { get; } = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Any(p => p.Length > 0 && File.Exists(Path.Combine(p, Tool)));
 
         // The password goes through a pipe, so that no list of programs shows it.
@@ -167,7 +167,7 @@ public static partial class PasswordVault
                 p.StandardInput.Write(input ?? "");
                 p.StandardInput.Close();
                 // The desktop may ask the user to open the keyring first.
-                if (!p.WaitForExit(120_000)) { p.Kill(); return (-1, "The keyring has not answered."); }
+                if (!p.WaitForExit(120_000)) { p.Kill(); return (-1, "The keyring does not respond."); }
                 return p.ExitCode == 0 ? (0, text.Result) : (p.ExitCode, error.Result.Trim());
             }
             catch (Win32Exception e) { return (-1, e.Message); }
@@ -175,7 +175,7 @@ public static partial class PasswordVault
 
         /// <summary>The tool says nothing when there is no password, and nothing either when the keyring is locked and nobody opens it.</summary>
         private static IOException? Refusal(string key, string why) =>
-            why.Length > 0 ? new($"The keyring does not answer: {(why.StartsWith(Tool + ": ", StringComparison.Ordinal) ? why[(Tool.Length + 2)..] : why)}")
+            why.Length > 0 ? new($"Keyring error: {(why.StartsWith(Tool + ": ", StringComparison.Ordinal) ? why[(Tool.Length + 2)..] : why)}")
             : Run(null, "search", "--all", "application", Service, "key", key) is (0, { Length: > 0 }) ? new("The keyring is locked.") : null;
 
         public string? Read(string key) => Run(null, "lookup", "application", Service, "key", key) switch
@@ -186,7 +186,7 @@ public static partial class PasswordVault
 
         public void Write(string key, string label, string password)
         {
-            if (Run(password, "store", $"--label={label}", "application", Service, "key", key) is (not 0, var why)) throw Refusal(key, why) ?? new("The keyring has not taken the password.");
+            if (Run(password, "store", $"--label={label}", "application", Service, "key", key) is (not 0, var why)) throw Refusal(key, why) ?? new("The keyring did not accept the password.");
         }
 
         public void Delete(string key)

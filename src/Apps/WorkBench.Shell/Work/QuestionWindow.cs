@@ -24,7 +24,7 @@ internal sealed class QuestionWindow : DialogWindow
     {
         (_session, Question) = (session, question);
         Resources.MergedDictionaries.Add(ListLooks.Framed);
-        (Title, Owner, Width, MinWidth, WindowStartupLocation, ShowInTaskbar) = ("An Agent Asks", owner, Looks.Grow(760), Looks.Grow(560), WindowStartupLocation.CenterOwner, false);
+        (Title, Owner, Width, MinWidth, WindowStartupLocation, ShowInTaskbar) = ("Agent Request", owner, Looks.Grow(760), Looks.Grow(560), WindowStartupLocation.CenterOwner, false);
         var hasParts = question.Parts.Count > 0;
         if (hasParts) (Height, MinHeight) = (Looks.Grow(480), Looks.Grow(340)); else SizeToContent = SizeToContent.Height;
 
@@ -35,11 +35,11 @@ internal sealed class QuestionWindow : DialogWindow
             Content = new TextBlock { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, Ink = Palette.Warning, Text = question.Note ?? "" },
         };
         var view = new GridView();
-        foreach (var (name, width) in new[] { ("Address", 90.0), ("Name", 230), ("What It Gets", 330) }) view.Columns.Add(new() { Header = name, Width = Looks.Grow(width), CellTemplate = Whole($"[{view.Columns.Count}]") });
+        foreach (var (name, width) in new[] { ("Address", 90.0), ("Name", 230), ("Details", 330) }) view.Columns.Add(new() { Header = name, Width = Looks.Grow(width), CellTemplate = Whole($"[{view.Columns.Count}]") });
         (List.View, List.ItemsSource, List.Margin) = (view, question.Parts.Select(p => new Pick(p, p.AddressText, p.Name, p.Text)).ToList(), _gap);
         ListLooks.FillLast(List, view);
 
-        var label = new TextBlock { Text = "If not, why", VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 8, 0) };
+        var label = new TextBlock { Text = "Reason for denial", VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 8, 0) };
         (_who.Margin, _reason.Margin) = (_gap, _gap);
         DockPanel.SetDock(label, Dock.Left);
         _reason.Children.Add(label);
@@ -51,7 +51,7 @@ internal sealed class QuestionWindow : DialogWindow
         Says(Allow, true, false);
         Says(AllowAll, true, true);
         Says(Forbid, false, false);
-        AllowAll.ToolTip = $"{question.By} does not ask before a download any more. The panel Session can change that again.";
+        AllowAll.ToolTip = $"Further downloads by {question.By} require no confirmation. This can be changed in the panel Session.";
 
         var all = new DockPanel { Margin = new(12) };
         foreach (var (e, dock) in new (UIElement, Dock)[] { (head, Dock.Top), (note, Dock.Top), (buttons, Dock.Bottom), (_reason, Dock.Bottom), (_who, Dock.Bottom) }) { DockPanel.SetDock(e, dock); all.Children.Add(e); }
@@ -78,12 +78,12 @@ internal sealed class QuestionWindow : DialogWindow
     internal SessionQuestion Question { get; }
     internal ListView List { get; } = new() { SelectionMode = SelectionMode.Extended };
     /// <summary>Why not. The agent gets to read it.</summary>
-    internal TextBox Why { get; } = new() { ToolTip = "The agent gets to read this" };
+    internal TextBox Why { get; } = new() { ToolTip = "Sent to the agent" };
     // Neither Enter nor a letter says yes: nobody should load a device by a key that was meant for something else.
     internal Button Allow { get; } = new PushButton { Content = "Allow" };
     internal Button AllowAll { get; } = new PushButton { Content = "Allow All Downloads" };
-    internal Button Forbid { get; } = new PushButton { Content = "Do _Not Allow" };
-    internal Button Later { get; } = new PushButton { Content = "Decide Later", IsCancel = true, ToolTip = "The agent waits until then" };
+    internal Button Forbid { get; } = new PushButton { Content = "_Deny" };
+    internal Button Later { get; } = new PushButton { Content = "Decide Later", IsCancel = true, ToolTip = "The agent waits for the decision" };
 
     /// <summary>Somebody else may have answered, or the owner of the agent has come or left. Then others are asked.</summary>
     private void Look()

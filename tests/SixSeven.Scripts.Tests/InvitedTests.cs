@@ -39,8 +39,8 @@ public sealed class InvitedTests : IDisposable
         await using var agent = await _house.Enter();
         var said = await agent.Do("describe_project");
         Assert.Contains("First", said);
-        Assert.Contains("What was done in the session house after ", said);
-        Assert.DoesNotContain("is missing, because its log is damaged", await agent.Do("describe_project"));
+        Assert.Contains("The log of session house is damaged. Changes after ", said);
+        Assert.DoesNotContain("The log of session house is damaged", await agent.Do("describe_project"));
     }
 
     /// <summary>The others see it before it has done anything, and it has the name of its program and that of its owner.</summary>
@@ -122,7 +122,7 @@ public sealed class InvitedTests : IDisposable
         UsePassword();
         await using var agent = await _house.Invite(AgentLevel.ProjectOnly);
         var q = await _house.Question();
-        Assert.Equal((true, 0, "Claude (Anna)", "come into the session"), (q.IsAtDoor, q.Person, q.By, q.What));
+        Assert.Equal((true, 0, "Claude (Anna)", "join the session"), (q.IsAtDoor, q.Person, q.By, q.What));
         Assert.Equal("", _house.Others);
         // Until somebody has answered, the agent can tell its user why it cannot begin.
         agent.Projects.Patience = TimeSpan.FromMilliseconds(100);

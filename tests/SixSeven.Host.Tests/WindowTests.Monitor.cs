@@ -398,7 +398,7 @@ public sealed partial class WindowTests
             for (var i = 0; i < 300 && at.Layer != 0x80; i++) Settle(10);
             Settle(100);
         });
-        Assert.Contains("The interface has no bus monitor", told);
+        Assert.Contains("The interface does not support bus monitor mode", told);
         Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: false });
         GoToPage("Group Monitor");
         at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
@@ -647,7 +647,7 @@ public sealed partial class WindowTests
         // Why there is no answer is said where it was asked.
         ((TextBox)info.Tag).Text = "1.1.2";
         Asked("Device Info", "Read");
-        Assert.Equal("1.1.2 does not answer: there is no such device on the bus, or it is off.", info.State);
+        Assert.Equal("1.1.2 does not respond. The device is not connected or has no power.", info.State);
         Assert.Equal(["Device Info", "1.1.1 Switch 2-fold"], Entries());
         CaptureDemo(_frame, "diagnostics-device-silent");
 

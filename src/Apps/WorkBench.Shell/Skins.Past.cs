@@ -7,7 +7,7 @@ namespace SixSeven.Host;
 internal sealed partial record Skin
 {
     /// <summary>The blue parts are dyed, and the greys stay grey whatever the accent is.</summary>
-    private static Skin Droplet => new("droplet", "Droplet", "Grey bars, white lists and softly shining buttons from the time around 2013")
+    private static Skin Droplet => new("droplet", "Droplet", "Grey bars, white lists and glossy buttons (around 2013)")
     {
         OwnAccent = DropletBlue, HasOwnButtons = true, HasStrongMark = true,
         Form = new(4, 3, 5, 5, 0, Scroll: 14, Arrow: 0, ScrollRadius: 4, ScrollGap: 3, Tick: 14, Slider: 8, Menu: 4, Badge: 8, Card: 6)
@@ -162,7 +162,7 @@ internal sealed partial record Skin
     /// <summary>The blue that all the blue parts of Droplet were mixed for.</summary>
     private static Color DropletBlue => Of(0x3070D8);
 
-    private static Skin Ridge => new("ridge", "Ridge", "Deep bevels on blue-grey, like the workstations of the nineties")
+    private static Skin Ridge => new("ridge", "Ridge", "Deep bevels on blue-grey (workstations of the 1990s)")
     {
         OwnAccent = Of(0x3E5C86), IsDyed = true, HasOwnButtons = true, HasStrongMark = true,
         Form = new(0, 0, 0, 0, 0, Bevel: 2, Scroll: 18, Arrow: 18, Tick: 14, Radio: ReliefForm.Diamond, Slider: 0, Menu: 2, Badge: 0, Card: 0) { Thin = 2, RaisesTools = true, HasWells = true, Tabs = TabForm.Sheet, Fold = FoldForm.Triangle, Window = WindowForm.Boxes },
@@ -217,7 +217,7 @@ internal sealed partial record Skin
     };
 
     /// <summary>It was blue, olive and silver once, each in its own theme. Now the accent decides that.</summary>
-    private static Skin Harbour => new("harbour", "Harbour", "Round tabs and bright buttons from the time around 2001")
+    private static Skin Harbour => new("harbour", "Harbour", "Round tabs and bright buttons (around 2001)")
     {
         OwnAccent = Of(0x316AC5), IsDyed = true, Cools = true, HasOwnButtons = true, HasStrongMark = true,
         Form = new(3, 1, 3, 0, 0, Scroll: 17, Arrow: 17, ScrollRadius: 2, Slider: 2, Menu: 2)

@@ -88,7 +88,7 @@ public sealed class ScriptsApp : IDisposable
         _terminal.Until("log(1);");
         Control("s");
         Wait("New script: /**\n * @name New script\n", "log(1);");
-        _terminal.Gone("None yet. They go with");
+        _terminal.Gone("None. Project scripts");
 
         // The name is written in the list, and the one in the text goes along.
         _terminal.Click("<> New script");
@@ -101,6 +101,6 @@ public sealed class ScriptsApp : IDisposable
         _terminal.Click("<> Rooms");
         _terminal.Press(Key.Delete);
         Wait("", "");
-        _terminal.Until("None yet. They go with");
+        _terminal.Until("None. Project scripts");
     }
 }

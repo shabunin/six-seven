@@ -46,7 +46,7 @@ public sealed partial class ProjectView
 
     internal bool HasSession(string name) => SessionStore.ComputerOf(name) == null ? Sessions.Find(name) != null : Patiently(ComingTo(name), _ => Sessions.Find(name)) != null;
 
-    private static string ComingTo(string session) => SessionStore.ComputerOf(session) is { } computer ? $"Connecting to {computer}…" : $"Opening the session {session}…";
+    private static string ComingTo(string session) => SessionStore.ComputerOf(session) is { } computer ? $"Connecting to {computer}…" : $"Opening session {session}…";
 
     // ------------------------------------------------------------ the file there
 
@@ -71,16 +71,16 @@ public sealed partial class ProjectView
         catch (FileIsThereException e)
         {
             Word.Text = "";
-            Notices.Tell(new($"{e.Message} The project is not saved yet.", new NoticeAction("Replace It", () => SaveThere(path, true)), new NoticeAction("Another Name…", () => new FormWindow(Frame, SaveThereForm(computer)).ShowDialog()))
+            Notices.Tell(new($"{e.Message} The project is not saved.", new NoticeAction("Replace", () => SaveThere(path, true)), new NoticeAction("Other Name…", () => new FormWindow(Frame, SaveThereForm(computer)).ShowDialog()))
                 { Kind = NoticeKind.Warning, Topic = SavingTopic });
         }
         catch (Exception e) when (e is IOException or ValueException)
         {
             Word.Text = "";
-            Log.Write("Session", "ERROR", $"The project was not saved on {computer}: {e.Message}");
+            Log.Write("Session", "ERROR", $"Saving on {computer} failed: {e.Message}");
             // It may be over by now, and then there is only the project here.
-            NoticeAction copy = new("Save a Copy Here…", () => Save(null)) { Stays = true };
-            Notices.Tell(new($"The project was not saved on {computer}. {e.Message}", _session == s ? [new NoticeAction("Save Again", () => SaveThere(path, isReplacing)), copy] : [copy]) { Kind = NoticeKind.Error, Topic = SavingTopic });
+            NoticeAction copy = new("Save Local Copy…", () => Save(null)) { Stays = true };
+            Notices.Tell(new($"Saving on {computer} failed: {e.Message}", _session == s ? [new NoticeAction("Retry", () => SaveThere(path, isReplacing)), copy] : [copy]) { Kind = NoticeKind.Error, Topic = SavingTopic });
         }
         foreach (var v in _together.Views) v.Refreshed();
     }
@@ -90,10 +90,10 @@ public sealed partial class ProjectView
         var name = Form.Text("File", $"{_model!.File.Name}.knxproj");
         return new($"Save on {computer}", "Save",
         [
-            Form.Note($"The project is in a session on {computer}, and its file is there too. Without a folder it goes into your home folder there. With Save As you get a copy on this computer."), name,
+            Form.Note($"The project is saved on {computer}, where the session runs. Without a folder it is saved in your home folder there. Save As creates a copy on this computer."), name,
         ], () =>
         {
-            if (name.Value.Trim() is not { Length: > 0 } path) throw new ValueException("The file needs a name.");
+            if (name.Value.Trim() is not { Length: > 0 } path) throw new ValueException("A file name is required.");
             // What comes next may have something to say in the window itself.
             Dispatcher.BeginInvoke(() => SaveThere(path));
             return [];
@@ -125,11 +125,11 @@ public sealed partial class ProjectView
     /// <summary>Asks for a computer, and then for a session on it.</summary>
     private QuickStep ComputerStep() => new("Computer", () =>
     [
-        new("Computers", Computers.Select(c => LineTo(c, c))) { Does = "look there", Most = 12 },
-        new("", text => text.Trim() is { Length: > 0 } t && !Computers.Contains(t, StringComparer.OrdinalIgnoreCase) ? [SessionStore.IsComputer(t) ? LineTo($"The sessions on {t}", t) : new(t) { Off = "This cannot be the name of a computer" }] : [])
-            { Does = "look there", Weight = 0.5 },
-        new("", Computers.Count == 0 ? [new QuickLine("Type the name of the computer. ssh has to be able to sign in there with a key.") { IsText = true }] : []) { When = QuickWhen.Empty },
-    ]) { Hint = "Its name, or user@name, as for ssh" };
+        new("Computers", Computers.Select(c => LineTo(c, c))) { Does = "show sessions", Most = 12 },
+        new("", text => text.Trim() is { Length: > 0 } t && !Computers.Contains(t, StringComparer.OrdinalIgnoreCase) ? [SessionStore.IsComputer(t) ? LineTo($"Sessions on {t}", t) : new(t) { Off = "Not a valid computer name" }] : [])
+            { Does = "show sessions", Weight = 0.5 },
+        new("", Computers.Count == 0 ? [new QuickLine("Enter a computer name. Requires ssh access with a key") { IsText = true }] : []) { When = QuickWhen.Empty },
+    ]) { Hint = "Computer, or user@computer (ssh)" };
 
     private QuickLine LineTo(string name, string computer) => new(name) { Icon = Icons.Link, Next = () => ThereStep(computer) };
 
@@ -140,7 +140,7 @@ public sealed partial class ProjectView
 
     /// <summary>For who knows already what the session is called: "house@computer".</summary>
     private IEnumerable<QuickLine> TypedSession(string text) =>
-        SessionStore.ComputerOf(text) is { } computer && SessionStore.IsComputer(computer) && SessionStore.IsName(text[..^(computer.Length + 1)]) ? [LineOf(text, $"The session {text}", "over ssh")] : [];
+        SessionStore.ComputerOf(text) is { } computer && SessionStore.IsComputer(computer) && SessionStore.IsName(text[..^(computer.Length + 1)]) ? [LineOf(text, $"Session {text}", "over ssh")] : [];
 
     /// <summary>Asks for a session on another computer. They come when that has answered.</summary>
     private QuickStep ThereStep(string computer)
@@ -149,12 +149,12 @@ public sealed partial class ProjectView
         string? why = null;
         var stop = new CancellationTokenSource();
         _ = Ask();
-        return new(computer, () => [all is { Count: > 0 } ? SessionLines(all) : new("", _ => Told())]) { Hint = "Which session", Left = stop.Cancel };
+        return new(computer, () => [all is { Count: > 0 } ? SessionLines(all) : new("", _ => Told())]) { Hint = "Session", Left = stop.Cancel };
 
         IEnumerable<QuickLine> Told()
         {
-            yield return new(all != null ? $"There are no sessions on {computer}. Begin one there, or from here as house@{computer}." : why ?? $"Connecting to {computer}…") { IsText = true };
-            if (why != null) yield return new("Try again") { Icon = Icons.Refresh, Next = () => ThereStep(computer) };
+            yield return new(all != null ? $"No sessions on {computer}. A new session can be started as name@{computer}" : why ?? $"Connecting to {computer}…") { IsText = true };
+            if (why != null) yield return new("Retry") { Icon = Icons.Refresh, Next = () => ThereStep(computer) };
         }
 
         async Task Ask()

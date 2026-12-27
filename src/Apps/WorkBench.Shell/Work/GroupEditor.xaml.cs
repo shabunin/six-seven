@@ -27,7 +27,7 @@ internal static class AddressPlan
         void Add(string name)
         {
             while (number <= ushort.MaxValue && taken.ContainsKey((ushort)number)) number++;
-            if (number > ushort.MaxValue) throw new ValueException("There are too few free addresses after this number.");
+            if (number > ushort.MaxValue) throw new ValueException("Not enough free addresses after this number.");
             var next = (ushort)number++;
             result.Add(new(next, new GroupAddressValue(next).FormatAddress(site.Parent.GroupAddressStyle), name));
         }
@@ -135,7 +135,7 @@ public partial class GroupEditor : UserControl
             Type.SelectedIndex = 0;
             First.Text = Workbench.NextFree(site, null);
             if (target is GroupAddress g) old = g;
-            Feedback.Text = "Create a series below. Existing numbers are skipped. Undo reverses the whole batch.";
+            Feedback.Text = "Existing numbers are skipped. Undo removes the whole series.";
         }
         var room = (Rooms.SelectedItem as Choice)?.Value ?? Workbench.Near<BuildingPart>(target)?.Id;
         var rooms = Workbench.Rooms(model.Project).Skip(1).Where(c => Workbench.InstallationOf(model.Find(c.Value), model) == site).ToArray();
@@ -266,7 +266,7 @@ public partial class GroupEditor : UserControl
         Bind(_model, _site!, null);
         Addresses.SelectedItem = _groups.FirstOrDefault(g => g.Group.Address == plan[0].Number);
         if (Addresses.SelectedItem != null) Addresses.ScrollIntoView(Addresses.SelectedItem);
-        return $"Created {plan.Length} group addresses. Select an object to link it, or use Undo to remove the batch.";
+        return $"{plan.Length} group addresses created.";
     });
 
     private void LinkSelected(object sender, RoutedEventArgs e)

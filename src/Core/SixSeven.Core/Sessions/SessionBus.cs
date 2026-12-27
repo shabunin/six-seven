@@ -33,7 +33,7 @@ public sealed class SessionBus : BusMemory, IBusStation
     internal void Over() => _isKnown.Set();
 
     private void Send(Message m) => _line?.Send(m);
-    private const string Gone = "The session cannot be reached now.";
+    private const string Gone = "The session is unavailable.";
 
     public BusInfo Info { get; private set; } = BusInfo.None;
     public BusLink? Link => _seat;
@@ -88,8 +88,8 @@ public sealed class SessionBus : BusMemory, IBusStation
         var hasBegun = false;
         // Where it is refused it never begins, and only the reason comes.
         var info = await Until(i => { if (i.State == BusState.Connecting) hasBegun = true; return i.State != BusState.Connecting && (hasBegun || i.Error != null); }, () => Open(way), cancel)
-            ?? throw new BusException($"{way.Name} has not answered for {MostConnecting.TotalSeconds:0} seconds.") { IsNoBus = true };
-        if (!hasBegun || !info.IsOn) throw new BusException(info.Error ?? $"There is no connection to {way.Name}.") { IsNoBus = true };
+            ?? throw new BusException($"No response from {way.Name} within {MostConnecting.TotalSeconds:0} seconds.") { IsNoBus = true };
+        if (!hasBegun || !info.IsOn) throw new BusException(info.Error ?? $"No connection to {way.Name}.") { IsNoBus = true };
     }
 
     /// <summary>Ends the connection of the session, and waits for that.</summary>
@@ -202,7 +202,7 @@ public sealed class SessionBus : BusMemory, IBusStation
         if (!info.IsOn) _seat = null;
         else if (_seat == null) _seat = new(this, info);
         Info = info;
-        if (old != null && old != _seat) Over(old, info.Error ?? "The connection to the bus was closed.");
+        if (old != null && old != _seat) Over(old, info.Error ?? "Bus connection closed.");
         Changed?.Invoke(info);
     }
 

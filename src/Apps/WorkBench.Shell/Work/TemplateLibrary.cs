@@ -87,7 +87,7 @@ internal sealed class TemplateLibrary
     public void Add(Device device, string name, string note)
     {
         name = name.Trim();
-        if (name.Length == 0) throw new ValueException("The template needs a name.");
+        if (name.Length == 0) throw new ValueException("A name is required.");
         var m = DeviceSource.Empty(device.Workspace(), name);
         try
         {
@@ -129,7 +129,7 @@ internal sealed class TemplateLibrary
     public void Rename(DeviceTemplate t, string name, string note)
     {
         name = name.Trim();
-        if (name.Length == 0) throw new ValueException("The template needs a name.");
+        if (name.Length == 0) throw new ValueException("A name is required.");
         using (var p = KnxProject.Open(t.File))
         {
             p.History.Quietly(() => { p.Information.SetAttributeValue("Name", name); p.Information.SetAttributeValue("Comment", note); });
@@ -150,8 +150,8 @@ internal sealed class TemplateLibrary
         using var source = DeviceSource.Open(file);
         var (own, xml) = (source.Model.File, source.Device.Element());
         DeviceSettings.Import(m.File, own, xml);
-        var product = m.Find((string)xml.Attribute("ProductRefId")!) as Product ?? throw new ValueException("The product of the template is not in its file.");
-        var program = m.Find((string?)xml.Attribute("Hardware2ProgramRefId")) as Hardware2Program ?? throw new ValueException("The program of the template is not in its file.");
+        var product = m.Find((string)xml.Attribute("ProductRefId")!) as Product ?? throw new ValueException("The product of the template is missing in its file.");
+        var program = m.Find((string?)xml.Attribute("Hardware2ProgramRefId")) as Hardware2Program ?? throw new ValueException("The application program of the template is missing in its file.");
         var made = Workbench.AddDevices(m, target, (all, segment) => all.Add(segment, product, program, (ushort)count, from > 0 ? AddressAllocations.StartWith : AddressAllocations.FirstFree, (ushort)from));
         foreach (var d in made) Fill(m, d.Element(), own, xml);
         return made;

@@ -54,7 +54,7 @@ internal sealed record Done(IReadOnlyList<HistoryEdit> Edits, long Clock, int Nu
 public sealed record HistoryNews(string Description, bool IsGone, IReadOnlyList<string> Texts, bool IsTurn)
 {
     /// <summary>All of it for the user.</summary>
-    public string Text => $"{Description}: {(!IsGone ? "" : !IsTurn ? "nothing is left of it. " : Texts.Count == 0 ? "nothing was done, for all of it was changed since." : "nothing was done. ")}{string.Join(" ", Texts)}".TrimEnd();
+    public string Text => $"{Description}: {(!IsGone ? "" : !IsTurn ? "not applied. " : Texts.Count == 0 ? "no effect, all of it was changed since." : "no effect. ")}{string.Join(" ", Texts)}".TrimEnd();
 }
 
 /// <summary>Records every change of the documents that it watches.</summary>

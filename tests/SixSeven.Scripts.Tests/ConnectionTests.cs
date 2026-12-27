@@ -44,12 +44,12 @@ public sealed class ConnectionTests : IDisposable
         // Nobody takes the connection away while devices are loaded.
         using (await Anna.Bus.Begin(BusDeed.Load, "something", Cancel))
         {
-            Assert.Contains("Anna is working with devices now: something", await a.Fail("connection", Off));
-            Assert.Contains("Anna is working with devices now: something", await a.Fail("connection", To($"127.0.0.1:{other.Port}")));
-            Assert.Contains("Anna is working with devices now: something", await a.Do("connection"));
+            Assert.Contains("Devices are in use by Anna: something", await a.Fail("connection", Off));
+            Assert.Contains("Devices are in use by Anna: something", await a.Fail("connection", To($"127.0.0.1:{other.Port}")));
+            Assert.Contains("Devices are in use by Anna: something", await a.Do("connection"));
         }
         // The session hears of it from Anna, and not from the agent.
-        while ((await a.Do("connection")).EndsWith("\nAnna is working with devices now: something. Wait until that is over.", StringComparison.Ordinal)) await Task.Delay(10, Cancel);
+        while ((await a.Do("connection")).EndsWith("\nDevices are in use by Anna: something. Wait until this operation is finished.", StringComparison.Ordinal)) await Task.Delay(10, Cancel);
         Assert.Equal(on, await a.Do("connection"));
         Assert.Equal("Not connected.", await a.Do("connection", Off));
         Assert.Equal("Not connected.", await a.Do("connection", Off));
@@ -60,12 +60,12 @@ public sealed class ConnectionTests : IDisposable
     [Fact]
     public async Task Shows_what_was_found()
     {
-        BusChoice plain = new(new(BusKind.Tunnel, "Attic") { Host = "127.0.0.1", Port = _way.Port }, "Attic", Here, "1.1.250", "Tunnels, 2 of 4 are free") { Tunnels = 4, FreeTunnels = 2 };
+        BusChoice plain = new(new(BusKind.Tunnel, "Attic") { Host = "127.0.0.1", Port = _way.Port }, "Attic", Here, "1.1.250", "Tunnels, 2 of 4 free") { Tunnels = 4, FreeTunnels = 2 };
         BusChoice secure = new(new(BusKind.Tunnel, "Cellar") { Host = "127.0.0.2" }, "Cellar", "127.0.0.2:3671", "1.1.251", "Secure tunnels") { IsSecure = true };
         IReadOnlyList<BusChoice> found = [secure, plain];
         _house.Shop.Server(House.Name).Search = () => Task.FromResult(found);
         await using var a = await _house.Invite(AgentLevel.Full);
-        Assert.Equal($"if-1: Cellar, 127.0.0.2:3671, 1.1.251 – Secure tunnels. Only the user can connect it\nif-2: Attic, {Here}, 1.1.250 – Tunnels, 2 of 4 are free", await a.Do("connection", new { action = "find" }));
+        Assert.Equal($"if-1: Cellar, 127.0.0.2:3671, 1.1.251 – Secure tunnels. Only the user can connect it\nif-2: Attic, {Here}, 1.1.250 – Tunnels, 2 of 4 free", await a.Do("connection", new { action = "find" }));
         // The names stay when something else is found.
         found = [plain];
         Assert.StartsWith("if-2: Attic", await a.Do("connection", new { action = "find" }));
@@ -86,7 +86,7 @@ public sealed class ConnectionTests : IDisposable
         // Whoever is first with the devices keeps them until the end.
         using (await Anna.Bus.Begin(BusDeed.Load, "Download 1.1.1", Cancel))
         {
-            const string busy = "Anna is working with devices now: Download 1.1.1. Wait until that is over.";
+            const string busy = "Devices are in use by Anna: Download 1.1.1. Wait until this operation is finished.";
             Assert.Contains(busy, await a.Fail("ask_devices", new { what = "scan", devices = new[] { "1.1.2" } }));
             Assert.Contains(busy, await a.Fail("change_devices", new { devices = new[] { "1.1.2" }, what = "program" }));
             Assert.Contains(busy, await a.Do("connection"));

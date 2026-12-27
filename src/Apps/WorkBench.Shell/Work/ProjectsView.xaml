@@ -86,11 +86,11 @@
           <DockPanel>
             <DockPanel DockPanel.Dock="Bottom" Margin="9,0,9,8">
               <StackPanel x:Name="More" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Hidden">
-                <e:ToolButton Content="Details" Padding="6,3" FontSize="{DynamicResource Theme.Caption.Size}" Click="ShowDetails" ToolTip="The file, its restore points and its copies in the archive" />
-                <e:ToolButton x:Name="ExportButton" Content="Export" Padding="6,3" FontSize="{DynamicResource Theme.Caption.Size}" Click="Export" ToolTip="Write a copy of the file to another place" />
+                <e:ToolButton Content="Details" Padding="6,3" FontSize="{DynamicResource Theme.Caption.Size}" Click="ShowDetails" ToolTip="File details, restore points and archive copies" />
+                <e:ToolButton x:Name="ExportButton" Content="Export" Padding="6,3" FontSize="{DynamicResource Theme.Caption.Size}" Click="Export" ToolTip="Save a copy of the project file" />
               </StackPanel>
               <e:ToolButton HorizontalAlignment="Left" Padding="7,3" FontSize="{DynamicResource Theme.Caption.Size}" Foreground="{DynamicResource Theme.AccentText}" MaxWidth="{e:Size 112}"
-                      Content="{Binding TagsText}" Click="EditTags" ToolTip="Tags help to find the project" />
+                      Content="{Binding TagsText}" Click="EditTags" ToolTip="Edit tags" />
             </DockPanel>
             <Button Style="{StaticResource CardCommand}" Padding="16,0,16,8" Click="Open" ToolTip="{Binding Path}">
               <StackPanel>
@@ -136,7 +136,7 @@
       <Border x:Name="Card" Margin="0,0,18,0" Background="{DynamicResource Theme.Card}" BorderBrush="{DynamicResource Theme.CardEdge}" BorderThickness="1,0,1,1" SnapsToDevicePixels="True" Loaded="CardLoaded">
         <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
-            <e:ToolButton Padding="7,3" FontSize="{DynamicResource Theme.Caption.Size}" Foreground="{DynamicResource Theme.AccentText}" Content="{Binding TagsText}" Click="EditTags" MaxWidth="{e:Size 200}" ToolTip="Tags help to find the project" />
+            <e:ToolButton Padding="7,3" FontSize="{DynamicResource Theme.Caption.Size}" Foreground="{DynamicResource Theme.AccentText}" Content="{Binding TagsText}" Click="EditTags" MaxWidth="{e:Size 200}" ToolTip="Edit tags" />
             <e:ToolButton Content="Details" Padding="6,3" FontSize="{DynamicResource Theme.Caption.Size}" Click="ShowDetails" />
             <e:ToolButton Icon="{x:Static e:Icons.More}" Padding="5,3" Click="ShowCardMenu" ToolTip="More actions" />
           </StackPanel>
@@ -191,7 +191,7 @@
       <e:Relief x:Name="Card" Width="{e:Size 232}" Margin="0,0,18,18" Bevel="{e:Theme BevelThin}" Background="{DynamicResource Theme.Card}" BorderBrush="{DynamicResource Theme.CardEdge}" CornerRadius="{DynamicResource Theme.RadiusCard}">
         <DockPanel>
           <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="9,0,9,8">
-            <e:ToolButton Content="Restore…" Padding="7,3" FontSize="{DynamicResource Theme.Caption.Size}" Foreground="{DynamicResource Theme.AccentText}" Click="RestoreArchived" ToolTip="Write the newest copy to a file and open it" />
+            <e:ToolButton Content="Restore…" Padding="7,3" FontSize="{DynamicResource Theme.Caption.Size}" Foreground="{DynamicResource Theme.AccentText}" Click="RestoreArchived" ToolTip="Restore the latest copy and open it" />
             <e:ToolButton Content="Details" Padding="7,3" FontSize="{DynamicResource Theme.Caption.Size}" Click="ShowArchived" ToolTip="All copies of this project" />
           </StackPanel>
           <Button Style="{StaticResource CardCommand}" Padding="14,12" Click="ShowArchived" ToolTip="{Binding Source}">
@@ -218,11 +218,11 @@
       <DockPanel Margin="4,0,18,26">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
           <StackPanel x:Name="Tools" Orientation="Horizontal">
-            <e:ToolButton x:Name="CatalogButton" Icon="{x:Static e:Icons.Catalog}" Content="Catalog" Click="GoToCatalog" Padding="10,6" Margin="4,0,0,0" ToolTip="The products that can be put into projects (Ctrl+K)" />
-            <e:ToolButton x:Name="BusButton" Icon="{x:Static e:Icons.Bus}" Content="Bus" Click="GoToBus" Padding="10,6" Margin="4,0,0,0" ToolTip="Connect to the bus and watch it (Ctrl+B)" />
+            <e:ToolButton x:Name="CatalogButton" Icon="{x:Static e:Icons.Catalog}" Content="Catalog" Click="GoToCatalog" Padding="10,6" Margin="4,0,0,0" ToolTip="Product catalog (Ctrl+K)" />
+            <e:ToolButton x:Name="BusButton" Icon="{x:Static e:Icons.Bus}" Content="Bus" Click="GoToBus" Padding="10,6" Margin="4,0,0,0" ToolTip="Bus connection and monitors (Ctrl+B)" />
           </StackPanel>
-          <e:ToolButton x:Name="SettingsButton" Icon="{x:Static e:Icons.Settings}" Content="Settings" Click="GoToSettings" Padding="10,6" Margin="4,0,0,0" ToolTip="How the program looks, downloads, the archive, apps and keys" />
-          <e:PushButton x:Name="ReturnButton" Content="Return to Project" Click="Return" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Back to the project (Esc)" />
+          <e:ToolButton x:Name="SettingsButton" Icon="{x:Static e:Icons.Settings}" Content="Settings" Click="GoToSettings" Padding="10,6" Margin="4,0,0,0" ToolTip="Appearance, downloads, data storage, apps and shortcuts" />
+          <e:PushButton x:Name="ReturnButton" Content="Return to Project" Click="Return" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Return to the project (Esc)" />
         </StackPanel>
         <e:SearchBox x:Name="Query" Hint="Search projects by name, folder or tag" HorizontalAlignment="Left" Width="{e:Size 460}" MinHeight="{e:Size 38}" FontSize="{DynamicResource Theme.Heading.Size}" TextChanged="Search" ToolTip="Search local and archived projects" />
       </DockPanel>
@@ -245,10 +245,10 @@
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
               <e:ToolButton Icon="{x:Static e:Icons.Add}" Click="New" Content="New Project…" Padding="9,5" Margin="4,0,0,0" ToolTip="Create a new project (Ctrl+N)" />
               <e:ToolButton x:Name="OpenButton" Icon="{x:Static e:Icons.Folder}" Click="OpenFile" Content="Open Project…" Padding="9,5" Margin="4,0,0,0" ToolTip="Open a .knxproj file (Ctrl+O)" />
-              <e:ToolButton x:Name="CopyButton" Icon="{x:Static e:Icons.Project}" Click="OpenCopy" Content="Open Working Copy…" Padding="9,5" Margin="4,0,0,0" ToolTip="Open a copy that is kept in memory until it is saved to another file" />
-              <e:ToolButton x:Name="ForgetButton" Content="Clear List" Click="Forget" Padding="9,5" Margin="4,0,0,0" ToolTip="Remove all cards. The project files stay where they are." />
+              <e:ToolButton x:Name="CopyButton" Icon="{x:Static e:Icons.Project}" Click="OpenCopy" Content="Open Working Copy…" Padding="9,5" Margin="4,0,0,0" ToolTip="Open a copy of a project. The original file is not changed." />
+              <e:ToolButton x:Name="ForgetButton" Content="Clear List" Click="Forget" Padding="9,5" Margin="4,0,0,0" ToolTip="Clear the list. Project files are not deleted." />
               <Border Width="1" Background="{DynamicResource Theme.Edge}" Margin="8,3" />
-              <ComboBox x:Name="Order" Width="{e:Size 112}" VerticalAlignment="Center" SelectionChanged="Sort" ToolTip="The order of the projects">
+              <ComboBox x:Name="Order" Width="{e:Size 112}" VerticalAlignment="Center" SelectionChanged="Sort" ToolTip="Sort projects by">
                 <ComboBoxItem Content="Last used" Tag="" />
                 <ComboBoxItem Content="Name" Tag="Name" />
                 <ComboBoxItem Content="Modified" Tag="Modified" />
@@ -270,7 +270,7 @@
       <StackPanel x:Name="ArchivePart" Margin="0,8,0,0">
         <Border BorderBrush="{DynamicResource Theme.Edge}" BorderThickness="0,0,0,1" Padding="0,0,0,10" Margin="0,0,18,18">
           <DockPanel>
-            <e:ToolButton x:Name="RefreshButton" DockPanel.Dock="Right" Icon="{x:Static e:Icons.Refresh}" Content="Refresh" Click="Refresh" Padding="9,5" ToolTip="Look into the folder of the archive again" />
+            <e:ToolButton x:Name="RefreshButton" DockPanel.Dock="Right" Icon="{x:Static e:Icons.Refresh}" Content="Refresh" Click="Refresh" Padding="9,5" ToolTip="Refresh the archive" />
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
               <e:ToolButton x:Name="ArchiveTitle" Style="{StaticResource PartTitle}" Icon="{x:Static e:Icons.Archive}" Content="Archived Projects" Click="OnlyArchive" ToolTip="Show all archived projects" />
               <Border Style="{StaticResource Count}"><TextBlock x:Name="ArchiveCount" Foreground="{DynamicResource Theme.TextSoft}" /></Border>

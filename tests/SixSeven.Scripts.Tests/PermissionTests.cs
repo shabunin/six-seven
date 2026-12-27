@@ -64,10 +64,10 @@ public sealed class PermissionTests : IDisposable
         {
             case Right.Look:
                 Assert.False(isOk);
-                Assert.Contains("You can only look in this session, and the project stays as it is.", said);
+                Assert.Contains("Read-only access to this session: the project cannot be changed.", said);
                 Assert.Contains("\nWith the mode try you still see what a script would change.", said);
-                Assert.Contains("You can only look in this session", await a.Fail("run_script", new { code = Rename, mode = "propose" }));
-                Assert.Contains("You can only look in this session", await a.Fail("undo"));
+                Assert.Contains("Read-only access to this session", await a.Fail("run_script", new { code = Rename, mode = "propose" }));
+                Assert.Contains("Read-only access to this session", await a.Fail("undo"));
                 break;
             case Right.Draft:
                 Assert.True(isOk, said);
@@ -203,7 +203,7 @@ public sealed class PermissionTests : IDisposable
     public async Task An_agent_sees_its_level_and_cannot_raise_it()
     {
         await using var a = await _house.Invite(AgentLevel.Minimal);
-        Assert.Contains("You are Claude (Anna). Your level is “Minimal”: Reads the project. Each change is a proposal that waits for a yes. Does nothing on the bus. Only Anna can give you more, in the panel Session of the program.", await a.Do("describe_project"));
+        Assert.Contains("You are Claude (Anna). Your level is “Minimal”: Reads the project. Changes are proposals that require approval. No access to the bus. Only Anna can give you more, in the panel Session of the program.", await a.Do("describe_project"));
         // What somebody writes into the settings of its program gives it nothing.
         await using var b = await _house.Shop.Agent("--session", "house", "--bus", "full", "--interface", $"127.0.0.1:{_way.Port}", "--as", "Claude (Anna)");
         var said = await b.Do("describe_project");
@@ -337,7 +337,7 @@ public sealed class PermissionTests : IDisposable
         await _house.Answer("Reset: Unload application 1.1.2", false);
         await unload;
         // It hears a moment later that nobody works with devices any more.
-        while ((await b.Do("connection")).Contains("is working with devices", StringComparison.Ordinal)) await Task.Delay(10, Cancel);
+        while ((await b.Do("connection")).Contains("Devices are in use by", StringComparison.Ordinal)) await Task.Delay(10, Cancel);
         load = b.Fail("change_devices", new { devices = new[] { "1.1.2" }, what = "groups" });
         Assert.Equal("Claude 2 (Anna)", (await _house.Answer("Load: Download group addresses 1.1.2", false)).By);
         await load;
@@ -363,7 +363,7 @@ public sealed class PermissionTests : IDisposable
         var refused = "";
         boris.Refused += why => refused = why;
         boris.Answer(q, true);
-        await _house.Until(() => refused.StartsWith("Anna is here, and decides on ", StringComparison.Ordinal));
+        await _house.Until(() => refused.StartsWith("Anna is in the session and decides on ", StringComparison.Ordinal));
         Assert.Empty(_bus.Changes);
         await _house.Answer("Write: ", true);
         await write;
@@ -373,7 +373,7 @@ public sealed class PermissionTests : IDisposable
         Assert.Equal((true, false), (boris.IsAsked(boris.Drafts[0]), Anna.IsAsked(Anna.Drafts[0])));
 
         // Nobody else raises it, and everybody with full rights can lower it.
-        Assert.Contains("Only Boris can give Claude (Boris) more rights.", Assert.Throws<NotAllowedException>(() => Anna.Allow(_house.Of("Claude (Boris)"), AgentLevel.Full)).Message);
+        Assert.Contains("Only Boris can extend the rights of Claude (Boris).", Assert.Throws<NotAllowedException>(() => Anna.Allow(_house.Of("Claude (Boris)"), AgentLevel.Full)).Message);
         boris.Allow(boris.People.Single(p => p.Name == Claude), AgentLevel.ProjectOnly);
         await a.Hear("Your level is “Project”");
         Assert.Contains("Only Anna can give you more", await a.Do("describe_project"));
@@ -382,7 +382,7 @@ public sealed class PermissionTests : IDisposable
         await _house.Give("Claude (Boris)", AgentLevel.Full, boris);
         await b.Hear("Your level is “Full”");
         Anna.Allow(_house.Of("Boris"), Right.Look);
-        await b.Hear("Your level is “Only looks”");
+        await b.Hear("Your level is “Read-only”");
         Assert.Contains(NoBus, await b.Fail("telegrams"));
         Anna.Allow(_house.Of("Boris"), Right.Work);
         await b.Hear("Your level is “Full”");

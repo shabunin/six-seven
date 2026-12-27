@@ -57,7 +57,7 @@ public sealed partial class WindowTests
             Assert.Contains("0/0/3  Kitchen *", preview.TextToCopy);
             Assert.Contains(Below(preview.Tree).OfType<TextBlock>(), t => t.Text == "0/0/3  Kitchen" && t.Foreground == t.FindResource("Theme.AccentText"));
             // What the colour says is there in words too.
-            Assert.Contains(Below(preview.Tree).OfType<TextBlock>(), t => t.Text == "next free one");
+            Assert.Contains(Below(preview.Tree).OfType<TextBlock>(), t => t.Text == "next free");
             CaptureDemo(preview, "copy-preview");
             preview.Close();
             w.Accept();
@@ -79,10 +79,10 @@ public sealed partial class WindowTests
             Assert.Equal(["Devices", "Associations", "Building Parts", "Trades"], PagesOf(w));
             w.Number.Box.Text = "none";
             Assert.Null(w.ShowPreview());
-            Assert.Equal("There can be 1 to 1000 copies.", w.Error);
+            Assert.Equal("The number of copies must be between 1 and 1000.", w.Error);
             w.Number.Box.Text = "300";
             w.Accept();
-            Assert.Contains("There is no free address left in line 1.1", w.Error);
+            Assert.Contains("No free address in line 1.1", w.Error);
             w.Number.Box.Text = "3";
             w.Places.SelectedItem = w.Places.Items.Cast<ExtendedCopyWindow.CopyPlace>().Single(p => p.Text.Contains("Bedroom", StringComparison.Ordinal));
             Settle();

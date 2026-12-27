@@ -121,14 +121,14 @@ public sealed partial class WindowTests
         Assert.Equal(("Actions: all", "*Edit Parameters"), (lines[0][..12], lines[1]));
         Assert.Equal(["1: Channel A, Switch"], Under("Group objects", lines));
         Assert.Equal(["0/0/1  Kitchen", "2/1/1  Everything off"], Under("Group addresses", lines));
-        Assert.Equal(["1.1  Living", "Kitchen"], Under("Where it is", lines));
+        Assert.Equal(["1.1  Living", "Kitchen"], Under("Location", lines));
         // Page Down goes over the actions to what is in it, and what is typed looks in all of it.
         Press(PageDownKey);
         Assert.Equal(("1: Channel A, Switch", "0/0/1 Kitchen, 2/1/1 Everything off"), (ChosenOf(QuickNow), DetailsNow(QuickNow)));
         Press(TabKey);
         lines = LinesOf(QuickNow);
         Assert.Equal(["0/0/1  Kitchen", "2/1/1  Everything off"], Under("Linked with", lines));
-        Assert.Equal(["1.1.1  Switch 2-fold"], Under("Where it is", lines));
+        Assert.Equal(["1.1.1  Switch 2-fold"], Under("Location", lines));
         Type("every");
         Assert.Equal("2/1/1  Everything off", ChosenOf(QuickNow));
         Press(TabKey);
@@ -142,7 +142,7 @@ public sealed partial class WindowTests
         Press(EscapeKey);
         Assert.False(QuickNow.IsOpen);
         // A room and a line have their devices, and a group what is below it.
-        foreach (var (text, head, first) in new[] { ("house room", "Devices", "1.1.1  Switch 2-fold"), ("1.1", "Devices", "1.1.1  Switch 2-fold"), ("central", "Middle groups", "2/1  All"), ("central", "Group addresses", "2/1/1  Everything off"), ("0/0", "Where it is", "0  Light") })
+        foreach (var (text, head, first) in new[] { ("house room", "Devices", "1.1.1  Switch 2-fold"), ("1.1", "Devices", "1.1.1  Switch 2-fold"), ("central", "Middle groups", "2/1  All"), ("central", "Group addresses", "2/1/1  Everything off"), ("0/0", "Location", "0  Light") })
         {
             Look(text);
             Press(TabKey);
@@ -172,7 +172,7 @@ public sealed partial class WindowTests
         Settle();
         // Its groups are made too when there are none, and all of it is one step.
         Look("5/1/3");
-        Assert.Equal(("New group address 5/1/3", "with a new group for it"), (ChosenOf(QuickNow), DetailsNow(QuickNow)));
+        Assert.Equal(("New group address 5/1/3", "in a new group"), (ChosenOf(QuickNow), DetailsNow(QuickNow)));
         Press(EnterKey);
         Settle();
         Assert.Equal("5/1/3", Assert.IsType<GroupAddress>(Assert.Single(_window.Selection)).AddressString);
@@ -215,11 +215,11 @@ public sealed partial class WindowTests
         Assert.Contains("*Link with…", LinesOf(QuickNow));
         Workbench.Delete([hall]);
         Settle();
-        Assert.Equal(["It is not there any more."], LinesOf(QuickNow));
+        Assert.Equal(["The object no longer exists"], LinesOf(QuickNow));
         Press(EnterKey);
         Assert.True(QuickNow.IsOpen);
         Press(EscapeKey);
-        Assert.Equal("Nothing fits “hall”:", LinesOf(QuickNow)[0]);
+        Assert.Equal("No matches for “hall”:", LinesOf(QuickNow)[0]);
         m.File.History.Undo();
         Settle();
         Assert.Equal("0/0/2  Hall ceiling", ChosenOf(QuickNow));
@@ -241,7 +241,7 @@ public sealed partial class WindowTests
         string[] Last()
         {
             Press(32, true);
-            var last = Under("Used last", LinesOf(QuickNow));
+            var last = Under("Recent", LinesOf(QuickNow));
             Press(EscapeKey);
             return last;
         }

@@ -53,8 +53,8 @@ internal sealed partial class CopyRule
         if (Renaming == CopyRenaming.None || From.Length == 0) return name;
         if (Renaming == CopyRenaming.ReplaceText) return name.Replace(Filled(From, copy), Filled(To, copy), StringComparison.Ordinal);
         try { return Regex.Replace(name, From, Filled(To, copy), RegexOptions.None, TimeSpan.FromSeconds(1)); }
-        catch (RegexParseException e) { throw new ValueException($"“{From}” is no regular expression: {e.Message}"); }
-        catch (RegexMatchTimeoutException) { throw new ValueException($"The regular expression “{From}” takes too long."); }
+        catch (RegexParseException e) { throw new ValueException($"“{From}” is not a valid regular expression: {e.Message}"); }
+        catch (RegexMatchTimeoutException) { throw new ValueException($"Timeout of the regular expression “{From}”."); }
     }
 
     private static string Filled(string text, int copy) => Number_().Replace(text, m =>
@@ -69,11 +69,11 @@ internal sealed partial class CopyRule
         if (Series != CopySeries.Letters)
         {
             var first = 1;
-            if (start.Length > 0 && !int.TryParse(start.TrimEnd('.'), NumberStyles.None, CultureInfo.InvariantCulture, out first)) throw new ValueException($"“{start}” is no number to start with.");
+            if (start.Length > 0 && !int.TryParse(start.TrimEnd('.'), NumberStyles.None, CultureInfo.InvariantCulture, out first)) throw new ValueException($"“{start}” is not a valid start number.");
             // 01 goes on with 02.
             return (first + index).ToString(new string('0', Math.Max(1, start.TrimEnd('.').Length)), CultureInfo.InvariantCulture) + (Series == CopySeries.NumbersWithPoint ? "." : "");
         }
-        if (start.Any(c => !char.IsAsciiLetter(c)) || start.Length > 4) throw new ValueException($"“{start}” is no letter to start with.");
+        if (start.Any(c => !char.IsAsciiLetter(c)) || start.Length > 4) throw new ValueException($"“{start}” is not a valid start letter.");
         // Z is followed by AA.
         var n = start.Length == 0 ? 1 : start.ToUpperInvariant().Aggregate(0, (sum, c) => sum * 26 + c - 'A' + 1);
         var text = "";
@@ -97,7 +97,7 @@ internal sealed class ExtendedCopy
         // What lies in something else that is copied comes with it.
         Sources = [.. sources.Where(s => !sources.Any(o => o != s && s.Element().Ancestors().Contains(o.Element())))];
         Target = target;
-        if (Sources.Count == 0 || !Sources.All(CanCopy)) throw new ValueException("There is nothing to copy.");
+        if (Sources.Count == 0 || !Sources.All(CanCopy)) throw new ValueException("Nothing to copy.");
         foreach (var level in Enum.GetValues<CopyLevel>()) _rules[level] = new() { Mode = level is CopyLevel.Associations or CopyLevel.Segments or CopyLevel.MainGroups or CopyLevel.MiddleGroups or CopyLevel.BuildingParts or CopyLevel.Trades ? CopyMode.Keep : CopyMode.Create };
     }
 
@@ -213,8 +213,8 @@ internal sealed class ExtendedCopy
     /// <exception cref="ValueException">It cannot be done like that.</exception>
     public CopyPlan Plan()
     {
-        if (Count is < 1 or > 1000) throw new ValueException("There can be 1 to 1000 copies.");
-        if (Target != null && !Workbench.CanPaste(Sources, Target)) throw new ValueException("The copies cannot be put there.");
+        if (Count is < 1 or > 1000) throw new ValueException("The number of copies must be between 1 and 1000.");
+        if (Target != null && !Workbench.CanPaste(Sources, Target)) throw new ValueException("The copies cannot be inserted here.");
         return new(this);
     }
 

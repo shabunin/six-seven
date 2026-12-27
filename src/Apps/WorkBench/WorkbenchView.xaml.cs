@@ -213,7 +213,7 @@ public partial class WorkbenchView : UserControl
         Editor.Text = _edit?.Name ?? "";
         Description.Text = _edit?.Description ?? "";
         ApplyName.IsEnabled = false;
-        Detail.Text = _edit == null ? "Select a row to inspect it" : _edit.Item switch
+        Detail.Text = _edit == null ? "Nothing selected" : _edit.Item switch
         {
             Device => "Device  " + _edit.Address,
             GroupAddress => "Group address  " + _edit.Address,
@@ -307,6 +307,6 @@ public partial class WorkbenchView : UserControl
         if (_edit == null || !ApplyName.IsEnabled) return;
         _edit.Apply(_context.Project, Address.Text, Editor.Text, Description.Text);
         LoadProject();
-        Status.Text = "Changes applied. Use the project’s Undo command to reverse this change.";
+        Status.Text = "Changes applied as one undo step.";
     });
 }

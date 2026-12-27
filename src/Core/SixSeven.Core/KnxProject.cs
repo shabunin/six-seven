@@ -16,13 +16,13 @@ public sealed partial class KnxProject : IDisposable
     {
         Archive = archive;
         var zero = archive.Names.FirstOrDefault(n => n.StartsWith("P-", StringComparison.OrdinalIgnoreCase) && n.EndsWith("/0.xml", StringComparison.OrdinalIgnoreCase));
-        if (zero == null) throw archive.Names.Any(KnxArchive.IsProtected) ? new PasswordException(false) : new InvalidDataException("There is no project in this file.");
+        if (zero == null) throw archive.Names.Any(KnxArchive.IsProtected) ? new PasswordException(false) : new InvalidDataException("The file contains no project.");
         var folder = zero[..^"0.xml".Length];
         var data = archive.Document(zero)!;
         var info = archive.Document(folder + "project.xml") ?? throw new InvalidDataException("The file project.xml is missing.");
         Ns = data.Root!.Name.Namespace;
-        Data = data.Root.Element(Ns + "Project") ?? throw new InvalidDataException("There is no project in 0.xml.");
-        Information = info.Root!.Element(info.Root.Name.Namespace + "Project")?.Element(info.Root.Name.Namespace + "ProjectInformation") ?? throw new InvalidDataException("There is no information in project.xml.");
+        Data = data.Root.Element(Ns + "Project") ?? throw new InvalidDataException("The file 0.xml contains no project.");
+        Information = info.Root!.Element(info.Root.Name.Namespace + "Project")?.Element(info.Root.Name.Namespace + "ProjectInformation") ?? throw new InvalidDataException("The file project.xml contains no project information.");
         (_data, _information) = (data, info);
         foreach (var d in new[] { data, info }) Watch(d);
         _ = new Meeting(this);

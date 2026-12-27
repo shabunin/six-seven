@@ -192,9 +192,9 @@ public sealed partial class SessionServer
         _apps.Add(a);
         var allowed = new SessionStore.AppNote(what.App, o.Folder);
         if (note.May == AgentLevel.Full || note.Apps.Contains(allowed)) { Begin(g, id, a, note, o); return; }
-        var files = o.Folder.Length > 0 ? $"When it asks for a file, the agent can choose only what is in {o.Folder}." : "When it asks for a file, the agent cannot choose any.";
-        var once = what.IsSingle ? " It can be open only once: if you have it open, it is closed until the agent is done." : "";
-        AskPeople(new(new(++_lastQuestion, g.Seat!.Number, note.FullName, BusDeed.App, $"use the app {what}", $"An app is a program of its maker. It can use files and the network like every other program that you start. {files}{once} The yes is for this agent and this app.")
+        var files = o.Folder.Length > 0 ? $"The agent can only select files in {o.Folder}." : "The agent cannot select files.";
+        var once = what.IsSingle ? " Only one instance is possible: if the app is open in your window, it is closed until the agent has finished." : "";
+        AskPeople(new(new(++_lastQuestion, g.Seat!.Number, note.FullName, BusDeed.App, $"use the app {what}", $"The app is a third-party program with access to files and the network. {files}{once} The permission applies to this agent and this app.")
         {
             Owner = note.Owner, Time = DateTime.UtcNow, App = what.Name,
         }, g, 0)
@@ -317,7 +317,7 @@ public sealed partial class SessionServer
     {
         if (_apps.Find(a => a.Number == number) is not { } a) return;
         var note = AgentOf(a.Agent);
-        if (a.Window != g && (p.IsAgent || g.IsApp || p.Own != note?.Owner && !p.CanAllow)) throw new NotAllowedException($"Only {note?.Owner} can close this app, or somebody who may change the project.");
+        if (a.Window != g && (p.IsAgent || g.IsApp || p.Own != note?.Owner && !p.CanAllow)) throw new NotAllowedException($"Only {note?.Owner} or a member with full access to the project can close this app.");
         TakeBackYes(a);
         words = words.Trim();
         Close(a, $"{p.Name} has closed the app {a.What.Name}{(words.Length == 0 ? "." : $": {words}")}");
@@ -463,9 +463,9 @@ public sealed partial class SessionServer
     {
         if (a.Held.Count == 0 || _questions.Exists(q => q.Of == a)) return;
         List<(ushort Address, bool IsGroup)> all = [.. a.Held.Select(h => (h.Telegram.Destination, h.Telegram.IsGroup)).Distinct()];
-        List<BusPart> parts = [.. all.Select(t => new BusPart(t.Address, t.IsGroup, !t.IsGroup && t.Address == a.What.Address ? a.What.DeviceName : "", t.IsGroup ? "the app sends values there" : "the app works with it"))];
-        AskPeople(new(new(++_lastQuestion, p.Number, p.Name, BusDeed.App, $"let the app {a.What.Name} work with {string.Join(", ", parts.Select(one => $"{one.AddressText} {one.Name}".TrimEnd()))}",
-            $"Nobody can see what the app writes there. The yes is only for {(parts.Count == 1 ? "this address" : "these addresses")}, and until the agent gives the app back.") { Owner = note.Owner, Time = DateTime.UtcNow, Parts = parts }, g, 0)
+        List<BusPart> parts = [.. all.Select(t => new BusPart(t.Address, t.IsGroup, !t.IsGroup && t.Address == a.What.Address ? a.What.DeviceName : "", t.IsGroup ? "sending of values by the app" : "access by the app"))];
+        AskPeople(new(new(++_lastQuestion, p.Number, p.Name, BusDeed.App, $"give the app {a.What.Name} access to {string.Join(", ", parts.Select(one => $"{one.AddressText} {one.Name}".TrimEnd()))}",
+            $"The data written by the app cannot be checked. The permission applies to {(parts.Count == 1 ? "this address" : "these addresses")} until the agent closes the app.") { Owner = note.Owner, Time = DateTime.UtcNow, Parts = parts }, g, 0)
         {
             Of = a,
             Then = why =>

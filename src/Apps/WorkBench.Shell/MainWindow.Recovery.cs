@@ -59,7 +59,7 @@ public sealed partial class ProjectView
         {
             // It is tried again the next time.
             _keptChanges = 0;
-            Log.Write("Recovery", "WARN", $"There is no copy of the changes that are not saved: {e.Message}");
+            Log.Write("Recovery", "WARN", $"Recovery copy not saved: {e.Message}");
         }
     }
 
@@ -94,7 +94,7 @@ public sealed partial class ProjectView
         catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException or System.Xml.XmlException)
         {
             Log.Write("Recovery", "ERROR", $"{slot.Copy}: {e.Message}");
-            MessageBox.Show(Frame, $"{e.Message}\n\nThe copy stays at {slot.Copy}", "The changes cannot be opened", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(Frame, $"{e.Message}\n\nThe recovery copy is kept: {slot.Copy}", "Recovery copy not opened", MessageBoxButton.OK, MessageBoxImage.Error);
             return false;
         }
         if (file == null) return false;
@@ -108,7 +108,7 @@ public sealed partial class ProjectView
         tab._slot = slot;
         tab._keptChanges = file.Changes;
         if (note.Path != null) tab.RememberProject(note.Path);
-        tab.Word.Text = "The changes are here again, and are still to be saved.";
+        tab.Word.Text = "Unsaved changes recovered. They are not saved to the project file yet.";
         return true;
     }
 
@@ -118,10 +118,9 @@ public sealed partial class ProjectView
     /// <param name="isKept">It goes into another file, so nothing happens to the one that is signed.</param>
     /// <returns>False when the user does not want to save it then.</returns>
     private bool MayLoseSignature(KnxProject file, bool isKept) => !Preferences.Current.WarnOnSignature || !file.LosesSignature || MessageBox.Show(Frame,
-        "ETS has signed this project. The signature is not true any more when your changes are saved, so the saved file will have none. " +
-        "This program cannot sign projects, and ETS may refuse to import the file.\n\n" +
-        "Save it all the same? " + (isKept ? "The signed file stays as it is." : "To keep the signed file as it is, choose Cancel and then Save As."),
-        "The signature of ETS", MessageBoxButton.OKCancel, MessageBoxImage.Warning) == MessageBoxResult.OK;
+        "The project is signed by ETS. With your changes it is saved without the signature, and ETS may reject it on import.\n\n" +
+        "Save without the signature? " + (isKept ? "The signed file is not changed." : "To keep the signed file, select Cancel and use Save As."),
+        "ETS Signature", MessageBoxButton.OKCancel, MessageBoxImage.Warning) == MessageBoxResult.OK;
 }
 
 public sealed partial class MainWindow
@@ -132,10 +131,10 @@ public sealed partial class MainWindow
         foreach (var slot in Current.Recovery.Left())
         {
             var n = slot.Note;
-            var text = string.Create(CultureInfo.CurrentCulture, $"The program ended before the changes of {n.Name} were saved. There is a copy of them from {n.Time:g}.\n\n") +
-                (n.Path != null ? $"File: {n.Path}" : n.CopyOf != null ? $"It is a working copy of {n.CopyOf}" : "The project was never saved to a file.") +
-                "\n\nOpen the changes? No deletes them. Cancel keeps them, and asks again at the next start.";
-            var answer = MessageBox.Show(this, text, "Changes that are not saved", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            var text = string.Create(CultureInfo.CurrentCulture, $"{n.Name} was not saved before the program closed. Recovery copy: {n.Time:g}.\n\n") +
+                (n.Path != null ? $"File: {n.Path}" : n.CopyOf != null ? $"Working copy of {n.CopyOf}" : "Not saved to a file yet") +
+                "\n\nOpen it? No deletes the copy, Cancel keeps it until the next start.";
+            var answer = MessageBox.Show(this, text, "Unsaved Changes", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (answer == MessageBoxResult.Yes && Current.Recover(slot)) continue;
             if (answer == MessageBoxResult.No) slot.Drop();
             slot.Dispose();

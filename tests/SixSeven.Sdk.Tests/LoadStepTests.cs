@@ -307,6 +307,6 @@ public sealed partial class LoadStepTests
         using var whole = new Bench(All(Program("full") + Tables("full", 40)), isOwn: true);
         Assert.Equal(DownloadKind.Full, whole.Job(DeviceTask.Parameters).Plan!.Kind);
         using var small = new Bench(All(Program("full") + Tables("full", 2)), isOwn: true);
-        Assert.Equal("There is room for 2 bytes in the links, and 6 are needed.", Assert.Throws<DownloadException>(() => small.Job(DeviceTask.Program)).Message);
+        Assert.Equal("Not enough memory for the links: 6 bytes required, 2 available.", Assert.Throws<DownloadException>(() => small.Job(DeviceTask.Program)).Message);
     }
 }

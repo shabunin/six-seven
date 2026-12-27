@@ -23,7 +23,7 @@ public sealed partial class ProjectView : ISettingsSource
     {
         if (!Preferences.Current.KeepRestorePoints || !File.Exists(path)) return;
         try { RestorePoints.Keep(path, "", Frame.Desk.Devices.GetValueOrDefault(Path.GetFullPath(path))); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Write("Archive", "WARN", $"There is no restore point of {path}: {e.Message}"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Write("Archive", "WARN", $"Restore point not created for {path}: {e.Message}"); }
     }
 
     /// <summary>Puts a project that is in the archive there again, when it is closed.</summary>
@@ -41,17 +41,17 @@ public sealed partial class ProjectView : ISettingsSource
     internal void BackUp(string path, Window? owner = null)
     {
         path = Path.GetFullPath(path);
-        var comment = Form.Text("Comment", "", "For example what is done, or what comes next. A copy with a comment is never taken away by itself.");
+        var comment = Form.Text("Comment", "", "Copies with a comment are never deleted automatically.");
         var isChanged = Frame.OpenAt(path)?.Model?.File.IsChanged == true;
         List<FormLine> lines = [comment];
-        if (isChanged) lines.Insert(0, Form.Note("The project has changes that are not saved. The copy is of the file as it was saved last."));
-        var form = new FormWindow(owner ?? Frame, new($"Back up {Path.GetFileNameWithoutExtension(path)} to the archive", "Back Up", lines, () =>
+        if (isChanged) lines.Insert(0, Form.Note("The project has unsaved changes. They are not included in the copy."));
+        var form = new FormWindow(owner ?? Frame, new($"Back Up {Path.GetFileNameWithoutExtension(path)} to Archive", "Back Up", lines, () =>
         {
             Archive.Keep(path, comment.Value.Trim(), Frame.Desk.Devices.GetValueOrDefault(path));
             return [];
         }));
         if (form.ShowDialog() != true) return;
-        Word.Text = $"{Path.GetFileNameWithoutExtension(path)} is in the archive";
+        Word.Text = $"{Path.GetFileNameWithoutExtension(path)} archived";
         RenewProjects();
     }
 
@@ -75,7 +75,7 @@ public sealed partial class ProjectView : ISettingsSource
         if (Frame.Desk.Tags.GetValueOrDefault(path) is { Length: > 0 } tags) facts.Add(("Tags", tags));
         if (Frame.OpenAt(path)?.Model is { } open)
         {
-            facts.Add(("Now", open.File.IsChanged ? "Open, with changes that are not saved" : "Open"));
+            facts.Add(("State", open.File.IsChanged ? "Open, unsaved changes" : "Open"));
             facts.Add(("Group addresses", $"{open.Project.Installations.Of<Installation>().Sum(i => i.AllGroupAddresses.Count)}"));
         }
         ProjectWindow window = null!;
@@ -93,13 +93,13 @@ public sealed partial class ProjectView : ISettingsSource
     /// <summary>Writes a copy to a file that the user chooses, and opens it. What was in this file is kept as a restore point.</summary>
     internal void Restore(ProjectArchive.Entry entry, ProjectArchive.Copy copy)
     {
-        var ask = new SaveFileDialog { Filter = "KNX project (*.knxproj)|*.knxproj", FileName = Path.GetFileName(entry.Source), Title = $"Restore the state of {copy.Time.ToString("g", CultureInfo.CurrentCulture)}" };
+        var ask = new SaveFileDialog { Filter = "KNX project (*.knxproj)|*.knxproj", FileName = Path.GetFileName(entry.Source), Title = $"Restore Copy of {copy.Time.ToString("g", CultureInfo.CurrentCulture)}" };
         if (Path.GetDirectoryName(entry.Source) is { } folder && Directory.Exists(folder)) ask.InitialDirectory = folder;
         if (ask.ShowDialog(Frame) != true) return;
         try
         {
             var to = Path.GetFullPath(ask.FileName);
-            if (Frame.OpenAt(to) != null) throw new IOException("This file is open in a project tab. Close it first, or choose another file.");
+            if (Frame.OpenAt(to) != null) throw new IOException("This file is open in a project tab. Close the tab or select another file.");
             KeepRestorePoint(to);
             File.Copy(entry.PathOf(copy), to, true);
             File.SetLastWriteTime(to, DateTime.Now);
@@ -109,7 +109,7 @@ public sealed partial class ProjectView : ISettingsSource
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            MessageBox.Show(Frame, e.Message, "The project was not restored", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(Frame, e.Message, "Project not restored", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -146,10 +146,10 @@ public sealed partial class ProjectView : ISettingsSource
             (string, string)[] others =
             [
                 ("Quick menu", "Ctrl+Space"), ("Back", "Alt+Left"), ("Forward", "Alt+Right"), ("Find in the table", "Ctrl+F"), ("Menu bar", "Alt"),
-                ("Next project tab", "Ctrl+Tab"), ("Project tab by its number", "Ctrl+1 … Ctrl+9"), ("Choose one more line of the tree", "Ctrl+Click"), ("Choose lines of the tree up to this one", "Shift+Click"),
+                ("Next project tab", "Ctrl+Tab"), ("Project tab by number", "Ctrl+1 … Ctrl+9"), ("Add to the selection in the tree", "Ctrl+Click"), ("Extend the selection in the tree", "Shift+Click"),
                 ("Link in order while dragging", "Alt"), ("Copy while dragging", "Ctrl"), ("Properties", "Alt+Enter"), ("Buildings", "Ctrl+F7"), ("Topology", "Ctrl+F8"), ("Group addresses", "Ctrl+F10"),
                 ("Pending operations", "Ctrl+Shift+F7"), ("Workspaces", "Ctrl+Shift+F5"),
-                ("Group addresses and topology side by side", "Ctrl+Alt+G"), ("The same with diagnostics", "Ctrl+Alt+D"),
+                ("Group addresses and topology side by side", "Ctrl+Alt+G"), ("Group addresses, topology and diagnostics", "Ctrl+Alt+D"),
             ];
             all.AddRange(others.Where(o => !all.Exists(k => k.Keys == o.Item2 && k.What == o.Item1)).Select(o => new KeyLine("Workplace", o.Item1, o.Item2)));
             return all;

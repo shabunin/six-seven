@@ -109,8 +109,8 @@ internal sealed class ProjectMerge
     {
         Note = ProjectSplit.NoteOf(theirs);
         Name = theirs.Name;
-        About = Note is { } n ? $"“{Name}” was split from “{n.Master}” by {n.User} on {n.Time.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)}, to work on: {n.PartNames}."
-            : $"“{Name}” is a copy of this project and does not tell when it was made. So nobody knows which side has changed something, and nothing is taken unless you choose it.";
+        About = Note is { } n ? $"“{Name}”, split from “{n.Master}” by {n.User}, {n.Time.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)}. Part: {n.PartNames}."
+            : $"“{Name}” is a copy of this project without a record of the original state. It is unknown which side was changed, so nothing is selected by default.";
         Step = $"Merge {Name}";
     }
 
@@ -119,16 +119,16 @@ internal sealed class ProjectMerge
     {
         (Draft, _steps) = (draft.Draft, draft.Steps);
         Name = Draft.About;
-        About = $"{(Draft.IsOfAgent ? $"{Draft.By} proposes “{Name}”. It was begun on" : $"“{Name}” was begun by {Draft.By} on")} {Draft.Started.ToString("g", CultureInfo.CurrentCulture)}, as a copy of this project.{(Draft.Words.Length > 0 ? $"\n{Draft.Words}" : "")}";
-        Step = $"{(Draft.IsOfAgent ? "Accept" : "Take over")} “{Name}” of {Draft.By}";
+        About = $"{(Draft.IsOfAgent ? "Proposal" : "Draft")} “{Name}” of {Draft.By}, created {Draft.Started.ToString("g", CultureInfo.CurrentCulture)}.{(Draft.Words.Length > 0 ? $"\n{Draft.Words}" : "")}";
+        Step = $"{(Draft.IsOfAgent ? "Accept" : "Merge")} “{Name}” of {Draft.By}";
     }
 
     private ProjectMerge(ProjectWorkspace model, KnxProject theirs, MergeBase? from)
     {
         (_model, _theirs, Base) = (model, theirs, from);
         if (theirs.Id != model.File.Id) throw new ValueException($"“{theirs.Name}” was not split from this project.");
-        if (ProjectSplit.IsSplit(model.File)) throw new ValueException("This is a split project itself. Open the project that it was split from, and merge it there.");
-        if (theirs.Ns != model.File.Ns) throw new ValueException("The two files are of different versions of the format. Save both with the same program first.");
+        if (ProjectSplit.IsSplit(model.File)) throw new ValueException("This is a split project. Merge it into the project it was split from.");
+        if (theirs.Ns != model.File.Ns) throw new ValueException("The files have different format versions. Save both with the same program version first.");
         XElement? Itself(KnxProject of) => from?.Information == null ? null : of.Information;
         _here = new(model.File.Data, id => HashIn(model.File, id), Itself(model.File));
         // A copy that knows nothing of a split can only be compared with what is here.
@@ -247,22 +247,22 @@ internal sealed class ProjectMerge
             const int Most = 10;
             static string Names(List<MergeItem> of) => string.Join(", ", of.Take(Most).Select(i => $"{i.Name}{i.Kind switch { MergeKind.New => " (new)", MergeKind.Gone => " (deleted)", _ => "" }}")) + (of.Count > Most ? $" and {of.Count - Most} more" : "");
             var (left, partly) = (_items.Where(i => i.Take == MergeTake.Nothing).ToList(), _items.Where(i => i is { Take: MergeTake.Ours, Rival: null }).ToList());
-            var text = left.Count > 0 ? $"{_items.Count - left.Count} of {_items.Count} changes. Not taken: {Names(left)}." : _items.Count == 1 ? "its only change." : $"all {_items.Count} changes.";
-            return partly.Count == 0 ? text : $"{text} Taken only as far as the project had not been changed there too: {Names(partly)}.";
+            var text = left.Count > 0 ? $"{_items.Count - left.Count} of {_items.Count} changes. Skipped: {Names(left)}." : _items.Count == 1 ? "1 change." : $"all {_items.Count} changes.";
+            return partly.Count == 0 ? text : $"{text} Merged except for conflicting values: {Names(partly)}.";
         }
     }
 
     private MergeChoice[] ChoicesOf(MergeItem i) => i switch
     {
         // Whoever looks at a draft of an agent does not think of two sides.
-        { Rival: null, IsConflict: true, IsWhole: false, Kind: MergeKind.Changed } when Base is { Parts: null } => [new("Take", MergeTake.Theirs), new("Take, but not over ours", MergeTake.Ours), new("Leave out", MergeTake.Nothing)],
-        { Rival: null, Kind: MergeKind.Changed } when Base is { Parts: null } => [new("Take", MergeTake.Theirs), new("Leave out", MergeTake.Nothing)],
-        { Rival: not null } => [new("Take, with a free address", MergeTake.Theirs), new("Use the one that is here", MergeTake.Ours), new("Leave out", MergeTake.Nothing)],
-        { Kind: MergeKind.New } => [new("Take", MergeTake.Theirs), new("Leave out", MergeTake.Nothing)],
+        { Rival: null, IsConflict: true, IsWhole: false, Kind: MergeKind.Changed } when Base is { Parts: null } => [new("Accept", MergeTake.Theirs), new("Accept without conflicts", MergeTake.Ours), new("Skip", MergeTake.Nothing)],
+        { Rival: null, Kind: MergeKind.Changed } when Base is { Parts: null } => [new("Accept", MergeTake.Theirs), new("Skip", MergeTake.Nothing)],
+        { Rival: not null } => [new("Accept with a free address", MergeTake.Theirs), new("Use the existing one", MergeTake.Ours), new("Skip", MergeTake.Nothing)],
+        { Kind: MergeKind.New } => [new("Accept", MergeTake.Theirs), new("Skip", MergeTake.Nothing)],
         { Kind: MergeKind.Gone } => [new("Delete", MergeTake.Theirs), new("Keep", MergeTake.Nothing)],
-        { Kind: MergeKind.Back } => [new("Bring back", MergeTake.Theirs), new("Leave deleted", MergeTake.Nothing)],
-        { IsConflict: true, IsWhole: false } => [new("Take", MergeTake.Theirs), new("Take, but ours first", MergeTake.Ours), new("Keep ours", MergeTake.Nothing)],
-        _ => [new("Take", MergeTake.Theirs), new("Keep ours", MergeTake.Nothing)],
+        { Kind: MergeKind.Back } => [new("Restore", MergeTake.Theirs), new("Keep deleted", MergeTake.Nothing)],
+        { IsConflict: true, IsWhole: false } => [new("Accept", MergeTake.Theirs), new("Accept without conflicts", MergeTake.Ours), new("Keep project value", MergeTake.Nothing)],
+        _ => [new("Accept", MergeTake.Theirs), new("Keep project value", MergeTake.Nothing)],
     };
 
     // ------------------------------------------------------------ names
@@ -394,7 +394,7 @@ internal sealed class ProjectMerge
             if (b.Parent != null && _byId.TryGetValue(b.Parent.Id, out var above) && above.Kind == MergeKind.Gone)
             {
                 Fold(above, h);
-                if (isOurs) Conflict(above, "Something in it was changed here");
+                if (isOurs) Conflict(above, "Contents changed here");
                 continue;
             }
             var item = Add(b.Id, MergeKind.Gone, _model.File.Tracing.NameOf(h.Xml), IsIn(b.Id));
@@ -414,7 +414,7 @@ internal sealed class ProjectMerge
             }
             if (rival == null) return;
             item.Rival = rival.Id;
-            Conflict(item, $"The address belongs to “{(string?)rival.Xml.Attribute("Name")}” here");
+            Conflict(item, $"Address in use by “{(string?)rival.Xml.Attribute("Name")}”");
         }
 
         void WasDeleted(ProjectThing t, ProjectThing b)
@@ -435,15 +435,15 @@ internal sealed class ProjectMerge
             if (edits.All(e => e.IsQuiet) && !isLoaded) return;
             var item = Add(t.Id, MergeKind.Changed, _theirs.Tracing.NameOf(t.Xml), IsIn(t.Id));
             var ours = b == null ? [] : Edits(h, b, b);
-            if (ours.Any(e => !e.IsQuiet)) item.Here = "Changed too";
+            if (ours.Any(e => !e.IsQuiet)) item.Here = "Also changed";
             string? Program(ProjectThing? x) => (string?)x?.Xml.Attribute("Hardware2ProgramRefId");
             item.IsWhole = item.Here.Length > 0 && (Program(t) != Program(h) || Program(b) != Program(h));
             item.Edits.AddRange(edits);
             Tell(item, edits, t, h);
             if (ProjectScripts.Of(t.Xml) is { } script && ProjectScripts.Of(h.Xml) is { } own) item.Code = LineDifference.Of(own.Code, script.Code).Text;
-            if (isLoaded) item.Details.Add("Loaded into the device");
-            if (item.IsWhole) Conflict(item, "Changed too, with another program");
-            else if (edits.Any(e => e.IsConflict)) Conflict(item, b == null ? "Different" : "The same was changed");
+            if (isLoaded) item.Details.Add("Downloaded");
+            if (item.IsWhole) Conflict(item, "Also changed, different application program");
+            else if (edits.Any(e => e.IsConflict)) Conflict(item, b == null ? "Different" : "Same value changed");
         }
 
         void Fold(MergeItem above, ProjectThing t)
@@ -452,7 +452,7 @@ internal sealed class ProjectMerge
             _byId[t.Id] = above;
             var n = above.With.Count(w => (_there[w] ?? _here[w])?.Kind == "DeviceInstance");
             above.Details.Clear();
-            above.Details.Add(n > 0 ? $"With {n} {(n == 1 ? "device" : "devices")}" : $"With {above.With.Count} more in it");
+            above.Details.Add(n > 0 ? $"With {n} {(n == 1 ? "device" : "devices")}" : $"With {above.With.Count} contained objects");
         }
 
         MergeItem Add(string id, MergeKind kind, string name, bool? isIn)
@@ -514,17 +514,17 @@ internal sealed class ProjectMerge
         {
             var text = e switch
             {
-                { Attribute: ProjectState.Above } => $"Moved to {(there.Parent is { } p ? _theirs.Tracing.NameOf(p.Xml) : "another place")}",
-                { Attribute: ProjectState.FileHash } => "Data of an app",
+                { Attribute: ProjectState.Above } => $"Moved to {(there.Parent is { } p ? _theirs.Tracing.NameOf(p.Xml) : "another location")}",
+                { Attribute: ProjectState.FileHash } => "App data",
                 { Attribute: "" } when here != null && ProjectScripts.Of(there.Xml) is { } script && ProjectScripts.Of(here.Xml) is { } own => LineDifference.Of(own.Code, script.Code).Words,
                 { Attribute: { } name } => _theirs.Tracing.Said(there.Xml, e.Part.Xml, name),
-                { IsGone: true } => $"Without: {Whole(_theirs, there.Xml, e.Part, true)}",
+                { IsGone: true } => $"Removed: {Whole(_theirs, there.Xml, e.Part, true)}",
                 _ => Whole(_theirs, there.Xml, e.Part, false),
             };
             if (text.Length == 0) continue;
             if (e.IsConflict && here != null)
                 text += here.Parts.GetValueOrDefault(e.Part.Path) is not { } own ? " (deleted here)" : e.Attribute is null or ProjectState.FileHash or "" ? " (changed here)"
-                    : e.Attribute == ProjectState.Above ? $" (here: {(here.Parent is { } at ? _model.File.Tracing.NameOf(at.Xml) : "another place")})" : $" (here: {_model.File.Tracing.Said(here.Xml, own.Xml, e.Attribute)})";
+                    : e.Attribute == ProjectState.Above ? $" (here: {(here.Parent is { } at ? _model.File.Tracing.NameOf(at.Xml) : "another location")})" : $" (here: {_model.File.Tracing.Said(here.Xml, own.Xml, e.Attribute)})";
             all.Add(text);
         }
         var different = all.Distinct().ToList();
@@ -536,7 +536,7 @@ internal sealed class ProjectMerge
     private string Whole(KnxProject file, XElement owner, ProjectPart part, bool isGone)
     {
         if (part.Xml.Name.LocalName is "DeviceInstanceRef" or "GroupAddressRef" && (file.Find(part.Values.GetValueOrDefault("RefId")) ?? _model.File.Find(part.Values.GetValueOrDefault("RefId"))) is { } named) return (named.Document == file.Data.Document ? file : _model.File).Tracing.NameOf(named);
-        if (isGone && part.Xml.Name.LocalName is "ParameterInstanceRef" or "ComObjectInstanceRef") return part.Xml.Name.LocalName == "ParameterInstanceRef" ? "a value of a parameter" : "settings of an object";
+        if (isGone && part.Xml.Name.LocalName is "ParameterInstanceRef" or "ComObjectInstanceRef") return part.Xml.Name.LocalName == "ParameterInstanceRef" ? "parameter value" : "object settings";
         return string.Join("; ", part.Values.Keys.Where(k => k is not ("RefId" or "Id" or ProjectState.FileHash or "") && !IsState(k) && !Quiet.Contains(k)).Select(k => file.Tracing.Said(owner, part.Xml, k)).Where(s => s.Length > 0));
     }
 
@@ -750,7 +750,7 @@ internal sealed class ProjectMerge
         var ids = items.SelectMany(i => i.With.Prepend(i.Id)).ToHashSet();
         var gone = ids.Select(Find).OfType<XElement>().ToList();
         bool IsKept(XElement e) => e.Descendants().Any(d => ProjectState.IdOf(d) is { } id && !ids.Contains(id));
-        foreach (var e in gone.Where(IsKept)) words.Add($"{_model.File.Tracing.NameOf(e)} stays, because something else is in it.");
+        foreach (var e in gone.Where(IsKept)) words.Add($"{_model.File.Tracing.NameOf(e)} is kept because it contains other objects.");
         foreach (var data in gone.Where(AppData.Is)) AppData.Remove(data);
         _model.Remove(gone.Where(e => !AppData.Is(e) && !IsKept(e)));
     }
@@ -776,7 +776,7 @@ internal sealed class ProjectMerge
             }
             else if (e.Parent != null && ReferenceOf(e) is { } reference && file.Find(reference) == null) { n++; Lost(e, reference); e.Remove(); }
         }
-        if (n > 0) words.Add($"{n} {(n == 1 ? "link" : "links")} to things that are not here left out.");
+        if (n > 0) words.Add($"{n} {(n == 1 ? "link" : "links")} to missing objects skipped.");
         foreach (var e in touched.Where(e => e.Name.LocalName is "Space" or "BuildingPart"))
             foreach (var r in e.Elements().Where(x => x.Name.LocalName == "DeviceInstanceRef").ToList())
                 foreach (var other in file.Data.Descendants(r.Name).Where(x => x != r && x.Parent != e && x.Parent?.Name == e.Name && (string?)x.Attribute("RefId") == (string?)r.Attribute("RefId")).ToList())
@@ -818,9 +818,9 @@ internal sealed class ProjectMerge
         // A tunnel has no name of its own.
         var line = $"{(string?)Up("Area")?.Attribute("Address")}.{(string?)Up("Line")?.Attribute("Address")}.";
         var before = isTunnel ? $"{_model.File.Tracing.NameOf(e.Parent!.Parent!)}, tunnel {line}{address}" : _model.File.Tracing.NameOf(e);
-        if (free == null) { words.Add($"{before}: the address is in use twice, and there is no free one."); return; }
+        if (free == null) { words.Add($"{before}: address in use twice, no free address available."); return; }
         e.SetAttributeValue("Address", free);
-        words.Add($"{before}: the address is in use here, so it is {(isTunnel ? $"{line}{free}" : _model.File.Tracing.NameOf(e))} now.");
+        words.Add($"{before}: address in use, changed to {(isTunnel ? $"{line}{free}" : _model.File.Tracing.NameOf(e))}.");
         if (e.Name.LocalName == "GroupAddress") foreach (var o in _model.LinksTo((string)e.Attribute("Id")!)) KnxProject.Changed(o.Element().Ancestors().First(a => a.Name.LocalName == "DeviceInstance"), "CommunicationPartLoaded");
         else foreach (var d in e.DescendantsAndSelf().Where(d => d.Name.LocalName == "DeviceInstance")) KnxProject.Changed(d, "IndividualAddressLoaded");
     }

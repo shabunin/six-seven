@@ -30,9 +30,9 @@ public sealed class Agents(Terminal terminal) : InSession(terminal, () => Sample
     private SessionClient Come(AgentLevel level)
     {
         var agent = Come(_terminal.Get(() => _frame.Current.Session!.Invite(level)));
-        _terminal.Until($"{Claude} is in the session now");
+        _terminal.Until($"{Claude} joined the session");
         _terminal.Do(() => _frame.Current.Notices.CloseAll());
-        _terminal.Gone($"{Claude} is in the session now");
+        _terminal.Gone($"{Claude} joined the session");
         return agent;
     }
 
@@ -42,7 +42,7 @@ public sealed class Agents(Terminal terminal) : InSession(terminal, () => Sample
         var there = Come(agent.Pass!, agent.BeginDraft(Blinds).Name);
         First(new(there.File)).Name = "Blind drive";
         there.SetReady(true, words);
-        _terminal.Until($"{Claude} proposes: {Blinds}.");
+        _terminal.Until($"Proposal of {Claude}: {Blinds}.");
         return there;
     }
 
@@ -72,20 +72,20 @@ public sealed class Agents(Terminal terminal) : InSession(terminal, () => Sample
     public void AnAgentIsInvitedAndItsLevelIsChanged()
     {
         Menu("Session", "Invite an AI agent");
-        var rows = _terminal.Until("How much it may do");
+        var rows = _terminal.Until("Access level");
         Assert.Contains(rows, r => r.Contains("(•) Minimal"));
         foreach (var level in new[] { "Project", "Project and bus", "Full" }) Assert.Contains(rows, r => r.Contains($"( ) {level}"));
         _terminal.Click("( ) Project and bus");
         rows = _terminal.Until("(•) Project and bus");
-        Assert.Contains(rows, r => r.Contains("Read, and ask before each write"));
-        Press("Copy the Line", "Cancel");
-        _terminal.Until("The line is copied. Paste it into a terminal, and the agent comes into the session sample.");
+        Assert.Contains(rows, r => r.Contains("Read, write with confirmation"));
+        Press("Copy Command", "Cancel");
+        _terminal.Until("Command copied. Run it in a terminal to add the agent to session sample.");
         Assert.StartsWith("claude --mcp-config ", _terminal.Screen.Copied);
 
         var settings = File.ReadAllText(Directory.GetFiles(Path.Combine(Store.Folder, "agents"), "*.json", SearchOption.AllDirectories).Single());
         var code = System.Text.Json.Nodes.JsonNode.Parse(settings)!["mcpServers"]!.AsObject().Single().Value!["args"]!.AsArray().Select(a => (string)a!).SkipWhile(a => a != "--invitation").ElementAt(1);
         using var agent = Come(code);
-        rows = _terminal.Until($"{Claude} is in the session now.");
+        rows = _terminal.Until($"{Claude} joined the session.");
         Assert.Equal((Claude, AgentLevel.ProjectAndBus), (agent.Me!.Name, agent.May));
         // Its mark has its letter and that of its owner.
         Assert.Contains(rows, r => r.Contains($"CA Session sample: {Claude}"));
@@ -95,8 +95,8 @@ public sealed class Agents(Terminal terminal) : InSession(terminal, () => Sample
         _terminal.Until("AI agent");
         var (x, y) = _terminal.Find("   Project and bus");
         _terminal.Click(x + 4, y, MouseButton.Right);
-        rows = _terminal.Until("Loads devices without a question");
-        Assert.Contains(rows, r => r.Contains("Bus: read, and ask before each write"));
+        rows = _terminal.Until("Download without confirmation");
+        Assert.Contains(rows, r => r.Contains("Bus: read, write with confirmation"));
         _terminal.Click("Minimal");
         _terminal.Gone("   Project and bus");
         _terminal.Until("   Minimal");
@@ -119,18 +119,18 @@ public sealed class Agents(Terminal terminal) : InSession(terminal, () => Sample
             using var there = Propose(agent, "One blind.");
             Assert.Equal("", NameHere);
             _terminal.Click("Accept All");
-            _terminal.Gone($"{Claude} proposes");
+            _terminal.Gone($"Proposal of {Claude}");
         }
         _terminal.Until(_ => NameHere == "Blind drive", "The name of the device");
         var asked = agent.Bus.Ask(BusDeed.Write, "Blinds up", [new(1, true, "Blind", "On") { Value = [1], IsShort = true }], cancel: TestContext.Current.CancellationToken);
         if (level.Bus == BusRight.None) { Assert.StartsWith("You may not use the bus in this session.", WhyNot(asked)); return; }
         if (level.Bus == BusRight.Ask)
         {
-            _terminal.Until($"{Claude} wants to send something on the bus: Blinds up.");
+            _terminal.Until($"{Claude} requests permission to write to the bus: Blinds up.");
             _terminal.Until("0/0/1 Blind: On");
             Assert.False(asked.IsCompleted);
             _terminal.Click("Allow");
-            _terminal.Gone($"{Claude} wants to send something on the bus");
+            _terminal.Gone($"{Claude} requests permission to write to the bus");
         }
         IsAllowed(asked);
     }
@@ -146,24 +146,24 @@ public sealed class Agents(Terminal terminal) : InSession(terminal, () => Sample
         Assert.Contains(rows, r => r.Contains($"1.1.2 Lamp 2: {All}"));
         // Nobody says yes to what they have not seen.
         Assert.DoesNotContain(rows, r => r.Contains(" Allow  "));
-        _terminal.Click("Look at It");
-        rows = _terminal.Until("An Agent Asks");
-        rows = _terminal.Until("If not, why");
+        _terminal.Click("Details");
+        rows = _terminal.Until("Agent Request");
+        rows = _terminal.Until("Reason for denial");
         foreach (var n in new[] { 1, 2, 3, 4 }) Assert.Contains(rows, r => r.Contains($"1.1.{n}") && r.Contains($"Lamp {n} "));
         // The warning is there, and nothing of a long text is cut off.
         Assert.Single(rows, r => r.Contains("│  1.1.2: It is not in the hall any more."));
         Assert.Contains(rows, r => r.Contains("addresses  "));
         _terminal.Type("Load 1.1.1 alone first.");
         _terminal.Until("Load 1.1.1 alone first.");
-        Press("Do Not Allow", "Decide Later");
-        _terminal.Gone("wants to work with real devices");
+        Press("Deny", "Decide Later");
+        _terminal.Gone("requests permission to access devices");
         Assert.Equal("Anna does not want that: Load 1.1.1 alone first.", WhyNot(asked));
 
         asked = Ask();
-        _terminal.Click("Look at It");
-        _terminal.Until("If not, why");
+        _terminal.Click("Details");
+        _terminal.Until("Reason for denial");
         Press("Allow ", "Allow All Downloads");
-        _terminal.Gone("wants to work with real devices");
+        _terminal.Gone("requests permission to access devices");
         IsAllowed(asked);
     }
 
@@ -173,18 +173,18 @@ public sealed class Agents(Terminal terminal) : InSession(terminal, () => Sample
         using var agent = Come(AgentLevel.Minimal);
         using (Propose(agent, "One blind."))
         {
-            _terminal.Click("Look at Changes");
-            _terminal.Until("Accept a Proposal");
-            var rows = _terminal.Until("Then close the proposal");
-            Assert.Contains(rows, r => r.Contains($"{Claude} proposes “{Blinds}”."));
+            _terminal.Click("Review Changes");
+            _terminal.Until("Accept Proposal");
+            var rows = _terminal.Until("Close the proposal afterwards");
+            Assert.Contains(rows, r => r.Contains($"Proposal “{Blinds}” of {Claude}"));
             Assert.Contains(rows, r => r.Contains("Device 1.1.1 Blind drive") && r.Contains("Name = Blind drive"));
             Press("Reject…", "Cancel");
-            _terminal.Until("Reject the Proposal");
+            _terminal.Until("Reject Proposal");
             _terminal.Type("Not that one.");
             _terminal.Until("Not that one.");
             Press("Reject ", "Cancel");
-            _terminal.Gone("Reject the Proposal");
-            _terminal.Gone($"{Claude} proposes");
+            _terminal.Gone("Reject Proposal");
+            _terminal.Gone($"Proposal of {Claude}");
             Arrive(agent, () => agent.FormerDrafts.Count == 1);
             Assert.Equal(("Anna has rejected it: Not that one.", ""), (agent.FormerDrafts[0].Words, NameHere));
         }
@@ -193,14 +193,14 @@ public sealed class Agents(Terminal terminal) : InSession(terminal, () => Sample
             var its = new Model(there.File);
             (First(its).Name, its.Project.DefaultInstallation.AllDevices.Of<Device>().Last().Name) = ("Blind drive", "Two blinds");
             there.SetReady(true, "Two blinds.");
-            _terminal.Click("Look at Changes");
-            _terminal.Until("Accept a Proposal");
+            _terminal.Click("Review Changes");
+            _terminal.Until("Accept Proposal");
             // Without the second one.
             var (x, y) = _terminal.Find("Changed Device 1.1.2");
             _terminal.Click(x - 6, y);
-            _terminal.Click("Leave out");
+            _terminal.Click("Skip");
             _terminal.Click("Accept 1 of 2");
-            _terminal.Gone("Accept a Proposal");
+            _terminal.Gone("Accept Proposal");
             Arrive(agent, () => agent.FormerDrafts.Count == 2);
             Assert.StartsWith("Anna has accepted it: 1 of 2 changes.", agent.FormerDrafts.Single(d => d.Words.StartsWith("Anna has accepted", StringComparison.Ordinal)).Words);
             Assert.Equal("Blind drive", NameHere);

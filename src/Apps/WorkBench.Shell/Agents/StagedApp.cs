@@ -315,7 +315,7 @@ internal sealed partial class StagedApp : IShellCallbacks
             subscribe(running);
             running.StatusChanged += text => _status = PanelReader.Clean(text);
         }));
-        if (page.App == null) throw new ValueException(PanelReader.TextOf(page.Content) is { Length: > 0 } why ? why : "The app does not work here yet.");
+        if (page.App == null) throw new ValueException(PanelReader.TextOf(page.Content) is { Length: > 0 } why ? why : "The app failed to load.");
         if (_start.Device.Length > 0) page.ShowUI(() => page.App.GetUI([app.Workspace.Find(_start.Device) as Device ?? throw new ValueException("The device is not in the project any more.")]));
         else page.App.Select(_selected = [.. _selected.Where(o => o.IsInProject())]);
         if (page.HasFailed) { _window.UpdateLayout(); throw new ValueException(PanelReader.TextOf(page.Content)); }

@@ -126,7 +126,7 @@ public sealed partial class Loader
     private async Task<LoadDifference?> Compare(LoadPart part, IpSetting s, CancellationToken cancel)
     {
         var got = await IpObject(cancel) is { } at ? await Read(at, s, cancel) : null;
-        if (got == null) return s.IsNeeded ? new(part, [], $"{Who} does not have this setting: {s.Name}.") : null;
+        if (got == null) return s.IsNeeded ? new(part, [], $"{Who} does not support this setting: {s.Name}.") : null;
         return s.IsSame(got) ? null : new(part, got, null);
     }
 }

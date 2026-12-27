@@ -183,7 +183,7 @@ internal static class GridColumns
             menu.Add(item);
         }
         menu.Add(new Separator());
-        var reset = new MenuItem { Header = "_Usual columns", StaysOpenOnClick = true };
+        var reset = new MenuItem { Header = "_Default columns", StaysOpenOnClick = true };
         reset.Click += (_, e) => { e.Handled = true; Preferences.Current.Reset(table); Renew(); changed(); };
         menu.Add(reset);
 

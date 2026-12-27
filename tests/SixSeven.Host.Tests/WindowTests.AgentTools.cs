@@ -84,8 +84,8 @@ public sealed partial class WindowTests
             {
                 Assert.Contains("This is in your proposal sample+1", end);
                 Assert.Equal(("", "Kitchen"), (Comment(), Names()[0]));
-                Until(() => NoticesNow.Any(n => n.Contains("proposes", StringComparison.Ordinal)));
-                InWindow<MergeWindow>(() => Answer("Look at Changes…"), w => Click(w.Ok));
+                Until(() => NoticesNow.Any(n => n.Contains("Proposal of", StringComparison.Ordinal)));
+                InWindow<MergeWindow>(() => Answer("Review Changes…"), w => Click(w.Ok));
                 Until(() => Comment() == "Checked");
             }
             else
@@ -98,7 +98,7 @@ public sealed partial class WindowTests
             Assert.Equal(step switch
             {
                 4 => [],
-                3 => ["use the app Address list", "let the app Address list work with 0/0/1", "let the app Address list work with 0/0/2", "let the app Address list work with 1.1.20"],
+                3 => ["use the app Address list", "give the app Address list access to 0/0/1", "give the app Address list access to 0/0/2", "give the app Address list access to 1.1.20"],
                 _ => new[] { "use the app Address list" },
             }, _asked);
         }, bus);
@@ -141,14 +141,14 @@ public sealed partial class WindowTests
             Assert.Equal((hasBus ? 1 : 0, 1), (bus.Devices[0].Groups[1][0], bus.Devices[0].Groups[2][0]));
 
             // The app asks before a script is lost. The agent answers that as a person does.
-            Assert.Contains("- \"Names\" is not saved. Close Scripts all the same?", Meanwhile(Task.Run(() => agent.Fail("use_app", new { actions = new[] { "leave" } }))));
+            Assert.Contains("- “Names” is not saved. Close without saving?", Meanwhile(Task.Run(() => agent.Fail("use_app", new { actions = new[] { "leave" } }))));
             var end = App("press \"OK\"");
             Assert.StartsWith("The app Scripts is closed.", end);
             if (isProposal)
             {
                 Assert.Contains("This is in your proposal sample+1", end);
-                Until(() => NoticesNow.Any(n => n.Contains("proposes", StringComparison.Ordinal)));
-                InWindow<MergeWindow>(() => Answer("Look at Changes…"), w => Click(w.Ok));
+                Until(() => NoticesNow.Any(n => n.Contains("Proposal of", StringComparison.Ordinal)));
+                InWindow<MergeWindow>(() => Answer("Review Changes…"), w => Click(w.Ok));
                 Until(() => Name() == "By script");
             }
             else
@@ -159,7 +159,7 @@ public sealed partial class WindowTests
             Assert.Equal(step switch
             {
                 4 => [],
-                3 => ["use the app Scripts", "let the app Scripts work with 0/0/1", "let the app Scripts work with 0/0/2"],
+                3 => ["use the app Scripts", "give the app Scripts access to 0/0/1", "give the app Scripts access to 0/0/2"],
                 _ => new[] { "use the app Scripts" },
             }, _asked);
             Until(() => AgentPanels.Length == 0 && _window.Session!.Apps.Count == 0);
@@ -202,8 +202,8 @@ public sealed partial class WindowTests
 
             // The password is for the user. They see it in the window, and type it in there.
             var part = Task.Run(() => agent.Do("use_app", new { actions = new[] { "press \"Service\"", "ask type in the password", "press \"General\"", "press \"Service\"" } }));
-            Until(() => NoticesNow.Any(n => n.Contains("asks you to do something in the app", StringComparison.Ordinal)));
-            Assert.Contains($"Warning: Claude (Anna) asks you to do something in the app {InOffice}: type in the password", NoticesNow);
+            Until(() => NoticesNow.Any(n => n.Contains("requests an action in the app", StringComparison.Ordinal)));
+            Assert.Contains($"Warning: Claude (Anna) requests an action in the app {InOffice}: type in the password", NoticesNow);
             Answer("Show");
             var its = ItsPanel;
             ClickAt(InApp(its, e => e is PasswordBox));
@@ -221,8 +221,8 @@ public sealed partial class WindowTests
             {
                 Assert.Contains("This is in your proposal sample+1", end);
                 Assert.Equal(("Gateway", ""), (Setting("name"), Kept(_window.Model!.Model)));
-                Until(() => NoticesNow.Any(n => n.Contains("proposes", StringComparison.Ordinal) || n.Contains("proposal", StringComparison.Ordinal)));
-                InWindow<MergeWindow>(() => Answer("Look at Changes…"), w => Click(w.Ok));
+                Until(() => NoticesNow.Any(n => n.Contains("Proposal of", StringComparison.Ordinal) || n.Contains("proposal", StringComparison.Ordinal)));
+                InWindow<MergeWindow>(() => Answer("Review Changes…"), w => Click(w.Ok));
                 Until(() => Setting("name") is "Office");
             }
             else
@@ -238,7 +238,7 @@ public sealed partial class WindowTests
             Assert.Equal(step switch
             {
                 4 => [],
-                3 => [$"use the app {InOffice}", "let the app Gateway work with 1.1.20 Gateway in the office"],
+                3 => [$"use the app {InOffice}", "give the app Gateway access to 1.1.20 Gateway in the office"],
                 _ => new[] { $"use the app {InOffice}" },
             }, _asked);
             Until(() => AgentPanels.Length == 0 && _window.Session!.Apps.Count == 0);

@@ -60,7 +60,7 @@ public sealed partial class ProjectView
         if (!IsFirst || _session is not { } s) return;
         if (s.Trouble is { } why)
         {
-            var text = $"The session does not take your changes now: {why} They stay here, and are sent again until it does.";
+            var text = $"{why} Changes are kept and sent again.";
             if (Notices.Find(TroubleTopic) is { } there) there.Text = text;
             else Notices.Tell(new(text, new NoticeAction("Save a Copy…", () => Save(null)) { Stays = true }) { Kind = NoticeKind.Error, Topic = TroubleTopic, CanClose = false });
         }
@@ -82,7 +82,7 @@ public sealed partial class ProjectView
                 _awayTimer.Start();
                 return;
             }
-            var text = $"The session {s.Name} cannot be reached since {since:t}. {(s.AwayBecause is { } because ? $"{because} " : "")}You can go on working. What you do arrives there by itself when it is back{(s.Waiting == 0 ? "" : $": {Steps(s.Waiting)} until now")}.";
+            var text = $"Session {s.Name} unavailable since {since:t}. {(s.AwayBecause is { } because ? $"{because} " : "")}Changes are kept and sent after reconnection{(s.Waiting == 0 ? "" : $" ({Steps(s.Waiting)} pending)")}.";
             if (Notices.Find(AwayTopic) is { } there) there.Text = text;
             // Who has closed it does not want to hear it again.
             else if (_together.AwayTold != since) Notices.Tell(new(text) { Kind = NoticeKind.Warning, Topic = AwayTopic });
@@ -92,7 +92,7 @@ public sealed partial class ProjectView
         else if (s.Waiting == 0 && Notices.Find(AwayTopic) != null)
         {
             Notices.Close(AwayTopic);
-            Notices.Tell(new($"The session {s.Name} is back, and everything has arrived there.") { Kind = NoticeKind.Good, Topic = BackTopic, Time = TimeSpan.FromSeconds(6) });
+            Notices.Tell(new($"Session {s.Name} reconnected. All changes sent.") { Kind = NoticeKind.Good, Topic = BackTopic, Time = TimeSpan.FromSeconds(6) });
         }
     }
 
@@ -112,12 +112,12 @@ public sealed partial class ProjectView
         var who = s.Me?.RightBy ?? "Somebody";
         var text = s.Right switch
         {
-            Right.Look => $"{who} has set that you can only look in this session. What you had done is still in the project, and what the others do is shown to you as before.",
-            Right.Draft => $"{who} has set that you work in drafts in this session, and do not change the project itself. What you had done is still in it.",
-            _ => $"{who} has set that you may change the project again.",
+            Right.Look => $"{who} has set your access to read-only. Your earlier changes are kept.",
+            Right.Draft => $"{who} has set your access to drafts only. Your earlier changes are kept.",
+            _ => $"{who} has granted you full access.",
         };
         Log.Write("Session", "INFO", text);
-        NoticeAction[] draft = s.Right == Right.Draft && NoDraft == null ? [new("Begin a Draft…", () => Try(AskForDraft))] : [];
+        NoticeAction[] draft = s.Right == Right.Draft && NoDraft == null ? [new("New Draft…", () => Try(AskForDraft))] : [];
         Notices.Tell(new(text, draft) { Kind = s.Right == Right.Work ? NoticeKind.Good : NoticeKind.News, Topic = RightTopic });
     }
 
@@ -127,13 +127,12 @@ public sealed partial class ProjectView
     private const int MostNote = 400;
 
     /// <summary>What an agent wants, in one sentence.</summary>
-    private static string WishOf(SessionQuestion q) => $"{q.By} wants to {(q.IsAtDoor ? "come into the session" : q.Deed switch
+    private static string WishOf(SessionQuestion q) => $"{q.By} requests permission to {(q.IsAtDoor ? "join the session" : q.Deed switch
     {
-        BusDeed.App => "",
-        BusDeed.Connect => "change the connection to the bus, which is the one of all here: ",
-        BusDeed.Write => "send something on the bus: ",
-        BusDeed.Look => "look into protected devices: ",
-        _ => "work with real devices: ",
+        BusDeed.App or BusDeed.Connect => "",
+        BusDeed.Write => "write to the bus: ",
+        BusDeed.Look => "read protected devices: ",
+        _ => "access devices: ",
     } + q.What.TrimEnd('.'))}.";
 
     /// <summary>
@@ -152,12 +151,12 @@ public sealed partial class ProjectView
             if (isKnown && was == (why == null) && (why != null || Notices.Find(topic) != null)) continue;
             _together.Asked[topic] = why == null;
             if (!isKnown) Log.Write("Session", "INFO", string.Join("\n", q.Parts.Select(p => $"    {p}").Prepend(wish)));
-            var look = new NoticeAction("Look at It…", () => LookAt(q)) { Stays = true, Details = (q.App != null ? "Shows the whole question." : "Shows all that would be done.") + (why == null ? " You can also say why not." : "") };
+            var look = new NoticeAction("Details…", () => LookAt(q)) { Stays = true, Details = why == null ? "Show the complete request, or deny it with a reason" : "Show the complete request" };
             if (why != null) { Notices.Tell(new($"{wish} {why}", q.IsAtDoor ? [] : [look]) { Topic = topic }); continue; }
             if (q.IsAtDoor)
             {
-                Notices.Tell(new($"{wish} Its program needs the password of the project for that. The agent itself does not get to see it.",
-                    new NoticeAction("Let It In", () => Answer(q, true)) { Details = "Its program gets the password" }, new NoticeAction("Do Not Let It In", () => Answer(q, false)) { Details = "It is told so" })
+                Notices.Tell(new($"{wish} Its program requires the project password. The password is not disclosed to the agent.",
+                    new NoticeAction("Allow", () => Answer(q, true)) { Details = "Pass the password to the program of the agent" }, new NoticeAction("Deny", () => Answer(q, false)) { Details = "The agent is informed" })
                     { Kind = NoticeKind.Warning, Topic = topic, CanClose = false, IsPinned = true });
                 continue;
             }
@@ -166,9 +165,9 @@ public sealed partial class ProjectView
             if (q.Note is { } note) text += $"\n{(note.Length > MostNote ? $"{note[..MostNote].TrimEnd()}…" : note)}";
             // Nobody says yes to something that they cannot see.
             var isWhole = q.Parts.Count <= MostParts && (q.Note?.Length ?? 0) <= MostNote;
-            List<NoticeAction> actions = [look, new("Do Not Allow", () => Answer(q, false)) { Details = "It is told so" }];
-            if (isWhole) actions.Insert(0, new("Allow", () => Answer(q, true)) { Details = q.App != null ? "This agent, and this app" : q.Deed == BusDeed.App ? "Until the agent gives the app back" : "This time" });
-            if (isWhole && QuestionWindow.MayAllowAll(s, q)) actions.Insert(1, new("Allow All Downloads", () => Answer(q, true, true)) { Details = $"{q.By} does not ask before a download any more. The panel Session can change that again." });
+            List<NoticeAction> actions = [look, new("Deny", () => Answer(q, false)) { Details = "The agent is informed" }];
+            if (isWhole) actions.Insert(0, new("Allow", () => Answer(q, true)) { Details = q.App != null ? "For this agent and this app" : q.Deed == BusDeed.App ? "Until the agent closes the app" : "Once" });
+            if (isWhole && QuestionWindow.MayAllowAll(s, q)) actions.Insert(1, new("Allow All Downloads", () => Answer(q, true, true)) { Details = $"Further downloads by {q.By} require no confirmation. This can be changed in the panel Session." });
             Notices.Tell(new(text, [.. actions]) { Kind = NoticeKind.Warning, Topic = topic, CanClose = false, IsPinned = true });
         }
     }
@@ -240,7 +239,7 @@ public sealed partial class ProjectView
         if (!IsFirst) return;
         var one = same.Values[0];
         Log.Write("Session", "INFO", same.Text);
-        var turn = new NoticeAction(same.IsOwn ? "Take Theirs" : "Put Mine Back", () => Try(() =>
+        var turn = new NoticeAction(same.IsOwn ? "Use Theirs" : "Use Mine", () => Try(() =>
         {
             same.Turn();
             Refresh();
@@ -261,14 +260,14 @@ public sealed partial class ProjectView
             if (Notices.Find(topic) != null) continue;
             var said = step.Report(out _);
             var names = by.Select(g => said.FirstOrDefault(t => t.Id == g.Of.Id)?.Name ?? Chosen.NameOf(g.Of)).ToList();
-            var text = $"{step.By} has deleted {string.Join(", ", names.Take(3))}{(names.Count > 3 ? $" and {names.Count - 3} more" : "")}, which you had chosen.";
+            var text = $"Selection deleted by {step.By}: {string.Join(", ", names.Take(3))}{(names.Count > 3 ? $" and {names.Count - 3} more" : "")}.";
             var first = by.First().Of.Id;
-            Notices.Tell(new(text, new NoticeAction("Bring It Back", () => Try(() =>
+            Notices.Tell(new(text, new NoticeAction("Restore", () => Try(() =>
             {
                 s.TakeBack([step]);
                 Refresh();
                 if (_model?.Find(first) is { } there) { RefreshNow(); GoTo(there); }
-            })) { Details = $"Takes back “{step.Description}” of {step.By}" }) { Topic = topic });
+            })) { Details = $"Revert “{step.Description}” of {step.By}" }) { Topic = topic });
         }
     }
 }

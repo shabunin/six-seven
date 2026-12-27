@@ -19,8 +19,8 @@ internal sealed partial class InviteWindow
         _usual = [(Minimal, AgentLevel.Minimal), (ProjectOnly, AgentLevel.ProjectOnly), (ProjectAndBus, AgentLevel.ProjectAndBus), (Full, AgentLevel.Full)];
         foreach (var (about, level) in new[] { (AboutMinimal, AgentLevel.Minimal), (AboutProject, AgentLevel.ProjectOnly), (AboutBoth, AgentLevel.ProjectAndBus), (AboutFull, AgentLevel.Full) }) about.Text = level.Text;
         // Both have the order of the rights.
-        InProject.ItemsSource = new[] { "Only look", "Make proposals, which you accept", "Change and save it" };
-        OnBus.ItemsSource = new[] { "Nothing", "Read, and ask before each write", "Read and write without a question" };
+        InProject.ItemsSource = new[] { "Read-only", "Proposals only, to be accepted by the owner", "Edit and save" };
+        OnBus.ItemsSource = new[] { "No access", "Read, write with confirmation", "Read and write without confirmation" };
         Choose(AgentLevel.Minimal);
     }
 

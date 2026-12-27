@@ -87,8 +87,8 @@ public static class BusRecord
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             log = XDocument.Load(file).Root!;
         }
-        catch (XmlException e) { throw new InvalidDataException($"{Path.GetFileName(path)} has no telegrams: {e.Message}", e); }
-        if (log.Name.LocalName != "CommunicationLog") throw new InvalidDataException($"{Path.GetFileName(path)} has no telegrams.");
+        catch (XmlException e) { throw new InvalidDataException($"{Path.GetFileName(path)} contains no telegrams: {e.Message}", e); }
+        if (log.Name.LocalName != "CommunicationLog") throw new InvalidDataException($"{Path.GetFileName(path)} contains no telegrams.");
         var all = new List<RecordEntry>();
         var count = 0;
         foreach (var t in log.Elements().Where(t => t.Name.Namespace == log.Name.Namespace))

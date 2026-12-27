@@ -61,7 +61,7 @@ public sealed class DeviceComparisonTests : IDisposable
         // Without the program nothing else counts.
         _device.Properties[(4, 5)].Data[0] = 3;
         c = await Compare();
-        Assert.Equal((DeviceMatch.Different, "Application program: loaded | in error; The group objects: loaded | loading", "-Prg -Par -Grp -Cfg"), (c.Match, Lines(c), c.Changes));
+        Assert.Equal((DeviceMatch.Different, "Application program: loaded | error; The group objects: loaded | loading", "-Prg -Par -Grp -Cfg"), (c.Match, Lines(c), c.Changes));
 
         // One that was unloaded has no room for anything. That is told once, and not for each piece.
         var job = new DeviceJob(_file, Two, DeviceTask.Unload);
@@ -133,7 +133,7 @@ public sealed class DeviceComparisonTests : IDisposable
         _bus.Devices.Add(new VirtualDevice(0x1102) { Mask = 0x0705 });
         c = await Compare();
         Assert.Equal((DeviceMatch.Failed, ""), (c.Match, c.Changes));
-        Assert.Contains("it is another device", c.Text, StringComparison.Ordinal);
+        Assert.Contains("does not match the device type in the project", c.Text, StringComparison.Ordinal);
     }
 
     [Theory]

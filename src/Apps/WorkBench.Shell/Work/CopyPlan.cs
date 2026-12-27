@@ -42,8 +42,8 @@ internal sealed record CopyNode(ImageSource Icon, string Text, bool IsMoved, boo
     /// <summary>The same on paper, which is always white.</summary>
     public Brush PrintInk => IsMoved ? Moved : IsThere ? There : Brushes.Black;
     /// <summary>What the colour says, in words.</summary>
-    public string Mark => IsMoved ? "next free one" : IsThere ? "there already" : "";
-    public string? Tip => IsMoved ? "The wanted address is in use, so this is the next one that is free." : IsThere ? "This is there already." : null;
+    public string Mark => IsMoved ? "next free" : IsThere ? "existing" : "";
+    public string? Tip => IsMoved ? "The requested address is in use. This is the next free address." : IsThere ? "Already exists" : null;
     private static readonly Brush Moved = Frozen(214, 110, 0), There = Frozen(110, 110, 110);
     private static Brush Frozen(byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromRgb(r, g, b)); x.Freeze(); return x; }
 }
@@ -85,7 +85,7 @@ internal sealed class CopyPlan
         public int Least()
         {
             for (var n = least; n <= last; n++) if (!_taken.ContainsKey(n)) return n;
-            throw new ValueException($"There is no free address left in {name}.");
+            throw new ValueException($"No free address in {name}.");
         }
     }
 
@@ -402,7 +402,7 @@ internal sealed class CopyPlan
         int Next(int from)
         {
             foreach (var t in taken.OrderBy(t => t.First)) if (t.First <= from + width && from <= t.Last) from = t.Last + 1;
-            return Fits(from) ? from : throw new ValueException($"There is no room for the {width + 1} addresses of {r}.");
+            return Fits(from) ? from : throw new ValueException($"Not enough free addresses for {r} ({width + 1} required).");
         }
         var wanted = !isFirst ? least + r.RangeStart - RangeOf(r.ParentRange).First : rule.Address switch
         {

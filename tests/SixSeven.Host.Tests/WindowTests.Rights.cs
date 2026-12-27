@@ -10,7 +10,7 @@ namespace SixSeven.Host.Tests;
 // What somebody may do in a session, and what agents ask before they do it.
 public sealed partial class WindowTests
 {
-    private const string OnlyLook = "You can only look in this session, and the project stays as it is.";
+    private const string OnlyLook = "Read-only access to this session: the project cannot be changed.";
 
     /// <summary>Opens the menu of somebody in the panel, and gives its lines: those that are on have a sign, and those that cannot be used are in brackets.</summary>
     private static string[] MenuOf(SessionView v, string name)
@@ -33,35 +33,35 @@ public sealed partial class WindowTests
     {
         var view = SessionPanel();
         // Nobody changes their own.
-        Assert.Equal(["(Go there)", "Show only what they have done", "(Take back all 0 steps of theirs)"], MenuOf(view, "Anna"));
-        Assert.Equal(["(Go there)", "Show only what they have done", "(Take back all 0 steps of theirs)", "✓ May change the project", "May make drafts only", "May only look"], MenuOf(view, "Boris"));
-        Pick(view, "May only look");
-        Until(() => Folk(view)[2] == "Boris, terminal, only looks");
+        Assert.Equal(["(Go to selection)", "Show only these steps", "(Revert all 0 steps)"], MenuOf(view, "Anna"));
+        Assert.Equal(["(Go to selection)", "Show only these steps", "(Revert all 0 steps)", "✓ Full access", "Drafts only", "Read-only"], MenuOf(view, "Boris"));
+        Pick(view, "Read-only");
+        Until(() => Folk(view)[2] == "Boris, terminal, read-only");
         Arrive(other, () => other.Right == Right.Look);
         Assert.Equal("Anna", other.Me!.RightBy);
         Assert.Throws<NotAllowedException>(() => DeviceOf(new Model(other.File), 0).Name = "x");
-        Assert.Equal("✓ May only look", MenuOf(view, "Boris")[^1]);
-        Pick(view, "May make drafts only");
-        Until(() => Folk(view)[2] == "Boris, terminal, makes drafts");
+        Assert.Equal("✓ Read-only", MenuOf(view, "Boris")[^1]);
+        Pick(view, "Drafts only");
+        Until(() => Folk(view)[2] == "Boris, terminal, drafts only");
         MenuOf(view, "Boris");
-        Pick(view, "May change the project");
+        Pick(view, "Full access");
         Until(() => Folk(view)[2] == "Boris, terminal");
 
         // There is no setting for all agents. Each of them has a level of its own.
         Assert.Equal(["Invite an AI agent…"], MenuOf(view, "Everyone"));
         using var agent = Come();
         Until(() => Folk(view)[3] == $"{Claude}, AI agent, Minimal");
-        Assert.Equal(["✓ Minimal", "Project", "Project and bus", "Full", "Project: only look", "✓ Project: make proposals", "Project: change and save it",
-            "✓ Bus: nothing", "Bus: read, and ask before each write", "Bus: read and write without a question", "(Loads devices without a question)"], MenuOf(view, Claude)[3..]);
+        Assert.Equal(["✓ Minimal", "Project", "Project and bus", "Full", "Project: read-only", "✓ Project: proposals only", "Project: edit and save",
+            "✓ Bus: no access", "Bus: read, write with confirmation", "Bus: read and write without confirmation", "(Download without confirmation)"], MenuOf(view, Claude)[3..]);
         Pick(view, "Project and bus");
         Until(() => Folk(view)[3] == $"{Claude}, AI agent, Project and bus");
         Arrive(agent, () => agent.May == AgentLevel.ProjectAndBus);
         MenuOf(view, Claude);
-        Pick(view, "Loads devices without a question");
+        Pick(view, "Download without confirmation");
         Until(() => _window.Session!.People.Single(p => p.IsAgent).LoadsFreely);
-        Assert.Equal("✓ Loads devices without a question", MenuOf(view, Claude)[^1]);
+        Assert.Equal("✓ Download without confirmation", MenuOf(view, Claude)[^1]);
         // The project and the bus can be set apart from each other.
-        Pick(view, "Project: make proposals");
+        Pick(view, "Project: proposals only");
         Until(() => Folk(view)[3] == $"{Claude}, AI agent, Proposals and bus");
         Arrive(agent, () => agent.Right == Right.Draft);
         view.Folk.ContextMenu.IsOpen = false;
@@ -84,22 +84,22 @@ public sealed partial class WindowTests
         var view = SessionPanel();
         Until(() => Folk(view).Contains($"{Codex}, AI agent, Project"));
         // Everybody who may change the project can take something from it.
-        Assert.Equal(["Minimal", "✓ Project", "(Project and bus)", "(Full)", "Project: only look", "Project: make proposals", "✓ Project: change and save it",
-            "✓ Bus: nothing", "(Bus: read, and ask before each write)", "(Bus: read and write without a question)", "(Loads devices without a question)"], MenuOf(view, Codex)[3..]);
+        Assert.Equal(["Minimal", "✓ Project", "(Project and bus)", "(Full)", "Project: read-only", "Project: proposals only", "✓ Project: edit and save",
+            "✓ Bus: no access", "(Bus: read, write with confirmation)", "(Bus: read and write without confirmation)", "(Download without confirmation)"], MenuOf(view, Codex)[3..]);
         // The session says the same to whoever goes around the menu.
-        Assert.Equal("Only Boris can give Codex (Boris) more rights. You can take some from it.",
+        Assert.Equal("Only Boris can extend the rights of Codex (Boris). You can reduce them.",
             Refused(() => _window.Session!.WantAnyway(_window.Session.People.Single(p => p.Name == Codex), AgentLevel.Full, false)));
         Arrive(agent, () => true);
         Assert.Equal(AgentLevel.ProjectOnly, agent.May);
 
         // When Boris may do less, so may the agent, and Claude goes on as before.
         MenuOf(view, "Boris");
-        Pick(view, "May only look");
-        Until(() => Folk(view).Contains($"{Codex}, AI agent, Only looks"));
+        Pick(view, "Read-only");
+        Until(() => Folk(view).Contains($"{Codex}, AI agent, Read-only"));
         Arrive(agent, () => agent.Right == Right.Look);
         Assert.Contains($"{Claude}, AI agent, Project", Folk(view));
         MenuOf(view, "Boris");
-        Pick(view, "May change the project");
+        Pick(view, "Full access");
         Until(() => Folk(view).Contains($"{Codex}, AI agent, Project"));
         Arrive(agent, () => agent.May == AgentLevel.ProjectOnly);
 
@@ -137,7 +137,7 @@ public sealed partial class WindowTests
             using var there = SessionClient.Attach(_window.Sessions, agent.BeginDraft(Blinds).Name, "Claude", "agent", _ => { }, pass: agent.Pass);
             DeviceOf(new Model(there.File), 0).Name = "Of the agent";
             there.SetReady(true, "");
-            Until(() => NoticesNow is [$"Good: {Claude} proposes: {Blinds}."]);
+            Until(() => NoticesNow is [$"Good: Proposal of {Claude}: {Blinds}."]);
             Assert.Equal("", DeviceOf(m, 0).Name ?? "");
             Answer("Accept All");
             Until(() => DeviceOf(m, 0).Name == "Of the agent" && NoticesNow.Length == 0);
@@ -151,7 +151,7 @@ public sealed partial class WindowTests
         }
         else if (level.Bus == BusRight.Ask)
         {
-            Until(() => NoticesNow is [$"Warning: {Claude} wants to send something on the bus: Blinds up.\n0/0/1 Blind: On"]);
+            Until(() => NoticesNow is [$"Warning: {Claude} requests permission to write to the bus: Blinds up.\n0/0/1 Blind: On"]);
             Assert.Equal((false, 3), (answer.IsCompleted, Actions.Length));
             Answer("Allow");
         }
@@ -173,8 +173,8 @@ public sealed partial class WindowTests
 
         other.Allow(other.People.Single(p => p.Name == "Anna"), Right.Look);
         Until(() => NoticesNow.Length == 1);
-        Assert.Equal("News: Boris has set that you can only look in this session. What you had done is still in the project, and what the others do is shown to you as before.", NoticesNow[0]);
-        Assert.Contains("Session sample: Boris – you can only look", Text);
+        Assert.Equal("News: Boris has set your access to read-only. Your earlier changes are kept.", NoticesNow[0]);
+        Assert.Contains("Session sample: Boris – read-only", Text);
         Assert.False(_window.UndoItem.IsEnabled || _window.UndoQuick.IsEnabled || _window.SaveItem.IsEnabled || _window.DeleteQuick.IsEnabled || _window.AddQuick.IsEnabled || _window.PasswordItem.IsEnabled || _window.ImportGroupsItem.IsEnabled);
         Assert.True(_window.SaveAsItem.IsEnabled && _window.ExportGroupsItem.IsEnabled);
         Assert.False(LineOf<TextLine>("Name").CanEdit);
@@ -206,10 +206,10 @@ public sealed partial class WindowTests
 
         other.Allow(other.People.Single(p => p.Name == "Anna"), Right.Work);
         Until(() => NoticesNow[0].StartsWith("Good", StringComparison.Ordinal));
-        Assert.Equal(["Good: Boris has set that you may change the project again."], NoticesNow);
+        Assert.Equal(["Good: Boris has granted you full access."], NoticesNow);
         Assert.True(LineOf<ChoiceLine>("Channels").CanEdit);
         Assert.True(_window.UndoItem.IsEnabled && _window.UndoQuick.IsEnabled);
-        Assert.DoesNotContain("you can only look", Text);
+        Assert.DoesNotContain(" – read-only", Text);
     });
 
     [Fact]
@@ -247,25 +247,25 @@ public sealed partial class WindowTests
         using var agent = Come(level: AgentLevel.ProjectAndBus);
         var answer = agent.Bus.Ask(BusDeed.Load, "Download partial 1.1.1 Lamp 1", [Lamp(1)]);
         Until(() => NoticesNow.Length == 1);
-        Assert.Equal($"Warning: {Claude} wants to work with real devices: Download partial 1.1.1 Lamp 1.\n1.1.1 Lamp 1: the parameters", NoticesNow[0]);
-        Assert.Equal(["Allow", "Allow All Downloads", "Look at It…", "Do Not Allow"], Actions);
+        Assert.Equal($"Warning: {Claude} requests permission to access devices: Download partial 1.1.1 Lamp 1.\n1.1.1 Lamp 1: the parameters", NoticesNow[0]);
+        Assert.Equal(["Allow", "Allow All Downloads", "Details…", "Deny"], Actions);
         // What comes later does not push it out of sight.
         for (var i = 0; i < 5; i++) _window.Notices.Tell(new($"News {i}"));
         Settle();
-        Assert.Contains($"{Claude} wants to work with real devices", Text);
-        Answer("Do Not Allow");
+        Assert.Contains($"{Claude} requests permission to access devices", Text);
+        Answer("Deny");
         Until(() => answer.IsCompleted && NoticesNow.All(n => !n.StartsWith("Warning", StringComparison.Ordinal)));
         Assert.Equal("Anna does not want that now.", answer.Exception!.InnerException!.Message);
 
         answer = agent.Bus.Ask(BusDeed.Reset, "Master reset 1.1.1 Lamp 1", [Lamp(1, "forgets everything")], "All in it is lost then.");
-        Until(() => Text.Contains($"{Claude} wants to work with real devices: Master reset 1.1.1 Lamp 1.\n1.1.1 Lamp 1: forgets everything\nAll in it is lost then.", StringComparison.Ordinal));
+        Until(() => Text.Contains($"{Claude} requests permission to access devices: Master reset 1.1.1 Lamp 1.\n1.1.1 Lamp 1: forgets everything\nAll in it is lost then.", StringComparison.Ordinal));
         // There is no yes for all of these.
-        Assert.Equal(["Allow", "Look at It…", "Do Not Allow"], Actions);
+        Assert.Equal(["Allow", "Details…", "Deny"], Actions);
         Answer("Allow");
         Until(() => answer.IsCompletedSuccessfully);
 
         answer = agent.Bus.Ask(BusDeed.Connect, "connect the session to the bus through Lab");
-        Until(() => Text.Contains($"{Claude} wants to change the connection to the bus, which is the one of all here: connect the session to the bus through Lab.", StringComparison.Ordinal));
+        Until(() => Text.Contains($"{Claude} requests permission to connect the session to the bus through Lab.", StringComparison.Ordinal));
         // Boris sees it too, and it is not theirs to say.
         Arrive(other, () => other.Questions.Count == 1);
         Assert.False(other.IsAsked(other.Questions[0]));
@@ -280,16 +280,16 @@ public sealed partial class WindowTests
         answer = agent.Bus.Ask(BusDeed.Load, "Download partial 1.1.1 Lamp 1", [Lamp(1)]);
         Until(() => answer.IsCompletedSuccessfully);
         var view = SessionPanel();
-        Assert.Equal("✓ Loads devices without a question", MenuOf(view, Claude)[^1]);
+        Assert.Equal("✓ Download without confirmation", MenuOf(view, Claude)[^1]);
         view.Folk.ContextMenu.IsOpen = false;
         // That was said of this one only.
         using var second = Come("Codex", AgentLevel.ProjectAndBus);
         answer = second.Bus.Ask(BusDeed.Load, "Download partial 1.1.1 Lamp 1", [Lamp(1)]);
-        Until(() => Text.Contains("Codex (Anna) wants to work with real devices", StringComparison.Ordinal));
+        Until(() => Text.Contains("Codex (Anna) requests permission to access devices", StringComparison.Ordinal));
 
         // An agent that goes takes its question with it.
         second.Dispose();
-        Until(() => !Text.Contains("Codex (Anna) wants to work with real devices", StringComparison.Ordinal));
+        Until(() => !Text.Contains("Codex (Anna) requests permission to access devices", StringComparison.Ordinal));
         Assert.True(answer.IsFaulted);
     });
 
@@ -300,10 +300,10 @@ public sealed partial class WindowTests
         BusPart[] five = [.. Enumerable.Range(1, 5).Select(n => Lamp(n))];
         Task Ask() { var asked = agent.Bus.Ask(BusDeed.Load, "Download partial: 5 devices", five, "1.1.2: It is not in the hall any more."); Until(() => NoticesNow.Length == 1); return asked; }
         var answer = Ask();
-        Assert.Equal($"Warning: {Claude} wants to work with real devices: Download partial: 5 devices.\n1.1.1 Lamp 1: the parameters\n1.1.2 Lamp 2: the parameters\n1.1.3 Lamp 3: the parameters\nand 2 more\n1.1.2: It is not in the hall any more.", NoticesNow[0]);
+        Assert.Equal($"Warning: {Claude} requests permission to access devices: Download partial: 5 devices.\n1.1.1 Lamp 1: the parameters\n1.1.2 Lamp 2: the parameters\n1.1.3 Lamp 3: the parameters\nand 2 more\n1.1.2: It is not in the hall any more.", NoticesNow[0]);
         // Nobody says yes to what they have not seen.
-        Assert.Equal(["Look at It…", "Do Not Allow"], Actions);
-        InWindow<QuestionWindow>(() => Answer("Look at It…"), w =>
+        Assert.Equal(["Details…", "Deny"], Actions);
+        InWindow<QuestionWindow>(() => Answer("Details…"), w =>
         {
             Assert.Equal(five.Select(p => $"{p.AddressText}|{p.Name}|{p.Text}"), w.List.Items.Cast<Pick>().Select(p => $"{p[0]}|{p[1]}|{p[2]}"));
             Assert.Contains("1.1.2: It is not in the hall any more.", Text);
@@ -320,16 +320,16 @@ public sealed partial class WindowTests
             Click(w.Later);
         });
         Assert.Equal((false, 1), (answer.IsCompleted, NoticesNow.Length));
-        InWindow<QuestionWindow>(() => Answer("Look at It…"), w => { Click(w.Why); Type("Load 1.1.1 alone first."); Click(w.Forbid); });
+        InWindow<QuestionWindow>(() => Answer("Details…"), w => { Click(w.Why); Type("Load 1.1.1 alone first."); Click(w.Forbid); });
         Until(() => answer.IsCompleted && NoticesNow.Length == 0);
         Assert.Equal("Anna does not want that: Load 1.1.1 alone first.", answer.Exception!.InnerException!.Message);
 
         answer = Ask();
-        InWindow<QuestionWindow>(() => Answer("Look at It…"), w => Click(w.Allow));
+        InWindow<QuestionWindow>(() => Answer("Details…"), w => Click(w.Allow));
         Until(() => answer.IsCompletedSuccessfully && NoticesNow.Length == 0);
         // The window goes when nobody has to answer any more.
         answer = Ask();
-        InWindow<QuestionWindow>(() => Answer("Look at It…"), w => { agent.Dispose(); Until(() => !w.IsVisible); });
+        InWindow<QuestionWindow>(() => Answer("Details…"), w => { agent.Dispose(); Until(() => !w.IsVisible); });
         Assert.Empty(NoticesNow);
     });
 
@@ -341,19 +341,19 @@ public sealed partial class WindowTests
         _window.Notices.CloseAll();
         var answer = agent.Bus.Ask(BusDeed.Write, "Blinds up", [new(1, true, "Blind", "On") { Value = [1], IsShort = true }]);
         Until(() => NoticesNow.Length == 1);
-        Assert.Equal("News: Codex (Boris) wants to send something on the bus: Blinds up. Boris is here, and decides on Codex (Boris).", NoticesNow[0]);
-        Assert.Equal(["Look at It…"], Actions);
-        InWindow<QuestionWindow>(() => Answer("Look at It…"), w =>
+        Assert.Equal("News: Codex (Boris) requests permission to write to the bus: Blinds up. Boris is in the session and decides on Codex (Boris).", NoticesNow[0]);
+        Assert.Equal(["Details…"], Actions);
+        InWindow<QuestionWindow>(() => Answer("Details…"), w =>
         {
             Assert.Equal((false, false, false, "Close"), (w.Allow.IsVisible, w.AllowAll.IsVisible, w.Forbid.IsVisible, w.Later.Content));
-            Assert.Contains("Boris is here, and decides on Codex (Boris).", Text);
+            Assert.Contains("Boris is in the session and decides on Codex (Boris).", Text);
             // Boris goes while Anna looks at it, and now it is hers to say.
             other.Dispose();
             Until(() => w.Allow.IsVisible);
             Assert.Equal((false, true, "Decide Later"), (w.AllowAll.IsVisible, w.Forbid.IsVisible, w.Later.Content));
         });
-        Until(() => NoticesNow is [$"Warning: Codex (Boris) wants to send something on the bus: Blinds up.\n0/0/1 Blind: On"]);
-        Assert.Equal(["Allow", "Look at It…", "Do Not Allow"], Actions);
+        Until(() => NoticesNow is [$"Warning: Codex (Boris) requests permission to write to the bus: Blinds up.\n0/0/1 Blind: On"]);
+        Assert.Equal(["Allow", "Details…", "Deny"], Actions);
 
         // They come back, and it is theirs again.
         using var again = Join("sample");

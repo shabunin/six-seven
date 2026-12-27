@@ -57,7 +57,7 @@ public abstract class BusLink : IAsyncDisposable
     public Task<bool> Send(Telegram t, CancellationToken cancel = default)
     {
         if (IsBusMonitor) throw new BusException("Cannot send telegrams in bus monitor mode.");
-        if (IsLost) throw new BusException("There is no connection to the bus.") { IsNoBus = true };
+        if (IsLost) throw new BusException("No connection to the bus.") { IsNoBus = true };
         if (Security is { } ring && t.IsGroup && t.Destination != 0 && t.Service != Service.Secure)
             t = ring.WrapIfSecured(t, Address);
         return Transmit(t, cancel);
@@ -110,13 +110,13 @@ public abstract class ConfirmingLink : BusLink
         await _order.WaitAsync(cancel);
         try
         {
-            if (IsLost) throw new BusException("The connection to the bus is lost.") { IsNoBus = true };
+            if (IsLost) throw new BusException("Bus connection lost.") { IsNoBus = true };
             var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             lock (_gate) (_pending, _confirmed) = (t, done);
             // Once it is on its way it is waited for, whoever has lost interest: the next would be taken for this one else.
             await Hand(t, default);
             try { return await done.Task.WaitAsync(ConfirmTime, CancellationToken.None); }
-            catch (TimeoutException) { throw new BusException("The interface has not confirmed a telegram."); }
+            catch (TimeoutException) { throw new BusException("The interface did not confirm the telegram."); }
         }
         finally
         {
@@ -150,7 +150,7 @@ public abstract class ConfirmingLink : BusLink
     protected new bool End(BusException? why)
     {
         if (!base.End(why)) return false;
-        lock (_gate) _confirmed?.TrySetException(why ?? new BusException("The connection to the bus was closed.") { IsNoBus = true });
+        lock (_gate) _confirmed?.TrySetException(why ?? new BusException("Bus connection closed.") { IsNoBus = true });
         return true;
     }
 }
@@ -213,27 +213,27 @@ public sealed class TunnelLink : ConfirmingLink
                 await wire.Send(request, time.Token);
                 while (true)
                 {
-                    if (await wire.Read(time.Token) is not { } p) throw new BusException($"{at} has closed the connection.") { IsNoBus = true };
+                    if (await wire.Read(time.Token) is not { } p) throw new BusException($"{at} closed the connection.") { IsNoBus = true };
                     if (p.Service == IpService.ConnectResponse && p.Body.Length >= 2) { b = p.Body; break; }
                 }
             }
-            catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new BusException($"{at} does not answer.") { IsNoBus = true }; }
+            catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new BusException($"{at} does not respond.") { IsNoBus = true }; }
             catch (SocketException e) { throw new BusException($"{at} cannot be reached: {e.Message}", e) { IsNoBus = true }; }
             // Over TCP it is the stream that tells of the network.
-            catch (IOException e) when (e is not BusException) { throw new BusException($"{at} has closed the connection: {(e.InnerException ?? e).Message}", e) { IsNoBus = true }; }
+            catch (IOException e) when (e is not BusException) { throw new BusException($"{at} closed the connection: {(e.InnerException ?? e).Message}", e) { IsNoBus = true }; }
             if (b[1] != 0 || b.Length < 14)
                 throw new BusException(b[1] switch
                 {
                     // A secure interface answers so to a tunnel without a password.
-                    0x22 when string.IsNullOrEmpty(o.Password) => "The interface has no open tunnels: if it is a secure one, it wants a password.",
-                    0x22 or 0x23 or 0x29 => o.IsBusMonitor ? "The interface has no bus monitor." : "The interface has no tunnels of this kind.",
+                    0x22 when string.IsNullOrEmpty(o.Password) => "No tunnel available. A KNX IP Secure interface requires a password.",
+                    0x22 or 0x23 or 0x29 => o.IsBusMonitor ? "The interface does not support bus monitor mode." : "The interface does not support this type of tunnel.",
                     0x24 => "All tunnels of the interface are in use.",
                     0x25 or 0x2E => "The tunnel is in use.",
-                    0x28 => "The interface wants a password for its tunnels.",
+                    0x28 => "The interface requires a password.",
                     0x2D => "The interface has no tunnel with this address.",
-                    0x26 => "The interface has an error in its connection.",
-                    0x27 => "The interface has no connection to the bus.",
-                    var e => $"The interface has refused the tunnel (error {e:X2}).",
+                    0x26 => "The interface reports an error of its data connection.",
+                    0x27 => "The interface is not connected to the bus.",
+                    var e => $"The interface refused the tunnel (error {e:X2}).",
                 }) { IsNoBus = true };
             wire.Telegrams = To(b, at);
             var link = new TunnelLink(wire, b[0], BinaryPrimitives.ReadUInt16BigEndian(b.AsSpan(12)), Math.Clamp(o.MaxApdu, 15, 254)) { Name = o.Name.Length > 0 ? o.Name : $"{at}", IsBusMonitor = o.IsBusMonitor, _stateEach = o.StateEach };
@@ -287,7 +287,7 @@ public sealed class TunnelLink : ConfirmingLink
         }
         cancel.ThrowIfCancellationRequested();
         // Nobody listens yet who could be told of it.
-        if (IsLost) throw new BusException($"{at} has closed the connection.") { IsNoBus = true };
+        if (IsLost) throw new BusException($"{at} closed the connection.") { IsNoBus = true };
     }
 
     /// <summary>Where the telegrams of a connection go, as the answer to its beginning tells. Null when they go where the rest goes.</summary>
@@ -316,12 +316,12 @@ public sealed class TunnelLink : ConfirmingLink
                 }
                 catch (TimeoutException) { error = 0; }
             }
-            await GiveUp(error == 0 ? "no answer" : $"the interface has refused a telegram (error {error:X2})");
-            throw new BusException(error == 0 ? "The interface does not answer any more." : $"The interface has refused a telegram (error {error:X2}).") { IsNoBus = true };
+            await GiveUp(error == 0 ? "no response" : $"the interface refused a telegram (error {error:X2})");
+            throw new BusException(error == 0 ? "The interface stopped responding." : $"The interface refused a telegram (error {error:X2}).") { IsNoBus = true };
         }
-        catch (OperationCanceledException) { throw new BusException("The connection to the bus was closed.") { IsNoBus = true }; }
+        catch (OperationCanceledException) { throw new BusException("Bus connection closed.") { IsNoBus = true }; }
         catch (Exception e) when (e is SocketException or IOException and not BusException) { Fail(e.Message); }
-        throw new BusException("The interface does not answer any more.") { IsNoBus = true };
+        throw new BusException("The interface stopped responding.") { IsNoBus = true };
     }
 
     /// <summary>Ends it from here. The interface is told, else the tunnel would stay taken for two minutes.</summary>
@@ -335,7 +335,7 @@ public sealed class TunnelLink : ConfirmingLink
 
     private void Fail(string why)
     {
-        if (End(new($"The connection to {Name} is lost: {why}.") { IsNoBus = true })) _over.Cancel();
+        if (End(new($"Connection to {Name} lost: {why}.") { IsNoBus = true })) _over.Cancel();
     }
 
     private async Task Listen()
@@ -363,11 +363,11 @@ public sealed class TunnelLink : ConfirmingLink
                     case IpService.DisconnectResponse when b.Length >= 1 && b[0] == _channel: _closed?.TrySetResult(); break;
                     case IpService.DisconnectRequest when b.Length >= 1 && b[0] == _channel:
                         await _wire.Send(Packet.Make(IpService.DisconnectResponse, [_channel, 0]), _over.Token);
-                        Fail("the interface has closed it");
+                        Fail("closed by the interface");
                         return;
                     default: _others?.Writer.TryWrite(p); break;
                 }
-            Fail("the interface has closed it");
+            Fail("closed by the interface");
         }
         catch (OperationCanceledException) { }
         // However the listening ends, the link is lost and says so. One that hears nothing more and seems to live is worse than none.
@@ -391,10 +391,10 @@ public sealed class TunnelLink : ConfirmingLink
                     try
                     {
                         if (await state.Task.WaitAsync(StateTime, _over.Token) is 0) break;
-                        why = "the interface does not know it any more";
+                        why = "connection ID no longer valid";
                         await Task.Delay(AckTime, _over.Token);
                     }
-                    catch (TimeoutException) { why = "no answer"; }
+                    catch (TimeoutException) { why = "no response"; }
                     if (i == 3) { await GiveUp(why); return; }
                 }
             }
@@ -472,7 +472,7 @@ public sealed class RoutingLink : BusLink
         {
             i?.Dispose();
             o?.Dispose();
-            throw new BusException($"The routers of the network cannot be listened to: {e.Message}", e) { IsNoBus = true };
+            throw new BusException($"KNXnet/IP Routing is not available: {e.Message}", e) { IsNoBus = true };
         }
         var label = name.Length > 0 ? name : $"{(backboneKey != null ? "Secure routing" : "Routing")} {group}";
         var link = new RoutingLink(i, o, new(group, port), address, backboneKey, latencyToleranceMs, serial) { Name = label };
@@ -499,7 +499,7 @@ public sealed class RoutingLink : BusLink
     /// <summary>Waits until something can be sent and heard: with a key the time of the others has to be known first.</summary>
     public async Task BeReady(CancellationToken cancel = default)
     {
-        if (_timer != null && !await _timer.Known.WaitAsync(cancel)) throw new BusException("The connection to the bus was closed.") { IsNoBus = true };
+        if (_timer != null && !await _timer.Known.WaitAsync(cancel)) throw new BusException("Bus connection closed.") { IsNoBus = true };
     }
 
     private async Task TellTime(GroupTimer timer)

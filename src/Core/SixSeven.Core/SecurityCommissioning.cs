@@ -176,7 +176,7 @@ public static class SecurityCommissioning
 
         progress?.Report(new(0, 0, "Activate the security mode"));
         if (!isOn && await device.Function(Security, 1, PidSecurityMode, [0, 0, 1], cancel) is var (code, _) && code != 0)
-            throw new RefusedException($"{who} does not turn its security mode on{(code is { } c ? $" (error {c:X2})" : "")}.");
+            throw new RefusedException($"{who} did not activate its security mode{(code is { } c ? $" (error {c:X2})" : "")}.");
         if (isNew)
         {
             // It begins with a small number, also after a reset. The others know a higher one from before.
@@ -219,7 +219,7 @@ public static class SecurityCommissioning
         // Element 0 is how many there are. What it had must not stay behind the new ones; some have forgotten it already.
         try { await device.WritePropertyOf(Security, 1, property, 0, 1, [0, 0], cancel); } catch (RefusedException) { }
         var most = Math.Min((await device.MaxApdu(cancel) - 9) / size, 255);
-        if (most < 1) throw new BusException($"{KnxAddress.Individual(device.Address)} or the interface takes too short telegrams for the security keys.");
+        if (most < 1) throw new BusException($"The security keys require extended frames. {KnxAddress.Individual(device.Address)} or the interface does not support them.");
         for (var at = 0; at < data.Length / size; at += most)
         {
             var n = Math.Min(most, data.Length / size - at);
@@ -248,7 +248,7 @@ public static class SecurityCommissioning
             var state = isFunction && await device.FunctionState(Security, 1, PidLoadControl, [], cancel) is ( < 0x80, [var told, ..])
                 ? told : (await device.PropertyOf(Security, 1, PidLoadControl, cancel: cancel))[0];
             if (state == wanted) return;
-            if (state == 3 || Environment.TickCount64 > until) throw new BusException($"{KnxAddress.Individual(device.Address)} does not take its security keys: the state of its security object is {state}, and should be {wanted}.");
+            if (state == 3 || Environment.TickCount64 > until) throw new BusException($"{KnxAddress.Individual(device.Address)}: load state of the security object is “{state}” instead of “{wanted}”.");
             await Task.Delay(200, cancel);
         }
     }

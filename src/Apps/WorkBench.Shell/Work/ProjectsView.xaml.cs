@@ -107,10 +107,10 @@ public sealed partial class ProjectsView : UserControl
             var kept = archive.Select(a => new ArchivedProject(a)).Where(a => a.Matches(words)).ToArray();
             Archived.ItemsSource = kept;
             ArchiveCount.Text = $"{kept.Length}";
-            NoArchive.Text = words.Length > 0 ? "No matching projects." : "Nothing is in the archive. The menu of a project card puts a copy there, with a comment if you like.";
+            NoArchive.Text = words.Length > 0 ? "No matching projects." : "The archive is empty. Use “Back up to archive…” in the menu of a project.";
             NoArchive.Visibility = kept.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
-        (LocalTitle.ToolTip, ArchiveTitle.ToolTip) = _only == Only.All ? ("Show all local projects", "Show all archived projects") : ("Show all parts again", "Show all parts again");
+        (LocalTitle.ToolTip, ArchiveTitle.ToolTip) = _only == Only.All ? ("Show all local projects", "Show all archived projects") : ("Show all sections", "Show all sections");
     }
 
     private void Show(Only only) { _only = _only == only ? Only.All : only; Renew(); }

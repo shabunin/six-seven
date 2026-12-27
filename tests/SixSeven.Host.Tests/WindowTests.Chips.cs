@@ -96,10 +96,10 @@ public sealed partial class WindowTests
             Settle();
             return Roots().SelectMany(Below).OfType<MenuItem>().Single(i => i.IsVisible && i.Role != MenuItemRole.TopLevelHeader && ((string)i.Header).Replace("_", "", StringComparison.Ordinal) == text);
         }
-        Click(Item("Send to this one"));
+        Click(Item("Set as sending address"));
         Settle();
         Assert.Equal("2/1/1, 0/0/1", Workbench.LinksOf(o));
-        Assert.False(Item("Send to this one").IsEnabled);
+        Assert.False(Item("Set as sending address").IsEnabled);
         Press(Escape);
         Click(Item("Unlink 2/1/1"));
         Settle();

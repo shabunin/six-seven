@@ -164,13 +164,13 @@ public sealed class BusValues(XElement master)
         text = text.Trim();
         if (text.StartsWith('$') || text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
             try { return (Convert.FromHexString(text[(text[0] == '$' ? 1 : 2)..].Replace(" ", "")) is { Length: > 0 and <= 14 } b ? b : throw new FormatException(), false); }
-            catch (FormatException) { throw new ValueException($"{text} is not a value in bytes, like $0C1A."); }
+            catch (FormatException) { throw new ValueException($"“{text}” is not a valid hexadecimal value, for example $0C1A."); }
         if (Find(type) is not { Parts.Count: > 0 } shape)
-            return byte.TryParse(text, out var plain) && plain < 64 ? ([plain], true) : throw new ValueException("The address has no datapoint type: a number from 0 to 63 can be sent, or bytes like $0C1A.");
+            return byte.TryParse(text, out var plain) && plain < 64 ? ([plain], true) : throw new ValueException("The group address has no data type. The value must be a number between 0 and 63 or hexadecimal, for example $0C1A.");
         if (shape.Parts.All(p => p.Kind == "String"))
         {
             var letters = Coding(shape.Parts[0]).GetBytes(text);
-            if (shape.Bits > 0 && letters.Length > shape.Bits / 8) throw new ValueException($"The text can have {shape.Bits / 8} letters.");
+            if (shape.Bits > 0 && letters.Length > shape.Bits / 8) throw new ValueException($"The text must not exceed {shape.Bits / 8} characters.");
             return ([.. letters, .. new byte[Math.Max(0, shape.Bits / 8 - letters.Length)]], false);
         }
         switch (shape.Number)
@@ -182,7 +182,7 @@ public sealed class BusValues(XElement master)
         }
         var wanted = shape.Parts.Where(p => p.Kind != "Reserved").ToList();
         var given = wanted.Count == 1 ? [text] : text.Split([';', ','], StringSplitOptions.TrimEntries);
-        if (given.Length != wanted.Count) throw new ValueException($"The value has {wanted.Count} parts: {string.Join(", ", wanted.Select(p => p.Name.Length > 0 ? p.Name : p.Kind))}.");
+        if (given.Length != wanted.Count) throw new ValueException($"The value must have {wanted.Count} parts: {string.Join(", ", wanted.Select(p => p.Name.Length > 0 ? p.Name : p.Kind))}.");
         BigInteger all = 0;
         var (at, used) = (0, 0);
         foreach (var p in shape.Parts)
@@ -213,16 +213,16 @@ public sealed class BusValues(XElement master)
         if (p.Kind == "Bit")
             return Read(p.Element, "Set") is { } set && text.Equals(set, StringComparison.CurrentCultureIgnoreCase) || text is "1" || bool.TryParse(text, out var b) && b ? 1
                 : Read(p.Element, "Cleared") is { } cleared && text.Equals(cleared, StringComparison.CurrentCultureIgnoreCase) || text is "0" || bool.TryParse(text, out _) ? 0
-                : throw new ValueException($"The value is {Read(p.Element, "Cleared")} or {Read(p.Element, "Set")}.");
+                : throw new ValueException($"The value must be {Read(p.Element, "Cleared")} or {Read(p.Element, "Set")}.");
         if (p.Kind == "Enumeration")
         {
             var one = p.Element.Elements().FirstOrDefault(e => text.Equals(Read(e, "Text"), StringComparison.CurrentCultureIgnoreCase));
-            return one != null ? BigInteger.Parse(Read(one, "Value")!) : BigInteger.TryParse(text, out var n) && n >= 0 && n <= most ? n : throw new ValueException($"The value is one of: {string.Join(", ", p.Element.Elements().Select(e => Read(e, "Text")))}.");
+            return one != null ? BigInteger.Parse(Read(one, "Value")!) : BigInteger.TryParse(text, out var n) && n >= 0 && n <= most ? n : throw new ValueException($"The value must be one of: {string.Join(", ", p.Element.Elements().Select(e => Read(e, "Text")))}.");
         }
         var unit = Read(p.Element, "Unit") ?? "";
         if (unit.Length > 0 && text.EndsWith(unit, StringComparison.OrdinalIgnoreCase)) text = text[..^unit.Length].Trim();
-        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var number) && !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number)) throw new ValueException($"{text} is not a number.");
-        ValueException Not(double from, double to) => new($"The value goes from {from} to {to}{(unit.Length > 0 ? " " + unit : "")}.");
+        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var number) && !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number)) throw new ValueException($"“{text}” is not a valid number.");
+        ValueException Not(double from, double to) => new($"The value must be between {from} and {to}{(unit.Length > 0 ? " " + unit : "")}.");
         var k = Number(p.Element, "Coefficient") ?? 1;
         switch (p.Kind)
         {
@@ -237,7 +237,7 @@ public sealed class BusValues(XElement master)
             case "Float" when p.Width == 16: return Small(number) is { } small && small != 0x7FFF ? small : throw Not(-671088.64, 670760.96);
             case "Float" when p.Width == 32: return BitConverter.SingleToUInt32Bits((float)number);
             case "Float": return BitConverter.DoubleToUInt64Bits(number);
-            default: throw new ValueException("Values of this type can only be given in bytes, like $0C1A.");
+            default: throw new ValueException("A value of this type must be hexadecimal, for example $0C1A.");
         }
     }
 }

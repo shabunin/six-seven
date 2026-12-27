@@ -10,7 +10,7 @@ public sealed record BusChoice(BusWay Way, string Name, string Where, string Add
     public int FreeTunnels { get; init; }
 
     public static IEnumerable<BusChoice> Of(IpInterface i) => BusWay.To(i).Select(w => new BusChoice(w, w.Kind == BusKind.Routing ? $"{i.Name} ({w.Name})" : w.Name, $"{i.Endpoint}", KnxAddress.Individual(i.Address),
-        w.Kind == BusKind.Routing ? (i.Secured.Contains(5) ? "Secure routing" : "Routing") : string.Join(", ", new[] { i.IsSecure ? "Secure tunnels" : "Tunnels", i.Tunnels.Count > 0 ? $"{i.Tunnels.Count(t => t.IsFree)} of {i.Tunnels.Count} are free" : "" }.Where(t => t.Length > 0)))
+        w.Kind == BusKind.Routing ? (i.Secured.Contains(5) ? "Secure routing" : "Routing") : string.Join(", ", new[] { i.IsSecure ? "Secure tunnels" : "Tunnels", i.Tunnels.Count > 0 ? $"{i.Tunnels.Count(t => t.IsFree)} of {i.Tunnels.Count} free" : "" }.Where(t => t.Length > 0)))
     {
         IsSecure = w.Kind == BusKind.Routing ? i.Secured.Contains(5) : i.IsSecure,
         Tunnels = w.Kind == BusKind.Tunnel ? i.Tunnels.Count : 0, FreeTunnels = w.Kind == BusKind.Tunnel ? i.Tunnels.Count(t => t.IsFree) : 0,

@@ -15,7 +15,7 @@ public sealed partial class WindowTests
         File.WriteAllText(path, "Group name;Address\nBlinds;3/-/-\nSouth;3/1/7\nCooking;0/0/1\nBad;99/1/1\n");
         InWindow<GroupImportWindow>(() => _window.ImportGroups(path), w =>
         {
-            Assert.Equal("1 new, 1 to change, 0 without a change, 1 left out. Nothing is deleted.", w.Summary.Text);
+            Assert.Equal("1 new, 1 changed, 0 unchanged, 1 skipped. Nothing is deleted.", w.Summary.Text);
             Assert.Contains("Line 5", Text);
             Assert.Equal(3, i.AllGroupAddresses.Count);
             CaptureDemo(w, "import-groups");

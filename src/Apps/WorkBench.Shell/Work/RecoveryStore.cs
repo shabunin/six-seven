@@ -19,7 +19,7 @@ internal sealed class RecoveryStore(string folder)
     public RecoverySlot New()
     {
         Directory.CreateDirectory(folder);
-        return RecoverySlot.Take(Path.Combine(folder, Guid.NewGuid().ToString("N"))) ?? throw new IOException($"There is no place for a copy in {folder}.");
+        return RecoverySlot.Take(Path.Combine(folder, Guid.NewGuid().ToString("N"))) ?? throw new IOException($"A recovery copy cannot be created in {folder}.");
     }
 
     /// <summary>The copies that no running program holds. Whoever asks holds them from now on.</summary>
@@ -71,7 +71,7 @@ internal sealed class RecoverySlot : IDisposable
             try { if (JsonSerializer.Deserialize<RecoveryNote>(File.ReadAllText(NoteFile)) is { Name: not null } n) return n; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { Log.Write("Recovery", "WARN", $"{NoteFile}: {e.Message}"); }
             // The copy is worth more than what is known about it.
-            return new("A project", File.GetLastWriteTime(Copy));
+            return new("Project", File.GetLastWriteTime(Copy));
         }
     }
 

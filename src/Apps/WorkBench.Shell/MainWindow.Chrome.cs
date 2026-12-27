@@ -83,8 +83,8 @@ public sealed partial class ProjectView
 
     internal IReadOnlyList<OpenCard> OpenCards() => [.. Frame.Desk.Tabs.Where(t => t.Model != null && (_together.Views.Contains(t) ? t == this : t.IsFirst)).Select(t => new OpenCard(t,
         t.ShownName(),
-        t == this ? "Shown now" : t.OwnDraft == null && t.Model!.File.IsChanged ? "Unsaved changes" : "Open",
-        t.Model!.File.FilePlace ?? t._copySource ?? (t.OwnDraft is { } d ? $"Of the session {d.Session}" : "In memory"), t == this))];
+        t == this ? "Active" : t.OwnDraft == null && t.Model!.File.IsChanged ? "Unsaved changes" : "Open",
+        t.Model!.File.FilePlace ?? t._copySource ?? (t.OwnDraft is { } d ? $"Session {d.Session}" : "In memory"), t == this))];
 
     private void NewTabClick(object sender, RoutedEventArgs e)
     {
@@ -298,7 +298,7 @@ public sealed partial class ProjectView
         else if (Bus.Info.ListensOnly) Word.Text = "Listen only is on. Turn it off in the menu Bus, then download.";
         else if (NoBusFor(BusDeed.Load) is { } why) Word.Text = $"{why.TrimEnd('.')}.";
         else if (_download.Can(Here)) _download.Do(Here);
-        else Word.Text = "Select devices that have an address.";
+        else Word.Text = "Select devices with an individual address.";
     }
 
     private void ShowDownloadMenu(object sender, RoutedEventArgs e)
@@ -484,7 +484,7 @@ public sealed partial class ProjectView
             // The step that Undo or Redo takes next comes first in its part.
             var entries = h.Undoable.Reverse().Take(25).Select(e => "✓ " + e.Description)
                 .Concat(h.Redoable.Reverse().Take(10).Select(e => "↷ " + e.Description)).ToArray();
-            SidebarHistoryList.ItemsSource = entries.Length == 0 ? new[] { "(No recorded edits yet)" } : entries;
+            SidebarHistoryList.ItemsSource = entries.Length == 0 ? new[] { "No changes" } : entries;
         }
     }
 

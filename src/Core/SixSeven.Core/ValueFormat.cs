@@ -104,9 +104,9 @@ public sealed partial class ValueFormat
         switch (Kind)
         {
             case ValueKind.Choice:
-                return Choices.FirstOrDefault(c => c.Text == text)?.Value ?? Choices.FirstOrDefault(c => c.Value == text)?.Value ?? throw new ValueException($"“{text}” is none of the choices.");
+                return Choices.FirstOrDefault(c => c.Text == text)?.Value ?? Choices.FirstOrDefault(c => c.Value == text)?.Value ?? throw new ValueException($"“{text}” is not a valid choice.");
             case ValueKind.Number or ValueKind.Float:
-                if (!double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var n) && !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out n)) throw new ValueException($"“{text}” is not a number.");
+                if (!double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var n) && !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out n)) throw new ValueException($"“{text}” is not a valid number.");
                 return Check(Plain(_factor == 1 && _offset == 0 ? n : Math.Round((n - _offset) / _factor, 12)));
             case ValueKind.Time: return Check(ReadTime(text).ToString(CultureInfo.InvariantCulture));
             default: return Check(text);
@@ -118,23 +118,23 @@ public sealed partial class ValueFormat
     {
         switch (Kind)
         {
-            case ValueKind.Choice when Choices.All(c => c.Value != value): return Choices.FirstOrDefault(c => c.Text == value)?.Value ?? throw new ValueException($"“{value}” is none of the choices.");
+            case ValueKind.Choice when Choices.All(c => c.Value != value): return Choices.FirstOrDefault(c => c.Text == value)?.Value ?? throw new ValueException($"“{value}” is not a valid choice.");
             case ValueKind.Number or ValueKind.Float or ValueKind.Time:
-                if (Parse(value) is not { } n) throw new ValueException($"“{value}” is not a number.");
-                if (Kind != ValueKind.Float && n != Math.Truncate(n)) throw new ValueException($"“{Show(value)}” is not a whole number.");
-                if (n < _min || n > _max) throw new ValueException($"The value has to be between {Minimum} and {Maximum}.");
+                if (Parse(value) is not { } n) throw new ValueException($"“{value}” is not a valid number.");
+                if (Kind != ValueKind.Float && n != Math.Truncate(n)) throw new ValueException($"“{Show(value)}” is not a valid whole number.");
+                if (n < _min || n > _max) throw new ValueException($"The value must be between {Minimum} and {Maximum}.");
                 break;
-            case ValueKind.Text when Bits > 0 && _encoding.GetByteCount(value) > Bits / 8: throw new ValueException($"The text is longer than {Bits / 8} bytes.");
-            case ValueKind.Text when Pattern is { Length: > 0 } p && value.Length > 0 && !Fits(p, value): throw new ValueException($"The text has to look like {p}.");
-            case ValueKind.Address when Address(value, _isNewer) == null: throw new ValueException(_isNewer ? $"“{value}” is no IPv6 address, such as fe80::1." : $"“{value}” is no IP address, such as 192.168.1.20.");
-            case ValueKind.Color when Color(value, _space) == null: throw new ValueException($"“{value}” is no colour, such as FF8000.");
+            case ValueKind.Text when Bits > 0 && _encoding.GetByteCount(value) > Bits / 8: throw new ValueException($"The text must not exceed {Bits / 8} bytes.");
+            case ValueKind.Text when Pattern is { Length: > 0 } p && value.Length > 0 && !Fits(p, value): throw new ValueException($"The text must match the pattern {p}.");
+            case ValueKind.Address when Address(value, _isNewer) == null: throw new ValueException(_isNewer ? $"“{value}” is not a valid IPv6 address, for example fe80::1." : $"“{value}” is not a valid IP address, for example 192.168.1.20.");
+            case ValueKind.Color when Color(value, _space) == null: throw new ValueException($"“{value}” is not a valid colour, for example FF8000.");
             case ValueKind.Raw:
                 byte[] bytes;
                 try { bytes = Convert.FromBase64String(value); }
                 catch (FormatException) { throw new ValueException("Raw data must be encoded as base64."); }
                 if (bytes.Length > _maxBytes) throw new ValueException($"Raw data exceeds {_maxBytes} bytes.");
                 return Convert.ToBase64String(bytes);
-            case ValueKind.None or ValueKind.Picture or ValueKind.Unknown: throw new ValueException("This parameter has no value that can be set.");
+            case ValueKind.None or ValueKind.Picture or ValueKind.Unknown: throw new ValueException("This parameter has no value.");
         }
         return value;
     }
@@ -215,7 +215,7 @@ public sealed partial class ValueFormat
         text = text.Trim();
         var parts = Parts.Where(p => TimeParts.Contains(p.Letter)).ToArray();
         var numbers = Digits().Matches(text).Select(m => decimal.Parse(m.Value, CultureInfo.InvariantCulture)).ToArray();
-        if (numbers.Length == 0 || numbers.Length > Math.Max(1, parts.Length)) throw new ValueException($"“{text}” is not a time.");
+        if (numbers.Length == 0 || numbers.Length > Math.Max(1, parts.Length)) throw new ValueException($"“{text}” is not a valid time.");
         if (parts.Length == 0) return numbers[0];
         // Parts that are left out are those at the beginning, or the milliseconds.
         var last = parts.Length;

@@ -162,9 +162,9 @@ public sealed class DeviceConfiguration(KnxProject file, XElement device, Progra
         foreach (var (id, text) in wanted)
         {
             var reference = program.Full(id);
-            if (!Dynamic.Knows(reference)) throw new ValueException($"The program has no parameter {id}.");
+            if (!Dynamic.Knows(reference)) throw new ValueException($"The application program has no parameter {id}.");
             if (!isFree) shown ??= before = Evaluate(values);
-            if (!isFree && (!shown!.ParameterSet.Contains(reference) || program.Access(reference) != "ReadWrite")) throw new ValueException($"The parameter {Name(reference)} cannot be changed now.");
+            if (!isFree && (!shown!.ParameterSet.Contains(reference) || program.Access(reference) != "ReadWrite")) throw new ValueException($"Parameter {Name(reference)} is not available or read-only.");
             var value = program.Format(reference).Check(text);
             if (program.IsSame(reference, Dynamic.Value(reference, values), value)) continue;
             shown ??= before = Evaluate(values);
@@ -234,7 +234,7 @@ public sealed class DeviceConfiguration(KnxProject file, XElement device, Progra
             if (queue.Count == 0) return (now, after);
             calculated.Clear();
         }
-        throw new ValueException("The program of the device sets its parameters in a circle.");
+        throw new ValueException("The application program assigns its parameters in a loop.");
     }
 
     /// <summary>What the calculations make of a parameter that has changed.</summary>
@@ -265,7 +265,7 @@ public sealed class DeviceConfiguration(KnxProject file, XElement device, Progra
         {
             var parts = v.Descendants().Where(e => e.Name.LocalName == "ParameterRefRef").Select(e => (string?)e.Attribute("RefId") ?? "").ToList();
             if (!parts.Contains(definition) || !parts.All(p => shown.ParameterSet.Contains(Beside(reference, p)))) continue;
-            if (!program.Scripts.IsValid(v, r => Dynamic.Value(Beside(reference, r), values))) throw new ValueException($"The value of {Name(reference)} does not go with the others: {string.Join(", ", parts.Where(p => p != definition).Select(Name))}.");
+            if (!program.Scripts.IsValid(v, r => Dynamic.Value(Beside(reference, r), values))) throw new ValueException($"The value of {Name(reference)} is not compatible with: {string.Join(", ", parts.Where(p => p != definition).Select(Name))}.");
         }
     }
 
@@ -354,7 +354,7 @@ public sealed class DeviceConfiguration(KnxProject file, XElement device, Progra
             if (!known.Add(m.Name)) continue;
             var arguments = new XElement(file.Ns + "Arguments");
             foreach (var id in m.Call.Elements().Where(a => a.Name.LocalName is "NumericArg" or "TextArg").Select(a => (string)a.Attribute("RefId")!))
-                arguments.Add(new XElement(file.Ns + "Argument", new XAttribute("RefId", program.Short(id)), new XAttribute("Value", shown.Arguments.GetValueOrDefault(m.In(id)) ?? throw new ValueException("The program has no room for one more module."))));
+                arguments.Add(new XElement(file.Ns + "Argument", new XAttribute("RefId", program.Short(id)), new XAttribute("Value", shown.Arguments.GetValueOrDefault(m.In(id)) ?? throw new ValueException("The maximum number of modules of the application program is reached."))));
             file.Container(device, "ModuleInstances").Add(new XElement(file.Ns + "ModuleInstance", new XAttribute("Id", program.Short(m.Name)), new XAttribute("RefId", program.Short((string)m.Call.Attribute("Id")!)), new XAttribute("RepeatIndex", program.RepeatIndex(m)), arguments));
         }
     }

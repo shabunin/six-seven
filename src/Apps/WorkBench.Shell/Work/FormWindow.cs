@@ -18,7 +18,7 @@ internal sealed record Form(string Title, string Ok, IReadOnlyList<FormLine> Lin
     public static CheckLine Check(string label, bool value) => new(label) { Label = label, Value = value ? "true" : "false" };
     public static NoteLine Note(string text) => new(text) { Label = text };
 
-    public static int Read(TextLine line, int least, int most) => int.TryParse(line.Value.Trim(), out var n) && n >= least && n <= most ? n : throw new ValueException($"{line.Label}: a number from {least} to {most}.");
+    public static int Read(TextLine line, int least, int most) => int.TryParse(line.Value.Trim(), out var n) && n >= least && n <= most ? n : throw new ValueException($"{line.Label} must be between {least} and {most}.");
 }
 
 /// <summary>Asks the questions of a form. It stays open for as long as something is wrong with the answers.</summary>

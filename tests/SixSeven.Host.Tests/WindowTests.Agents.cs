@@ -18,7 +18,7 @@ public sealed partial class WindowTests
     private SessionClient Come(string name = "Claude", AgentLevel? level = null)
     {
         var agent = Join("sample", name, "agent", _window.Session!.Invite(level ?? AgentLevel.Minimal));
-        Until(() => NoticesNow.Any(n => n.StartsWith($"Good: {name} (Anna) is in the session now", StringComparison.Ordinal)));
+        Until(() => NoticesNow.Any(n => n.StartsWith($"Good: {name} (Anna) joined the session", StringComparison.Ordinal)));
         _window.Notices.CloseAll();
         return agent;
     }
@@ -52,9 +52,9 @@ public sealed partial class WindowTests
         {
             // The careful choice comes first.
             Assert.Equal((AgentLevel.Minimal, true), (w.Level, w.Minimal.IsChecked));
-            Assert.Contains("The project goes into a session, sample.", w.About.Text);
-            Assert.Contains("only you can give it more rights later", w.About.Text);
-            Assert.Contains("Each change is a proposal that waits for a yes. Does nothing on the bus.", Text);
+            Assert.Contains("The session sample is started for the project.", w.About.Text);
+            Assert.Contains("Only the owner can extend its rights.", w.About.Text);
+            Assert.Contains("Changes are proposals that require approval. No access to the bus.", Text);
             Click(w.ProjectAndBus);
             Assert.Equal((AgentLevel.ProjectAndBus, 2, 1), (w.Level, w.InProject.SelectedIndex, w.OnBus.SelectedIndex));
             Click(w.Full);
@@ -77,7 +77,7 @@ public sealed partial class WindowTests
         var with = Arguments(File.ReadAllText(Kept(1)));
         var code = with[4];
         Assert.Equal(["mcp", "--session", "sample", "--invitation", code, "--folder", Path.GetDirectoryName(path)!, "--sessions-in", _window.Sessions.Folder], with[..9]);
-        Assert.Equal(["News: The line is copied. Paste it into a terminal, and the agent comes into the session sample."], NoticesNow);
+        Assert.Equal(["News: Command copied. Run it in a terminal to add the agent to session sample."], NoticesNow);
         // Whoever has the code is this agent, so it stands nowhere else.
         Assert.DoesNotContain(Logged, l => l.Contains(code, StringComparison.Ordinal));
         Clipboard.SetText("something else");
@@ -86,7 +86,7 @@ public sealed partial class WindowTests
 
         using (var agent = Join("sample", "Claude Code", "agent", code))
         {
-            Until(() => NoticesNow is ["Good: Claude Code (Anna) is in the session now. Reads the project. Each change is a proposal that waits for a yes. Does nothing on the bus."]);
+            Until(() => NoticesNow is ["Good: Claude Code (Anna) joined the session. Reads the project. Changes are proposals that require approval. No access to the bus."]);
             Assert.Equal(("Claude Code (Anna)", AgentLevel.Minimal), (agent.Me!.Name, agent.May));
             Answer("Show");
             var view = _window.WorkPanels.Single(p => p.Session != null).Session!;
@@ -95,7 +95,7 @@ public sealed partial class WindowTests
             InWindow<InviteWindow>(() => Menu("Session", InviteItem), w =>
             {
                 Assert.Equal(AgentLevel.Minimal, w.Level);
-                Assert.DoesNotContain("goes into a session", w.About.Text);
+                Assert.DoesNotContain("is started for the project", w.About.Text);
                 Click(w.ProjectOnly);
                 Click(w.CopyLine);
             });
@@ -103,7 +103,7 @@ public sealed partial class WindowTests
             Assert.NotEqual(code, next);
             using var second = Join("sample", "Claude Code", "agent", next);
             Until(() => Folk(view).Contains("Claude Code 2 (Anna), AI agent, Project"));
-            Assert.DoesNotContain(NoticesNow, n => n.StartsWith("News: The line", StringComparison.Ordinal));
+            Assert.DoesNotContain(NoticesNow, n => n.StartsWith("News: Command copied", StringComparison.Ordinal));
         }
         // What was written down for agents goes with the session.
         Answer(true, () => Menu("Session", "_End the session…"));
@@ -125,7 +125,7 @@ public sealed partial class WindowTests
         InWindow<InviteWindow>(() => Click(view.InviteFirst), w => { Click(w.Full); Click(w.CopySettings); });
         Assert.Equal("sample", _window.Session?.Name);
         Assert.Equal(["mcp", "--session", "sample", "--invitation"], Arguments(Clipboard.GetText())[..4]);
-        Assert.StartsWith("News: The settings are copied.", Assert.Single(NoticesNow));
+        Assert.StartsWith("News: Settings copied.", Assert.Single(NoticesNow));
         Assert.True(view.InviteButton.IsVisible && view.InviteButton.IsEnabled);
         using var agent = Join("sample", "Codex", "agent", Arguments(Clipboard.GetText())[4]);
         Until(() => Folk(view).Contains("Codex (Anna), AI agent, Full"));
@@ -135,16 +135,16 @@ public sealed partial class WindowTests
     public void An_agent_without_an_invitation_has_no_owner_until_somebody_takes_it_over() => InSession((m, other) =>
     {
         using var agent = Join("sample", "Claude", "agent");
-        Until(() => NoticesNow is ["Good: Claude (no owner) is in the session now. Reads the project. Each change is a proposal that waits for a yes. Does nothing on the bus."]);
-        Assert.Equal(["Take It Over", "Show"], Actions);
+        Until(() => NoticesNow is ["Good: Claude (no owner) joined the session. Reads the project. Changes are proposals that require approval. No access to the bus."]);
+        Assert.Equal(["Take Ownership", "Show"], Actions);
         var view = SessionPanel();
         // It can be held to less, and nobody can give it more before it belongs to somebody.
-        Assert.Equal(["Take it over", "✓ Minimal", "(Project)", "(Project and bus)", "(Full)", "Project: only look", "✓ Project: make proposals", "(Project: change and save it)",
-            "✓ Bus: nothing", "(Bus: read, and ask before each write)", "(Bus: read and write without a question)", "(Loads devices without a question)"], MenuOf(view, "Claude (no owner)")[3..]);
-        Assert.Equal("Claude (no owner) has no owner, so its changes stay proposals. Take it over first.",
+        Assert.Equal(["Take ownership", "✓ Minimal", "(Project)", "(Project and bus)", "(Full)", "Project: read-only", "✓ Project: proposals only", "(Project: edit and save)",
+            "✓ Bus: no access", "(Bus: read, write with confirmation)", "(Bus: read and write without confirmation)", "(Download without confirmation)"], MenuOf(view, "Claude (no owner)")[3..]);
+        Assert.Equal("Claude (no owner) has no owner and is limited to proposals. Take ownership first.",
             Refused(() => _window.Session!.WantAnyway(_window.Session.People.Single(p => p.IsAgent), AgentLevel.Full, false)));
         view.Folk.ContextMenu.IsOpen = false;
-        Answer("Take It Over");
+        Answer("Take Ownership");
         Until(() => Folk(view).Contains("Claude (Anna), AI agent, Minimal"));
         Assert.Empty(NoticesNow);
         MenuOf(view, Claude);
@@ -159,7 +159,7 @@ public sealed partial class WindowTests
         Arrive(other, () => other.People.Any(p => p.Name == "Anna"));
         other.Allow(other.People.Single(p => p.Name == "Anna"), Right.Look);
         Until(() => _window.Session!.Right == Right.Look);
-        Assert.Equal("(Take it over)", MenuOf(view, "Codex (no owner)")[3]);
+        Assert.Equal("(Take ownership)", MenuOf(view, "Codex (no owner)")[3]);
         view.Folk.ContextMenu.IsOpen = false;
         _window.Notices.CloseAll();
         _window.SessionMenu.RaiseEvent(new RoutedEventArgs(MenuItem.SubmenuOpenedEvent, _window.SessionMenu));
@@ -177,7 +177,7 @@ public sealed partial class WindowTests
         Until(() => _window.Session!.Others.Count() == 2);
         Assert.Empty(NoticesNow);
         using var second = Join("sample", "Codex", "agent");
-        Until(() => NoticesNow is [{ } one] && one.StartsWith("Good: Codex (no owner) is in the session now.", StringComparison.Ordinal));
+        Until(() => NoticesNow is [{ } one] && one.StartsWith("Good: Codex (no owner) joined the session.", StringComparison.Ordinal));
     });
 
     [Fact]
@@ -186,17 +186,17 @@ public sealed partial class WindowTests
         _window.Model!.File.Password = "attic";
         Arrive(other, () => other.File.Password == "attic");
         // The dialog says beforehand how that goes.
-        InWindow<InviteWindow>(() => Menu("Session", InviteItem), w => { Assert.Contains("You are asked here whether the agent may come in", w.About.Text); Press(27); });
+        InWindow<InviteWindow>(() => Menu("Session", InviteItem), w => { Assert.Contains("The access of the agent has to be allowed here.", w.About.Text); Press(27); });
         var asked = SessionClient.Knock(_window.Sessions, "sample", "Claude Code");
-        Until(() => NoticesNow is ["Warning: Claude Code (no owner) wants to come into the session. Its program needs the password of the project for that. The agent itself does not get to see it."]);
-        Answer("Do Not Let It In");
+        Until(() => NoticesNow is ["Warning: Claude Code (no owner) requests permission to join the session. Its program requires the project password. The password is not disclosed to the agent."]);
+        Answer("Deny");
         Until(() => asked.IsFaulted);
         Assert.Equal("Anna does not want that now.", asked.Exception!.InnerException!.Message);
         Until(() => NoticesNow.Length == 0);
 
         // The program of one that was invited has the name of its owner, and that one is asked.
         asked = SessionClient.Knock(_window.Sessions, "sample", "Claude Code", other.Invite(AgentLevel.Minimal));
-        Until(() => NoticesNow is ["News: Claude Code (Boris) wants to come into the session. Boris is here, and decides on Claude Code (Boris)."]);
+        Until(() => NoticesNow is ["News: Claude Code (Boris) requests permission to join the session. Boris is in the session and decides on Claude Code (Boris)."]);
         Assert.Empty(Actions);
         Arrive(other, () => other.Questions.Count == 1);
         other.Answer(other.Questions[0], false);
@@ -204,7 +204,7 @@ public sealed partial class WindowTests
 
         asked = SessionClient.Knock(_window.Sessions, "sample", "Claude Code", _window.Session!.Invite(AgentLevel.Minimal));
         Until(() => NoticesNow.Length == 1);
-        Answer("Let It In");
+        Answer("Allow");
         Until(() => asked.IsCompletedSuccessfully);
         Assert.Equal("attic", asked.Result);
         Until(() => NoticesNow.Length == 0);

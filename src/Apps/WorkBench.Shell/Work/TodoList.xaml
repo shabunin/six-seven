@@ -6,9 +6,9 @@
   <DockPanel>
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
       <e:ToolButton x:Name="AddButton" DockPanel.Dock="Right" Icon="{x:Static e:Icons.Add}" Content="Add" Margin="4,0,0,0" Click="Add" />
-      <TextBox x:Name="What" Padding="3,2" VerticalContentAlignment="Center" KeyDown="KeyPressed" ToolTip="What is to be done. Enter adds it." />
+      <TextBox x:Name="What" Padding="3,2" VerticalContentAlignment="Center" KeyDown="KeyPressed" ToolTip="New to-do item (Enter to add)" />
     </DockPanel>
-    <CheckBox x:Name="WithDone" DockPanel.Dock="Bottom" Content="Show what is done" Margin="2,6,0,0" IsChecked="True" Click="Renew" />
+    <CheckBox x:Name="WithDone" DockPanel.Dock="Bottom" Content="Show completed" Margin="2,6,0,0" IsChecked="True" Click="Renew" />
     <Grid>
       <ListBox x:Name="List" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
         <ListBox.ItemContainerStyle>
@@ -17,7 +17,7 @@
         <ListBox.ItemTemplate>
           <DataTemplate>
             <DockPanel Margin="0,2">
-              <e:ToolButton DockPanel.Dock="Right" Icon="{x:Static e:Icons.Close}" Padding="3,1" Click="Remove" ToolTip="Take it out of the list" />
+              <e:ToolButton DockPanel.Dock="Right" Icon="{x:Static e:Icons.Close}" Padding="3,1" Click="Remove" ToolTip="Delete" />
               <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsDone}" VerticalAlignment="Center" Margin="0,0,7,0" />
               <TextBlock x:Name="Text" Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
             </DockPanel>

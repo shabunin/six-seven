@@ -593,7 +593,7 @@ public sealed class LevelTests : SeveralPeople
             odd.Send(Say.Submit, w => { w.Write(1); w.Write(0L); w.Write(-1); });
             odd.Send(kind, write);
             using var r = odd.Next(Say.No).Open();
-            Assert.StartsWith("The session house has got something that it cannot read: ", r.ReadString());
+            Assert.StartsWith("Session house received unreadable data: ", r.ReadString());
             Assert.False(server.End.IsCompleted, what);
         }
         a.Wait(() => a.Client.People.Count(p => p.Away == null) == 1);
@@ -614,7 +614,7 @@ public sealed class LevelTests : SeveralPeople
         var answer = line.Answer(Soon);
         Assert.True(_store.IsRunning(draft.Name));
         Assert.Equal(Say.No, answer?.Kind);
-        Assert.StartsWith($"The session {draft.Name} has got something that it cannot read: ", answer!.Open().ReadString());
+        Assert.StartsWith($"Session {draft.Name} received unreadable data: ", answer!.Open().ReadString());
     }
 
     /// <summary>Some agents say that they are something else, or come from an older time.</summary>

@@ -139,7 +139,7 @@ public sealed partial class WindowTests
                 - Status light
                 8 radio "Green" (on)
                 """, app.Text);
-            Assert.Equal(("Gateway 1.1.20: Claude (Anna)", "Claude (Anna) works here."), (ItsPanel.Title, ItsPanel.Page.Words.Text));
+            Assert.Equal(("Gateway 1.1.20: Claude (Anna)", "In use by Claude (Anna)"), (ItsPanel.Title, ItsPanel.Page.Words.Text));
             CaptureDemo(_frame, "agent-app");
 
             // Fields that lead to the project.
@@ -155,7 +155,7 @@ public sealed partial class WindowTests
             Assert.Contains("telegrams were sent.\n", found);
             Assert.Contains("- 3 lamps found\n", found);
             Assert.Contains("row 5 | Emergency | Lamp 5 | 0", found);
-            Assert.Equal(["let the app Gateway work with 1.1.20 Gateway in the office"], _asked[1..]);
+            Assert.Equal(["give the app Gateway access to 1.1.20 Gateway in the office"], _asked[1..]);
             Assert.All(bus.Said.Where(t => !t.IsGroup), t => Assert.Contains((ushort)0x1114, new[] { t.Source, t.Destination }));
             CaptureDemo(_frame, "agent-lamps");
 
@@ -189,7 +189,7 @@ public sealed partial class WindowTests
         var draft = agent.BeginDraft("Set up the gateway");
         var app = OpenApp(agent, draft: draft.Number);
         Assert.Single(_asked);
-        Assert.Equal("Claude (Anna) works here, in a proposal.", ItsPanel.Page.Words.Text);
+        Assert.Equal("In use by Claude (Anna) (proposal)", ItsPanel.Page.Words.Text);
         Assert.StartsWith("Changed in the proposal: “Change parameters of device”", Use(agent, app.Number, "set \"Name\" = Proposed", "press \"Lamps\"", "press \"Short names\""));
         Assert.Contains(NoBus, Use(agent, app.Number, "press \"Search\""));
         GiveBack(agent, app.Number);
@@ -198,7 +198,7 @@ public sealed partial class WindowTests
         // It waits for a yes like every other proposal.
         using (var there = SessionClient.Attach(_window.Sessions, draft.Name, "Claude", "agent", _ => { }, pass: agent.Pass)) there.SetReady(true, "Only its name.");
         Until(() => NoticesNow.Length > 0);
-        InWindow<MergeWindow>(() => Answer("Look at Changes…"), w => Click(w.Ok));
+        InWindow<MergeWindow>(() => Answer("Review Changes…"), w => Click(w.Ok));
         Until(() => Setting("name") is "Proposed");
     }, GatewayBus());
 
@@ -240,17 +240,17 @@ public sealed partial class WindowTests
         {
             string Asked(Task<string?> order)
             {
-                Until(() => { agent.Pump(); return NoticesNow.Any(n => n.Contains(" wants to ", StringComparison.Ordinal)); });
+                Until(() => { agent.Pump(); return NoticesNow.Any(n => n.Contains(" requests permission to ", StringComparison.Ordinal)); });
                 Assert.False(order.IsCompleted);
-                return NoticesNow.Single(n => n.Contains(" wants to ", StringComparison.Ordinal));
+                return NoticesNow.Single(n => n.Contains(" requests permission to ", StringComparison.Ordinal));
             }
             string? After(Task<string?> order) { Until(() => { agent.Pump(); return order.IsCompleted; }); return order.GetAwaiter().GetResult(); }
 
             _window.Add(TestApps.PackList(_folder));
             var opening = agent.ForApp(Opening("", "Address list"));
             Assert.Equal($"""
-                Warning: Claude (Anna) wants to use the app Address list.
-                An app is a program of its maker. It can use files and the network like every other program that you start. When it asks for a file, the agent can choose only what is in {AgentsFolder}. The yes is for this agent and this app.
+                Warning: Claude (Anna) requests permission to use the app Address list.
+                The app is a third-party program with access to files and the network. The agent can only select files in {AgentsFolder}. The permission applies to this agent and this app.
                 """, Asked(opening));
             CaptureDemo(_frame, "agent-wants-app");
             Answer("Allow");
@@ -259,12 +259,12 @@ public sealed partial class WindowTests
 
             var sending = Begin(agent, app.Number, "press \"Kitchen\"", "press \"Switch\"", "press \"Switch on\"", "wait for \"0/0/1 \"");
             Assert.Equal("""
-                Warning: Claude (Anna) wants to let the app Address list work with 0/0/1.
-                0/0/1 Kitchen: the app sends values there
-                Nobody can see what the app writes there. The yes is only for this address, and until the agent gives the app back.
+                Warning: Claude (Anna) requests permission to give the app Address list access to 0/0/1.
+                0/0/1 Kitchen: sending of values by the app
+                The data written by the app cannot be checked. The permission applies to this address until the agent closes the app.
                 """, Asked(sending));
             CaptureDemo(_frame, "agent-app-sends");
-            Answer("Do Not Allow");
+            Answer("Deny");
             Assert.Contains("- 0/0/1 was not sent: Anna does not want that", After(sending));
             Assert.DoesNotContain(bus.Said, t => t.IsGroup);
             GiveBack(agent, app.Number);
@@ -285,7 +285,7 @@ public sealed partial class WindowTests
         Until(() => panel.Page.Words.Text == "Claude (Anna) waits for “Counted”");
         Click(panel.Page.TakeButton);
         Assert.Equal("Anna has taken over the app Gateway and goes on there.", Refused(agent, doing));
-        Until(() => panel.Page.Words.Text == "You have taken this over from Claude (Anna).");
+        Until(() => panel.Page.Words.Text == "Taken over from Claude (Anna).");
         Assert.Contains("Anna has taken over", Refused(agent, Begin(agent, app.Number, "press \"General\"")));
         Assert.Equal($"Anna works in the app {InOffice} now, and only one can do that at a time.", Refused(agent, agent.ForApp(Opening("1.1.20"))));
         // It has not the name of the agent any more, neither in its heading nor on the tab of the view.
@@ -336,8 +336,8 @@ public sealed partial class WindowTests
 
         var doing = Begin(agent, app.Number, "ask Type in the password, and press “Set password”.", "press \"General\"", "press \"Service\"");
         Until(() => NoticesNow.Length > 0);
-        Assert.Equal([$"Warning: Claude (Anna) asks you to do something in the app {InOffice}: Type in the password, and press “Set password”."], NoticesNow);
-        Assert.Equal("Claude (Anna) asks you: Type in the password, and press “Set password”.", panel.Page.Words.Text);
+        Assert.Equal([$"Warning: Claude (Anna) requests an action in the app {InOffice}: Type in the password, and press “Set password”."], NoticesNow);
+        Assert.Equal("Request of Claude (Anna): Type in the password, and press “Set password”.", panel.Page.Words.Text);
         CaptureDemo(_frame, "agent-asks");
         ClickAt(InApp(panel, e => e is PasswordBox));
         Type("secret");
@@ -351,7 +351,7 @@ public sealed partial class WindowTests
         // Asked for by its number, the field says what its page says of it, and no more.
         var field = System.Text.RegularExpressions.Regex.Match(told, """^(\d+) password "Password of the gateway" \(filled, only the user fills it in\)$""", System.Text.RegularExpressions.RegexOptions.Multiline);
         Assert.Equal(field.Value, Read(agent, app.Number, field.Groups[1].Value));
-        Assert.Equal("Claude (Anna) works here.", panel.Page.Words.Text);
+        Assert.Equal("In use by Claude (Anna)", panel.Page.Words.Text);
         Assert.Empty(NoticesNow);
 
         doing = Begin(agent, app.Number, "ask Type in another one.", "press \"General\"");
@@ -592,7 +592,7 @@ public sealed partial class WindowTests
         Assert.Null(GatewayTab);
         Use(agent, app.Number, "set \"Name\" = Of the agent", "press \"More\"");
         Assert.Null(_window.Start(own.Package));
-        Assert.Equal([$"News: Claude (Anna) works in the app {InOffice}, and only one can do that at a time."], NoticesNow);
+        Assert.Equal([$"News: The app {InOffice} is in use by Claude (Anna). Only one user at a time is possible."], NoticesNow);
         // For another device it is in nobody's way, until the user goes back to this one.
         var other = Gateway("1.1.21");
         Assert.NotNull(GatewayTab);
@@ -629,14 +629,14 @@ public sealed partial class WindowTests
         _says = q => { note = q.Note!; return true; };
         var app = OpenApp(agent, "", "Test app");
         Assert.Equal(["use the app Test app"], _asked);
-        Assert.Contains("It can be open only once: if you have it open, it is closed until the agent is done.", note);
+        Assert.Contains("Only one instance is possible: if the app is open in your window, it is closed until the agent has finished.", note);
         Assert.Contains("4 button \"More\"\n- Sample with 4 devices, start 2\n- selected:\n5 button \"Note\"", app.Text);
         Assert.False(own.IsOpen);
         var panel = Assert.Single(view.Panels, p => p.Agent != null);
         Assert.Equal(place, Place(panel));
         Assert.Equal("Test app: Claude (Anna)", panel.Title);
         Assert.Null(_window.Start(package));
-        Assert.Equal(["News: Claude (Anna) works in the app Test app, and only one can do that at a time."], NoticesNow);
+        Assert.Equal(["News: The app Test app is in use by Claude (Anna). Only one user at a time is possible."], NoticesNow);
         // What the agent selects there is not what the user has selected.
         Assert.Contains("- selected: 1.1.20 Gateway in the office", Use(agent, app.Number, "select 1.1.20"));
         Assert.DoesNotContain(_window.Selection, o => o is Knx.Ets.Sdk.Project.Device);

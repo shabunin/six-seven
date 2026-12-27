@@ -107,7 +107,7 @@ public sealed partial class ProjectView
 
     private static BusDeed DeedOf(Operation o) => o.Task is { } task ? DeviceJob.DeedOf(task) : BusDeed.Reset;
 
-    private const string NoAddress = "The device has no address.";
+    private const string NoAddress = "The device has no individual address.";
 
     /// <summary>Has a device tell what it is.</summary>
     private async Task<string> Inform(Operation o)

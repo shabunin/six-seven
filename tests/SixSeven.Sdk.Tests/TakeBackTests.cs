@@ -36,17 +36,17 @@ public sealed class TakeBackTests : SeveralPeople
         var c = Attach("Clara");
         Same(a, c);
         Assert.Equal(("", "", "From Anna"), (c.Device(0).Name, c.Device(0).Description ?? "", c.Device(0).Comment));
-        Assert.Equal(["Rename (Anna)", "Change comment of device", "Take back “Rename” of Boris"], Steps(c));
+        Assert.Equal(["Rename (Anna)", "Change comment of device", "Revert “Rename” of Boris"], Steps(c));
         Assert.Equal("Rename (Anna)", Steps(a)[0]);
         // It is a step of the one who has done it.
         a.File.History.Undo();
         Same(a, c);
         Assert.Equal(("From Boris", "This too"), (c.Device(0).Name, c.Device(0).Description));
-        Assert.Equal(["Rename", "Change comment of device", "Take back “Rename” of Boris (Anna)", "Undo Take back “Rename” of Boris"], Steps(c));
+        Assert.Equal(["Rename", "Change comment of device", "Revert “Rename” of Boris (Anna)", "Undo Revert “Rename” of Boris"], Steps(c));
         a.File.History.Redo();
         Same(a, c);
         Assert.Equal("", c.Device(0).Name);
-        Assert.Equal(["Rename (Anna)", "Change comment of device", "Take back “Rename” of Boris (Anna)", "Undo Take back “Rename” of Boris", "Redo Take back “Rename” of Boris"], Steps(c));
+        Assert.Equal(["Rename (Anna)", "Change comment of device", "Revert “Rename” of Boris (Anna)", "Undo Revert “Rename” of Boris", "Redo Revert “Rename” of Boris"], Steps(c));
     }
 
     [Fact]
@@ -58,18 +58,18 @@ public sealed class TakeBackTests : SeveralPeople
         Same(a, b);
         Line(a, "First")!.Link([Two(a)]);
         Assert.False(a.Client.TakeBack([a.Client.Steps.Single(s => s.By == "Boris" && s.CanTakeBack)]));
-        Assert.Equal(["gone Take back “Add line” of Boris: Line 1.2 First stays. You have worked on it since."], Told(a));
+        Assert.Equal(["gone Revert “Add line” of Boris: Line 1.2 First is not deleted. You have edited it since."], Told(a));
         Same(a, b);
         Assert.Equal("First", Two(b).Line.Name);
         // The same for a third one.
         var c = Attach("Clara");
         Assert.False(c.Client.TakeBack([c.Client.Steps.Single(s => s.By == "Boris" && s.CanTakeBack)]));
-        Assert.Equal(["gone Take back “Add line” of Boris: Line 1.2 First stays. Anna has worked on it since."], Told(c));
+        Assert.Equal(["gone Revert “Add line” of Boris: Line 1.2 First is not deleted. Anna has edited it since."], Told(c));
         // Together with what was built on it, it goes.
         Assert.True(c.Client.TakeBack(Last(c, 2)));
         Same(a, b, c);
         Assert.Equal((null, "Living"), (Line(a, "First"), Two(b).Line.Name));
-        Assert.Equal("Take back 2 steps", c.File.History.Undoable[^1].Description);
+        Assert.Equal("Revert 2 steps", c.File.History.Undoable[^1].Description);
         c.File.History.Undo();
         Same(a, b, c);
         Assert.Equal("First", Two(a).Line.Name);
@@ -148,13 +148,13 @@ public sealed class TakeBackTests : SeveralPeople
         Assert.True(a.Client.TakeBack(steps));
         Assert.Empty(Told(a));
         Assert.Equal((1, "Living", 3), (a.All.Areas.Of<Area>().First().Lines.Count, Two(a).Line.Name, a.Groups.Count()));
-        Assert.Equal("Take back 5 steps of Agent", a.File.History.Undoable[^1].Description);
+        Assert.Equal("Revert 5 steps of Agent", a.File.History.Undoable[^1].Description);
         Assert.All(steps, s => Assert.False(s.CanTakeBack));
         a.File.History.Undo();
         // It is as before. Now somebody works on one of them.
         Line(a, "Second")!.Name = "Mine";
         Assert.True(a.Client.TakeBack(steps));
-        Assert.Equal(["met Take back 5 steps of Agent: Line 1.3 Mine stays. You have worked on it since."], Told(a));
+        Assert.Equal(["met Revert 5 steps of Agent: Line 1.3 Mine is not deleted. You have edited it since."], Told(a));
         var c = Attach("Clara");
         Same(a, c);
         // Only that one is still there, and nothing of the others.
@@ -175,7 +175,7 @@ public sealed class TakeBackTests : SeveralPeople
         Same(a, b);
         var steps = Last(a, 3);
         Assert.True(a.Client.TakeBack([steps[0], steps[2]]));
-        Assert.Equal(["met Take back 2 steps of Boris: Line 1.2 First stays. Boris has worked on it since."], Told(a));
+        Assert.Equal(["met Revert 2 steps of Boris: Line 1.2 First is not deleted. Boris has edited it since."], Told(a));
         Same(a, b);
         Assert.Equal("This stays", Line(b, "First")!.Description);
     }
@@ -211,12 +211,12 @@ public sealed class TakeBackTests : SeveralPeople
         Assert.True(a.Client.TakeBack(Last(a, 1)));
         Same(a, b);
         Assert.Equal("One", b.Device(0).Name);
-        Assert.Equal(["Change name of device", "Take back “Change name of device” of Anna (Anna)", "Take back “Take back “Change name of device” of Anna” of Boris"], Steps(b));
+        Assert.Equal(["Change name of device", "Revert “Change name of device” of Anna (Anna)", "Revert “Revert “Change name of device” of Anna” of Boris"], Steps(b));
         a.File.History.Undo();
         a.File.History.Undo();
         Same(a, b);
         Assert.Equal("", b.Device(0).Name);
-        Assert.Equal(["Change name of device (Anna)", "Take back “Change name of device” of Anna", "Take back “Take back “Change name of device” of Anna” of Boris (Anna)"], Steps(b)[..3]);
+        Assert.Equal(["Change name of device (Anna)", "Revert “Change name of device” of Anna", "Revert “Revert “Change name of device” of Anna” of Boris (Anna)"], Steps(b)[..3]);
     }
 
     /// <summary>An agent has worked at night, has saved and is gone. In the morning somebody looks at what it has done.</summary>
@@ -279,7 +279,7 @@ public sealed class TakeBackTests : SeveralPeople
         b.File.History.Redo();
         Same(a, b, c);
         a.File.History.Undo();
-        Assert.Equal(["gone Undo Add line: Line 1.2 First stays. Boris has worked on it since."], Told(a));
+        Assert.Equal(["gone Undo Add line: Line 1.2 First is not deleted. Boris has edited it since."], Told(a));
     }
 
     /// <summary>
@@ -511,7 +511,7 @@ public sealed class TakeBackTests : SeveralPeople
         Same(a, b);
         var before = a.Contents;
         Assert.False(a.Client.TakeBack([Last(a, 2)[0]]));
-        Assert.Equal(["gone Take back “Delete” of Anna: There is no free number for Line 1.2 Second any more."], Told(a));
+        Assert.Equal(["gone Revert “Delete” of Anna: No free number for Line 1.2 Second."], Told(a));
         Assert.Equal(before, a.Contents);
         // When there is one it can be done.
         b.File.History.Undo();
@@ -626,7 +626,7 @@ public sealed class TakeBackTests : SeveralPeople
         if (isMet) a.Device(0).Name = "From Anna";
         Same(a, b);
         Assert.Equal(("Second", "Second"), (Two(a).Line.Name, Two(b).Line.Name));
-        Assert.Equal(["met Take back 2 steps of Anna: Line 1.2 Second stays. Anna has worked on it since."], Told(b).Distinct());
+        Assert.Equal(["met Revert 2 steps of Anna: Line 1.2 Second is not deleted. Anna has edited it since."], Told(b).Distinct());
         Assert.Equal(["Add line", "Move devices to line", "Undo Move devices to line (Boris)"], Steps(a).Take(3));
         // Nothing is in the way when the move goes too.
         b.Client.IsSlow = false;
@@ -1083,7 +1083,7 @@ public sealed class TakeBackTests : SeveralPeople
         Same(a, b);
         Assert.True(b.Client.TakeBack([Last(b, 2)[0]]));
         Same(a, b);
-        Assert.Equal(["Change name of device", "Take back “Change name of device” of Anna (Boris)", "Change name of device", "Take back “Take back “Change name of device” of Anna” of Boris"], Steps(a));
+        Assert.Equal(["Change name of device", "Revert “Change name of device” of Anna (Boris)", "Change name of device", "Revert “Revert “Change name of device” of Anna” of Boris"], Steps(a));
         Assert.Equal("One", a.Device(0).Name);
     }
 
@@ -1111,7 +1111,7 @@ public sealed class TakeBackTests : SeveralPeople
         b.Device(0).Description = "This too";
         Same(a, b);
         var (steps, count) = (b.Client.Steps, b.Client.Steps.Count);
-        var (gone, deleted) = (steps.Single(s => s.Description == "Take back “Copy device” of Boris"), steps.Single(s => s.Description == "Delete"));
+        var (gone, deleted) = (steps.Single(s => s.Description == "Revert “Copy device” of Boris"), steps.Single(s => s.Description == "Delete"));
         b.Client.IsSlow = true;
         Assert.True(b.Client.TakeBack([gone, Last(b, 1)[0]]));
         Assert.Null(b.File.Find(id));
@@ -1122,7 +1122,7 @@ public sealed class TakeBackTests : SeveralPeople
         a.Client.Arrive();
         b.Client.IsSlow = false;
         Same(a, b);
-        Assert.Equal(["Change comment of device", "Take back 2 steps of Boris", "Take back “Delete” of Boris", "Move lines"], b.Client.Steps.Skip(count).Select(s => s.Description));
+        Assert.Equal(["Change comment of device", "Revert 2 steps of Boris", "Revert “Delete” of Boris", "Move lines"], b.Client.Steps.Skip(count).Select(s => s.Description));
         Assert.DoesNotContain(Told(b), t => t.StartsWith("gone ", StringComparison.Ordinal));
         Assert.Equal("Upstairs", a.All.AllDevices.Of<Device>().Single(d => d.Id == id).Line.Area.Name);
     }
@@ -1155,7 +1155,7 @@ public sealed class TakeBackTests : SeveralPeople
         Assert.True(a.Client.TakeBack(Last(a, 1)));
         Same(a, b);
         Assert.Null(Kitchen(b));
-        Assert.True(a.Client.TakeBack([all[2], a.Client.Steps.Single(s => s.Description == "Take back “Undo Delete” of Boris")]));
+        Assert.True(a.Client.TakeBack([all[2], a.Client.Steps.Single(s => s.Description == "Revert “Undo Delete” of Boris")]));
         Same(a, b);
         Assert.Equal("P-0001-0_DI-1", Kitchen(b)!.Devices.Of<Device>().Single().Id);
         Assert.Empty(Told(a));
@@ -1222,7 +1222,7 @@ public sealed class TakeBackTests : SeveralPeople
         Same(a, b);
         if (isUndo) b.File.History.Undo(); else b.Client.TakeBack([b.Client.Steps.Last(s => s.By == "Boris")]);
         Same(a, b);
-        Assert.Contains("keeps its number 0/3. The other one is taken.", Assert.Single(Told(b)));
+        Assert.Contains("keeps its number 0/3. The other number is in use.", Assert.Single(Told(b)));
         Assert.Equal(["0 Another", "3 Group"], a.All.GroupRanges.At<GroupRange>(0).GroupRanges.Of<GroupRange>().Select(g => $"{g.Address} {(g.Name == "Another" ? g.Name : "Group")}").Order());
         Assert.Equal("APp-", VirtualHouse.Marks(Two(a).Xml));
         Assert.Empty(await house.Wrong(a.File));

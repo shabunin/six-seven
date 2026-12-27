@@ -136,7 +136,7 @@ internal static class Fields
     [
         Text<T>("Routing address", o => $"{of(o).RoutingMulticastAddress}", (o, v) => Workbench.SetRouting(of(o), v)),
         Text<T>("Routing reach (TTL)", o => $"{of(o).MulticastTtl}", (o, v) => of(o).MulticastTtl = Workbench.ReadTtl(v)),
-        Choose<T>("Routing security", o => $"{of(o).IpRoutingBackboneSecurity}", (o, v) => Workbench.SetRoutingSecurity(of(o), Enum.Parse<IpRoutingBackboneSecurity>(v)), _ => [new("Auto", "When all can"), new("On", "On"), new("Off", "Off")]),
+        Choose<T>("Routing security", o => $"{of(o).IpRoutingBackboneSecurity}", (o, v) => Workbench.SetRoutingSecurity(of(o), Enum.Parse<IpRoutingBackboneSecurity>(v)), _ => [new("Auto", "Automatic"), new("On", "On"), new("Off", "Off")]),
     ];
 
     private static readonly Field[] OfSegment =
@@ -200,7 +200,7 @@ internal static class Fields
         Text<Project>("Start", p => When(p.ProjectStart)),
         Text<Project>("Last change", p => When(p.LastModified)),
         Text<Project>("File", p => p.Workspace().File.FilePlace),
-        Text<Project>("Version of the data", p => $"{p.Workspace().File.SchemaVersion}"),
+        Text<Project>("Schema version", p => $"{p.Workspace().File.SchemaVersion}"),
     ];
 
     private static Field[] For(IReadOnlyList<DomObject> all) => all[0] switch
@@ -280,7 +280,7 @@ internal static class Fields
             else if (f.IsCheck) line = new CheckLine(name);
             else line = new TextLine(name) { IsLong = f.IsLong };
             (line.Label, line.Value, line.IsReadOnly, line.Of) = (f.Label, value, f.Set == null || isLocked, all[0]);
-            if (isOpen && f.Choices == null) line.Hint = "Not the same for all";
+            if (isOpen && f.Choices == null) line.Hint = "Multiple values";
             if (f.Set is { } set) line.Changed = v => all[0].Edit($"{Kind(all[0])}: {f.Label}", () => { foreach (var o in all) set(o, v); });
             lines.Add(line);
         }

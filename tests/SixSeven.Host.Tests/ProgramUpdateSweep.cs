@@ -58,7 +58,7 @@ public sealed class ProgramUpdateSweep(ITestOutputHelper output)
                     // All links are either there or named.
                     if (Environment.GetEnvironmentVariable("SIXSEVEN_SHOW") == "1") { foreach (var h in had) Say("  was " + h); foreach (var o in d.ActiveComObjectInstanceRefs.Of<ComObjectInstanceRef>()) Say($"  now {o.ReferenceId()} n{o.Number} {o.ObjectSize} links {o.Connectors.Count}"); }
                     var now = d.ActiveComObjectInstanceRefs.Of<ComObjectInstanceRef>().Sum(o => o.Connectors.Count);
-                    if (now != report.Links || now + report.Lost.Count(l => l.Contains("its links are gone", StringComparison.Ordinal)) != n - 1) failed.Add($"{name}: {now} links");
+                    if (now != report.Links || now + report.Lost.Count(l => l.Contains("links removed", StringComparison.Ordinal)) != n - 1) failed.Add($"{name}: {now} links");
                     try { _ = new DeviceJob(m.File, d.Element(), DeviceTask.Program); } catch (DownloadException e) { Say($"    download: {e.Message}"); }
                     m.File.History.Undo();
                     if (m.File.Data.ToString() != before) failed.Add($"{name}: Undo does not bring it back");

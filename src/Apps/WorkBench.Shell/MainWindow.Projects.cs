@@ -181,19 +181,19 @@ public sealed partial class ProjectView
     /// <summary>Writes a copy of the file of a project to where the user wants it. The project stays as it is.</summary>
     internal void ExportProject(RecentProject project)
     {
-        var ask = new SaveFileDialog { Filter = "KNX project (*.knxproj)|*.knxproj", FileName = project.Name + ".knxproj", Title = "Export the project" };
+        var ask = new SaveFileDialog { Filter = "KNX project (*.knxproj)|*.knxproj", FileName = project.Name + ".knxproj", Title = "Export Project" };
         if (ask.ShowDialog(Frame) != true) return;
         try
         {
             var to = Path.GetFullPath(ask.FileName);
-            if (Paths.Equals(to, Path.GetFullPath(project.Path))) throw new IOException("This is the file of the project itself. Choose another file.");
-            if (Frame.OpenAt(to) != null) throw new IOException("This file is open in a project tab. Choose another file.");
+            if (Paths.Equals(to, Path.GetFullPath(project.Path))) throw new IOException("The project file cannot be replaced by its own copy. Select another file.");
+            if (Frame.OpenAt(to) != null) throw new IOException("This file is open in a project tab. Select another file.");
             File.Copy(project.Path, to, true);
             Word.Text = $"Exported to {to}";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            MessageBox.Show(Frame, e.Message, "The project was not exported", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(Frame, e.Message, "Project not exported", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -202,14 +202,14 @@ public sealed partial class ProjectView
         try { Process.Start(new ProcessStartInfo(project.Folder) { UseShellExecute = true })?.Dispose(); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or PlatformNotSupportedException)
         {
-            Word.Text = $"The folder is {project.Folder}";
+            Word.Text = $"The folder cannot be opened: {project.Folder}";
         }
     }
 
     internal void AskForTags(RecentProject project)
     {
-        var tags = Form.Text("Tags", project.Tags, "Words that help to find the project, such as the customer or the town.");
-        new FormWindow(Frame, new($"Tags of {project.Name}", "Keep", [tags], () => { SetTags(project, tags.Value); return []; })).ShowDialog();
+        var tags = Form.Text("Tags", project.Tags, "Keywords for the search, separated by commas");
+        new FormWindow(Frame, new($"Tags of {project.Name}", "Save", [tags], () => { SetTags(project, tags.Value); return []; })).ShowDialog();
     }
 
     /// <summary>Keeps the tags of a project. They stay with its path, also while it is not in the list.</summary>
@@ -245,7 +245,7 @@ public sealed partial class ProjectView
     private void CloseCurrent(object sender, RoutedEventArgs e) => CloseProject();
     internal void OpenProjectCopy(object sender, RoutedEventArgs e)
     {
-        var ask = new OpenFileDialog { Filter = "KNX project (*.knxproj)|*.knxproj", Title = "Open a working copy" };
+        var ask = new OpenFileDialog { Filter = "KNX project (*.knxproj)|*.knxproj", Title = "Open Working Copy" };
         if (ask.ShowDialog(Frame) == true) OpenCopy(ask.FileName);
     }
 
@@ -271,7 +271,7 @@ public sealed partial class ProjectView
         catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException or System.Xml.XmlException or ArgumentException)
         {
             Log.Write("Project", "ERROR", $"{path}: {e.Message}");
-            MessageBox.Show(Frame, e.Message, "The project cannot be opened", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(Frame, e.Message, "Project not opened", MessageBoxButton.OK, MessageBoxImage.Error);
             return false;
         }
         if (file == null) return false;
@@ -288,12 +288,12 @@ public sealed partial class ProjectView
     internal string? SaveConflict(string destination)
     {
         var path = Path.GetFullPath(destination);
-        if (Frame.OpenAt(path) is { } other && other.Model != _model) return "This file is open in another project tab. Choose a different file.";
+        if (Frame.OpenAt(path) is { } other && other.Model != _model) return "This file is open in another project tab. Select another file.";
         if (_copySource != null && Paths.Equals(path, _copySource))
-            return "This is the original project. Use Save As to choose another file for the working copy.";
+            return "A working copy cannot replace the original project. Use Save As to select another file.";
         if (_session == null && _openedFile is { } opened && Paths.Equals(path, opened.Path) &&
             FileStamp.Read(opened.Path) != opened)
-            return "The project was changed or removed on disk. Use Save As to keep your edits in another file.";
+            return "The project file was changed or removed on disk. Use Save As to save your changes to another file.";
         return null;
     }
 

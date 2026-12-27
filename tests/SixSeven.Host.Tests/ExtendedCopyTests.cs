@@ -97,7 +97,7 @@ public sealed class ExtendedCopyTests : IDisposable
         // Without starting over it goes on through all copies.
         plan = Of(Main(0), 2, null, (CopyLevel.SubGroups, r => { Suffix(r); (r.StartsOver, r.Start) = (false, "08"); })).Plan();
         Assert.Equal(["Kitchen08", "Hall09", "Kitchen10", "Hall11"], plan.Items.Where(i => i.Level == CopyLevel.SubGroups).Select(i => i.Name));
-        Assert.Contains("no regular expression", Refused(() => Of(Main(0), 1, null, (CopyLevel.MainGroups, r => (r.Renaming, r.From) = (CopyRenaming.RegularExpression, "("))).Plan()));
+        Assert.Contains("is not a valid regular expression", Refused(() => Of(Main(0), 1, null, (CopyLevel.MainGroups, r => (r.Renaming, r.From) = (CopyRenaming.RegularExpression, "("))).Plan()));
     }
 
     [Theory]
@@ -234,10 +234,10 @@ public sealed class ExtendedCopyTests : IDisposable
     [Fact]
     public void What_does_not_fit_is_refused()
     {
-        Assert.Contains("1 to 1000", Refused(() => Of(Main(0), 0).Plan()));
-        Assert.Contains("no free address left in area 1", Refused(() => Of(Device(0).Line, 20).Make()));
-        Assert.Contains("cannot be put there", Refused(() => Of(Main(0), 1, Device(0)).Plan()));
-        Assert.Contains("nothing to copy", Refused(() => Of(_model.Project)));
+        Assert.Contains("between 1 and 1000", Refused(() => Of(Main(0), 0).Plan()));
+        Assert.Contains("No free address in area 1", Refused(() => Of(Device(0).Line, 20).Make()));
+        Assert.Contains("cannot be inserted here", Refused(() => Of(Main(0), 1, Device(0)).Plan()));
+        Assert.Contains("Nothing to copy", Refused(() => Of(_model.Project)));
         Assert.Equal(_before.ToString(), _model.File.Data.ToString());
     }
 

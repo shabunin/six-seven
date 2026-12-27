@@ -47,19 +47,19 @@ public sealed partial class ProjectView
         {
             var line = LineTo(g, () => Try(() => { SetOverview(false); Link(g); }));
             line.Note = g.Connectors.Count switch { 0 => null, 1 => "1 object", var n => $"{n} objects" };
-            if (objects.All(o => IsLinked(o, g))) line.Off = "It is linked already";
+            if (objects.All(o => IsLinked(o, g))) line.Off = "Already linked";
             // This is allowed, as a scene and a value of one byte may well belong together. One should know it.
-            else if (AddressPlan.Check(g, objects).Error != null) line.Details = Join("another data type", line.Details);
+            else if (AddressPlan.Check(g, objects).Error != null) line.Details = Join("different data type", line.Details);
             return line;
         }
         return new($"Link {c.Text}", With(c.Things, () =>
         {
             var fitting = AllOf("Group addresses", Thing.GroupAddress, o => LineOf((GroupAddress)o), o => o is GroupAddress g && g.ParentInstallation == site && Fits(g));
-            fitting.Does = "link it";
-            var other = AllOf("Of another size", Thing.GroupAddress, o => new(TitleOf(o)) { Icon = Icons.Address, Off = $"{Workbench.NameOf(((GroupAddress)o).ObjectSize!.Value)}, and here it is {Workbench.NameOf(size)}" }, o => o is GroupAddress g && g.ParentInstallation == site && !Fits(g));
+            fitting.Does = "link";
+            var other = AllOf("Different size", Thing.GroupAddress, o => new(TitleOf(o)) { Icon = Icons.Address, Off = $"{Workbench.NameOf(((GroupAddress)o).ObjectSize!.Value)} instead of {Workbench.NameOf(size)}" }, o => o is GroupAddress g && g.ParentInstallation == site && !Fits(g));
             (other.When, other.Weight) = (QuickWhen.Typed, 0.3);
-            return [new("Suggested", Suggested().Select(LineOf)) { When = QuickWhen.Empty, Does = "link it" }, new("New", New) { Does = "make and link it", Weight = 0.5 }, fitting, other];
-        })) { Hint = "Which address, or the name of a new one", Help = "" };
+            return [new("Suggested", Suggested().Select(LineOf)) { When = QuickWhen.Empty, Does = "link" }, new("New", New) { Does = "create and link", Weight = 0.5 }, fitting, other];
+        })) { Hint = "Group address, or name of a new one", Help = "" };
 
         IReadOnlyList<GroupAddress> Suggested()
         {
@@ -84,13 +84,13 @@ public sealed partial class ProjectView
         }
         QuickLine Make(string address, string name) => new($"New group address {address} “{name}”", () => MakeAt(address, name))
         {
-            Icon = Icons.Add, Off = address.Length == 0 ? "There is no free address after the last one" : null,
+            Icon = Icons.Add, Off = address.Length == 0 ? "No free address" : null,
             Next = () => new($"New “{name}”", With(c.Things, () =>
             {
-                var groups = AllOf("In which group", Thing.MiddleGroup | Thing.GroupRange, o => { var free = Workbench.NextFree(site, null, (GroupRange)o); var line = LineTo(o, () => MakeAt(free, name)); (line.Note, line.Off) = (free, free.Length == 0 ? "It is full" : null); return line; }, o => ((GroupRange)o).Up<Installation>() == site);
-                groups.Does = "make it there and link it";
+                var groups = AllOf("Groups", Thing.MiddleGroup | Thing.GroupRange, o => { var free = Workbench.NextFree(site, null, (GroupRange)o); var line = LineTo(o, () => MakeAt(free, name)); (line.Note, line.Off) = (free, free.Length == 0 ? "No free address" : null); return line; }, o => ((GroupRange)o).Up<Installation>() == site);
+                groups.Does = "create and link";
                 return [groups];
-            })) { Hint = "In which group" },
+            })) { Hint = "Group" },
         };
         void MakeAt(string address, string name) => Try(() =>
         {
@@ -105,8 +105,8 @@ public sealed partial class ProjectView
         var (things, words) = Shelved(Thing.GroupObject, o => o is ComObjectInstanceRef c && (size == null || c.ObjectSize == size) && c.Parent.Installation == to.ParentInstallation);
         return
         [
-            new("Suggested", Suggested().Select(LineOf)) { When = QuickWhen.Empty, Does = "link it" },
-            new("Group objects", words, i => LineOf((ComObjectInstanceRef)things[i])) { Does = "link it" },
+            new("Suggested", Suggested().Select(LineOf)) { When = QuickWhen.Empty, Does = "link" },
+            new("Group objects", words, i => LineOf((ComObjectInstanceRef)things[i])) { Does = "link" },
         ];
 
         IEnumerable<ComObjectInstanceRef> Suggested()
@@ -124,11 +124,11 @@ public sealed partial class ProjectView
                 Workbench.Link([o], [to]);
                 Word.Text = $"{Chosen.NameOf(to)} linked with {Chosen.NameOf(o.Parent)}, {Chosen.NameOf(o)}";
             })) { Icon = Icons.Objects, Details = Join(ProjectTree.NameOf(o.Parent), o.Parent.Building is { } room ? ProjectWords.PlaceOf(room) : null, o.Description, o.Parent.Description), Note = Workbench.LinksOf(o) };
-            if (IsLinked(o, to)) line.Off = "It is linked already";
-            else if (AddressPlan.Check(to, [o]).Error != null) line.Details = Join("another data type", line.Details);
+            if (IsLinked(o, to)) line.Off = "Already linked";
+            else if (AddressPlan.Check(to, [o]).Error != null) line.Details = Join("different data type", line.Details);
             return line;
         }
-    })) { Hint = "Which group object, or its device", Help = "" };
+    })) { Hint = "Group object or device", Help = "" };
 
     // ------------------------------------------------------------ rooms
 
@@ -141,7 +141,7 @@ public sealed partial class ProjectView
             SetOverview(false);
             _model!.Edit("Room", () => { room ??= make?.Invoke(); foreach (var d in devices) Workbench.SetRoom(d, room?.Id ?? ""); });
             if (room != null) UsedHere.Note(KeyOf(room));
-            ShowStill(c, room == null ? $"{c.Text}: in no room now" : $"{c.Text}: in {Chosen.NameOf(room)} now");
+            ShowStill(c, room == null ? $"{c.Text} removed from the room" : $"{c.Text} assigned to {Chosen.NameOf(room)}");
         });
         return new($"Put {The(c)} into", With(c.Things, () =>
         {
@@ -151,33 +151,33 @@ public sealed partial class ProjectView
             QuickLine LineOf(BuildingPart b)
             {
                 var line = LineTo(b, () => Put(b));
-                if (b == present) line.Note = "now";
+                if (b == present) line.Note = "current";
                 return line;
             }
             // Devices are rather in a room or a cabinet than in the building itself.
-            var all = AllOf("Rooms and other parts of buildings", Thing.BuildingPart, o => LineOf((BuildingPart)o), isLater: o => ((BuildingPart)o).BuildingParts.Count > 0);
-            all.Does = "put it there";
+            var all = AllOf("Rooms and other building parts", Thing.BuildingPart, o => LineOf((BuildingPart)o), isLater: o => ((BuildingPart)o).BuildingParts.Count > 0);
+            all.Does = "assign";
             // A new room is mostly beside the last one.
             var near = present ?? used.FirstOrDefault();
             var where = near?.ParentBuildingPart ?? near ?? (devices[0].Installation.Buildings.Of<BuildingPart>().ToList() is [var house] ? house : null);
             return
             [
-                new("Used last", used.Select(LineOf)) { When = QuickWhen.Empty, Does = "put it there" },
+                new("Recent", used.Select(LineOf)) { When = QuickWhen.Empty, Does = "assign" },
                 all,
-                new("New", t => t.Trim() is { Length: > 0 } name ? [NewRoom(name, where)] : []) { Weight = 0.5, Does = "make it and put it there" },
-                new("No room", now.Any(b => b != null) ? [new QuickLine("In no room", () => Put(null)) { Icon = Icons.Close }] : []) { Does = "take it out" },
+                new("New", t => t.Trim() is { Length: > 0 } name ? [NewRoom(name, where)] : []) { Weight = 0.5, Does = "create and assign" },
+                new("No room", now.Any(b => b != null) ? [new QuickLine("Remove from the room", () => Put(null)) { Icon = Icons.Close }] : []) { Does = "remove" },
             ];
-        })) { Hint = "Which room, or the name of a new one" };
+        })) { Hint = "Room, or name of a new room" };
 
         QuickLine NewRoom(string name, BuildingPart? where) => new($"New room “{name}”", () => Put(null, () => Room(name, where)))
         {
-            Icon = Icons.Add, Details = where == null ? "in no building" : $"in {ProjectWords.PlaceOf(where)}",
+            Icon = Icons.Add, Details = where == null ? "without a building" : $"in {ProjectWords.PlaceOf(where)}",
             Next = () => new($"New room “{name}”", With(c.Things, () =>
             {
-                var places = AllOf("Where", Thing.BuildingPart, o => LineTo(o, () => Put(null, () => Room(name, (BuildingPart)o))));
-                places.Does = "make it there";
+                var places = AllOf("Location", Thing.BuildingPart, o => LineTo(o, () => Put(null, () => Room(name, (BuildingPart)o))));
+                places.Does = "create and assign";
                 return [places];
-            })) { Hint = "In which building or floor" },
+            })) { Hint = "Building or floor" },
         };
         BuildingPart Room(string name, BuildingPart? where) => (where?.BuildingParts ?? devices[0].Installation.Buildings).Add(name, 1, BuildingPartType.Room).First();
     }
@@ -228,7 +228,7 @@ public sealed partial class ProjectView
             Workbench.Paste([.. c.Things.Where(t => PlaceOf(t) != to as DomObject || to is Place)], to, true);
             if (to is DomObject o) UsedHere.Note(KeyOf(o));
             ShowMade(c.Things);
-            Word.Text = $"{c.Text}: in {where} now";
+            Word.Text = $"{c.Text} moved to {where}";
         });
         return new($"Move {The(c)} to", With(c.Things, () =>
         {
@@ -239,23 +239,23 @@ public sealed partial class ProjectView
                 // One sees which address it gets there.
                 if (c.Things is [Device d] && Workbench.Near<Line>(to) is { } on) line.Note = Workbench.AddressIn(on, d);
                 else if (c.Things is [GroupAddress g] && to is GroupRange range) line.Note = Workbench.NextFree(g.ParentInstallation, null, range);
-                if (c.Things.Count == 1 && line.Note is "" or null && c.Kinds is Thing.Device or Thing.GroupAddress) line.Off = "It is full";
+                if (c.Things.Count == 1 && line.Note is "" or null && c.Kinds is Thing.Device or Thing.GroupAddress) line.Off = "No free address";
                 return line;
             }
             var used = UsedHere.Last.Select(ThingOf).OfType<DomObject>().Where(o => (Chosen.KindOf(o) & places) != Thing.None && Fits(o)).Take(5).ToList();
-            var all = AllOf("Where", places, LineOf, Fits);
-            all.Does = "move it there";
+            var all = AllOf("Location", places, LineOf, Fits);
+            all.Does = "move";
             // What is in another one of its kind can also stand by itself.
             var part = c.Kinds switch { Thing.BuildingPart => Part.Buildings, Thing.Trade => Part.Trades, Thing.GroupRange => Part.GroupAddresses, _ => (Part?)null };
-            QuickLine[] top = part is { } p && c.Things.Any(t => PlaceOf(t) != null) ? [new("In none of them", () => Move(new Place(Workbench.InstallationOf(c.Things[0], _model!), p), "the first level")) { Icon = Icons.Folder, Details = "beside the first ones" }] : [];
+            QuickLine[] top = part is { } p && c.Things.Any(t => PlaceOf(t) != null) ? [new("Top level", () => Move(new Place(Workbench.InstallationOf(c.Things[0], _model!), p), "the top level")) { Icon = Icons.Folder }] : [];
             return
             [
-                new("Used last", used.Select(LineOf)) { When = QuickWhen.Empty, Does = "move it there" },
+                new("Recent", used.Select(LineOf)) { When = QuickWhen.Empty, Does = "move" },
                 all,
-                new("Top", top) { Does = "move it there" },
-                new("", all.Things.Count == 0 && top.Length == 0 ? [new QuickLine("There is no other place for it.") { IsText = true }] : []),
+                new("Top", top) { Does = "move" },
+                new("", all.Things.Count == 0 && top.Length == 0 ? [new QuickLine("No other destination") { IsText = true }] : []),
             ];
-        })) { Hint = "Where to" };
+        })) { Hint = "Destination" };
     }
 
     // ------------------------------------------------------------ another product, another program
@@ -264,33 +264,33 @@ public sealed partial class ProjectView
     private static QuickGroup Substitutes(string name, Products some, Func<CatalogEntry, QuickLine> line)
     {
         var fitting = some.Where(e => e.Program.Length > 0);
-        return new(name, fitting.Words, i => line(fitting.All[i])) { Does = "take it instead" };
+        return new(name, fitting.Words, i => line(fitting.All[i])) { Does = "replace" };
     }
 
     /// <summary>Asks what comes in the place of devices: a product, or a device with all its parameters.</summary>
     private QuickStep ReplaceStep(Chosen c)
     {
         Device[] devices = [.. c.Things.Cast<Device>()];
-        return new($"Replace {The(c)} by", With(c.Things, () =>
+        return new($"Replace {The(c)} with", With(c.Things, () =>
         {
             ReadLibrary();
             var (offer, present) = (Offered, devices.Select(ProductOf).Distinct().ToList());
             QuickLine One(CatalogEntry e)
             {
                 var line = LineOf(e, () => ReplaceBy(c, e, e.Name));
-                if (!DeviceTemplate.Is(e) && present is [{ } only] && _model!.File.FindProduct(e.Id) is { } item && ProductOf(item) == only) line.Off = "It is this one now";
+                if (!DeviceTemplate.Is(e) && present is [{ } only] && _model!.File.FindProduct(e.Id) is { } item && ProductOf(item) == only) line.Off = "Current product";
                 return line;
             }
             var used = Substitutes("Used before", offer.Others.Only(_library.Used), One);
             used.When = QuickWhen.Empty;
-            var others = AllOf("Devices of this project, with their parameters", Thing.Device, o => LineTo(o, () => ReplaceBy(c, o, Chosen.NameOf(o))), o => !devices.Contains(o) && ((Device)o).Hardware2Program?.ApplicationProgram != null);
-            (others.Does, others.Weight) = ("take it instead", 0.8);
+            var others = AllOf("Devices of this project (with parameters)", Thing.Device, o => LineTo(o, () => ReplaceBy(c, o, Chosen.NameOf(o))), o => !devices.Contains(o) && ((Device)o).Hardware2Program?.ApplicationProgram != null);
+            (others.Does, others.Weight) = ("replace", 0.8);
             return
             [
                 Substitutes("In this project", offer.Own, One), used, Substitutes("Device templates", offer.Kept, One), Substitutes("Catalog", offer.Others, One), others,
                 new("Products", MoreProducts) { When = offer.All.All.Count == 0 ? QuickWhen.Always : QuickWhen.Nothing },
             ];
-        })) { Hint = "Which product instead" };
+        })) { Hint = "Replacement product" };
     }
 
     private static (string?, string?) ProductOf(Device d) => ((string?)d.Element().Attribute("ProductRefId"), (string?)d.Element().Attribute("Hardware2ProgramRefId"));
@@ -323,7 +323,7 @@ public sealed partial class ProjectView
             if (by is CatalogEntry product && !DeviceTemplate.Is(product)) _library.NoteUse(product.Id);
             if (!IsKept(reports)) return;
             var lost = replacement.Lost.Count;
-            ShowStill(c, $"{(devices.Count == 1 ? $"{devices[0].IndividualAddressString} is" : $"{devices.Count} devices are")} replaced{(lost > 0 ? $", {lost} group {(lost == 1 ? "object has" : "objects have")} lost the links" : "")}. Download {(devices.Count == 1 ? "it" : "them")} to finish.");
+            ShowStill(c, $"{(devices.Count == 1 ? devices[0].IndividualAddressString : $"{devices.Count} devices")} replaced{(lost > 0 ? $", links of {lost} group {(lost == 1 ? "object" : "objects")} lost" : "")}. Download required.");
         });
         if (again) ShowStep(() => ReplaceStep(c));
     }
@@ -353,12 +353,12 @@ public sealed partial class ProjectView
             present = VersionOf(devices[0]);
             QuickLine LineOf(ProgramChoice choice) => new($"{choice.Entry.Version}  {choice.Entry.Name}", () => UpdateBy(c, choice.Entry))
             {
-                Icon = Icons.Device, Details = Join(choice.Entry.OrderNumber, choice.IsSameProduct ? null : "another product", choice.IsMeant ? $"takes the place of {present}" : null),
+                Icon = Icons.Device, Details = Join(choice.Entry.OrderNumber, choice.IsSameProduct ? null : "different product", choice.IsMeant ? $"replaces {present}" : null),
                 Note = choice.Entry.File.Length == 0 ? "in this project" : "catalog",
             };
-            if (known.All.Count > 0) return [new("Versions", known.All.Select(LineOf)) { Does = "take it" }, new("Products", MoreProducts) { When = QuickWhen.Nothing }];
-            return [new("", [new QuickLine($"There is no other version than {present} in the project or in the catalog.") { IsText = true }]), new("Products", MoreProducts)];
-        })) { Hint = $"Now: {VersionOf(devices[0])}. Which version instead" };
+            if (known.All.Count > 0) return [new("Versions", known.All.Select(LineOf)) { Does = "update" }, new("Products", MoreProducts) { When = QuickWhen.Nothing }];
+            return [new("", [new QuickLine($"No other version than {present} in the project or the catalog") { IsText = true }]), new("Products", MoreProducts)];
+        })) { Hint = $"New version (current: {VersionOf(devices[0])})" };
         static string VersionOf(Device d) => d.Hardware2Program?.ApplicationProgram is { } p ? ProgramUpdate.Text(ProgramUpdate.VersionOf(p.Id).Version) : "";
     }
 
@@ -367,14 +367,14 @@ public sealed partial class ProjectView
         SetOverview(false);
         var (m, devices) = (_model!, c.Things.Cast<Device>().ToList());
         var reports = Waiting(() => new ProgramUpdate(m).Do(devices, to));
-        if (IsKept(reports)) ShowStill(c, $"{c.Text}: the program is version {to.Version} now{(reports.All(r => r.Lost.Count == 0) ? ", and nothing is lost" : "")}. Download {(devices.Count == 1 ? "it" : "them")} to finish.");
+        if (IsKept(reports)) ShowStill(c, $"{c.Text} updated to version {to.Version}{(reports.All(r => r.Lost.Count == 0) ? ", no data lost" : "")}. Download required.");
     });
 
     // ------------------------------------------------------------ a value for the bus
 
     /// <summary>Asks for the value that is written to a group address. Where there are several, for the address first.</summary>
     private QuickStep WriteStep(Chosen c) => GroupsIn(c) is [var one] ? ValueStep(one) : new($"Write to {c.Text}", With(c.Things, () =>
-        [new("Which group address", c.Things.SelectMany(GroupsIn).Where(g => g != null).Distinct().Select(g => LineTo(g, () => ValueStep(g.Address)))) { Does = "go on" }])) { Hint = "To which of its group addresses" };
+        [new("Group addresses", c.Things.SelectMany(GroupsIn).Where(g => g != null).Distinct().Select(g => LineTo(g, () => ValueStep(g.Address)))) { Does = "next" }])) { Hint = "Group address" };
 
     private QuickStep ValueStep(ushort address)
     {
@@ -385,9 +385,9 @@ public sealed partial class ProjectView
         var choices = values.Choices(type);
         return new($"Write to {title}", () =>
         [
-            new("Value", choices.Select(v => new QuickLine(v, () => Write(v)) { Icon = Icons.Address })) { Does = "write it", Most = 12 },
-            new("Value", t => Typed(t.Trim())) { Does = "write it" },
-        ]) { Hint = names.NameOfType(type) is { Length: > 0 } name ? $"The value: {name}" : "The value", Help = "" };
+            new("Value", choices.Select(v => new QuickLine(v, () => Write(v)) { Icon = Icons.Address })) { Does = "write", Most = 12 },
+            new("Value", t => Typed(t.Trim())) { Does = "write" },
+        ]) { Hint = names.NameOfType(type) is { Length: > 0 } name ? $"Value ({name})" : "Value", Help = "" };
 
         IEnumerable<QuickLine> Typed(string text)
         {
@@ -416,9 +416,9 @@ public sealed partial class ProjectView
     private QuickStep GroupStep(Action<ushort> take) => new("Group address", () =>
     {
         var all = AllOf("Group addresses", Thing.GroupAddress, o => LineTo(o, () => take(((GroupAddress)o).Address)), o => ((GroupAddress)o).ParentInstallation == _model!.Project.DefaultInstallation);
-        all.Does = "take it";
+        all.Does = "select";
         return [all];
-    }) { Hint = "Its number or its name" };
+    }) { Hint = "Address or name" };
 
     // ------------------------------------------------------------ the bus, and sessions
 
@@ -438,8 +438,8 @@ public sealed partial class ProjectView
             [
                 new QuickLine("Connection settings…", () => AskToConnect()) { Icon = Icons.Settings, Details = "names, passwords and keys", Also = "secure keyring other questions add remove test" },
                 new QuickLine("Listen only", () => ListenOnly(!Bus.Info.ListensOnly)) { Icon = Icons.Monitor, Details = "sending is blocked", Note = Bus.Info.ListensOnly || Preferences.Current.ListenOnly ? "on" : "off" },
-            ]) { Does = "do it" },
-        ]) { Hint = "Which interface, or its network address" };
+            ]) { Does = "run" },
+        ]) { Hint = "Interface or IP address" };
 
         async Task Search()
         {
@@ -456,7 +456,7 @@ public sealed partial class ProjectView
             var why = Refusal(() => way = ConnectWindow.WayTo(text));
             // It is among the others with its name, and there one also knows whether it wants a password.
             if (way != null && all.All.Any(c => c.Way.IsLike(way))) yield break;
-            yield return new($"The interface at {text}", () => Connect(way!)) { Icon = Icons.Bus, Off = why };
+            yield return new($"Interface at {text}", () => Connect(way!)) { Icon = Icons.Bus, Off = why };
         }
     }
 
@@ -466,9 +466,9 @@ public sealed partial class ProjectView
         var all = Sessions.All();
         return new("Attach to", () =>
         [
-            all.Count == 0 ? new("", [new QuickLine("There are no sessions here. Open a project to begin one.") { IsText = true }]) { When = QuickWhen.Empty } : SessionLines(all),
+            all.Count == 0 ? new("", [new QuickLine("No sessions") { IsText = true }]) { When = QuickWhen.Empty } : SessionLines(all),
             new("", text => TypedSession(text.Trim())) { Does = "attach" },
             new("", [new QuickLine("On another computer…") { Icon = Icons.Link, Details = "over ssh", Also = "remote", Next = ComputerStep }]),
-        ]) { Hint = "Which session" };
+        ]) { Hint = "Session" };
     }
 }

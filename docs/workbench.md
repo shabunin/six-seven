@@ -126,13 +126,13 @@ Press **Ctrl+Space**, or the button **Quick**. One field goes anywhere and does 
 | Command | What you type |
 | --- | --- |
 | Add device… | A product. The keys at the bottom tell the address that the device gets. `3x` before the text adds three. |
-| Add areas, lines, groups, group addresses, rooms, functions, trades | A name, with `3x` for three of them. A group address can have its number before the name. **With all questions…** opens the window with all fields. |
+| Add areas, lines, groups, group addresses, rooms, functions, trades | A name, with `3x` for three of them. A group address can have its number before the name. **All options…** opens the window with all fields. |
 | Link with… | A group address, or the name of a new one. Those that fit by their names and by their size come first. From a group address it asks for the group objects. |
 | Put into Room…, Move to… | A place. A room can also be a new one. |
 | Replace Device…, Update Application Program… | A product, or a version. See [below](#replace-a-device). |
 | Write Value… | The value, as the data type has it. |
 | Connect… | An interface, or its address in the network. |
-| Theme, Light or Dark, Accent Colour, Size of the Text | Go through the list to see them. Esc brings back what was there. |
+| Theme, Colour Mode, Accent Colour, Text Size | Go through the list to see them. Esc brings back what was there. |
 
 Some commands are only here. **Copy Address** puts the addresses of what is chosen on the clipboard as text, one below the other.
 
@@ -199,7 +199,7 @@ In the table of group objects each linked address is a small box. The first one 
 
 - Point at a box and click its cross to unlink only this address. Del does the same for the box that has the focus.
 - Drag a box to the left or to the right to change the order. Esc cancels the drag. Dragged to the first place, an address becomes the one that the object sends to.
-- Right-click a box for **Unlink**, **Send to this one**, **Move left**, **Move right** and **Go to**. A double click goes to the address too.
+- Right-click a box for **Unlink**, **Set as sending address**, **Move left**, **Move right** and **Go to**. A double click goes to the address too.
 - If there is no room for all of them, the box **+2** shows how many are hidden. A click on it, or Alt+Down, lists all of them.
 - F2 still edits all addresses as text.
 
@@ -241,7 +241,7 @@ Days and weeks without a copy are not counted. So a project that was left alone 
 
 A copy is the project file as it was. A project with a password stays protected there. The folder of the archive can be changed in the settings, for example to a network drive.
 
-### Changes that are not saved
+### Unsaved changes
 
 While a project has changes that are not saved, a copy of it is kept every two minutes. The copies are in `recovery` in the local settings folder. The project file is not touched: only **Save** writes to it.
 
@@ -255,7 +255,7 @@ When somebody has changed the project file in the meantime, WorkBench does not s
 
 Text that you are still typing in a field or in a cell counts too. **Save**, every command of the menus and closing the project take it first. When it is not a possible value, the program says so and stays with it. When somebody else changes the project meanwhile, what you are typing stays.
 
-### The signature of ETS
+### ETS signature
 
 ETS signs the projects that it exports. The signature is not true any more when the project has changed, so a changed project is saved without it. We do not sign projects: that would need a part of ETS. ETS may refuse to import a file without a signature.
 
@@ -268,7 +268,7 @@ WorkBench asks before the first save that takes the signature away. To keep the 
 | Page | What is there |
 | --- | --- |
 | Presentation | What to open at the start, the order of the projects, the question before deleting, how linked addresses are shown, the usual columns |
-| Appearance | The theme, light or dark, the accent colour, the size of the text, the fonts, and apps that stay light, see [Themes](#themes) |
+| Appearance | The theme, light or dark, the accent colour, the size of the text, the fonts, and apps in light mode, see [Themes](#themes) |
 | Downloads | Find a device by its serial number before asking for the programming button |
 | Data Storage | The copy of changes that are not saved, the question about the signature of ETS, restore points, the archive and its folder, the folders of the catalog |
 | Passwords | The projects whose password is remembered, see [Passwords](#passwords) |
@@ -296,13 +296,13 @@ WorkBench asks before the first save that takes the signature away. To keep the 
 
 Every theme is light and dark, and every theme takes an accent colour of your choice.
 
-- **Light or dark** can also follow the system.
+- **Colour mode:** light, dark, or the one of the system.
 - **Accent colour:** the own colour of the theme stands first, then come eleven others, or your own as `#RRGGBB`. All that belongs to the accent goes with it: in Harbour these are the bar at the top, the heads of the panels, the scroll bars and more. Text on it is black or white, whichever is easier to read. Where the colour is used for text, it is made darker or brighter until it can be read.
 - **Harbour** was three themes before: Blue, Olive and Silver. Now it is blue by itself, and the accents Olive and Silver give the other two. Who had one of them has the same look now.
 - **Size:** small, normal or large. Rows, headings, icons and columns grow with it.
 - **Font** and **Font for code, telegrams and hex:** any font of the system. Letters that it lacks come from the usual fonts. Without a choice, the first of these that is installed is taken, for Windows, macOS and Linux: Segoe UI, Helvetica Neue, Open Sans, Noto Sans and others, and for code Cascadia Code, JetBrains Mono, Consolas, Menlo and others. The program brings no fonts.
 - **Digits** are equally wide in all tables. When a font has others for text and for tables, those for tables are taken.
-- **Apps that stay light:** an app gets the theme for its usual controls, but colours that it sets itself stay. If it cannot be read in dark, tick it here.
+- **Apps in light mode:** an app gets the theme for its usual controls, but colours that it sets itself stay. If it cannot be read in dark, tick it here.
 - **Buttons of the window:** each theme has its own, as far as the program draws the bar at the top itself. In Pearl, Crystal and Droplet they are three round ones on the left.
 - In a terminal only the colours count. Shapes, fonts and sizes stay as they are.
 
@@ -314,7 +314,7 @@ A broken `workbench.json` gives the usual look.
 
 ### Passwords
 
-When a project with a password is opened, **Remember it on this computer** keeps the password, and nobody asks for it the next time. It is off unless you choose it. The same choice is in **File** → **Password…**; the new password is remembered when the project is saved.
+When a project with a password is opened, **Remember the password on this computer** keeps it, and nobody asks for it the next time. It is off unless you choose it. The same choice is in **File** → **Password…**; the new password is remembered when the project is saved.
 
 The program does not write a password into a file of its own. The system keeps it for the user who is logged in, on this computer only:
 
@@ -405,7 +405,7 @@ Several people and AI agents can work in one project at the same time. The menu 
 
 ![A session with a person and an agent](pictures/session.png)
 
-- **The panel Session** has the people, the agents with their owners, the drafts and proposals, and all that was done. A step of anybody can be taken back there. It is in the menu **Session** as **Who is here, and what was done**, and the marks at the bottom of the window open it too.
+- **The panel Session** has the people, the agents with their owners, the drafts and proposals, and all that was done. A step of anybody can be taken back there. It is in the menu **Session** as **Members and history**, and the marks at the bottom of the window open it too.
 - **A mark in the colour of a person** stands at the thing that this person has chosen, in the project tree and in the tables.
 - **Notices** come up at the bottom of the window. They tell when somebody has changed the same as you, when your agent proposes a change or wants to work with real devices, or when the session cannot be reached. **F6** goes to them.
 - **A draft** is a copy of the project in a tab of its own, with a bar above that says so. What you want of it goes into the project as one step.
@@ -519,7 +519,7 @@ The main window keeps its bounds and maximized state in `window.json`. Closing a
 
 Choose **Panels** → **Workspaces** → **Save workspace** to save just the current view and window bounds in `workspace.json`. **Restore workspace** applies it to the active view. Older single layouts still open. Use manual layouts for unsaved copies and drafts. The choice between **Split Panels Horizontally** and **Vertically** is not saved.
 
-These settings do not save project edits, passwords or bus connections. Save changes to the project file before closing. For what happens to them after a crash, see [Changes that are not saved](#changes-that-are-not-saved). On restart, connect to the bus and launch any device apps you need.
+These settings do not save project edits, passwords or bus connections. Save changes to the project file before closing. For what happens to them after a crash, see [Unsaved changes](#unsaved-changes). On restart, connect to the bus and launch any device apps you need.
 
 ## Engineering tabs
 
@@ -538,7 +538,7 @@ The row of tabs above the table holds only what belongs to the chosen thing. The
 | Trades or a trade | Devices, Trades |
 | A device | Group Objects, Parameters |
 
-Right-click the head of a table to choose its columns, or use **View** → **Table Columns**. Each table has its own choice. Some columns are hidden at first, such as the serial number or the last download of a device. **Usual columns** brings back the first choice.
+Right-click the head of a table to choose its columns, or use **View** → **Table Columns**. Each table has its own choice. Some columns are hidden at first, such as the serial number or the last download of a device. **Default columns** brings back the first choice.
 
 The **Download** column of devices has a chip for each part that is loaded: address (ADR), application program (PRG), parameters (PAR), group addresses (GRP) and medium configuration (CFG). Green means loaded, grey means not loaded. A click on the head of the column sorts by how much is loaded.
 
@@ -629,10 +629,10 @@ Other KNX tools have a log at the same place in the file. Some write their entri
 - **XML** keeps the groups of every address style. It is the form that other KNX tools exchange (`GroupAddress-Export`).
 - **CSV** is a table with semicolons: name, address, central, unfiltered, description, data type and security. A main group has the address `1/-/-`, a middle group `1/2/-`. A project with free addresses has no groups in the table.
 
-**File** → **Import group addresses…** reads both. A table may have commas, semicolons or tabs, and one or three columns for the names and for the addresses. Before anything happens, a window shows each address: new, to change, without a change, or left out with the reason.
+**File** → **Import group addresses…** reads both. A table may have commas, semicolons or tabs, and one or three columns for the names and for the addresses. Before anything happens, a window shows each address: new, changed, unchanged, or skipped with the reason.
 
 - Nothing is deleted. Addresses that are not in the file stay as they are.
-- **Also change addresses and groups that are there already** can be turned off. Then only new ones are added.
+- **Also change existing addresses and groups** can be turned off. Then only new ones are added.
 - An empty name, description or type in the file leaves what the project has. Links stay.
 - A data type that does not fit the size of linked objects is left out.
 - One Undo takes back the whole import.

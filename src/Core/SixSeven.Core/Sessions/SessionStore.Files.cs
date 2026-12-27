@@ -62,7 +62,7 @@ public sealed partial class SessionStore
         using var alone = Alone(cancel);
         if (WithFile(path) is { } there) return there.Name;
         if (AskWindow(path, cancel) is { } name) return name;
-        if (!File.Exists(path)) throw new FileNotFoundException($"There is no file {path}.");
+        if (!File.Exists(path)) throw new FileNotFoundException($"File {path} does not exist.");
         return BeginAlone(Path.GetFileNameWithoutExtension(path), password != null, Message.Of(Say.Open, w => { w.Write(Message.Version); w.Write(path); w.WriteOptional(password); }), cancel);
     }
 
@@ -87,7 +87,7 @@ public sealed partial class SessionStore
             case Say.Opened: return name;
             case Say.Key: throw new PasswordException(hasPassword);
             case Say.No: throw new IOException(answer.Open().ReadString());
-            default: throw new IOException($"The session {name} does not answer.");
+            default: throw new IOException($"Session {name} does not respond.");
         }
     }
 
@@ -174,9 +174,9 @@ public sealed partial class SessionStore
         return answer?.Kind switch
         {
             Say.Opened => r!.ReadString(),
-            Say.No => throw new IOException($"{Path.GetFileName(path)} is open in a window of the program, and no session could be made of it: {r!.ReadString()}"),
+            Say.No => throw new IOException($"{Path.GetFileName(path)} is open in a window of the program, but a session could not be started: {r!.ReadString()}"),
             // It may have been closed just then. Whoever comes again finds out.
-            _ => throw new IOException($"{Path.GetFileName(path)} is open in a window of the program, and that does not answer."),
+            _ => throw new IOException($"{Path.GetFileName(path)} is open in a window of the program that does not respond."),
         };
     }
 }

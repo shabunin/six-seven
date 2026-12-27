@@ -9,7 +9,7 @@ namespace SixSeven.ScriptStudio.Tests;
 public sealed partial class StudioTests
 {
     private const int F2 = 0x71, Delete = 0x2E, Escape = 0x1B;
-    private const string NoneInProject = "None yet. They go with the project, and everybody who works on it has them.", NoneGlobal = "None yet. They are your own, for all projects.";
+    private const string NoneInProject = "None. Project scripts are saved in the project file.", NoneGlobal = "None. Global scripts are available in all projects.";
     private ListBox Library => Part<ListBox>("LibraryList");
     private OpenScript Current => (OpenScript)Part<PageTabs>("Tabs").SelectedItem;
     private string Where => (string)Part<Button>("PlaceButton").Content;
@@ -52,7 +52,7 @@ public sealed partial class StudioTests
         Assert.Equal($"Project Scripts | {NoneInProject} | Global Scripts | {NoneGlobal}", Kept);
         Shot("places-none");
         Assert.Equal("Global script", Where);
-        Click(Adds("A new script in this project"));
+        Click(Adds("New project script"));
         Assert.Equal("Project script", Where);
         // The name may have any letters. The one that others use to get at it has fewer.
         Editor.Document.Text = "/**\n * @name Rooms: all\n */\nlog(1);\n";
@@ -66,7 +66,7 @@ public sealed partial class StudioTests
         // The next new one is kept at the same place, until somebody says otherwise.
         Chord('N', Control);
         Assert.Equal("Project script", Where);
-        Click(Adds("A new global script"));
+        Click(Adds("New global script"));
         Assert.Equal("Global script", Where);
         Assert.Equal(3, Part<PageTabs>("Tabs").Items.Count);
         Editor.Document.Text = "/**\n * @name Tools\n * What others use.\n */\nexport const two = 2;\n";
@@ -105,7 +105,7 @@ public sealed partial class StudioTests
         Assert.DoesNotContain("log(2)", InProject);
         // It is copied as it is seen, and nothing is written over without a question.
         Editor.Document.Insert(Editor.Document.TextLength, "log(3);\n");
-        Assert.Contains("There is a script “Rooms” in Project Scripts already.", Assert.Single(Asked(false, () => Choose(Part<Button>("PlaceButton"), "Copy to _Project Scripts"))));
+        Assert.Contains("“Rooms” already exists in Project Scripts. Replace it?", Assert.Single(Asked(false, () => Choose(Part<Button>("PlaceButton"), "Copy to _Project Scripts"))));
         Assert.DoesNotContain("log(2)", InProject);
         Asked(true, () => Choose(Part<Button>("PlaceButton"), "Copy to _Project Scripts"));
         Assert.EndsWith("log(2);\nlog(3);\n", InProject);
@@ -169,8 +169,8 @@ public sealed partial class StudioTests
         Put("Rooms", "log(9);\n");
         Put("Rooms", "log(9);\n");
         Assert.StartsWith("// mine\n// new\n", Editor.Text);
-        Assert.Single(Console, l => l.Contains("you have changes of your own in it"));
-        Assert.Contains("“Rooms” was changed where it is kept", Assert.Single(Asked(false, Save)));
+        Assert.Single(Console, l => l.Contains("It also has unsaved changes here"));
+        Assert.Contains("“Rooms” was changed in the library", Assert.Single(Asked(false, Save)));
         Assert.Equal("Rooms: log(9);\n", InProject);
         Assert.True(Current.IsChanged);
         Assert.Single(Asked(true, Save));
@@ -226,12 +226,12 @@ public sealed partial class StudioTests
             Settle(450);
             Save();
         }
-        Click(Adds("A new global script"));
+        Click(Adds("New global script"));
         Write("One");
         Assert.Equal(["One.js"], Saved);
         Write("Two");
         Assert.Equal(["Two.js"], Saved);
-        Click(Adds("A new global script"));
+        Click(Adds("New global script"));
         Write("Two");
         Assert.Equal(["Two 2.js", "Two.js"], Saved);
         Write("Three");
@@ -244,7 +244,7 @@ public sealed partial class StudioTests
         Click(Row("A long name"));
         Write("Another long name");
         Assert.Equal(["Three.js", "Two.js", "short.js"], Saved.Order(StringComparer.Ordinal));
-        Click(Adds("A new script in this project"));
+        Click(Adds("New project script"));
         Write("Four");
         Write("Five");
         Assert.StartsWith("Five: ", InProject);
@@ -271,7 +271,7 @@ public sealed partial class StudioTests
         Choose(Row("Halls"), "_Delete");
         Assert.Equal("Mine", Current.Title);
         Assert.Equal("// mine\nlog(2);\n", Assert.Single(Part<PageTabs>("Tabs").Items.Cast<OpenScript>(), s => s is { IsChanged: true, Title: "Halls" }).Document.Text);
-        Assert.Contains("Delete the global script “Mine”?", Assert.Single(Asked(false, () => Choose(Row("Mine"), "_Delete"))));
+        Assert.Contains("The global script “Mine” will be deleted.", Assert.Single(Asked(false, () => Choose(Row("Mine"), "_Delete"))));
         Assert.Equal(["Mine.js"], Saved);
         Asked(true, () => Choose(Row("Mine"), "_Delete"));
         Assert.Empty(Saved);
@@ -290,7 +290,7 @@ public sealed partial class StudioTests
         Click(Row("half"));
         Assert.Equal("Project script", Where);
         ClickBeside(2);
-        Click(Adds("A new script in this project"));
+        Click(Adds("New project script"));
         Editor.Document.Text = "import { half } from \"half\";\nlog(half(8));\n";
         During(() => { Editor.Focus(); Press(F5); }, () =>
         {
@@ -300,7 +300,7 @@ public sealed partial class StudioTests
             Editor.Document.Insert(0, "");
             Save();
             Choose(Row("half"), "_Delete");
-            Assert.Contains(Console, l => l.Contains("A script is at work"));
+            Assert.Contains(Console, l => l.Contains("A script is running"));
             Assert.Single(ProjectScripts.In(_model.File));
         });
         Assert.Empty(_model.File.History.Undoable.Skip(1));

@@ -75,14 +75,14 @@ public sealed class ProjectScriptTests : SeveralPeople
             return (string.Join(" | ", Report(b)), a.File.Tracing.Entries[^1].Detail);
         }
         Assert.Equal(("New: Script Rooms", "New: Script Rooms"), After(() => Put(a.File, "Rooms", "let a = 1;\nlog(a);\n")));
-        Assert.Equal(("Script Rooms: Code: 1 line changed, 1 new", "Script Rooms: Code changed"), After(() => Put(a.File, "Rooms", "let a = 2;\nlog(a);\nlog(a);\n")));
+        Assert.Equal(("Script Rooms: Code: 1 line changed, 1 added", "Script Rooms: Code changed"), After(() => Put(a.File, "Rooms", "let a = 2;\nlog(a);\nlog(a);\n")));
         Assert.Equal(("Script Halls: Name: Rooms → Halls", "Script Halls: Code changed"), After(() => Put(a.File, "Halls", "let a = 2;\nlog(a);\nlog(a);\n", "Rooms")));
-        Assert.Equal(("Gone: Script Halls", "Gone: Script Halls"), After(() => Remove(a.File, "Halls")));
+        Assert.Equal(("Deleted: Script Halls", "Deleted: Script Halls"), After(() => Remove(a.File, "Halls")));
         a.Model.CurrentApp = "TEST-1";
         Assert.Equal(("New: Data of app TEST-1 Note", "New: Data of app TEST-1 Note"), After(() => a.Model.Project.AddinData.Add("Note", [1])));
-        Assert.Equal(("Gone: Data of app TEST-1 Note", "Gone: Data of app TEST-1 Note"), After(() => a.Model.Project.AddinData.Delete(a.Model.Project.AddinData.Of<AddinData>().Single())));
+        Assert.Equal(("Deleted: Data of app TEST-1 Note", "Deleted: Data of app TEST-1 Note"), After(() => a.Model.Project.AddinData.Delete(a.Model.Project.AddinData.Of<AddinData>().Single())));
         // Notes of the program itself are no work of anybody.
-        Assert.Equal(("Device 1.1.1 Lamp: Name: nothing → Lamp", "Device 1.1.1 Lamp: Name = Lamp"), After(() => a.File.History.Do("Take over", () =>
+        Assert.Equal(("Device 1.1.1 Lamp: Name: none → Lamp", "Device 1.1.1 Lamp: Name = Lamp"), After(() => a.File.History.Do("Take over", () =>
         {
             AppData.Add(a.File, AppData.Notes, "Taken-1", "AAAA");
             a.Device(0).Name = "Lamp";
@@ -160,13 +160,13 @@ public sealed class ProjectScriptTests : SeveralPeople
     // ------------------------------------------------------------ texts
 
     [Theory]
-    [InlineData("", "", "only the ends of lines are different", "")]
-    [InlineData("a\nb", "a\r\nb\n", "only the ends of lines are different", "")]
-    [InlineData("", "a\nb\n", "2 lines new", "+ a\n+ b")]
-    [InlineData("a\nb\n", "b\n", "1 line gone", "- a\n  b")]
+    [InlineData("", "", "only line endings differ", "")]
+    [InlineData("a\nb", "a\r\nb\n", "only line endings differ", "")]
+    [InlineData("", "a\nb\n", "2 lines added", "+ a\n+ b")]
+    [InlineData("a\nb\n", "b\n", "1 line deleted", "- a\n  b")]
     [InlineData("a\nb\nc\nd\ne\nf\ng", "a\nb\nc\nD\ne\nf\ng", "1 line changed", "…\n  b\n  c\n- d\n+ D\n  e\n  f\n…")]
     [InlineData("a\nb\nc\nd\ne\nf\ng\nh", "x\na\nb\nc\nd\ne\nf\ng", "1 line changed", "+ x\n  a\n  b\n…\n  f\n  g\n- h")]
-    [InlineData("one\ntwo\n", "one\n\ntwo\nthree\n", "2 lines new", "  one\n+\n  two\n+ three")]
-    [InlineData("a\nb\nc", "x\ny", "2 lines changed, 1 gone", "- a\n- b\n- c\n+ x\n+ y")]
+    [InlineData("one\ntwo\n", "one\n\ntwo\nthree\n", "2 lines added", "  one\n+\n  two\n+ three")]
+    [InlineData("a\nb\nc", "x\ny", "2 lines changed, 1 deleted", "- a\n- b\n- c\n+ x\n+ y")]
     public void Two_texts_are_compared_line_by_line(string before, string after, string words, string text) => Assert.Equal((words, text), (LineDifference.Of(before, after).Words, LineDifference.Of(before, after).Text));
 }

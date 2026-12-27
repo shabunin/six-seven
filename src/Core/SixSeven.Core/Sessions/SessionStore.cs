@@ -206,7 +206,7 @@ public sealed partial class SessionStore(string folder)
         if (there.Exists)
         {
             var now = there.GetAccessControl();
-            if (!all.Contains(now.GetOwner(typeof(SecurityIdentifier)))) throw new UnauthorizedAccessException($"The folder {folder} belongs to somebody else.");
+            if (!all.Contains(now.GetOwner(typeof(SecurityIdentifier)))) throw new UnauthorizedAccessException($"The folder {folder} belongs to another user.");
             if (now.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().All(r => r.AccessControlType == AccessControlType.Deny || all.Contains(r.IdentityReference))) return;
             there.SetAccessControl(rules);
             return;
@@ -225,11 +225,11 @@ public sealed partial class SessionStore(string folder)
             try { held = new(FileOf(name, "lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); break; }
             // Nobody listens there any more, so the one that had it may be gone in a moment.
             catch (IOException) when (time.Elapsed < MostEnding && !IsRunning(name)) { }
-            catch (IOException) { throw new IOException($"There is a session {name} already."); }
+            catch (IOException) { throw new IOException($"Session {name} already exists."); }
         try
         {
             // Older versions of the program do not know that file.
-            if (Connect(name) is { } other) { other.Dispose(); throw new IOException($"There is a session {name} already."); }
+            if (Connect(name) is { } other) { other.Dispose(); throw new IOException($"Session {name} already exists."); }
             var path = SocketOf(name);
             File.Delete(path);
             var s = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
@@ -253,12 +253,12 @@ public sealed partial class SessionStore(string folder)
     /// <exception cref="SessionOverException">There is no such session any more.</exception>
     internal Socket? Call(string name, Waking how)
     {
-        if (!CanBe(name)) throw new ArgumentException($"{name} cannot be the name of a session.");
+        if (!CanBe(name)) throw new ArgumentException($"{name} is not a valid session name.");
         if (SocketTo(name) is { } s) return s;
         if (how == Waking.Never) return null;
-        if (how == Waking.WhenInterrupted && !Exists(name)) throw new SessionOverException(SessionOf(name) == null ? $"The session {name} has ended." : $"The draft {name} is over.");
+        if (how == Waking.WhenInterrupted && !Exists(name)) throw new SessionOverException(SessionOf(name) == null ? $"Session {name} has ended." : $"Draft {name} is closed.");
         Starter?.Invoke(name);
-        return SocketTo(name) ?? throw new IOException($"The session {name} does not run.");
+        return SocketTo(name) ?? throw new IOException($"Session {name} is not running.");
     }
 
     private Line? Reach(string name, Waking how, CancellationToken cancel) => ComputerOf(name) != null ? Pass(name, how, cancel) : Call(name, how) is { } s ? Line.Of(s) : null;
@@ -295,7 +295,7 @@ public sealed partial class SessionStore(string folder)
             line.Send(what);
             var answer = line.Answer(Patience);
             cancel.ThrowIfCancellationRequested();
-            if (answer == null) throw new IOException($"The program on {computer} does not answer.");
+            if (answer == null) throw new IOException($"The program on {computer} does not respond.");
             if (answer.Kind != Say.NotPassed) return (line, answer);
             using var r = answer.Open();
             var (why, words) = ((SessionRelay.Reason)r.ReadByte(), r.ReadString());
@@ -407,7 +407,7 @@ public sealed partial class SessionStore(string folder)
     /// <returns>The file. Each invitation has its own one, for it belongs to one owner.</returns>
     public string Invite(string session, string settings)
     {
-        if (!IsName(NameThere(session)) || ComputerOf(session) is { } there && !OtherComputer.IsName(there)) throw new ArgumentException($"{session} is not the name of a session.");
+        if (!IsName(NameThere(session)) || ComputerOf(session) is { } there && !OtherComputer.IsName(there)) throw new ArgumentException($"{session} is not a valid session name.");
         Guard(Folder);
         var folder = InvitationsTo(session);
         Directory.CreateDirectory(folder);
@@ -494,7 +494,7 @@ public sealed partial class SessionStore(string folder)
         var answer = Task.Run(line.Read);
         if (answer.Wait(TimeSpan.FromSeconds(20)) && answer.Result is { Kind: Say.Held } m) return (line, m.Open().ReadInt64());
         line.Dispose();
-        throw new IOException($"The draft {draft} does not answer.");
+        throw new IOException($"Draft {draft} does not respond.");
     }
 
     /// <summary>Ends a draft, whoever is in it, or says something of it. Only its session does that, and is told when it is done.</summary>
@@ -508,10 +508,10 @@ public sealed partial class SessionStore(string folder)
             {
                 line.Send(Message.Of(Say.Over, w => { w.WriteOptional(key); w.Write((byte)state); w.Write(words); }));
                 var answer = Task.Run(line.Read);
-                if (!answer.Wait(TimeSpan.FromSeconds(20)) || answer.Result is not { Kind: Say.Ended or Say.DraftIs }) throw new IOException($"The draft {draft.Name} does not answer.");
+                if (!answer.Wait(TimeSpan.FromSeconds(20)) || answer.Result is not { Kind: Say.Ended or Say.DraftIs }) throw new IOException($"Draft {draft.Name} does not respond.");
                 return;
             }
-        if (state is DraftState.Open or DraftState.Ready) throw new IOException($"The draft {draft.Name} does not run.");
+        if (state is DraftState.Open or DraftState.Ready) throw new IOException($"Draft {draft.Name} is not running.");
         // It need not be started for that. Nobody else may start it meanwhile.
         if (Read<Note>(draft.Name, NoteKind) is not { } note) return;
         var held = new FileStream(FileOf(draft.Name, "lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);

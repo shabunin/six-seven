@@ -49,7 +49,7 @@ public sealed class LoadTests : IDisposable
         var body = Sample.Program.Replace("</Static>", "<Extension EtsDownloadPlugin=\"{5B3A0D0E-9B52-4B38-8F0E-0D8F3A1C2B11}\" EtsUiPlugin=\"\" /></Static>", StringComparison.Ordinal);
         using var file = KnxProject.Open(Sample.Zip(body: body));
         var device = file.Data.Descendants(file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2");
-        foreach (var kind in Enum.GetValues<DownloadKind>()) Assert.Contains("Only ETS", Assert.Throws<DownloadException>(() => DownloadPlan.Of(file, device, kind)).Message, StringComparison.Ordinal);
+        foreach (var kind in Enum.GetValues<DownloadKind>()) Assert.Contains("only be loaded with ETS", Assert.Throws<DownloadException>(() => DownloadPlan.Of(file, device, kind)).Message, StringComparison.Ordinal);
         Assert.True(file.ProgramOf(device)!.HasDownloadPlugin);
         Assert.False(file.ProgramOf(device)!.HasOwnWindow);
         Assert.False(_file.ProgramOf(Two)!.HasDownloadPlugin);
@@ -129,7 +129,7 @@ public sealed class LoadTests : IDisposable
         Assert.Throws<ValueException>(() => file.Configuration(TwoOf(file))!.Set([new("P-2_R-2", other)]));
         // A file may have it all the same. Then nothing is loaded.
         using var odd = With("<TypeIPAddress AddressType=\"HostAddress\" />", other);
-        Assert.Contains("four numbers", Assert.Throws<DownloadException>(() => new DeviceImage(odd, TwoOf(odd))).Message, StringComparison.Ordinal);
+        Assert.Contains("not a valid IPv4 address", Assert.Throws<DownloadException>(() => new DeviceImage(odd, TwoOf(odd))).Message, StringComparison.Ordinal);
     }
 
     /// <summary>A program may want an address of the newer kind, and the project can have one. How a device keeps it is not known, so it is not loaded.</summary>
@@ -293,7 +293,7 @@ public sealed class LoadTests : IDisposable
     {
         await Do(DeviceTask.Program);
         _device.IsBroken = true;
-        Assert.Contains("should be unloaded now, and is in error", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Program))).Message, StringComparison.Ordinal);
+        Assert.Contains("is “error” instead of “unloaded”", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Program))).Message, StringComparison.Ordinal);
         // The address stays.
         Assert.Equal("A---", Flags);
         await Do(DeviceTask.Program);
@@ -310,11 +310,11 @@ public sealed class LoadTests : IDisposable
     {
         Two.SetAttributeValue("SerialNumber", Convert.ToBase64String([0, 0xFA, 9, 9, 9, 9]));
         var e = await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Program));
-        Assert.Equal("1.1.2 has the serial number 00FA:01020304, and the one in the project 00FA:09090909. If it was replaced by another, give it its address first.", e.Message);
+        Assert.Equal("The serial number of 1.1.2 does not match the project (00FA:01020304 instead of 00FA:09090909). If the device was replaced, download its individual address first.", e.Message);
         Two.SetAttributeValue("SerialNumber", null);
 
         _bus.Devices[0] = new VirtualDevice(0x1102) { Mask = 0x0705 }.Empty(Serial);
-        Assert.Contains("it is another device", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Program))).Message, StringComparison.Ordinal);
+        Assert.Contains("does not match the device type in the project", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Program))).Message, StringComparison.Ordinal);
         Assert.Equal("----", Flags);
         Assert.DoesNotContain(_bus.All, t => t.Service is Service.MemoryWrite or Service.PropertyValueWrite);
     }
@@ -330,7 +330,7 @@ public sealed class LoadTests : IDisposable
         // Nobody else may have the address, and nothing is left in programming mode.
         var third = new VirtualDevice(0x1106).Empty(0, 0xFA, 8, 8, 8, 8);
         _bus.Devices.Add(third);
-        Assert.Equal("There is another device already that has the address 1.1.2.", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Overwrite, 0x1106))).Message);
+        Assert.Equal("Individual address 1.1.2 is already in use by another device.", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Overwrite, 0x1106))).Message);
         Assert.Equal((0x1106, false), (third.Address, third.IsProgramming));
         _bus.Devices.Remove(third);
 
@@ -341,7 +341,7 @@ public sealed class LoadTests : IDisposable
         Assert.Equal("Individual address 1.1.2 assigned", await Do(DeviceTask.AddressBySerial));
         Assert.Equal((0x1102, false), (other.Address, other.IsProgramming));
         other.Set(0, 11, 22, 6, 1, 1, 1, 1, 1, 1);
-        Assert.Equal("No device has answered to the serial number 00FA:07070707.", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.AddressBySerial))).Message);
+        Assert.Equal("No device with serial number 00FA:07070707 responds.", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.AddressBySerial))).Message);
     }
 
     /// <summary>Others that answer are waited for, and it is looked whether the address is free. Both take seconds, so both are done at the same time.</summary>
@@ -375,7 +375,7 @@ public sealed class LoadTests : IDisposable
     {
         var next = new VirtualDevice(0xFFFF) { IsProgramming = true }.Empty(0, 0xFA, 9, 9, 9, 9);
         _bus.Devices.Add(next);
-        Assert.Equal("There is another device already that has the address 1.1.2.", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Address))).Message);
+        Assert.Equal("Individual address 1.1.2 is already in use by another device.", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Address))).Message);
         Assert.Equal((0xFFFF, "----"), (next.Address, Flags));
 
         next.IsProgramming = false;
@@ -451,12 +451,12 @@ public sealed class LoadTests : IDisposable
             _file.Data.Descendants(_file.Ns + "Installation").First().SetAttributeValue("BCUKey", key);
             try { return await Do(task); } catch (BusException e) { return e.Message; }
         }
-        Assert.Equal("1.1.2 is closed with a key that the project does not have.", await Load(null));
-        Assert.Equal("1.1.2 does not take the key of the project.", await Load("1"));
+        Assert.Equal("1.1.2 is protected with an access key that is not in the project.", await Load(null));
+        Assert.Equal("1.1.2 refused the access key of the project.", await Load("1"));
         Assert.Empty(_bus.Changes);
         Assert.Equal("Loaded", await Load($"{0x11223344}"));
         Assert.Equal("No differences", await Load($"{0x11223344}", DeviceTask.Compare));
-        Assert.Equal("1.1.2 is closed with a key that the project does not have.", await Load(null, DeviceTask.Compare));
+        Assert.Equal("1.1.2 is protected with an access key that is not in the project.", await Load(null, DeviceTask.Compare));
         // Some let everybody read, and that is enough to compare them.
         _bus.Devices[0] = new VirtualDevice(0x1102) { Key = 0x11223344, LastLevel = lastLevel, IsReadable = true }.Empty(Serial);
         Assert.Equal("Loaded", await Load($"{0x11223344}"));

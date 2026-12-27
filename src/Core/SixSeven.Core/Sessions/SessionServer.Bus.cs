@@ -97,7 +97,7 @@ public sealed partial class SessionServer
         if (_questions.Exists(q => q.By == g)) return;
         var owner = code == null ? null : _agents.Find(a => a.Code == code)?.Owner;
         g.Line.Send(Message.Of(Say.Key, w => w.WriteOptional(null)));
-        AskPeople(new(new(++_lastQuestion, 0, $"{Clean(program)} ({owner ?? Person.NoOwner})", BusDeed.Look, "come into the session") { IsAtDoor = true, Owner = owner, Time = DateTime.UtcNow }, g, 0));
+        AskPeople(new(new(++_lastQuestion, 0, $"{Clean(program)} ({owner ?? Person.NoOwner})", BusDeed.Look, "join the session") { IsAtDoor = true, Owner = owner, Time = DateTime.UtcNow }, g, 0));
     }
 
     /// <summary>All people see it. Who of them is asked follows from who is there, see <see cref="Rights.Decides"/>.</summary>
@@ -147,7 +147,7 @@ public sealed partial class SessionServer
         if (q.Question.IsAtDoor) { q.By.Line.Send(Message.Of(Say.Key, w => w.WriteOptional(password ?? ""))); Close(q); return; }
         if (!isForAll || q.Question.Deed != BusDeed.Load || q.By.Seat is not { } seat || NoteOf(seat) is not { } note) { Allow(q); return; }
         // That is more than one yes.
-        if (note.Owner != p.Own) throw new NotAllowedException($"Only {note.Owner} can allow all downloads of {note.FullName}. You can allow this one.");
+        if (note.Owner != p.Own) throw new NotAllowedException($"Only {note.Owner} can allow all downloads of {note.FullName}. This download can be allowed.");
         Allow(q);
         Put(note with { LoadsFreely = true });
         // Others of the same agent need no answer any more either.

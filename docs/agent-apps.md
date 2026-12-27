@@ -14,7 +14,7 @@ You can step in at any time:
 
 - **Take Over**: you go on in the panel by yourself. The agent is told, and cannot do anything there any more.
 - **Stop**, or the cross of the panel: the app is closed for the agent. What it has done stays. Its steps stand in the panel **Session**, and you can take them back there.
-- **When the agent asks you to do something**, the bar says what it is. Do it in the app and press **Done**, or **I Will Not**.
+- **When the agent asks you to do something**, the bar says what it is. Do it in the app and press **Done**, or **Decline**.
 
 Without that, the mouse and the keyboard do nothing in the panel: only one works there at a time.
 
