@@ -291,7 +291,7 @@ internal sealed partial class ConnectWindow : DialogWindow
             Backbone.Password = Convert.ToBase64String(b.Key);
             _latency = b.Latency;
         }
-        State.Text = $"Loaded keyring: {ring.GroupAddresses.Count} group keys, {ring.Devices.Count} devices";
+        State.Text = $"Loaded keyring: {Workbench.Some(ring.GroupAddresses.Count, "group key")}, {Workbench.Some(ring.Devices.Count, "device")}";
         Error.Text = "";
     }
 

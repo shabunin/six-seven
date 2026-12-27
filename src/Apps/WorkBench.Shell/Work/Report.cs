@@ -52,7 +52,7 @@ internal sealed class Report : Sheets
         Table([1, 4], null,
         [
             .. new[] { ("Project number", p.ProjectNumber), ("Contract number", p.ContractNumber), ("Comment", p.Comment) }.Where(l => !string.IsNullOrWhiteSpace(l.Item2)).Select(l => new[] { l.Item1, l.Item2 }),
-            ["Contents", $"{devices} devices, {addresses} group addresses"],
+            ["Contents", $"{Workbench.Some(devices, "device")}, {Workbench.Some(addresses, "group address", "group addresses")}"],
             ["Printed", DateTime.Now.ToString("g", CultureInfo.CurrentCulture)],
         ]);
     }

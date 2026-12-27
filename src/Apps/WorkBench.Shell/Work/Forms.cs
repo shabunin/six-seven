@@ -181,7 +181,7 @@ internal static class Forms
         return new($"Paste {from.IndividualAddressString} onto {(to is [var one] ? one.IndividualAddressString : $"{to.Count} devices")}", "Paste", lines, () =>
         {
             var (made, left) = new PasteOnto { From = from, To = to, Parameters = isSame && parameters.Value == "true", Texts = texts.Value == "true", Links = Enum.Parse<LinkRule>(links.Value) }.Make();
-            tell($"{made} links created{(left > 0 ? $", {left} skipped (no matching group object)" : "")}");
+            tell($"{Workbench.Some(made, "link")} created{(left > 0 ? $", {left} skipped (no matching group object)" : "")}");
             return to;
         });
     }
@@ -192,7 +192,7 @@ internal static class Forms
         var lines = new List<FormLine>();
         foreach (var r in all)
         {
-            lines.Add(Form.Note($"{r.Device.IndividualAddressString} {ProjectTree.NameOf(r.Device)}: {r.Parameters} parameters and {r.Links} links transferred{(r.Lost.Count == 0 ? "" : $", {r.Lost.Count} to check:")}"));
+            lines.Add(Form.Note($"{r.Device.IndividualAddressString} {ProjectTree.NameOf(r.Device)}: {Workbench.Some(r.Parameters, "parameter")} and {Workbench.Some(r.Links, "link")} transferred{(r.Lost.Count == 0 ? "" : $", {r.Lost.Count} to check:")}"));
             lines.AddRange(r.Lost.Select(l => Form.Note($"• {l}")));
             if (r.Added.Count > 0) lines.Add(Form.Note($"New parameters with default values: {string.Join("; ", r.Added.Take(20))}{(r.Added.Count > 20 ? $"; and {r.Added.Count - 20} more" : "")}"));
         }

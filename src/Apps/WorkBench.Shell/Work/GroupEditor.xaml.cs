@@ -266,7 +266,7 @@ public partial class GroupEditor : UserControl
         Bind(_model, _site!, null);
         Addresses.SelectedItem = _groups.FirstOrDefault(g => g.Group.Address == plan[0].Number);
         if (Addresses.SelectedItem != null) Addresses.ScrollIntoView(Addresses.SelectedItem);
-        return $"{plan.Length} group addresses created.";
+        return $"{Workbench.Some(plan.Length, "group address", "group addresses")} created.";
     });
 
     private void LinkSelected(object sender, RoutedEventArgs e)

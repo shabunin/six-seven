@@ -360,7 +360,7 @@ public sealed partial class ProjectView
         })).ShowDialog();
         if (ring == null) return;
         Bus.Security.Add(ring);
-        Log.Write("Bus", "INFO", $"Loaded keyring {Path.GetFileName(ask.FileName)}: {ring.GroupAddresses.Count} group keys, {ring.Devices.Count} devices.");
+        Log.Write("Bus", "INFO", $"Loaded keyring {Path.GetFileName(ask.FileName)}: {Workbench.Some(ring.GroupAddresses.Count, "group key")}, {Workbench.Some(ring.Devices.Count, "device")}.");
     }
 
     /// <summary>Connects to the interface at an address. The one that is known there has a name, and maybe a password.</summary>

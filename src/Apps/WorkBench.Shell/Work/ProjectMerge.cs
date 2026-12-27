@@ -452,7 +452,7 @@ internal sealed class ProjectMerge
             _byId[t.Id] = above;
             var n = above.With.Count(w => (_there[w] ?? _here[w])?.Kind == "DeviceInstance");
             above.Details.Clear();
-            above.Details.Add(n > 0 ? $"With {n} {(n == 1 ? "device" : "devices")}" : $"With {above.With.Count} contained objects");
+            above.Details.Add($"With {(n > 0 ? Workbench.Some(n, "device") : Workbench.Some(above.With.Count, "contained object"))}");
         }
 
         MergeItem Add(string id, MergeKind kind, string name, bool? isIn)
