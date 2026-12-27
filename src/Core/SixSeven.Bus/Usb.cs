@@ -55,10 +55,10 @@ public sealed class UsbLink : ConfirmingLink
     public static async Task<UsbLink> Open(UsbInterface at, bool isBusMonitor, CancellationToken cancel = default)
     {
         IReports reports;
-        try { reports = OperatingSystem.IsWindows() ? new WindowsHid(at.Path) : OperatingSystem.IsLinux() ? new LinuxHid(at.Path) : OperatingSystem.IsMacOS() ? new MacHid(at.Path) : throw new BusException("Interfaces at USB do not work on this system yet.") { IsNoBus = true }; }
+        try { reports = OperatingSystem.IsWindows() ? new WindowsHid(at.Path) : OperatingSystem.IsLinux() ? new LinuxHid(at.Path) : OperatingSystem.IsMacOS() ? new MacHid(at.Path) : throw new BusException("USB interfaces are not supported on this system yet.") { IsNoBus = true }; }
         catch (Exception e) when (e is IOException and not BusException or UnauthorizedAccessException)
         {
-            throw new BusException(OperatingSystem.IsLinux() && e is UnauthorizedAccessException ? $"{at.Name} may not be opened: the system has to allow it ({at.Path})." : $"{at.Name} cannot be opened: {e.Message}", e) { IsNoBus = true };
+            throw new BusException(OperatingSystem.IsLinux() && e is UnauthorizedAccessException ? $"No permission to open {at.Name} ({at.Path})." : $"{at.Name} cannot be opened: {e.Message}", e) { IsNoBus = true };
         }
         var link = new UsbLink(reports) { Name = at.Name };
         try { await link.Begin(isBusMonitor, cancel); return link; }
@@ -74,13 +74,13 @@ public sealed class UsbLink : ConfirmingLink
         byte[]? known = null;
         // The first question may stay without an answer after it was opened.
         for (var i = 0; i < 3 && known == null; i++) known = await Feature(1, cancel);
-        if (known is not { Length: >= 2 }) throw new BusException($"{Name} does not answer: it may be in use by another program.") { IsNoBus = true };
-        _emi = (known[1] & 4) != 0 ? Cemi : (known[1] & 2) != 0 ? Emi2 : throw new BusException($"{Name} is too old: it knows EMI1 only.") { IsNoBus = true };
+        if (known is not { Length: >= 2 }) throw new BusException($"{Name} does not respond. It may be in use by another program.") { IsNoBus = true };
+        _emi = (known[1] & 4) != 0 ? Cemi : (known[1] & 2) != 0 ? Emi2 : throw new BusException($"{Name} is not supported (EMI1 only).") { IsNoBus = true };
         await Write(Access, 3, [5, _emi], cancel);
         if (!await HasBus(cancel)) throw NoBus();
         if (_emi == Emi2)
         {
-            if (isBusMonitor) throw new BusException($"{Name} has no bus monitor that this program can use: it knows EMI2 only.") { IsNoBus = true };
+            if (isBusMonitor) throw new BusException($"Bus monitor mode of {Name} is not supported (EMI2 only).") { IsNoBus = true };
             await Write(Tunnel, Emi2, [0xA9, 0, 0x18, 0x34, 0x56, 0x78, 0x0A], cancel);
             if (await Ask(Tunnel, Emi2, [Identify], (p, _, b) => p == Tunnel && b is [Identified, _, _, ..], 1000, cancel) is { } own) Address = BinaryPrimitives.ReadUInt16BigEndian(own.AsSpan(1));
             return;
@@ -107,7 +107,7 @@ public sealed class UsbLink : ConfirmingLink
             isSet = await SetMode(1, cancel) != null;
         }
         // It would go on in silence, and look like a bus where nothing happens.
-        if (isBusMonitor && !isSet) throw new BusException($"{Name} has no bus monitor.") { IsNoBus = true };
+        if (isBusMonitor && !isSet) throw new BusException($"{Name} does not support bus monitor mode.") { IsNoBus = true };
         IsBusMonitor = isBusMonitor;
     }
 
@@ -123,7 +123,7 @@ public sealed class UsbLink : ConfirmingLink
 
     private Task<byte[]?> SetMode(byte mode, CancellationToken cancel) => WriteProperty(8, 52, [mode], cancel);
 
-    private BusException NoBus() => new($"{Name} has no connection to the bus.") { IsNoBus = true };
+    private BusException NoBus() => new($"{Name} is not connected to the bus.") { IsNoBus = true };
     private async Task<bool> HasBus(CancellationToken cancel) => await Feature(3, cancel) is not [0, ..];
 
     /// <summary>
@@ -175,7 +175,7 @@ public sealed class UsbLink : ConfirmingLink
         catch (Exception e) when (e is IOException and not BusException or ObjectDisposedException or OperationCanceledException)
         {
             Fail(e.Message);
-            throw new BusException($"{Name} does not answer any more: {e.Message}", e) { IsNoBus = true };
+            throw new BusException($"{Name} stopped responding: {e.Message}", e) { IsNoBus = true };
         }
         finally { _writing.Release(); }
     }
@@ -191,7 +191,7 @@ public sealed class UsbLink : ConfirmingLink
 
     private void Fail(string why)
     {
-        if (End(new($"The connection to {Name} is lost: {why}") { IsNoBus = true })) _over.Cancel();
+        if (End(new($"Connection to {Name} lost: {why}") { IsNoBus = true })) _over.Cancel();
     }
 
     private async Task Listen()
@@ -203,12 +203,12 @@ public sealed class UsbLink : ConfirmingLink
             {
                 if (_joiner.Add(report.AsSpan(0, n)) is not var (protocol, service, body)) continue;
                 if (_asked is { } q && q.Is(protocol, service, body)) q.Answer.TrySetResult(body);
-                else if (protocol == Access && service == 4 && body is [3, 0, ..]) { if (!_isStarting) { Fail("the bus was unplugged."); return; } }
+                else if (protocol == Access && service == 4 && body is [3, 0, ..]) { if (!_isStarting) { Fail("bus disconnected."); return; } }
                 else if (protocol == Tunnel && _emi == Cemi) Take(body);
                 else if (protocol == Tunnel && body.Length >= 8 && body[0] is Telegram.Indication or Telegram.Confirmation or Telegram.Request)
                     Take([body[0], 0, body[1], (byte)(body[6] & 0xF0), body[2], body[3], body[4], body[5], (byte)(body[6] & 15), .. body[7..]]);
             }
-            Fail("it was unplugged.");
+            Fail("USB device disconnected.");
         }
         catch (OperationCanceledException) { }
         // However the listening ends, the link is lost and says so. One that hears nothing more and seems to live is worse than none.

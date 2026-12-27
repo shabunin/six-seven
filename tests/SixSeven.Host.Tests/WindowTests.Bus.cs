@@ -289,7 +289,7 @@ public sealed partial class WindowTests
         _window.Tree.Focus();
         Press('I', true);
         UntilOver(2);
-        Assert.EndsWith("| 1.1.2 does not answer: there is no such device on the bus, or it is off.", Jobs);
+        Assert.EndsWith("| 1.1.2 does not respond. The device is not connected or has no power.", Jobs);
         Assert.Equal((true, false), (_window.Jobs.Lines[1].IsFailed, _window.Jobs.Lines[1].HasResult));
 
         // A device that the project does not have is asked by its address.
@@ -368,7 +368,7 @@ public sealed partial class WindowTests
         _frame = second.Frame;
         Until(() => second.Jobs.Lines is { Count: 2 } all && all.All(l => l.IsOver), 2000);
         Assert.Equal(("Finished", false, true), (second.Jobs.Lines[0].State, second.Jobs.Lines[0].IsFailed, second.Jobs.Lines[0].HasResult));
-        Assert.Equal("1.1.2 does not answer: there is no such device on the bus, or it is off.", second.Jobs.Lines[1].State);
+        Assert.Equal("1.1.2 does not respond. The device is not connected or has no power.", second.Jobs.Lines[1].State);
         // It can still be stopped there, and what was over is still known.
         bus.Devices[0].Deaf = 100;
         ((IShellCallbacks)second).Operate(second.Model!.Project.DefaultInstallation.AllDevices.Of<Device>().Single(d => d.Address == 1), Knx.Ets.Common.Types.OnlineOperationType.DeviceInfo, false, null, null, (_, _) => { }, _ => { });
@@ -460,11 +460,11 @@ public sealed partial class WindowTests
         Assert.Equal(
         [
             "DeviceInfo 1 Waiting", "DeviceInfo 1 Running", "DeviceInfo 2 Waiting", "ResetDevice 1 Waiting", "DeviceInfo 1 Finished",
-            "DeviceInfo 2 Running", "DeviceInfo 2 Failed 1.1.2 does not answer: there is no such device on the bus, or it is off.",
+            "DeviceInfo 2 Running", "DeviceInfo 2 Failed 1.1.2 does not respond. The device is not connected or has no power.",
             "ResetDevice 1 Running", "ResetDevice 1 Finished",
         ], events);
         // All of it is in the list, also what is only read.
-        Assert.Equal(["Device info | 100", "Device info | 1.1.2 does not answer: there is no such device on the bus, or it is off.", "Restart device | 100"], _window.Jobs.Lines.Select(l => $"{l.What} | {(l.IsFailed ? l.State : l.Percent)}"));
+        Assert.Equal(["Device info | 100", "Device info | 1.1.2 does not respond. The device is not connected or has no power.", "Restart device | 100"], _window.Jobs.Lines.Select(l => $"{l.What} | {(l.IsFailed ? l.State : l.Percent)}"));
         Assert.Empty(Application.Current.Windows.OfType<BusWindow>());
         Assert.True(_window.SidebarOperations.IsVisible);
         // The first was asked with its group addresses, and these are compared with the project.

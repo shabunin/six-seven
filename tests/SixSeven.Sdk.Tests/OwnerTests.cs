@@ -89,7 +89,7 @@ public sealed class OwnerTests : SeveralPeople
             Assert.Equal(new BusWork(name, "Download 1.1.5"), b.Client.Bus.Work);
             // Only one works with devices at a time, and the other one is told who that is.
             foreach (var other in new[] { one, three })
-                Assert.Equal($"{name} is working with devices now: Download 1.1.5. Wait until that is over.", (await Assert.ThrowsAsync<BusException>(() => other.Client.Bus.Begin(BusDeed.Load, "Download 1.1.6", [0x1106], Cancel))).Message);
+                Assert.Equal($"Devices are in use by {name}: Download 1.1.5. Wait until this operation is finished.", (await Assert.ThrowsAsync<BusException>(() => other.Client.Bus.Begin(BusDeed.Load, "Download 1.1.6", [0x1106], Cancel))).Message);
         }
         // Who has saved the project.
         two.Client.SaveThere(At("house.knxproj"));

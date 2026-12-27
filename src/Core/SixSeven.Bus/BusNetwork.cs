@@ -127,7 +127,7 @@ public static class BusNetwork
     public static async Task<bool> IsTaken(this BusLink link, ushort address, CancellationToken cancel = default) => address != NoAddress && address != link.Address && await link.Ping(address, cancel) != null;
 
     /// <summary>Why such an address is not given.</summary>
-    public static BusException Taken(ushort address) => new($"There is another device already that has the address {KnxAddress.Individual(address)}.");
+    public static BusException Taken(ushort address) => new($"Individual address {KnxAddress.Individual(address)} is already in use by another device.");
 
     /// <summary>Gives an address to the device with a serial number; nobody has to press anything.</summary>
     /// <returns>False when there is no such device, or when it does not know this.</returns>
@@ -160,14 +160,14 @@ public static class BusNetwork
             await Write(link, one, address, await link.IsTaken(address, cancel), () => DataSecure.Seal(key, from, ring.NextSequence(), isTool: true), () => link.BySerialNumber(serial, cancel), cancel);
             return (true, key);
         }
-        throw new BusException($"The device with the serial number {Convert.ToHexString(serial)} answers neither to the tool key of the project nor to the key of its certificate. If it belongs to another project, it has to be reset to what it was when it was made.");
+        throw new BusException($"The device with serial number {Convert.ToHexString(serial)} accepts neither the tool key of the project nor the FDSK of its certificate. If it belongs to another project, a factory reset is required.");
     }
 
     /// <summary>Agrees on the sequence numbers with the device that has a serial number, wherever it is.</summary>
     /// <returns>False when it does not answer to this key.</returns>
     private static async Task<bool> Sync(this BusLink link, ushort now, byte[] serial, byte[] key, SecurityRing ring, CancellationToken cancel)
     {
-        if (link.MaxApdu < 24) throw new BusException("The device is talked to with KNX Data Secure, and that needs long telegrams. The interface takes only short ones, or it is not known what it takes: choose it from those that were found, or another one.");
+        if (link.MaxApdu < 24) throw new BusException("KNX Data Secure requires extended frames. The interface does not support them, or its maximum APDU length is unknown. Select it from the list of found interfaces, or select another one.");
         await link.BeforeSync(now, cancel);
         var challenge = System.Security.Cryptography.RandomNumberGenerator.GetBytes(6);
         ring.AdvanceOwnSequence(SecurityRing.Now);
@@ -185,7 +185,7 @@ public static class BusNetwork
 
     private static async Task Write(BusLink link, ushort was, ushort address, bool isTaken, Func<Telegram> write, Func<Task<ushort?>> ask, CancellationToken cancel)
     {
-        if (address == link.Address) throw new BusException($"{KnxAddress.Individual(address)} is the address of the interface itself.");
+        if (address == link.Address) throw new BusException($"{KnxAddress.Individual(address)} is the individual address of the interface.");
         if (isTaken) throw Taken(address);
         // One that was not ready for it gets it again.
         for (var i = 0; i < 3; i++)
@@ -197,7 +197,7 @@ public static class BusNetwork
             // Some are not in programming mode any more when they have got an address, and do not answer to that question then.
             if (await link.IsTaken(address, cancel)) return;
         }
-        throw new BusException($"The device {KnxAddress.Individual(was)} does not take the address {KnxAddress.Individual(address)}.");
+        throw new BusException($"Device {KnxAddress.Individual(was)} did not accept the individual address {KnxAddress.Individual(address)}.");
     }
 
     /// <summary>The address of the device with a serial number.</summary>
@@ -238,7 +238,7 @@ public static class BusNetwork
         TimeSpan? window = null,
         CancellationToken cancel = default)
     {
-        if (startAddress > endAddress) throw new ArgumentException("The range ends before it begins.", nameof(endAddress));
+        if (startAddress > endAddress) throw new ArgumentException("The end address is lower than the start address.", nameof(endAddress));
         var domain = DomainBytes(domainAddress, isRf);
         var wait = window ?? TimeSpan.FromMilliseconds(1500);
         var seen = new SortedSet<ushort>();
@@ -291,7 +291,7 @@ public static class BusNetwork
         {
             if (d.Last is { } last) return new(address, null, e.Message, last.Hops);
             return link.IsConfirming && d.WasConnected && !await AcknowledgesAll(link, address, cancel)
-                ? new(address, null, "Present on the bus, did not answer descriptor read (Data Secure or locked).") : null;
+                ? new(address, null, "Present on the bus, no response to the device descriptor read (Data Secure or locked).") : null;
         }
     }
 

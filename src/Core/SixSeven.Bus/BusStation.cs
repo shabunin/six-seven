@@ -56,8 +56,8 @@ public sealed record BusWay(BusKind Kind, string Name)
     public async Task<BusLink> Connect(CancellationToken cancel = default) => Kind switch
     {
         BusKind.Tunnel => await TunnelLink.Open(new(Host, Port) { IsTcp = IsTcp || !string.IsNullOrEmpty(Password), User = User, Password = Password, Code = Code, Tunnel = Address, MaxApdu = MaxApdu, Name = Name, IsBusMonitor = IsBusMonitor }, cancel),
-        BusKind.Routing => IsBusMonitor ? throw new BusException("Routers have no bus monitor. An interface at USB or with tunnels may have one.") { IsNoBus = true } : await Route(cancel),
-        _ => await UsbLink.Open(UsbInterface.All().FirstOrDefault(u => u.Path == Path) ?? UsbInterface.All().FirstOrDefault(u => u.Name == Model) ?? throw new BusException($"{Name} is not plugged in.") { IsNoBus = true }, IsBusMonitor, cancel),
+        BusKind.Routing => IsBusMonitor ? throw new BusException("KNXnet/IP Routing does not support bus monitor mode. Select a USB or tunneling interface.") { IsNoBus = true } : await Route(cancel),
+        _ => await UsbLink.Open(UsbInterface.All().FirstOrDefault(u => u.Path == Path) ?? UsbInterface.All().FirstOrDefault(u => u.Name == Model) ?? throw new BusException($"{Name} is not connected.") { IsNoBus = true }, IsBusMonitor, cancel),
     };
 
     private async Task<RoutingLink> Route(CancellationToken cancel)
@@ -98,7 +98,7 @@ public sealed record BusInfo(BusState State, BusWay? Way = null, ushort Address 
     /// <summary>There is a connection, and telegrams can go out over it.</summary>
     [JsonIgnore] public bool CanSend => IsOn && !IsBusMonitor && !ListensOnly;
     /// <summary>Why nothing goes out. It says that there is no bus, or it would be taken for a device that does not answer.</summary>
-    public static BusException OnlyListening() => new("Listen only is on, and nothing was sent. Turn it off in the menu Bus.") { IsNoBus = true };
+    public static BusException OnlyListening() => new("Listen only is on, nothing was sent. Turn it off in the menu Bus.") { IsNoBus = true };
     public string ToText() => JsonSerializer.Serialize(this);
     public static BusInfo Of(string text) => JsonSerializer.Deserialize<BusInfo>(text)!;
 }
@@ -116,7 +116,7 @@ public sealed record Heard(long Number, DateTime Time, Telegram Telegram, Busmon
 /// <summary>Somebody works with devices.</summary>
 public sealed record BusWork(string Who, string What)
 {
-    public override string ToString() => $"{Who} is working with devices now: {What}. Wait until that is over.";
+    public override string ToString() => $"Devices are in use by {Who}: {What}. Wait until this operation is finished.";
 }
 
 /// <summary>What somebody does on the bus, as far as it matters who may do that.</summary>
@@ -381,7 +381,7 @@ public sealed class BusStation : BusMemory, IBusStation, IAsyncDisposable
             lock (_gate)
             {
                 // Those who wait for an answer hear of it after all that was heard before.
-                _queue.Writer.TryWrite((null, null, null, why ?? new BusException("The connection to the bus was closed.") { IsNoBus = true }, _seat));
+                _queue.Writer.TryWrite((null, null, null, why ?? new BusException("Bus connection closed.") { IsNoBus = true }, _seat));
                 (_link, _seat) = (null, null);
                 if (!over.IsCancellationRequested) Set(new(BusState.Lost, way.WithoutSecrets(), Error: why?.Message, By: by, IsBusMonitor: link.IsBusMonitor));
             }
@@ -472,13 +472,13 @@ public sealed class BusStation : BusMemory, IBusStation, IAsyncDisposable
         BusLink link;
         lock (_gate)
         {
-            link = _link ?? throw new BusException(Info.Error ?? "There is no connection to the bus.") { IsNoBus = true };
+            link = _link ?? throw new BusException(Info.Error ?? "No connection to the bus.") { IsNoBus = true };
             if (_listens) throw BusInfo.OnlyListening();
             if (!t.IsGroup && t.Kind != TransportKind.Data)
             {
                 var now = Environment.TickCount64;
                 if (_talks.TryGetValue(t.Destination, out var talk) && talk.Seat != seat && now - talk.Last < Forgotten)
-                    throw new NotSentException($"{talk.Who ?? "Someone else"} is talking to {KnxAddress.Individual(t.Destination)} just now.") { IsBusy = true };
+                    throw new NotSentException($"{KnxAddress.Individual(t.Destination)} is in use by {talk.Who ?? "another program"}.") { IsBusy = true };
                 if (t.Kind == TransportKind.Disconnect) _talks.Remove(t.Destination); else _talks[t.Destination] = (seat, t.Who, now);
             }
         }

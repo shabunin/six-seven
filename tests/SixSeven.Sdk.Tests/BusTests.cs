@@ -220,7 +220,7 @@ public sealed class BusTests(ITestOutputHelper output) : IDisposable
         {
             Assert.Equal(0x07B0, await one.Descriptor(Cancel));
             await using var other = new BusDevice(b.Bus.Link!, 0x1105);
-            Assert.Contains("Anna is talking to 1.1.5", (await Assert.ThrowsAsync<NotSentException>(() => other.Descriptor(Cancel))).Message);
+            Assert.Contains("1.1.5 is in use by Anna", (await Assert.ThrowsAsync<NotSentException>(() => other.Descriptor(Cancel))).Message);
             await using var third = new BusDevice(b.Bus.Link!, 0x1106);
             Assert.Equal(0x0012, await third.Descriptor(Cancel));
             // Who only wants to know whether it is there waits for that, and does not take its address for a free one.
@@ -279,7 +279,7 @@ public sealed class BusTests(ITestOutputHelper output) : IDisposable
         var turn = await a.Bus.Begin(BusDeed.Load, "Download 1.1.5", Cancel);
         await Until(() => b.Bus.Work != null, "Boris does not know of it.");
         Assert.Equal(new BusWork("Anna", "Download 1.1.5"), b.Bus.Work);
-        Assert.Contains("Anna is working with devices now: Download 1.1.5", (await Assert.ThrowsAsync<BusException>(() => b.Bus.Begin(BusDeed.Load, "Unload 1.1.5", Cancel))).Message);
+        Assert.Contains("Devices are in use by Anna: Download 1.1.5", (await Assert.ThrowsAsync<BusException>(() => b.Bus.Begin(BusDeed.Load, "Unload 1.1.5", Cancel))).Message);
         // Not twice for the same person either: these may be two programs of the same kind.
         await Assert.ThrowsAsync<BusException>(() => a.Bus.Begin(BusDeed.Load, "Unload 1.1.6", Cancel));
         // Who comes later knows it too.
@@ -308,7 +308,7 @@ public sealed class BusTests(ITestOutputHelper output) : IDisposable
     {
         await using var station = new BusStation { Who = "Anna" };
         using (await station.Begin(BusDeed.Load, "Download 1.1.5", Cancel))
-            Assert.Contains("Anna is working", (await Assert.ThrowsAsync<BusException>(() => station.Begin(BusDeed.Load, "Unload 1.1.5", Cancel))).Message);
+            Assert.Contains("Devices are in use by Anna", (await Assert.ThrowsAsync<BusException>(() => station.Begin(BusDeed.Load, "Unload 1.1.5", Cancel))).Message);
         Assert.Null(station.Work);
         (await station.Begin(BusDeed.Load, "Unload 1.1.5", Cancel)).Dispose();
     }
@@ -410,7 +410,7 @@ public sealed class BusTests(ITestOutputHelper output) : IDisposable
             await Until(() => b.Bus.Work != null, "Boris does not know of it.");
             b.Bus.ListenOnly(true);
             // With this answer the wish has arrived too. Anna speaks over another line, which could be faster.
-            Assert.Contains("Anna is working", (await Assert.ThrowsAsync<BusException>(() => b.Bus.Begin(BusDeed.Load, "Download 1.1.6", Cancel))).Message);
+            Assert.Contains("Devices are in use by Anna", (await Assert.ThrowsAsync<BusException>(() => b.Bus.Begin(BusDeed.Load, "Download 1.1.6", Cancel))).Message);
         }
         // The last wish counts, also when it comes before the answer to the one before.
         a.Bus.ListenOnly(false); a.Bus.ListenOnly(true); a.Bus.ListenOnly(false);
@@ -430,7 +430,7 @@ public sealed class BusTests(ITestOutputHelper output) : IDisposable
         using (await a.Bus.Begin(BusDeed.Load, "Download 1.1.5", Cancel))
         {
             await Until(() => b.Bus.Work != null, "Boris does not know of it.");
-            Assert.Contains("Anna is working with devices now", Assert.Throws<BusException>(() => b.Bus.ListenOnly(true)).Message);
+            Assert.Contains("Devices are in use by Anna", Assert.Throws<BusException>(() => b.Bus.ListenOnly(true)).Message);
         }
         Assert.True(a.Bus.Info.CanSend);
     }

@@ -293,7 +293,7 @@ public sealed class LoadTests : IDisposable
     {
         await Do(DeviceTask.Program);
         _device.IsBroken = true;
-        Assert.Contains("should be unloaded now, and is in error", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Program))).Message, StringComparison.Ordinal);
+        Assert.Contains("is “error” instead of “unloaded”", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Program))).Message, StringComparison.Ordinal);
         // The address stays.
         Assert.Equal("A---", Flags);
         await Do(DeviceTask.Program);
@@ -314,7 +314,7 @@ public sealed class LoadTests : IDisposable
         Two.SetAttributeValue("SerialNumber", null);
 
         _bus.Devices[0] = new VirtualDevice(0x1102) { Mask = 0x0705 }.Empty(Serial);
-        Assert.Contains("it is another device", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Program))).Message, StringComparison.Ordinal);
+        Assert.Contains("does not match the device type in the project", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Program))).Message, StringComparison.Ordinal);
         Assert.Equal("----", Flags);
         Assert.DoesNotContain(_bus.All, t => t.Service is Service.MemoryWrite or Service.PropertyValueWrite);
     }
@@ -330,7 +330,7 @@ public sealed class LoadTests : IDisposable
         // Nobody else may have the address, and nothing is left in programming mode.
         var third = new VirtualDevice(0x1106).Empty(0, 0xFA, 8, 8, 8, 8);
         _bus.Devices.Add(third);
-        Assert.Equal("There is another device already that has the address 1.1.2.", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Overwrite, 0x1106))).Message);
+        Assert.Equal("Individual address 1.1.2 is already in use by another device.", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Overwrite, 0x1106))).Message);
         Assert.Equal((0x1106, false), (third.Address, third.IsProgramming));
         _bus.Devices.Remove(third);
 
@@ -375,7 +375,7 @@ public sealed class LoadTests : IDisposable
     {
         var next = new VirtualDevice(0xFFFF) { IsProgramming = true }.Empty(0, 0xFA, 9, 9, 9, 9);
         _bus.Devices.Add(next);
-        Assert.Equal("There is another device already that has the address 1.1.2.", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Address))).Message);
+        Assert.Equal("Individual address 1.1.2 is already in use by another device.", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Address))).Message);
         Assert.Equal((0xFFFF, "----"), (next.Address, Flags));
 
         next.IsProgramming = false;
@@ -451,12 +451,12 @@ public sealed class LoadTests : IDisposable
             _file.Data.Descendants(_file.Ns + "Installation").First().SetAttributeValue("BCUKey", key);
             try { return await Do(task); } catch (BusException e) { return e.Message; }
         }
-        Assert.Equal("1.1.2 is closed with a key that the project does not have.", await Load(null));
-        Assert.Equal("1.1.2 does not take the key of the project.", await Load("1"));
+        Assert.Equal("1.1.2 is protected with an access key that is not in the project.", await Load(null));
+        Assert.Equal("1.1.2 refused the access key of the project.", await Load("1"));
         Assert.Empty(_bus.Changes);
         Assert.Equal("Loaded", await Load($"{0x11223344}"));
         Assert.Equal("No differences", await Load($"{0x11223344}", DeviceTask.Compare));
-        Assert.Equal("1.1.2 is closed with a key that the project does not have.", await Load(null, DeviceTask.Compare));
+        Assert.Equal("1.1.2 is protected with an access key that is not in the project.", await Load(null, DeviceTask.Compare));
         // Some let everybody read, and that is enough to compare them.
         _bus.Devices[0] = new VirtualDevice(0x1102) { Key = 0x11223344, LastLevel = lastLevel, IsReadable = true }.Empty(Serial);
         Assert.Equal("Loaded", await Load($"{0x11223344}"));

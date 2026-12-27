@@ -166,6 +166,6 @@ public sealed class OldDeviceTests : IDisposable
 
         // Another kind of hardware is not loaded.
         device.Set(0, 78, 0, 6, 0, 0, 0, 0, 0x26, 0);
-        Assert.Contains("another kind of device", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Program))).Message, StringComparison.Ordinal);
+        Assert.Contains("does not match the device type in the project", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Program))).Message, StringComparison.Ordinal);
     }
 }

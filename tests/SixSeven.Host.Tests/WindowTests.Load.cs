@@ -26,7 +26,7 @@ public sealed partial class WindowTests
         {
             Menu("Download", "Download Applica_tion");
             UntilOver(1);
-            Assert.Contains("is working with devices now: Download 1.1.5", Jobs);
+            Assert.Contains(": Download 1.1.5. Wait until", Jobs);
             Assert.Empty(bus.Changes);
         }
         Menu("Download", "Download Applica_tion");
@@ -85,7 +85,7 @@ public sealed partial class WindowTests
         bus.Devices.RemoveAt(0);
         Select("1.1  ");
         Assert.Contains("2 devices, 1.1.1 – 1.1.2", Answer(true, () => { Menu("Download", "Download _Group Addresses"); UntilOver(5); }));
-        Assert.Contains("1.1.1 Switch 2-fold | Download group addresses | 0 | 1.1.1 does not answer", Jobs);
+        Assert.Contains("1.1.1 Switch 2-fold | Download group addresses | 0 | 1.1.1 does not respond", Jobs);
         Assert.Equal("Group addresses loaded", _window.Jobs.Lines[4].State);
         Click("C_lear");
         Assert.Empty(_window.Jobs.Lines);
@@ -290,7 +290,7 @@ public sealed partial class WindowTests
         bus.Devices.RemoveAt(0);
         Select("1.1  ");
         Assert.Contains("2 devices, 1.1.1 – 1.1.2: reset to the ex-factory state.", Assert.Single(Answer(_ => true, () => { Menu("Download", "Master R_eset…"); UntilOver(2); })));
-        Assert.Contains("1.1.1 does not answer", _window.Jobs.Lines[0].State);
+        Assert.Contains("1.1.1 does not respond", _window.Jobs.Lines[0].State);
         Assert.Equal((2, "Reset to the ex-factory state, takes up to 5 s"), (two.LastReset.What, _window.Jobs.Lines[1].State));
     });
 
@@ -331,8 +331,8 @@ public sealed partial class WindowTests
         void Load(int count, Action<FormWindow> answer) => InWindow(() => { Menu("Download", "Download Applica_tion"); UntilOver(count); }, answer);
         void Enter(string key) { Press('A', true); Type(key); Press(EnterKey); Settle(); }
 
-        Load(1, w => { Assert.Contains("1.1.2 is closed with a key", Text); CaptureDemo(w, "bcu-key"); Click("Cancel"); });
-        Assert.Equal((true, "1.1.2 is closed with a key that the project does not have."), (_window.Jobs.Lines[0].IsFailed, _window.Jobs.Lines[0].State));
+        Load(1, w => { Assert.Contains("1.1.2 is protected with an access key", Text); CaptureDemo(w, "bcu-key"); Click("Cancel"); });
+        Assert.Equal((true, "1.1.2 is protected with an access key that is not in the project."), (_window.Jobs.Lines[0].IsFailed, _window.Jobs.Lines[0].State));
         Assert.Empty(bus.Changes);
 
         Load(2, _ =>

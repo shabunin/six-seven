@@ -415,11 +415,11 @@ public sealed class AgentAppTests : SeveralPeople
         var (_, app) = Ready(a, agent, window);
         async Task Look() { await using var d = new BusDevice(app.Client.Bus.Link!, Switch); await d.Descriptor(Cancel); }
         using (await second.Client.Bus.Begin(BusDeed.Load, "Download 1.1.6", [Dimmer], Cancel))
-            Assert.Contains("Claude 2 (Anna) is working with devices now: Download 1.1.6.", await Refused(Look));
+            Assert.Contains("Devices are in use by Claude 2 (Anna): Download 1.1.6.", await Refused(Look));
         app.Wait(() => app.Client.Bus.Work == null);
         await Look();
         // What an app does with its device has no beginning and no end. When it is quiet for a while, it is over.
-        Assert.Contains($"Claude (Anna) is working with devices now: the app {InOffice}.", await Refused(() => second.Client.Bus.Begin(BusDeed.Load, "Download 1.1.6", [Dimmer], Cancel)));
+        Assert.Contains($"Devices are in use by Claude (Anna): the app {InOffice}.", await Refused(() => second.Client.Bus.Begin(BusDeed.Load, "Download 1.1.6", [Dimmer], Cancel)));
         // A person is not held up, unless it is the same device.
         Assert.Contains($"the app {InOffice}", await Refused(() => a.Client.Bus.Begin(BusDeed.Load, "Download 1.1.5", [Switch], Cancel)));
         async Task Load(Someone who, Someone next)

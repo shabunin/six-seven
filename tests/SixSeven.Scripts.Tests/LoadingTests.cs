@@ -209,7 +209,7 @@ public sealed class LoadingTests : IDisposable
         await b.Do("describe_project");
         await Begin(a, "1.1.2", "program");
         await _house.Until(() => _house.Anna.Bus.Work != null);
-        const string busy = "Claude (Anna) is working with devices now: Download application: 1.1.2 Two channels. Wait until that is over.";
+        const string busy = "Devices are in use by Claude (Anna): Download application: 1.1.2 Two channels. Wait until this operation is finished.";
         Assert.Contains(busy, await b.Fail("change_devices", For("1.1.2", "program")));
         Assert.Contains(busy, await b.Fail("ask_devices", new { what = "info", devices = new[] { "1.1.2" } }));
         Assert.Contains(busy, await b.Do("connection"));

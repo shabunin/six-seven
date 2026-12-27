@@ -223,8 +223,8 @@ public sealed record IpInterface
             var all = await Dns.GetHostAddressesAsync(host, AddressFamily.InterNetwork, cancel);
             if (all.Length > 0) return new(all[0], port);
         }
-        catch (SocketException e) { throw new BusException($"{host} is not known in the network: {e.Message}", e) { IsNoBus = true }; }
-        throw new BusException($"{host} is not known in the network.") { IsNoBus = true };
+        catch (SocketException e) { throw new BusException($"Host {host} not found: {e.Message}", e) { IsNoBus = true }; }
+        throw new BusException($"Host {host} not found.") { IsNoBus = true };
     }
 }
 
@@ -263,7 +263,7 @@ internal abstract class Wire : IDisposable
         {
             s.Dispose();
             cancel.ThrowIfCancellationRequested();
-            throw new BusException($"{to} cannot be reached: {(e is SocketException ? e.Message : "no answer")}", e) { IsNoBus = true };
+            throw new BusException($"{to} cannot be reached: {(e is SocketException ? e.Message : "no response")}", e) { IsNoBus = true };
         }
     }
 

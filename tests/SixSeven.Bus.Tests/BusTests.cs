@@ -200,11 +200,11 @@ public class BusTests
         Assert.Equal(2, bus.All.Count(t => t.Service == Service.DeviceDescriptorRead));
         // Nobody has to look whether it is there at all, and what it did not like may be the reason.
         device.Deaf = 9;
-        Assert.Equal("1.1.5 has stopped answering. The last that it was told: Device descriptor read, type 0.", (await Assert.ThrowsAsync<SilentException>(() => d.Descriptor(Cancel))).Message);
+        Assert.Equal("1.1.5 stopped responding. Last request: Device descriptor read, type 0.", (await Assert.ThrowsAsync<SilentException>(() => d.Descriptor(Cancel))).Message);
         await using (var none = new BusDevice(link, 0x1109))
-            Assert.Equal("1.1.9 does not answer: there is no such device on the bus, or it is off.", (await Assert.ThrowsAsync<SilentException>(() => none.Descriptor(Cancel))).Message);
+            Assert.Equal("1.1.9 does not respond. The device is not connected or has no power.", (await Assert.ThrowsAsync<SilentException>(() => none.Descriptor(Cancel))).Message);
         // It tells where something was written, but not what: that may be a key.
-        Assert.Equal("1.1.5 has stopped answering. The last that it was told: Property value write, object 4, property 13 (program version).", (await Assert.ThrowsAsync<SilentException>(() => d.WriteProperty(4, 13, 1, 1, [0, 0xFA, 0, 1, 0x10], Cancel))).Message);
+        Assert.Equal("1.1.5 stopped responding. Last request: Property value write, object 4, property 13 (program version).", (await Assert.ThrowsAsync<SilentException>(() => d.WriteProperty(4, 13, 1, 1, [0, 0xFA, 0, 1, 0x10], Cancel))).Message);
         // And it is there again later.
         device.Deaf = 0;
         Assert.Equal(0x07B0, await d.Descriptor(Cancel));
@@ -454,7 +454,7 @@ public class BusTests
         Next(2);
         var e = await Assert.ThrowsAsync<BusException>(() => link.ReadGroup(0x0801, cancel: Cancel));
         Assert.True(e.IsNoBus);
-        Assert.Contains(isRefused ? "refused a telegram (error 26)" : "does not answer", e.Message);
+        Assert.Contains(isRefused ? "refused a telegram (error 26)" : "stopped responding", e.Message);
         Assert.Equal(3, at.Repeated);
         Assert.True(link.IsLost);
         // It was told, so the tunnel is free again.
@@ -473,7 +473,7 @@ public class BusTests
         Assert.True(await Soon(() => at.StatesAsked >= 5));
         Assert.False(link.IsLost);
         at.RefuseStates = 100;
-        Assert.Contains("does not know it any more", (await lost.Task.WaitAsync(Long, Cancel))!.Message);
+        Assert.Contains("connection ID no longer valid", (await lost.Task.WaitAsync(Long, Cancel))!.Message);
         Assert.True(await Soon(() => at.IsClosed));
     }
 
@@ -500,7 +500,7 @@ public class BusTests
     {
         using var nobody = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
         var port = ((System.Net.IPEndPoint)nobody.Client.LocalEndPoint!).Port;
-        Assert.Contains("does not answer", (await Assert.ThrowsAsync<BusException>(() => TunnelLink.Open(new("127.0.0.1", port), Cancel))).Message);
+        Assert.Contains("does not respond", (await Assert.ThrowsAsync<BusException>(() => TunnelLink.Open(new("127.0.0.1", port), Cancel))).Message);
         Assert.Null(await IpInterface.Describe(new(System.Net.IPAddress.Loopback, port), Cancel));
     }
 
@@ -577,7 +577,7 @@ public class BusTests
             await s.ReadAtLeastAsync(new byte[1], 1, false, Cancel);
         });
         var e = await Assert.ThrowsAsync<BusException>(() => TunnelLink.Open(new("127.0.0.1", odd.Port) { IsTcp = true, Password = "secret" }, Cancel));
-        Assert.Contains("no free secure session", e.Message);
+        Assert.Contains("All secure sessions of the interface are in use", e.Message);
     }
 
     // ------------------------------------------------------------ the station
@@ -646,13 +646,13 @@ public class BusTests
         var (bus, _) = House();
         using var at = new VirtualInterface(bus) { HasBusMonitor = false };
         var e = await Assert.ThrowsAsync<BusException>(() => TunnelLink.Open(new("127.0.0.1", at.Port) { IsBusMonitor = true }, Cancel));
-        Assert.Equal("The interface has no bus monitor.", e.Message);
+        Assert.Equal("The interface does not support bus monitor mode.", e.Message);
         var reports = new FakeReports(bus, isOld: false) { HasBusMonitor = false };
         await using var link = new UsbLink(reports) { Name = "USB" };
-        Assert.Equal("USB has no bus monitor.", (await Assert.ThrowsAsync<BusException>(() => link.Begin(isBusMonitor: true, Cancel))).Message);
+        Assert.Equal("USB does not support bus monitor mode.", (await Assert.ThrowsAsync<BusException>(() => link.Begin(isBusMonitor: true, Cancel))).Message);
         var old = new FakeReports(bus, isOld: true);
         await using var other = new UsbLink(old) { Name = "USB" };
-        Assert.Equal("USB has no bus monitor that this program can use: it knows EMI2 only.", (await Assert.ThrowsAsync<BusException>(() => other.Begin(isBusMonitor: true, Cancel))).Message);
+        Assert.Equal("Bus monitor mode of USB is not supported (EMI2 only).", (await Assert.ThrowsAsync<BusException>(() => other.Begin(isBusMonitor: true, Cancel))).Message);
     }
 
     /// <summary>The examples of AN159 and of RFC 7748.</summary>
@@ -1073,7 +1073,7 @@ public class BusTests
 
         // A program for another kind of device does not get in.
         var other = new Loader(d, new(0x0705));
-        Assert.Contains("it is another device", (await Assert.ThrowsAsync<BusException>(() => other.Run([new ConnectStep(), new MachineStep(1, LoadEvent.Unload, [])], cancel: Cancel))).Message);
+        Assert.Contains("does not match the device type in the project", (await Assert.ThrowsAsync<BusException>(() => other.Run([new ConnectStep(), new MachineStep(1, LoadEvent.Unload, [])], cancel: Cancel))).Message);
         Assert.False(other.HasBegun);
     }
 

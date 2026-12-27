@@ -337,7 +337,7 @@ public sealed class PermissionTests : IDisposable
         await _house.Answer("Reset: Unload application 1.1.2", false);
         await unload;
         // It hears a moment later that nobody works with devices any more.
-        while ((await b.Do("connection")).Contains("is working with devices", StringComparison.Ordinal)) await Task.Delay(10, Cancel);
+        while ((await b.Do("connection")).Contains("Devices are in use by", StringComparison.Ordinal)) await Task.Delay(10, Cancel);
         load = b.Fail("change_devices", new { devices = new[] { "1.1.2" }, what = "groups" });
         Assert.Equal("Claude 2 (Anna)", (await _house.Answer("Load: Download group addresses 1.1.2", false)).By);
         await load;
