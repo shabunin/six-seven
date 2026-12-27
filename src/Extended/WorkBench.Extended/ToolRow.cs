@@ -66,7 +66,8 @@ public class ToolRow : Panel
                 p.Width = p.Least + (p.Wish - p.Least) * part;
                 // A terminal has whole letters only.
                 if (Looks.InCells && part < 1) p.Width = Math.Floor(p.Width / 8) * 8;
-                p.What.Measure(new Size(p.Width, room.Height));
+                // What has got all the room that it asked for has been measured without a limit. With one it could not tell that it needs more later.
+                if (p.Width != p.What.DesiredSize.Width) p.What.Measure(new Size(p.Width, room.Height));
             }
             var height = row.Max(p => p.What.DesiredSize.Height);
             _rows.Add((row, height));

@@ -85,6 +85,19 @@ All rights reserved.
 The text of the licence is the same as that of WPF above.
 
 ------------------------------------------------------------------------------
+Data of the products of KNX Virtual, and the master data of KNX
+https://www.knx.org
+------------------------------------------------------------------------------
+
+They are in one file, which is shipped with the program:
+
+  src/Apps/VirtualDevices/projects/Virtual devices.knxproj
+
+The author of SixSeven has made this project with ETS. ETS puts the data of the
+products that are used, and the master data, into every project. They belong to
+KNX Association, and the licence of SixSeven does not cover them.
+
+------------------------------------------------------------------------------
 tiny-knx-go
 https://github.com/shabunin/tiny-knx-go
 Commit 7183e22b2369aaf2306b7c0c9e9455919c3619a0

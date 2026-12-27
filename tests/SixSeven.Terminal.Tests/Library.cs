@@ -1,5 +1,7 @@
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using SixSeven.Tui;
 using WorkBench.Extended;
@@ -59,6 +61,29 @@ public class Library(Terminal terminal)
         }
     }
 
+    /// <summary>An app says which letter stands for an icon that it has drawn itself.</summary>
+    [Fact]
+    public void AnIconOfAnAppIsItsLetter()
+    {
+        var was = terminal.Get(() => Looks.InCells);
+        var w = terminal.Show(() =>
+        {
+            Looks.InCells = true;
+            static StackPanel Row(System.Windows.Media.ImageSource icon, string text) => new() { Orientation = Orientation.Horizontal, Children = { new Glyph { Source = icon }, new TextBlock { Text = text } } };
+            return new StackPanel { Children = { Row(Icons.Draw("M2,11 L8,5 L14,11", null, "▲"), "Brighter"), Row(Icons.Draw("M2,5 L8,11 L14,5"), "Darker") } };
+        });
+        try
+        {
+            var rows = terminal.Until("Darker");
+            Assert.Equal(["▲Brighter", "•Darker"], rows.Where(r => r.Contains("er")).Select(r => r.Replace(" ", "")));
+        }
+        finally
+        {
+            terminal.Do(() => Looks.InCells = was);
+            terminal.Close(w);
+        }
+    }
+
     /// <summary>The keyboard goes to the button of a notice and then back to where it was.</summary>
     [Fact]
     public void ANoticeIsARowWithItsButtons()
@@ -96,6 +121,38 @@ public class Library(Terminal terminal)
         finally
         {
             // The other tests have the same program, and it may have been like this before.
+            terminal.Do(() => Looks.InCells = was);
+            terminal.Close(w);
+        }
+    }
+
+    /// <summary>What comes into a table is seen whole, also when it is longer than the heading of its column, and when the column stands at the end.</summary>
+    [Fact]
+    public void ATableShowsWholeCells()
+    {
+        var was = terminal.Get(() => Looks.InCells);
+        var rows = new ObservableCollection<string[]>();
+        var w = terminal.Show(() =>
+        {
+            Looks.InCells = true;
+            static DataGridTextColumn Column(string name, int at, DataGridLength width) => new() { Header = name, Binding = new Binding($"[{at}]"), Width = width };
+            return new TableGrid
+            {
+                AutoGenerateColumns = false, IsReadOnly = true, ItemsSource = rows,
+                Columns = { Column("Time", 0, DataGridLength.SizeToCells), Column("To", 1, DataGridLength.SizeToCells), Column("Name", 2, new(1, DataGridLengthUnitType.Star)), Column("Value", 3, DataGridLength.SizeToCells) },
+            };
+        });
+        try
+        {
+            terminal.Until("Value");
+            foreach (var row in new string[][] { ["12:30:15", "1/1/2", "Lamp", "On"], ["12:30:16", "11/7/255", "Blind", "Down one step"] })
+            {
+                terminal.Do(() => rows.Insert(0, row));
+                terminal.Until(r => r.Any(line => row.All(line.Contains)), string.Join(", ", row));
+            }
+        }
+        finally
+        {
             terminal.Do(() => Looks.InCells = was);
             terminal.Close(w);
         }

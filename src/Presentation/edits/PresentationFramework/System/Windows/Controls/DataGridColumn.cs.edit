@@ -1,4 +1,4 @@
-<<<<<<< letters of a terminal are wider than those the programs reckon with: a column that takes what is left would get next to nothing
+<<<<<<< letters of a terminal are wider than those the programs reckon with: a column that takes what is left would get next to nothing. The least width has whole cells like the width itself: WPF gives more room only to a column that is exactly as wide as it wanted to be
             var column = d as DataGridColumn;
             return DataGridHelper.GetCoercedTransferPropertyValue(
                 column,
@@ -14,5 +14,6 @@
                 MinWidthProperty,
                 column.DataGridOwner,
                 DataGrid.MinColumnWidthProperty);
-            return Portable.Windows.Cells.On && column.Width.IsStar && least is 20d ? Math.Min(10d * Portable.Windows.Cells.Width, column.MaxWidth) : least;
+            if (!Portable.Windows.Cells.On) return least;
+            return column.Width.IsStar && least is 20d ? Math.Min(10d * Portable.Windows.Cells.Width, column.MaxWidth) : Math.Ceiling((double)least / Portable.Windows.Cells.Width - .01) * Portable.Windows.Cells.Width;
 >>>>>>>

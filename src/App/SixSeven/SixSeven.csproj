@@ -29,5 +29,6 @@
   </ItemGroup>
   <Import Project="../../Apps/WorkBench.Local/Package.targets" />
   <Import Project="../SixSeven.Scripts/Beside.targets" />
+  <Import Project="../../Apps/VirtualDevices/Beside.targets" />
   <Import Project="../../Presentation/Uses.targets" />
 </Project>

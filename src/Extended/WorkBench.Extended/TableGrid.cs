@@ -30,6 +30,7 @@ public class TableGrid : DataGrid
             }
         };
         Loaded += (_, _) => FitAll();
+        LayoutUpdated += (_, _) => Widen();
         Looks.Follow(this, _ => FitAll());
     }
 
@@ -68,6 +69,28 @@ public class TableGrid : DataGrid
         if (column.MinWidth >= room && !column.MinWidth.Equals((double)column.GetValue(FittedProperty))) return;
         column.SetValue(FittedProperty, room);
         column.MinWidth = room;
+    }
+
+    /// <summary>The width for which a column got more room the last time. It is asked for once, or a table without room would never be done.</summary>
+    private static readonly DependencyProperty WidenedProperty = DependencyProperty.RegisterAttached("Widened", typeof(double), typeof(TableGrid), new PropertyMetadata(double.NaN));
+
+    /// <summary>
+    /// A column as wide as its cells grows when a wider one comes. WPF takes the room for that from the columns behind it only. The one that
+    /// has the rest often stands before it, such as a name before a value, and then the new text would be cut off.
+    /// </summary>
+    private void Widen()
+    {
+        foreach (var c in Columns)
+        {
+            var width = c.Width;
+            if (width.IsStar || width.IsAbsolute || c.Visibility != Visibility.Visible || !(width.DesiredValue > width.DisplayValue + 0.5) || width.DesiredValue.Equals((double)c.GetValue(WidenedProperty))) continue;
+            var canGive = false;
+            foreach (var o in Columns) canGive |= o.Width.IsStar && o.Visibility == Visibility.Visible && o.DisplayIndex < c.DisplayIndex && o.ActualWidth > o.MinWidth;
+            if (!canGive) continue;
+            c.SetValue(WidenedProperty, width.DesiredValue);
+            // The room is shared out anew when a width is set.
+            c.Width = new(width.Value, width.UnitType, width.DesiredValue, width.DesiredValue);
+        }
     }
 
     // ------------------------------------------------------------ the keyboard

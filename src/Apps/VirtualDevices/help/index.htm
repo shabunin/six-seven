@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Virtual devices</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #fff; --text: #1f1f1f; --dim: #5f5b55; --soft: #f6f4f1; --edge: #d9d5cf; --strong: #8b857c;
+  --mark: #c84b05; --mark-soft: #fdeadd; --link: #1a5fb4; --good: #17803d; --good-soft: #e2f3e7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #1c1b1a; --text: #ebe8e4; --dim: #a9a39b; --soft: #272523; --edge: #45413c; --strong: #8f887f;
+    --mark: #ff9a5c; --mark-soft: #42291a; --link: #8ab4f8; --good: #6fcf8d; --good-soft: #1d3526;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 1rem; }
+body { margin: 0 auto; padding: 0 1.2rem 4rem; max-width: 860px; background: var(--page); color: var(--text); font: 16px/1.55 "Segoe UI", system-ui, sans-serif; }
+a { color: var(--link); }
+h1 { margin: 2rem 0 .6rem; font-size: 2rem; line-height: 1.2; }
+h2 { margin: 3.6rem 0 1rem; padding-top: 1rem; border-top: 2px solid var(--mark); font-size: 1.5rem; line-height: 1.25; }
+h3 { margin: 2.4rem 0 .5rem; font-size: 1.12rem; }
+li { margin: .35rem 0; }
+code, kbd { padding: 0 .35em; border: 1px solid var(--edge); border-radius: 3px; background: var(--soft); font: inherit; font-size: .9em; }
+kbd { white-space: nowrap; }
+
+nav { margin: 1.5rem 0; padding: 1rem 1.2rem; background: var(--soft); columns: 2; font-size: .94rem; }
+nav a { display: block; padding: .16rem 0; color: inherit; text-decoration: none; break-inside: avoid; }
+nav a:hover { color: var(--link); text-decoration: underline; }
+nav a.sub { padding-left: 1rem; color: var(--dim); }
+@media (min-width: 1160px) {
+  body { display: grid; grid-template-columns: 230px minmax(0, 820px); column-gap: 56px; justify-content: center; max-width: none; }
+  nav { position: sticky; top: 0; align-self: start; max-height: 100vh; margin: 0; padding: 2.2rem 0 1rem; overflow: auto; columns: auto; background: none; }
+}
+@media print {
+  body { display: block; } nav { display: none; }
+  figure, tr { break-inside: avoid; }
+  h2, h3, dt { break-after: avoid; }
+  :has(+ figure, + .strip) { break-after: avoid; }
+}
+
+figure { margin: 1.4rem 0; }
+figcaption { margin-top: .5rem; color: var(--dim); font-size: .92rem; }
+img { display: block; max-width: 100%; height: auto; border: 1px solid var(--edge); }
+/* The numbers at the upper edge are on the border, so they stay with the picture on paper too. */
+.places { position: relative; width: fit-content; margin-top: .5rem; border-top: .9rem solid transparent; }
+.places i { position: absolute; width: 1.8em; height: 1.8em; margin: -.9em 0 0 -.9em; border-radius: 50%; background: #c84b05; box-shadow: 0 0 0 2px #fff; color: #fff; font: 600 .85rem/1.8 "Segoe UI", system-ui, sans-serif; text-align: center; }
+.strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 1.4rem 1.6rem; margin: 1.4rem 0; }
+.strip figure { margin: 0; }
+.dialog { width: fit-content; max-width: 100%; border: 1px solid var(--strong); border-radius: 8px; overflow: hidden; background: #fff; color: #1f1f1f; }
+.dialog span { display: block; padding: .4rem .8rem; font-size: .8rem; }
+.dialog img { border: 0; }
+.note { margin: 1.2rem 0; padding: .6rem 1rem; border-left: 4px solid var(--mark); background: var(--soft); }
+
+table { width: 100%; margin: 1.1rem 0; border-collapse: collapse; font-size: .95rem; }
+th, td { padding: .45rem .9rem .45rem 0; border-bottom: 1px solid var(--edge); text-align: left; vertical-align: top; }
+thead th { border-bottom-color: var(--strong); color: var(--dim); font-weight: 600; }
+tbody th { white-space: nowrap; font-weight: 600; }
+td.key { white-space: nowrap; }
+dt { margin-top: 1.2rem; font-weight: 600; }
+dd { margin: .25rem 0 0; }
+.mark { display: inline-block; min-width: 2.7em; padding: 0 .3em; border: 1px solid var(--good); border-radius: 2px; background: var(--good-soft); color: var(--good); font-size: .8em; font-weight: 600; line-height: 1.5; text-align: center; }
+.mark.off { border-color: var(--edge); background: var(--soft); color: var(--dim); }
+@media screen and (max-width: 600px) { .places i { font-size: .6rem; } table { font-size: .85rem; } tbody th, td.key { white-space: normal; } }
+
+svg { display: block; width: 100%; height: auto; font: 14px "Segoe UI", system-ui, sans-serif; }
+svg text { fill: var(--text); }
+svg .strong { font-weight: 600; }
+svg .dim { fill: var(--dim); font-size: 12.5px; }
+svg .box { fill: var(--page); stroke: var(--strong); }
+svg .maybe { stroke-dasharray: 5 4; }
+svg .hot { fill: var(--mark-soft); stroke: var(--mark); }
+svg .good { fill: var(--good-soft); stroke: var(--good); }
+svg .area { fill: var(--soft); stroke: var(--edge); }
+svg .pill { fill: var(--mark-soft); stroke: var(--mark); }
+svg .pill.back { fill: var(--page); stroke: var(--link); }
+svg .step { fill: var(--mark-soft); }
+svg .wait { fill: var(--soft); }
+svg .last { fill: var(--good-soft); }
+svg .wire, svg .undo, svg .go, svg .told, svg .bus { fill: none; stroke: var(--strong); stroke-width: 1.5; }
+svg .both { marker-start: url(#wire); marker-end: url(#wire); }
+svg .undo { stroke-dasharray: 5 4; marker-end: url(#undo); }
+svg .go { stroke: var(--mark); stroke-width: 2; marker-end: url(#go); }
+svg .told { stroke: var(--link); stroke-width: 2; stroke-dasharray: 6 4; marker-end: url(#told); }
+svg .bus { stroke: var(--good); stroke-width: 3; }
+svg .chip rect { fill: var(--soft); stroke: var(--edge); }
+svg .chip text { fill: var(--dim); font-size: 11px; font-weight: 600; }
+svg .chip.on rect { fill: var(--good-soft); stroke: var(--good); }
+svg .chip.on text { fill: var(--good); }
+svg.heads { position: absolute; width: 0; height: 0; }
+.go-head { fill: var(--mark); } .told-head { fill: var(--link); } .undo-head, .wire-head { fill: var(--strong); }
+</style>
+</head>
+<body>
+<svg class="heads" aria-hidden="true"><defs><marker id="go" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" class="go-head"><path d="M0,0 L10,5 L0,10 z"/></marker><marker id="told" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" class="told-head"><path d="M0,0 L10,5 L0,10 z"/></marker><marker id="undo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" class="undo-head"><path d="M0,0 L10,5 L0,10 z"/></marker><marker id="wire" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" class="wire-head"><path d="M0,0 L10,5 L0,10 z"/></marker></defs></svg>
+<nav>
+<a href="#system">How it works</a>
+<a href="#first">First steps</a>
+<a href="#project">The project</a>
+<a class="sub" href="#devices">The devices</a>
+<a class="sub" href="#links">How they are linked</a>
+<a class="sub" href="#presses">What the buttons send</a>
+<a class="sub" href="#set">What is set already</a>
+<a href="#download">The download</a>
+<a class="sub" href="#parts">What goes into a device</a>
+<a class="sub" href="#steps">A new device, step by step</a>
+<a class="sub" href="#next">The next download</a>
+<a class="sub" href="#many">Several devices</a>
+<a class="sub" href="#seen">Where you see what is loaded</a>
+<a class="sub" href="#stopped">If it is stopped</a>
+<a class="sub" href="#commands">All commands</a>
+<a href="#setup">Set up the devices</a>
+<a class="sub" href="#parameters">A light that goes off</a>
+<a class="sub" href="#second-button">A second button</a>
+<a class="sub" href="#new-group">A new group address</a>
+<a class="sub" href="#address">Another address</a>
+<a class="sub" href="#new-device">A new device</a>
+<a class="sub" href="#rooms">Rooms and names</a>
+<a href="#connection">The connection</a>
+<a href="#window">The window</a>
+<a href="#own">Your own project</a>
+<a href="#ets">Load from ETS</a>
+<a href="#limits">What is simulated</a>
+<a href="#problems">If something does not work</a>
+<a href="#words">Words</a>
+</nav>
+<main>
+
+<h1>Virtual devices</h1>
+<p>This app puts the devices of your project on a KNX line that exists only in this computer. You load them as you load real devices. Then you press their buttons, and see what the lamps and blinds do.</p>
+<p>To try it at once, go to the <a href="#first">first steps</a>. They lead from new devices to a lamp that goes on. The other chapters tell what happens there, and what else you can do.</p>
+
+<h2 id="system">How it works</h2>
+<figure>
+<svg viewBox="0 0 780 262" role="img" aria-label="SixSeven and ETS connect to the interface 127.0.0.1:3671 of the app. Behind it is the line with the devices.">
+<rect x="1" y="56" width="170" height="62" rx="4" class="box"/>
+<text x="86" y="83" class="strong" text-anchor="middle">SixSeven</text>
+<text x="86" y="103" class="dim" text-anchor="middle">has the project open</text>
+<rect x="1" y="164" width="170" height="62" rx="4" class="box maybe"/>
+<text x="86" y="191" class="strong" text-anchor="middle">ETS</text>
+<text x="86" y="211" class="dim" text-anchor="middle">if you want</text>
+<rect x="290" y="1" width="489" height="260" rx="4" class="area"/>
+<text x="306" y="26" class="strong">The app Virtual devices</text>
+<path d="M171,87 C240,87 230,131 299,131" class="wire both"/>
+<path d="M171,195 C240,195 230,153 299,153" class="wire both"/>
+<rect x="306" y="110" width="132" height="62" rx="4" class="hot"/>
+<text x="372" y="137" class="strong" text-anchor="middle">Interface</text>
+<text x="372" y="157" class="dim" text-anchor="middle">127.0.0.1:3671</text>
+<path d="M534,102 V180 M686,102 V180" class="wire"/>
+<path d="M438,141 H764" class="bus"/>
+<text x="610" y="133" class="dim" text-anchor="middle">KNX line</text>
+<rect x="466" y="52" width="136" height="50" rx="4" class="box"/>
+<text x="534" y="73" class="strong" text-anchor="middle">1.0.1</text>
+<text x="534" y="91" class="dim" text-anchor="middle">lamps</text>
+<rect x="618" y="52" width="136" height="50" rx="4" class="box"/>
+<text x="686" y="73" class="strong" text-anchor="middle">1.0.3</text>
+<text x="686" y="91" class="dim" text-anchor="middle">blinds</text>
+<rect x="466" y="180" width="136" height="50" rx="4" class="box"/>
+<text x="534" y="201" class="strong" text-anchor="middle">1.0.2</text>
+<text x="534" y="219" class="dim" text-anchor="middle">buttons</text>
+<rect x="618" y="180" width="136" height="50" rx="4" class="box"/>
+<text x="686" y="201" class="strong" text-anchor="middle">1.0.4 …</text>
+<text x="686" y="219" class="dim" text-anchor="middle">14 others</text>
+</svg>
+</figure>
+<ul>
+<li><strong>The project</strong> is the plan. It says which devices there are, and what each one is to do: its address, its parameters and its links. It is a file. A change in the project changes no device.</li>
+<li><strong>The devices</strong> are in this app, one for each device of the project. Each has a memory of its own. It does only what was loaded into it.</li>
+<li><strong>The line</strong> connects the devices. What one of them sends, all others hear.</li>
+<li><strong>The interface</strong> is the way to the line from outside. The program connects to it over the network of this computer, as it connects to a real interface. ETS can do the same.</li>
+</ul>
+<p>So everything is there twice: in the project, as you want it, and in the device, as it is. A <a href="#download">download</a> writes the first into the second.</p>
+
+<h3>How a button finds its lamp</h3>
+<p>A button does not know the lamp. It sends a short message, a <strong>telegram</strong>, to a <strong>group address</strong> such as 1/1/1. All devices hear it. Those that are linked with 1/1/1 do something, and the others do nothing.</p>
+<p>So one button can switch many lamps, and one lamp can have many buttons. They only need the same group address. A device has many inputs and outputs that can be linked. They are called <strong>group objects</strong>.</p>
+
+<h2 id="first">First steps</h2>
+<p>The start page has a project to begin with. Its parameters and links are ready, but nothing is loaded. The 17 devices are as they come out of the box: without an address and without an application program.</p>
+
+<h3>1. Open the project</h3>
+<p>Click <b>Virtual devices</b> on the start page. The project is on the left now, and this app beside it.</p>
+<figure><a href="open.png"><img src="open.png" width="1320" height="780" alt="The project with the table of its devices, and the app with a list of the devices and their tiles"></a></figure>
+<p>In the app every device says <b>No address</b>. A tile with a dashed frame shows what will be there when the device is loaded.</p>
+
+<h3>2. Connect to the bus</h3>
+<p>Click <b>Bus offline</b> at the top, and then <b>Virtual devices</b> with the address 127.0.0.1:3671.</p>
+<figure><img src="connect.png" width="390" height="136" alt="The list below the button Bus offline: Virtual devices, Listen only, Connection settings"></figure>
+<p>The button says <b>Bus connected</b> now, and the app says <b>1 client</b>.</p>
+<p class="note">The list also has the real interfaces of your network. Take the one at 127.0.0.1. With another one you load real devices.</p>
+
+<h3 id="load">3. Load the first two devices</h3>
+<p>1.0.1 is a switch actuator: it switches lamps. 1.0.2 is a push button, and its first button is for the first lamp.</p>
+<ol>
+<li>Click <b>Topology</b> in the tree. The table beside it has all devices.</li>
+<li>Click 1.0.1 in the table.</li>
+<li>Hold <kbd>Ctrl</kbd> and click 1.0.2. Both lines have a colour now: they are selected.</li>
+<li>Click <b>Download</b> at the top. The arrow beside it has more commands. They are not needed here.</li>
+</ol>
+<figure class="places"><a href="select.png"><img src="select.png" width="890" height="330" alt="Topology is selected in the tree, and 1.0.1 and 1.0.2 in the table of devices. Download is at the top"></a>
+<i style="left:12.92%;top:84.55%">1</i><i style="left:33.71%;top:32.12%">2</i><i style="left:38.76%;top:39.39%">3</i><i style="left:92.47%;top:-1.82%">4</i>
+</figure>
+<ol start="5">
+<li>The program says what it is going to do. Click <b>OK</b>.</li>
+</ol>
+<figure class="dialog"><span>Download</span><img src="question.png" width="513" height="118" alt="2 devices, 1.0.1 – 1.0.2: the project data will be written and the devices restarted. OK, Cancel"></figure>
+<p>A new device has no address yet, and all new devices look the same. So the program asks for the programming button. The device whose button is pressed gets the address.</p>
+<ol start="6">
+<li><b>Pending Operations</b> has opened on the right, with both devices. For the first one it says <b>Press the programming button of device 1.0.1</b>.</li>
+<li>The app says the same. Click <b>Press</b> there. The button <b>Prog</b> of 1.0.1 in the list does it too.</li>
+</ol>
+<figure class="places"><a href="request.png"><img src="request.png" width="863" height="420" alt="The app says: Programming button requested, 1.0.1. The button Press is beside it. Pending Operations waits for the same device"></a>
+<i style="left:97.22%;top:74.76%">6</i><i style="left:55.5%;top:17.14%">7</i>
+</figure>
+<ol start="8">
+<li>1.0.1 gets its address and is loaded. That takes about ten seconds.</li>
+<li>Now the program asks for the button of 1.0.2. Click <b>Press</b> again.</li>
+</ol>
+<p>This is what <b>Pending Operations</b> shows meanwhile:</p>
+<div class="strip">
+<figure><img src="pending-1.png" width="304" height="257" alt="1.0.1: Press the programming button of device 1.0.1. 1.0.2: Waiting"><figcaption>It waits for the button of 1.0.1. The turn of 1.0.2 comes after that.</figcaption></figure>
+<figure><img src="pending-2.png" width="304" height="257" alt="1.0.1: Individual address 1.0.1 assigned, restarting the device. 1.0.2: Waiting"><figcaption>The button was pressed, and 1.0.1 has its address. When it has restarted, the program loads it.</figcaption></figure>
+<figure><img src="pending-3.png" width="304" height="257" alt="1.0.2: Press the programming button of device 1.0.2"><figcaption>1.0.1 is done. Now it waits for the button of 1.0.2.</figcaption></figure>
+<figure><img src="pending-4.png" width="304" height="257" alt="History, 1.0.2: Loaded. 1.0.1: Loaded"><figcaption>What is done goes to <b>History</b>. Both devices are loaded.</figcaption></figure>
+</div>
+<p>In the app both devices say <b>Running</b> now. What has happened in these seconds is told in <a href="#steps">A new device, step by step</a>.</p>
+
+<h3>4. Switch the light</h3>
+<p>Click the button with the arrow up in the tile <b>Lamp</b> of 1.0.2. The lamp of 1.0.1 goes on. The arrow down switches it off.</p>
+<figure><img src="light.png" width="556" height="590" alt="The lamp is on. The table Telegrams has two lines: Lamp switch and Lamp state"></figure>
+<p><b>Telegrams</b> shows what was sent on the bus. The push button sends <i>On</i> to the group address 1/1/1. The actuator switches the lamp, and sends its state to 1/1/2. The push button hears that, and turns on the small light below its arrows.</p>
+
+<h3>5. Load all the others</h3>
+<ol>
+<li>Turn on <b>Automatic programming mode</b> in the app. Now it presses the programming buttons for you.</li>
+<li>Click a device in the table, and press <kbd>Ctrl</kbd>+<kbd>A</kbd> to select all of them.</li>
+<li>Click <b>Download</b>, and then <b>OK</b>.</li>
+</ol>
+<figure class="places"><a href="all.png"><img src="all.png" width="1320" height="529" alt="All devices are selected, and the automatic programming mode is on. Pending Operations loads one device, and the others wait"></a>
+<i style="left:56.59%;top:9.07%">1</i><i style="left:25%;top:29.11%">2</i><i style="left:62.35%;top:-1.13%">3</i>
+</figure>
+<p>This takes about three minutes. <b>Pending Operations</b> has all devices that still wait. A device that has everything already is not loaded again.</p>
+<p>Now 1.0.2 has more to do:</p>
+<ul>
+<li>The tile <b>Dimmer</b> is for the lamp of 1.0.4. A click switches it on or off. Hold the button to dim it.</li>
+<li>The tile <b>Blind</b> is for the blind of 1.0.3. Hold the button for half a second, and the blind goes up or down. A click stops it.</li>
+</ul>
+<p>The other devices have no links yet, so there are no tiles for them. Click <b>Not linked</b> to see what they have.</p>
+
+<h3>6. Change the project</h3>
+<p>The second lamp of 1.0.1 has no button yet, and 1.0.2 has free ones.</p>
+<ol>
+<li>Click 1.0.2 in the table, and press <kbd>Enter</kbd>. The table shows its group objects now.</li>
+<li>Click number 31. It is the switch of the fourth button. Then click <b>Add Links</b> at the top.</li>
+<li>Type <kbd>1/1/3</kbd> and press <kbd>Enter</kbd>.</li>
+</ol>
+<figure><img src="link.png" width="670" height="146" alt="The field for the link of group object 31. It has 1/1/3, and Lamp 2 switch is found"></figure>
+<p>In the app 1.0.2 says <b>Differs from project: group addresses</b>. The link is in the project, but not in the device. That takes a download, as with real devices.</p>
+<ol start="4">
+<li>Click <b>Download</b>. Only the group addresses are loaded. The programming button is not needed, because the device has its address.</li>
+<li>1.0.2 has a new tile, <b>Lamp 2 switch</b>. Its arrow up switches the second lamp on.</li>
+</ol>
+<figure><img src="second.png" width="556" height="480" alt="Both lamps are on. The push button has a fourth tile, Lamp 2 switch"></figure>
+<p>Click <b>Save</b> to keep the project. It also notes which devices are loaded.</p>
+
+<h3>7. Begin again</h3>
+<ol>
+<li>Click <b>Topology</b> in the tree. The table shows the devices again. Select those that you want to have new.</li>
+<li>Click the arrow beside <b>Download</b>.</li>
+<li>Click <b>Unload Application and Address…</b>, and then <b>OK</b>.</li>
+</ol>
+<figure class="places"><a href="commands.png"><img src="commands.png" width="355" height="417" alt="The list below the arrow beside Download: Download, Download All and the other commands"></a>
+<i style="left:27.89%;top:-1.44%">2</i><i style="left:63.38%;top:70.5%">3</i>
+</figure>
+<p>The devices say <b>No address</b> again. The parameters and links stay in the project.</p>
+
+<h2 id="project">The project</h2>
+<p>The project on the start page was made in ETS, with the products of KNX Virtual. It has 17 devices on two lines, and 9 group addresses. The devices have no names and are in no room. The project is your own copy, so you can change everything in it.</p>
+
+<h3 id="devices">The devices</h3>
+<figure>
+<svg viewBox="0 0 780 268" role="img" aria-label="Line 1.0 has 6 devices, and line 1.1 has 11.">
+<path d="M151,51 V71" class="wire"/>
+<rect x="99" y="1" width="104" height="50" rx="4" class="hot"/>
+<text x="151" y="22" class="strong" text-anchor="middle">1.0.1</text>
+<text x="151" y="40" class="dim" text-anchor="middle">lamps</text>
+<path d="M265,51 V71" class="wire"/>
+<rect x="213" y="1" width="104" height="50" rx="4" class="hot"/>
+<text x="265" y="22" class="strong" text-anchor="middle">1.0.2</text>
+<text x="265" y="40" class="dim" text-anchor="middle">buttons</text>
+<path d="M379,51 V71" class="wire"/>
+<rect x="327" y="1" width="104" height="50" rx="4" class="hot"/>
+<text x="379" y="22" class="strong" text-anchor="middle">1.0.3</text>
+<text x="379" y="40" class="dim" text-anchor="middle">blinds</text>
+<path d="M493,51 V71" class="wire"/>
+<rect x="441" y="1" width="104" height="50" rx="4" class="hot"/>
+<text x="493" y="22" class="strong" text-anchor="middle">1.0.4</text>
+<text x="493" y="40" class="dim" text-anchor="middle">dimmed lamps</text>
+<path d="M607,51 V71" class="wire"/>
+<rect x="555" y="1" width="104" height="50" rx="4" class="box"/>
+<text x="607" y="22" class="strong" text-anchor="middle">1.0.10</text>
+<text x="607" y="40" class="dim" text-anchor="middle">scenes</text>
+<path d="M721,51 V71" class="wire"/>
+<rect x="669" y="1" width="104" height="50" rx="4" class="box"/>
+<text x="721" y="22" class="strong" text-anchor="middle">1.0.17</text>
+<text x="721" y="40" class="dim" text-anchor="middle">logic</text>
+<text x="1" y="69" class="strong">Line 1.0</text>
+<text x="1" y="87" class="dim">6 devices</text>
+<path d="M88,71 H779" class="bus"/>
+<path d="M151,177 V197" class="wire"/>
+<rect x="99" y="127" width="104" height="50" rx="4" class="box"/>
+<text x="151" y="148" class="strong" text-anchor="middle">1.1.5</text>
+<text x="151" y="166" class="dim" text-anchor="middle">thermostat</text>
+<path d="M265,177 V197" class="wire"/>
+<rect x="213" y="127" width="104" height="50" rx="4" class="box"/>
+<text x="265" y="148" class="strong" text-anchor="middle">1.1.6</text>
+<text x="265" y="166" class="dim" text-anchor="middle">room controller</text>
+<path d="M379,177 V197" class="wire"/>
+<rect x="327" y="127" width="104" height="50" rx="4" class="box"/>
+<text x="379" y="148" class="strong" text-anchor="middle">1.1.7</text>
+<text x="379" y="166" class="dim" text-anchor="middle">heat exchanger</text>
+<path d="M493,177 V197" class="wire"/>
+<rect x="441" y="127" width="104" height="50" rx="4" class="box"/>
+<text x="493" y="148" class="strong" text-anchor="middle">1.1.8</text>
+<text x="493" y="166" class="dim" text-anchor="middle">heat controller</text>
+<path d="M607,177 V197" class="wire"/>
+<rect x="555" y="127" width="104" height="50" rx="4" class="box"/>
+<text x="607" y="148" class="strong" text-anchor="middle">1.1.9</text>
+<text x="607" y="166" class="dim" text-anchor="middle">setpoints</text>
+<path d="M721,177 V197" class="wire"/>
+<rect x="669" y="127" width="104" height="50" rx="4" class="box"/>
+<text x="721" y="148" class="strong" text-anchor="middle">1.1.11</text>
+<text x="721" y="166" class="dim" text-anchor="middle">weather</text>
+<path d="M151,197 V217" class="wire"/>
+<rect x="99" y="217" width="104" height="50" rx="4" class="box"/>
+<text x="151" y="238" class="strong" text-anchor="middle">1.1.12</text>
+<text x="151" y="256" class="dim" text-anchor="middle">contacts</text>
+<path d="M265,197 V217" class="wire"/>
+<rect x="213" y="217" width="104" height="50" rx="4" class="box"/>
+<text x="265" y="238" class="strong" text-anchor="middle">1.1.13</text>
+<text x="265" y="256" class="dim" text-anchor="middle">movement</text>
+<path d="M379,197 V217" class="wire"/>
+<rect x="327" y="217" width="104" height="50" rx="4" class="box"/>
+<text x="379" y="238" class="strong" text-anchor="middle">1.1.14</text>
+<text x="379" y="256" class="dim" text-anchor="middle">alarms</text>
+<path d="M493,197 V217" class="wire"/>
+<rect x="441" y="217" width="104" height="50" rx="4" class="box"/>
+<text x="493" y="238" class="strong" text-anchor="middle">1.1.15</text>
+<text x="493" y="256" class="dim" text-anchor="middle">valves</text>
+<path d="M607,197 V217" class="wire"/>
+<rect x="555" y="217" width="104" height="50" rx="4" class="box"/>
+<text x="607" y="238" class="strong" text-anchor="middle">1.1.16</text>
+<text x="607" y="256" class="dim" text-anchor="middle">6 buttons</text>
+<text x="1" y="195" class="strong">Line 1.1</text>
+<text x="1" y="213" class="dim">11 devices</text>
+<path d="M88,197 H779" class="bus"/>
+</svg>
+<figcaption>The four orange devices are linked with each other. The others have no links yet: you can load them and link them yourself.</figcaption>
+</figure>
+<p>The first two numbers of an address are the area and the line. So 1.0.4 is device 4 on line 0 of area 1. In this app all devices are on one line, whatever their address is, and no couplers are needed.</p>
+<table>
+<thead><tr><th>Address</th><th>Product</th><th>What it is</th><th>In this app</th></tr></thead>
+<tbody>
+<tr><th>1.0.1</th><td>SA.tp (D7)</td><td>Switch actuator with 8 channels. Each channel switches one lamp.</td><td>Lamps. The first one has a button, and the second one gets it in step 6.</td></tr>
+<tr><th>1.0.2</th><td>KX.tp (D4)</td><td>Push button with 8 channels. Each channel has two sides, up and down. A parameter says what it is for.</td><td>Buttons for a lamp, a dimmer and a blind. Five are free.</td></tr>
+<tr><th>1.0.3</th><td>BS.tp (D2)</td><td>Blind actuator with 8 channels. Each channel moves one blind or shutter.</td><td>Blinds. The first one has a button.</td></tr>
+<tr><th>1.0.4</th><td>DA.tp (D0)</td><td>Dimming actuator with 8 channels. Each channel dims one lamp.</td><td>Lamps with a brightness. The first one has a button.</td></tr>
+<tr><th>1.0.10</th><td>SC.tp</td><td>Scene module for 8 scenes. A scene sets several devices with one press.</td><td>Only values. It plays no scenes here.</td></tr>
+<tr><th>1.0.17</th><td>LM.tp</td><td>Logic module with 8 functions, such as AND and OR. All are off.</td><td>With a function: its inputs and its output. It does not calculate.</td></tr>
+<tr><th>1.1.5</th><td>Thermostat</td><td>Room thermostat. It tells a valve how far to open.</td><td>A slider for the position of the valve.</td></tr>
+<tr><th>1.1.6</th><td>RC.tp</td><td>Room controller with 8 buttons. A parameter adds the control of the room temperature.</td><td>Buttons.</td></tr>
+<tr><th>1.1.7</th><td>HE.tp</td><td>Heat exchanger. It says whether it heats or cools.</td><td>A value that you switch.</td></tr>
+<tr><th>1.1.8</th><td>HC.tp</td><td>Heat controller for 8 rooms. All are off.</td><td>With a function: its temperatures and modes.</td></tr>
+<tr><th>1.1.9</th><td>SP.tp</td><td>Setpoint manager: it says which temperature 8 rooms are to have. All are off.</td><td>With a function: its temperatures and modes.</td></tr>
+<tr><th>1.1.11</th><td>WM.tp</td><td>Weather station.</td><td>Sliders for temperature, wind, brightness and rain.</td></tr>
+<tr><th>1.1.12</th><td>BI.tp</td><td>Binary input for 8 contacts, such as those of windows.</td><td>Contacts that you switch.</td></tr>
+<tr><th>1.1.13</th><td>MP.tp</td><td>Detector of movement and presence for 8 zones.</td><td>Values that you switch.</td></tr>
+<tr><th>1.1.14</th><td>AM.tp</td><td>Alarm module for 8 zones. All are off.</td><td>With a function: its alarms.</td></tr>
+<tr><th>1.1.15</th><td>VA.tp</td><td>Valve actuator for 8 radiators. All are off.</td><td>With a function: the position of the valve.</td></tr>
+<tr><th>1.1.16</th><td>6-fold Push Button</td><td>Push button with 6 channels for switching.</td><td>Buttons.</td></tr>
+</tbody>
+</table>
+
+<h3 id="links">How they are linked</h3>
+<figure>
+<svg viewBox="0 0 780 494" role="img" aria-label="The push button 1.0.2 is linked with the lamp of 1.0.1, the dimmed lamp of 1.0.4 and the blind of 1.0.3. The states come back to it.">
+<rect x="1" y="1" width="200" height="492" rx="4" class="area"/>
+<text x="16" y="28" class="strong">1.0.2</text>
+<text x="16" y="46" class="dim">push button</text>
+<text x="390" y="28" class="strong" text-anchor="middle">Group addresses</text>
+<rect x="579" y="1" width="200" height="176" rx="4" class="area"/>
+<text x="594" y="28" class="strong">1.0.1</text>
+<text x="594" y="46" class="dim">switch actuator</text>
+<rect x="579" y="185" width="200" height="150" rx="4" class="area"/>
+<text x="594" y="208"><tspan class="strong">1.0.4</tspan><tspan class="dim" dx="6">dimming actuator</tspan></text>
+<rect x="579" y="343" width="200" height="150" rx="4" class="area"/>
+<text x="594" y="366"><tspan class="strong">1.0.3</tspan><tspan class="dim" dx="6">blind actuator</tspan></text>
+<rect x="16" y="62" width="170" height="72" rx="4" class="box"/>
+<text x="28" y="85" class="strong">CH-1</text>
+<text x="28" y="103" class="dim">Lamp</text>
+<rect x="16" y="218" width="170" height="108" rx="4" class="box"/>
+<text x="28" y="241" class="strong">CH-2</text>
+<text x="28" y="259" class="dim">Dimmer</text>
+<rect x="16" y="376" width="170" height="108" rx="4" class="box"/>
+<text x="28" y="399" class="strong">CH-3</text>
+<text x="28" y="417" class="dim">Blind</text>
+<rect x="594" y="62" width="170" height="72" rx="4" class="box"/>
+<text x="606" y="85" class="strong">CH-1</text>
+<text x="606" y="103" class="dim">lamp</text>
+<rect x="594" y="138" width="170" height="31" rx="4" class="box"/>
+<text x="606" y="161" class="strong">CH-2</text>
+<rect x="594" y="218" width="170" height="108" rx="4" class="box"/>
+<text x="606" y="241" class="strong">CH-1</text>
+<text x="606" y="259" class="dim">lamp</text>
+<rect x="594" y="376" width="170" height="108" rx="4" class="box"/>
+<text x="606" y="399" class="strong">CH-1</text>
+<text x="606" y="417" class="dim">blind</text>
+<rect x="290" y="66" width="200" height="28" rx="14" class="pill"/>
+<text x="390" y="85" text-anchor="middle"><tspan class="strong">1/1/1</tspan> Lamp switch</text>
+<text x="178" y="85" class="dim" text-anchor="end">object 1</text>
+<path d="M186,80 H283" class="go"/>
+<path d="M490,80 H587" class="go"/>
+<text x="756" y="85" class="dim" text-anchor="end">object 1</text>
+<rect x="290" y="102" width="200" height="28" rx="14" class="pill back"/>
+<text x="390" y="121" text-anchor="middle"><tspan class="strong">1/1/2</tspan> Lamp state</text>
+<text x="178" y="121" class="dim" text-anchor="end">object 3</text>
+<path d="M290,116 H193" class="told"/>
+<path d="M594,116 H497" class="told"/>
+<text x="756" y="121" class="dim" text-anchor="end">object 2</text>
+<rect x="290" y="139" width="200" height="28" rx="14" class="pill"/>
+<text x="390" y="158" text-anchor="middle"><tspan class="strong">1/1/3</tspan> Lamp 2 switch</text>
+<text x="280" y="158" class="dim" text-anchor="end">no button yet</text>
+<path d="M490,153 H587" class="go"/>
+<text x="756" y="158" class="dim" text-anchor="end">object 11</text>
+<rect x="290" y="222" width="200" height="28" rx="14" class="pill"/>
+<text x="390" y="241" text-anchor="middle"><tspan class="strong">1/2/1</tspan> Dimmer switch</text>
+<text x="178" y="241" class="dim" text-anchor="end">object 11</text>
+<path d="M186,236 H283" class="go"/>
+<path d="M490,236 H587" class="go"/>
+<text x="756" y="241" class="dim" text-anchor="end">object 1</text>
+<rect x="290" y="258" width="200" height="28" rx="14" class="pill"/>
+<text x="390" y="277" text-anchor="middle"><tspan class="strong">1/2/2</tspan> Dimmer step</text>
+<text x="178" y="277" class="dim" text-anchor="end">object 12</text>
+<path d="M186,272 H283" class="go"/>
+<path d="M490,272 H587" class="go"/>
+<text x="756" y="277" class="dim" text-anchor="end">object 2</text>
+<rect x="290" y="294" width="200" height="28" rx="14" class="pill back"/>
+<text x="390" y="313" text-anchor="middle"><tspan class="strong">1/2/3</tspan> Dimmer state</text>
+<text x="178" y="313" class="dim" text-anchor="end">object 13</text>
+<path d="M290,308 H193" class="told"/>
+<path d="M594,308 H497" class="told"/>
+<text x="756" y="313" class="dim" text-anchor="end">object 5</text>
+<rect x="290" y="380" width="200" height="28" rx="14" class="pill"/>
+<text x="390" y="399" text-anchor="middle"><tspan class="strong">1/3/1</tspan> Blind move</text>
+<text x="178" y="399" class="dim" text-anchor="end">object 21</text>
+<path d="M186,394 H283" class="go"/>
+<path d="M490,394 H587" class="go"/>
+<text x="756" y="399" class="dim" text-anchor="end">object 1</text>
+<rect x="290" y="416" width="200" height="28" rx="14" class="pill"/>
+<text x="390" y="435" text-anchor="middle"><tspan class="strong">1/3/2</tspan> Blind stop</text>
+<text x="178" y="435" class="dim" text-anchor="end">object 22</text>
+<path d="M186,430 H283" class="go"/>
+<path d="M490,430 H587" class="go"/>
+<text x="756" y="435" class="dim" text-anchor="end">object 2</text>
+<rect x="290" y="452" width="200" height="28" rx="14" class="pill back"/>
+<text x="390" y="471" text-anchor="middle"><tspan class="strong">1/3/3</tspan> Blind state</text>
+<text x="178" y="471" class="dim" text-anchor="end">object 23</text>
+<path d="M290,466 H193" class="told"/>
+<path d="M594,466 H497" class="told"/>
+<text x="756" y="471" class="dim" text-anchor="end">object 4</text>
+</svg>
+<figcaption>Orange: the orders of the button. Blue: the state that comes back.</figcaption>
+</figure>
+<p>There is one group address for the order, and another one for the state. The actuator sends the state after every order. So the button knows how the lamp is, also when somebody else has switched it.</p>
+<table>
+<thead><tr><th>Group address</th><th>Name</th><th>From</th><th>To</th><th>Values</th></tr></thead>
+<tbody>
+<tr><th>1/1/1</th><td>Lamp switch</td><td>1.0.2, object 1</td><td>1.0.1, object 1</td><td>On, Off</td></tr>
+<tr><th>1/1/2</th><td>Lamp state</td><td>1.0.1, object 2</td><td>1.0.2, object 3</td><td>On, Off</td></tr>
+<tr><th>1/1/3</th><td>Lamp 2 switch</td><td>nobody yet</td><td>1.0.1, object 11</td><td>On, Off</td></tr>
+<tr><th>1/2/1</th><td>Dimmer switch</td><td>1.0.2, object 11</td><td>1.0.4, object 1</td><td>On, Off</td></tr>
+<tr><th>1/2/2</th><td>Dimmer step</td><td>1.0.2, object 12</td><td>1.0.4, object 2</td><td>Brighter, Darker, Stop</td></tr>
+<tr><th>1/2/3</th><td>Dimmer state</td><td>1.0.4, object 5</td><td>1.0.2, object 13</td><td>0 to 100 %</td></tr>
+<tr><th>1/3/1</th><td>Blind move</td><td>1.0.2, object 21</td><td>1.0.3, object 1</td><td>Up, Down</td></tr>
+<tr><th>1/3/2</th><td>Blind stop</td><td>1.0.2, object 22</td><td>1.0.3, object 2</td><td>Step up, Step down</td></tr>
+<tr><th>1/3/3</th><td>Blind state</td><td>1.0.3, object 4</td><td>1.0.2, object 23</td><td>0 to 100 %, 0 is open</td></tr>
+</tbody>
+</table>
+<p>You see the same in the program. Click a device in the table and press <kbd>Enter</kbd>: the table has its group objects with their numbers and group addresses. In the tree, <b>Group addresses</b> has all of them.</p>
+
+<h3 id="presses">What the buttons send</h3>
+<p>A click is a short press. Hold the button for more than half a second for a long press.</p>
+<table>
+<thead><tr><th>Tile of 1.0.2</th><th>Short press</th><th>Long press</th><th>What happens</th></tr></thead>
+<tbody>
+<tr><th>Lamp</th><td>On or Off to 1/1/1</td><td>The same</td><td>The lamp is on or off at once.</td></tr>
+<tr><th>Dimmer</th><td>On or Off to 1/2/1</td><td>Brighter or Darker to 1/2/2, and Stop when you let go</td><td>From dark to bright the lamp needs 4 seconds. Dimming does not switch it off.</td></tr>
+<tr><th>Blind</th><td>Step up or Step down to 1/3/2</td><td>Up or Down to 1/3/1</td><td>The whole way takes about 17 seconds. A short press stops the blind. When it stands, a short press turns its slats a little.</td></tr>
+</tbody>
+</table>
+
+<h3 id="set">What is set already</h3>
+<p>Most parameters are as the manufacturer has set them. These were changed, so that the four devices work together:</p>
+<table>
+<thead><tr><th>Device</th><th>Page</th><th>Parameter</th><th>Value</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><th>1.0.1</th><td>Config CH-1</td><td>Feedback</td><td>Info OnOff</td><td>The lamp sends its state: this is object 2.</td></tr>
+<tr><th>1.0.2</th><td>Config CH-1</td><td>Function</td><td>Switching - Feedback (black/red)</td><td>A button for a lamp, with a light that shows its state: object 3.</td></tr>
+<tr><th>1.0.2</th><td>Config CH-2</td><td>Function</td><td>Dimming - 8bit Feedback (black/yellow/red)</td><td>A button for a dimmer.</td></tr>
+<tr><th>1.0.2</th><td>Config CH-3</td><td>Function</td><td>Blinds/Shutter - Feedback (black/yellow/red)</td><td>A button for a blind.</td></tr>
+<tr><th>1.0.3</th><td>Config CH-1</td><td>Load type</td><td>Blinds</td><td>The blind has slats.</td></tr>
+<tr><th>1.0.3</th><td>Config CH-1</td><td>+ Info position</td><td>yes</td><td>The blind sends its position: object 4.</td></tr>
+<tr><th>1.0.4</th><td>Config CH-1</td><td>Feedback</td><td>Info Dimming Value</td><td>The lamp sends its brightness: object 5.</td></tr>
+<tr><th>1.0.4</th><td>Config CH-1</td><td>Dimming Speed</td><td>fast</td><td>Nothing in this app.</td></tr>
+</tbody>
+</table>
+
+<h2 id="download">The download</h2>
+<p>A download writes the project into the devices. Until then a change is only in the project, also after <b>Save</b>. Everything in this chapter is the same with real devices, except for the times.</p>
+<figure>
+<svg viewBox="0 0 780 360" role="img" aria-label="A new device says No address. With its address it says Not loaded, and with everything else Running. After a change in the project it says Differs from project.">
+<text x="390" y="22" class="strong" text-anchor="middle">Download, for a new device</text>
+<path d="M96,52 V34 H684 V51" class="go"/>
+<rect x="1" y="58" width="190" height="96" rx="4" class="box"/>
+<text x="96" y="85" class="strong" text-anchor="middle">No address</text>
+<text x="96" y="105" class="dim" text-anchor="middle">new, out of the box</text>
+<g class="chip"><rect x="10" y="120" width="32" height="18" rx="2"/><text x="26" y="133" text-anchor="middle">ADR</text></g>
+<g class="chip"><rect x="45" y="120" width="32" height="18" rx="2"/><text x="61" y="133" text-anchor="middle">PRG</text></g>
+<g class="chip"><rect x="80" y="120" width="32" height="18" rx="2"/><text x="96" y="133" text-anchor="middle">PAR</text></g>
+<g class="chip"><rect x="115" y="120" width="32" height="18" rx="2"/><text x="131" y="133" text-anchor="middle">GRP</text></g>
+<g class="chip"><rect x="150" y="120" width="32" height="18" rx="2"/><text x="166" y="133" text-anchor="middle">CFG</text></g>
+<rect x="295" y="58" width="190" height="96" rx="4" class="box"/>
+<text x="390" y="85" class="strong" text-anchor="middle">Not loaded</text>
+<text x="390" y="105" class="dim" text-anchor="middle">it can be found</text>
+<g class="chip on"><rect x="304" y="120" width="32" height="18" rx="2"/><text x="320" y="133" text-anchor="middle">ADR</text></g>
+<g class="chip"><rect x="339" y="120" width="32" height="18" rx="2"/><text x="355" y="133" text-anchor="middle">PRG</text></g>
+<g class="chip"><rect x="374" y="120" width="32" height="18" rx="2"/><text x="390" y="133" text-anchor="middle">PAR</text></g>
+<g class="chip"><rect x="409" y="120" width="32" height="18" rx="2"/><text x="425" y="133" text-anchor="middle">GRP</text></g>
+<g class="chip"><rect x="444" y="120" width="32" height="18" rx="2"/><text x="460" y="133" text-anchor="middle">CFG</text></g>
+<rect x="589" y="58" width="190" height="96" rx="4" class="box good"/>
+<text x="684" y="85" class="strong" text-anchor="middle">Running</text>
+<text x="684" y="105" class="dim" text-anchor="middle">it works</text>
+<g class="chip on"><rect x="598" y="120" width="32" height="18" rx="2"/><text x="614" y="133" text-anchor="middle">ADR</text></g>
+<g class="chip on"><rect x="633" y="120" width="32" height="18" rx="2"/><text x="649" y="133" text-anchor="middle">PRG</text></g>
+<g class="chip on"><rect x="668" y="120" width="32" height="18" rx="2"/><text x="684" y="133" text-anchor="middle">PAR</text></g>
+<g class="chip on"><rect x="703" y="120" width="32" height="18" rx="2"/><text x="719" y="133" text-anchor="middle">GRP</text></g>
+<g class="chip on"><rect x="738" y="120" width="32" height="18" rx="2"/><text x="754" y="133" text-anchor="middle">CFG</text></g>
+<path d="M191,106 H288" class="go"/>
+<text x="240" y="96" text-anchor="middle">the address</text>
+<text x="240" y="126" class="dim" text-anchor="middle">with the button</text>
+<path d="M485,106 H582" class="go"/>
+<text x="534" y="96" text-anchor="middle">all the rest</text>
+<text x="534" y="126" class="dim" text-anchor="middle">by itself</text>
+<path d="M603,154 V230 H96 V161" class="undo"/>
+<path d="M603,190 H390 V161" class="undo"/>
+<text x="484" y="184" class="dim" text-anchor="middle">Unload Application</text>
+<text x="262" y="224" class="dim" text-anchor="middle">Unload Application and Address</text>
+<path d="M622,154 V255" class="go"/>
+<text x="631" y="184">you change</text>
+<text x="631" y="201">the project</text>
+<path d="M746,262 V161" class="go"/>
+<text x="738" y="229" text-anchor="end">Download</text>
+<text x="738" y="246" class="dim" text-anchor="end">no button</text>
+<rect x="589" y="262" width="190" height="96" rx="4" class="box hot"/>
+<text x="684" y="289" class="strong" text-anchor="middle">Differs from project</text>
+<text x="684" y="309" class="dim" text-anchor="middle">it still works as before</text>
+<g class="chip on"><rect x="598" y="324" width="32" height="18" rx="2"/><text x="614" y="337" text-anchor="middle">ADR</text></g>
+<g class="chip on"><rect x="633" y="324" width="32" height="18" rx="2"/><text x="649" y="337" text-anchor="middle">PRG</text></g>
+<g class="chip on"><rect x="668" y="324" width="32" height="18" rx="2"/><text x="684" y="337" text-anchor="middle">PAR</text></g>
+<g class="chip"><rect x="703" y="324" width="32" height="18" rx="2"/><text x="719" y="337" text-anchor="middle">GRP</text></g>
+<g class="chip on"><rect x="738" y="324" width="32" height="18" rx="2"/><text x="754" y="337" text-anchor="middle">CFG</text></g>
+</svg>
+<figcaption>What the app says of a device, and what leads from one state to the next. The five marks below it tell what is loaded.</figcaption>
+</figure>
+
+<h3 id="parts">What goes into a device</h3>
+<table>
+<tbody>
+<tr><td><span class="mark">ADR</span></td><th>Individual address</th><td>Such as 1.0.1. A device is called by it. All new devices have the same one, 15.15.255, and that means none.</td></tr>
+<tr><td><span class="mark">PRG</span></td><th>Application program</th><td>What the device can do. It comes from the manufacturer, and is in the project already.</td></tr>
+<tr><td><span class="mark">PAR</span></td><th>Parameters</th><td>How it does that. These are your settings: what a button is for, or after which time a light goes off.</td></tr>
+<tr><td><span class="mark">GRP</span></td><th>Group addresses</th><td>With whom it talks. These are your links between group objects and group addresses.</td></tr>
+<tr><td><span class="mark">CFG</span></td><th>Medium configuration</th><td>Settings for devices with radio or power line. These devices have none, so the mark goes with the application program.</td></tr>
+</tbody>
+</table>
+<p>A green mark says that the device has this part as it is in the project. A grey one, such as <span class="mark off">PAR</span>, says that a download is needed.</p>
+
+<h3 id="steps">A new device, step by step</h3>
+<figure>
+<svg viewBox="0 0 780 104" role="img" aria-label="First the button, then the address, the restart, and the rest. That is about ten seconds.">
+<rect x="1" y="1" width="148" height="54" class="wait"/>
+<text x="75" y="24" class="strong" text-anchor="middle">Programming button</text>
+<text x="75" y="43" class="dim" text-anchor="middle">you press it</text>
+<text x="75" y="78" text-anchor="middle">No address</text>
+<rect x="151" y="1" width="238" height="54" class="step"/>
+<text x="270" y="24" class="strong" text-anchor="middle">Address</text>
+<text x="270" y="43" class="dim" text-anchor="middle">3 to 6 seconds</text>
+<text x="270" y="78" text-anchor="middle">Programming mode</text>
+<rect x="391" y="1" width="188" height="54" class="step"/>
+<text x="485" y="24" class="strong" text-anchor="middle">Restart</text>
+<text x="485" y="43" class="dim" text-anchor="middle">3 seconds</text>
+<text x="485" y="78" text-anchor="middle">Not loaded</text>
+<rect x="581" y="1" width="98" height="54" class="step"/>
+<text x="630" y="24" class="strong" text-anchor="middle">The rest</text>
+<text x="630" y="43" class="dim" text-anchor="middle">1 second</text>
+<text x="630" y="78" text-anchor="middle">Loading</text>
+<rect x="681" y="1" width="96" height="54" class="step last"/>
+<text x="729" y="33" class="strong" text-anchor="middle">Ready</text>
+<text x="729" y="78" text-anchor="middle">Running</text>
+<text x="1" y="100" class="dim">Below: what the app says of the device</text>
+</svg>
+</figure>
+<p>This is what happens after a click on <b>Download</b>, with 1.0.1 as the example. <b>Pending Operations</b> in the sidebar opens by itself, and shows each step. <a href="#load">The first steps</a> have pictures of it.</p>
+<table>
+<thead><tr><th></th><th>What the program does</th><th>Pending Operations</th><th>This app</th></tr></thead>
+<tbody>
+<tr><th>1</th><td>It looks at the marks. All are grey, so the device needs everything.</td><td>Preparing…</td><td>No address</td></tr>
+<tr><th>2</th><td>It asks the bus: who is in programming mode? Nobody answers, so it asks you for the button. It asks again every 3 seconds, as long as it takes.</td><td>Press the programming button of device 1.0.1</td><td>Programming button requested: 1.0.1 SA.tp (D7)</td></tr>
+<tr><th>3</th><td>You click <b>Press</b>. A real device has a small button for that.</td><td>The same</td><td>Programming mode, and the light is red</td></tr>
+<tr><th>4</th><td>The device answers the next question. For 3 seconds the program waits for others, because only one device may be in programming mode. Meanwhile it looks whether the address 1.0.1 is free.</td><td>The same</td><td>The same</td></tr>
+<tr><th>5</th><td>It writes the address into the device and restarts it. It reads the serial number of the device, and notes it in the project.</td><td>Individual address 1.0.1 assigned, restarting the device</td><td>Not loaded, and the light is off</td></tr>
+<tr><th>6</th><td>It gives the device 3 seconds to start.</td><td>The same</td><td>Not loaded</td></tr>
+<tr><th>7</th><td>It calls the device by its new address, and checks that it is the right one: its type and its serial number.</td><td>Connect</td><td>Not loaded</td></tr>
+<tr><th>8</th><td>It empties the device, and reserves memory for each part.</td><td>Unload …<br>Start loading …<br>Allocate memory for …</td><td>Loading 0 %</td></tr>
+<tr><th>9</th><td>It writes the parameters, the program, the group objects, the links and the group addresses.</td><td>Write the parameters<br>Write the group objects<br>Write the links …</td><td>Loading, with a percentage</td></tr>
+<tr><th>10</th><td>It says that each part is complete, and restarts the device.</td><td>Finish loading …<br>Restart</td><td>Loading</td></tr>
+<tr><th>11</th><td>It sets the marks in the project.</td><td>Loaded</td><td>Running</td></tr>
+</tbody>
+</table>
+<p>That is about ten seconds, and only the last one is for the data. The bus of a real house is slow: there the data takes from half a minute to a few minutes.</p>
+<p class="note"><strong>Why the button?</strong> The program finds a device by its address. New devices have none, so they all look the same. Somebody has to say which of them is to be 1.0.1, and the button does that. After that the project knows the address and the serial number of the device, and the button is not needed again.</p>
+
+<h3 id="next">The next download</h3>
+<p><b>Download</b> looks at the marks and loads what is needed:</p>
+<table>
+<thead><tr><th>What has changed</th><th>What is loaded</th><th>Pending Operations says</th><th>Button</th><th>Time</th></tr></thead>
+<tbody>
+<tr><td>Nothing</td><td>Nothing</td><td>Nothing has changed since the last download</td><td>No</td><td>–</td></tr>
+<tr><td>A parameter</td><td>The parameters</td><td>Parameters loaded</td><td>No</td><td>1–&#8288;2&nbsp;s</td></tr>
+<tr><td>A link</td><td>The group addresses</td><td>Group addresses loaded</td><td>No</td><td>1&nbsp;s</td></tr>
+<tr><td>A parameter that brings other group objects</td><td>Both</td><td>Parameters and group addresses loaded</td><td>No</td><td>1–&#8288;2&nbsp;s</td></tr>
+<tr><td>The address</td><td>Everything. The program finds the device by its serial number.</td><td>Loaded</td><td>No</td><td>1–&#8288;2&nbsp;s</td></tr>
+<tr><td>The device is new</td><td>Everything</td><td>Loaded</td><td>Yes</td><td>10&nbsp;s</td></tr>
+</tbody>
+</table>
+<p>Names, rooms and descriptions are only in the project. They need no download.</p>
+
+<h3 id="many">Several devices</h3>
+<p>Select them in the table with <kbd>Ctrl</kbd> or <kbd>Shift</kbd>, or select a line in the tree, and click <b>Download</b>. The program tells how many devices it is going to load, and asks once. Then it loads them one after the other. If one of them fails, it goes on with the next one.</p>
+<p>With <b>Automatic programming mode</b> the app presses each button for you. In a real house somebody has to go from device to device.</p>
+
+<h3 id="seen">Where you see what is loaded</h3>
+<ul>
+<li><strong>In this app:</strong> the list of devices says <b>Running</b>, <b>Not loaded</b>, or in what the device differs from the project.</li>
+<li><strong>In the table of devices:</strong> the column <b>Download</b> has the five marks. It is on the right, so scroll there.</li>
+<li><strong>In the tree:</strong> the folder <b>Download required</b> has all devices that need one, and says how many.</li>
+<li><strong>In the sidebar:</strong> <b>Properties</b> shows what is <b>Loaded</b>, and the <b>Serial number</b>.</li>
+</ul>
+<p>The marks are a part of the project, so save it after a download. If you do not, the devices keep what they have, but the project does not know it. Then it asks for the button again and loads everything once more.</p>
+
+<h3 id="stopped">If it is stopped</h3>
+<p>Click the cross of the device in <b>Pending Operations</b>, or <b>Cancel All</b>.</p>
+<ul>
+<li>While it waits for the button: the device stays as it was.</li>
+<li>While it writes: the device keeps its address, but it does not work. The app says <b>Not loaded</b>. Click <b>Download</b> again, and it gets the rest, without the button.</li>
+</ul>
+
+<h3 id="commands">All commands</h3>
+<p><b>Download</b> is the right one nearly always. The others are behind the arrow beside it, in the menu <b>Download</b>, and on the right mouse button. They work on the devices that are selected in the project.</p>
+<table>
+<tbody>
+<tr><th>Download</th><td class="key"><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>What is needed, as above.</td></tr>
+<tr><th>Download All</th><td class="key"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd></td><td>Everything, also when nothing has changed. A known device is found by its serial number.</td></tr>
+<tr><th>Download Partial</th><td class="key"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd></td><td>Only what has changed. It gives no address.</td></tr>
+<tr><th>Download Individual Address</th><td class="key"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd></td><td>Only the address, with the button. So you can give all devices their addresses first, and load the rest later from your desk.</td></tr>
+<tr><th>Individual Address by Serial Number</th><td></td><td>Only the address, without the button. The project has to know the serial number.</td></tr>
+<tr><th>Overwrite Individual Address…</th><td class="key"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd></td><td>Gives a new address to a device whose present address you know.</td></tr>
+<tr><th>Download Application</th><td class="key"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>D</kbd></td><td>The application program with the parameters and links, but no address.</td></tr>
+<tr><th>Download Parameters</th><td></td><td>Only the parameters.</td></tr>
+<tr><th>Download Group Addresses</th><td></td><td>Only the links.</td></tr>
+<tr><th>Unload Application…</th><td></td><td>Empties the device. It keeps its address, so the next download needs no button.</td></tr>
+<tr><th>Unload Application and Address…</th><td class="key"><kbd>Ctrl</kbd>+<kbd>U</kbd></td><td>Makes a new device of it. The next download needs the button.</td></tr>
+<tr><th>Master Reset…</th><td></td><td>The device puts itself back to how it came from the factory. The project still knows its serial number, so the next download finds it without the button.</td></tr>
+<tr><th>Restart Device</th><td class="key"><kbd>Ctrl</kbd>+<kbd>R</kbd></td><td>As after a power failure. What is loaded stays.</td></tr>
+<tr><th>Compare Device</th><td></td><td>Reads the device, and lists in what it differs from the project: the parameter, its value in the project, and its value in the device. It writes nothing.</td></tr>
+<tr><th>Check Devices…</th><td></td><td>Tells what a download would do, before you begin it.</td></tr>
+</tbody>
+</table>
+
+<h2 id="setup">Set up the devices</h2>
+<p>It is always the same: change something in the project, and click <b>Download</b>. Until then the app says <b>Differs from project</b>. These examples begin where the <a href="#first">first steps</a> have ended. Each one takes a minute or two.</p>
+
+<h3 id="parameters">A light that goes off by itself</h3>
+<p>This is a <strong>parameter</strong>. Many staircases have such a light.</p>
+<ol>
+<li>Click 1.0.1 in the table. Then right-click it, and click <b>Edit Parameters</b>.</li>
+<li>On the left are the pages. Click <b>Config CH-1</b>. It is for the first lamp.</li>
+<li>Set <b>Staircase Timeout</b> to <b>3 seconds</b>.</li>
+<li>Click <b>Download</b>. Only the parameters are loaded.</li>
+<li>Click the arrow up in the tile <b>Lamp</b>. The lamp goes on, and three seconds later it goes off by itself.</li>
+</ol>
+<figure><a href="parameters.png"><img src="parameters.png" width="386" height="290" alt="The page Config CH-1 of 1.0.1 with the parameters Feedback, Alarm and Staircase Timeout"></a></figure>
+<p>This is the only parameter whose effect is simulated. All others only decide which group objects a device has. If the page is too narrow, <kbd>F4</kbd> hides the sidebar.</p>
+
+<h3 id="second-button">A second button for the same lamp</h3>
+<p>This is a <strong>link</strong>. Many rooms have a button at each door.</p>
+<ol>
+<li>Click 1.1.16 in the table, and press <kbd>Enter</kbd>. You see its six group objects, one for each button.</li>
+<li>Click number 1, and then <b>Add Links</b>.</li>
+<li>Type <kbd>1/1/1</kbd> and press <kbd>Enter</kbd>.</li>
+<li>Click <b>Download</b>. If the device is new, it needs the programming button.</li>
+</ol>
+<p>1.1.16 has a tile <b>Lamp switch</b> now. It switches the same lamp, because it sends to the same group address. The small light on the first button goes on too: it shows the state of the lamp, whoever has switched it.</p>
+<p>To take a link away, click the cross in the box with its group address.</p>
+
+<h3 id="new-group">A new group address</h3>
+<p>A thermostat is to open a valve. The valve actuator has no function yet, and there is no group address for this.</p>
+<ol>
+<li>Click 1.1.15 in the table, right-click it, and click <b>Edit Parameters</b>. On the page <b>Config CH-1</b>, set <b>Function</b> to <b>Only Heating</b>. Now the device has a group object: parameters decide which ones there are.</li>
+<li>Click the tab <b>Group Objects</b>. Click number 1, and then <b>Add Links</b>.</li>
+<li>Type <kbd>1/4/1 Valve position</kbd>. There is no such group address, so the program offers a new one with this name. Press <kbd>Enter</kbd>.</li>
+<li>Link number 4 of the thermostat 1.1.5 with 1/4/1 too.</li>
+<li>Select both devices, and click <b>Download</b>.</li>
+</ol>
+<p>The app has two tiles <b>Valve position</b> now. Move the slider of the thermostat to 40 %. The telegram goes to 1/4/1, and the valve shows 40 %.</p>
+<p>A link needs two group objects with the same length: here both have one byte. The type tells what the byte means, in this case a percentage.</p>
+
+<h3 id="address">Another address</h3>
+<ol>
+<li>Click the device in the table, and open <b>Properties</b> in the sidebar.</li>
+<li>Type the new address into the field <b>Address</b>, for example 1.0.5, and press <kbd>Enter</kbd>. The app says <b>Differs from project: address</b>.</li>
+<li>Click <b>Download</b>. The program finds the device by its serial number, so the button is not needed.</li>
+</ol>
+
+<h3 id="new-device">A new device</h3>
+<ol>
+<li>Click the line <b>1.0</b> in the tree, and then <b>Add Devices</b>. The catalog has the products of this project.</li>
+<li>Select a product, and click <b>Add to 1.0</b>. The device gets the next free address of the line.</li>
+<li>The app has the device at once. It says <b>No address</b>, as a new device does.</li>
+<li>Set its parameters and links, and download it.</li>
+</ol>
+
+<h3 id="rooms">Rooms and names</h3>
+<ol>
+<li>Click 1.0.2 in the table, right-click it, and click <b>Put into Room…</b>.</li>
+<li>Type <kbd>Living room</kbd> and press <kbd>Enter</kbd>. The room is new, so the program makes it.</li>
+<li>Click <b>Rooms</b> in the app.</li>
+</ol>
+<figure><img src="rooms.png" width="556" height="480" alt="The view Rooms: the living room has the buttons for the lamp, the dimmer and the blind, and beside each what it switches"></figure>
+<p>The living room has the buttons of 1.0.2, and also the lamps and the blind, although their actuators are not there. An actuator is in a cabinet somewhere, so the app shows a lamp where its button is. For this no download is needed.</p>
+<p>The app takes its names from the group addresses: <i>Lamp switch</i> and <i>Lamp state</i> together are <i>Lamp</i>.</p>
+
+<h2 id="connection">The connection</h2>
+<ul>
+<li>The app opens the interface as soon as it is open. It is at 127.0.0.1:3671, and only this computer can use it.</li>
+<li>The program connects when you select the interface under <b>Bus offline</b>. The line at the bottom of the window tells which one it is: <b>Bus: Virtual devices as 1.0.255</b>. The second part is the address that the program itself has on the line.</li>
+<li>Four programs can be connected at the same time. The app tells how many there are.</li>
+<li>To load real devices, select the interface of your house in the same list. The virtual devices hear nothing of it then.</li>
+<li><b>Listen only</b> in the list is for watching. Nothing can be loaded with it.</li>
+</ul>
+
+<h2 id="window">The window</h2>
+<figure class="places"><img src="window.png" width="706" height="653" alt="The app with numbers on its parts">
+<i style="left:10.62%;top:-0.92%">1</i><i style="left:30.17%;top:-0.92%">2</i><i style="left:53.82%;top:-0.92%">3</i><i style="left:94.19%;top:-0.92%">4</i><i style="left:-0.28%;top:16.08%">5</i><i style="left:90.65%;top:14.55%">6</i><i style="left:12.75%;top:75.04%">7</i><i style="left:89.24%;top:75.04%">8</i>
+</figure>
+<table>
+<tbody>
+<tr><th>1</th><td><strong>The interface</strong> with its address, and how many programs are connected.</td></tr>
+<tr><th>2</th><td><b>Rooms</b> and <b>Devices</b>: the same tiles, by room or by device. A project without rooms has only the devices.</td></tr>
+<tr><th>3</th><td><b>Automatic programming mode</b>: the app presses the programming buttons when they are requested.</td></tr>
+<tr><th>4</th><td><b>1×</b> and <b>10×</b>: lamps and blinds in real time, or ten times faster. Telegrams and presses keep their time.</td></tr>
+<tr><th>5</th><td><strong>The list of devices</strong> with what each one says of itself. <b>Prog</b> is its programming button. The light beside it is red in programming mode.</td></tr>
+<tr><th>6</th><td><strong>The tiles</strong>: lamps, blinds, buttons and values. A dashed frame means that the device is not loaded. For the arrows, a click is a short press; hold them for a long one. The space bar works too. Click a tile to select it. <b>Not linked</b> below the last tile shows the channels without group addresses too, and hides them again.</td></tr>
+<tr><th>7</th><td><b>Telegrams</b>: the time, who sends, to which group address, its name and the value. A grey line was not acknowledged: no loaded device is linked with this group address.</td></tr>
+<tr><th>8</th><td><b>Group objects</b> of the device or tile that is selected, with their values. The value of a sensor can be typed there.</td></tr>
+</tbody>
+</table>
+<p>The view, the speed and the automatic programming mode are kept in the project. Save it when you have changed them.</p>
+
+<h2 id="own">Your own project</h2>
+<ol>
+<li>Open the project. Click <b>Panels</b>, <b>Apps</b> and <b>Virtual devices</b>. All devices of the project are on the line now, without an address and without an application program.</li>
+<li>Connect to the bus and load the devices, as in the first steps.</li>
+</ol>
+<p>If the project has rooms, the app shows the lamps, blinds and buttons in them. A lamp is in the room that has a function with its group address. Without a function it is in the room of the button that switches it.</p>
+<p>When the project changes, the app follows:</p>
+<ul>
+<li>New names, rooms and functions are shown at once.</li>
+<li>A new device is there at once, without an address and without an application program.</li>
+<li>An address, a parameter or a link comes into a device only with a download.</li>
+</ul>
+<p>What is loaded is kept when the project is closed. Values are not: after that the lamps are off and the blinds are up.</p>
+
+<h2 id="ets">Load from ETS</h2>
+<p>The devices are on the network of this computer, so ETS loads them too. The app itself runs only here.</p>
+<ol>
+<li>Export the project from ETS and open the file here, with this app. The project can stay open in ETS.</li>
+<li>In ETS on the same computer, select the interface <b>Virtual devices</b> at 127.0.0.1. Do not leave the setting on <i>Automatic</i>: ETS may take a real interface then.</li>
+<li>Download in ETS. When it asks for the programming button, press it here.</li>
+</ol>
+<p>ETS and this app need the same project, because a device has to know which product it is. ETS does not import a project that was saved here. That is also true for the one on the start page.</p>
+
+<h2 id="limits">What is simulated</h2>
+<p>The app has no program of a manufacturer in it. It looks at the types of the group objects that a channel has, and works out what it is. So products of all manufacturers work, but only as far as this:</p>
+<table>
+<thead><tr><th>The channel</th><th>is here</th></tr></thead>
+<tbody>
+<tr><td>takes On and Off</td><td>a lamp. With a parameter for a staircase it goes off by itself.</td></tr>
+<tr><td>takes a brightness or steps for dimming</td><td>a lamp that can be dimmed</td></tr>
+<tr><td>takes Up and Down</td><td>a blind, with slats if it takes steps too</td></tr>
+<tr><td>sends On and Off, dimming, Up and Down, or a scene</td><td>a button</td></tr>
+<tr><td>sends something else, such as a temperature</td><td>a value that you set with a slider or a button</td></tr>
+<tr><td>takes something else</td><td>a value that is only shown</td></tr>
+</tbody>
+</table>
+<p>These are not simulated:</p>
+<ul>
+<li>Times, logic, scenes and the control of temperatures in the parameters of a device.</li>
+<li>Devices with another mask than 07B0. The mask is the kind of a device, and many new devices have this one. The list names the others, and says that they are not simulated.</li>
+<li>Products that keep their parameters in properties and not in the memory of the device. They cannot be loaded here.</li>
+<li>Couplers and KNX Data Secure.</li>
+</ul>
+
+<h2 id="problems">If something does not work</h2>
+<dl>
+<dt>The button Download is grey</dt>
+<dd>It works on what is selected in the project. After a click in this app nothing is selected there: click the device in the table again. Also look at the top whether it says <b>Bus connected</b>.</dd>
+<dt>The list of interfaces does not have Virtual devices</dt>
+<dd>The app has to be open. If another program uses the port 3671, the app takes another port and says which. Click <b>Connection settings…</b> in the list, then <b>New</b>, and type the address with this port, for example 127.0.0.1:50000.</dd>
+<dt>The program asks for a programming button, but the app does not</dt>
+<dd>If the app says <b>0 clients</b>, the program is connected to another interface. Cancel the download in <b>Pending Operations</b>, and connect to 127.0.0.1.</dd>
+<dt>“2 devices in programming mode, only one is allowed”</dt>
+<dd>You have pressed more than one button. Click <b>Prog</b> of the wrong device again, so that its light is off. The download goes on by itself.</dd>
+<dt>“Individual address 1.0.1 is already in use by another device”</dt>
+<dd>A device on the line has this address already. Give one of the two another address in the project, or unload the other one.</dd>
+<dt>“1.0.1 does not respond”</dt>
+<dd>No device has this address. In the app, look whether 1.0.1 says <b>No address</b>: then load it with <b>Download All</b>. If it says <b>Running</b>, the program is connected to another interface.</dd>
+<dt>It asks for the button, although the device is running</dt>
+<dd>The project was closed without saving after the last download, so it has no marks. Press the button and let it load once more.</dd>
+<dt>A button does nothing</dt>
+<dd>The device with the button and the device with the lamp both have to be loaded. Look at <b>Telegrams</b>: if the line is grey, no loaded device is linked with this group address.</dd>
+<dt>The app says Differs from project</dt>
+<dd>Something was changed in the project and is not in the device yet. The words behind it say what: the address, the application program, the parameters or the group addresses. Click <b>Download</b>.</dd>
+<dt>The devices are open in another window</dt>
+<dd>Click <b>Open here</b> to have them in this one. If they are open in another program, close them there first.</dd>
+</dl>
+
+<h2 id="words">Words</h2>
+<table>
+<tbody>
+<tr><th>Actuator</th><td>A device that does something: it switches, dims or moves.</td></tr>
+<tr><th>Application program</th><td>The program of the manufacturer that runs in a device.</td></tr>
+<tr><th>Channel</th><td>A part of a device that works for itself, such as one of its eight outputs.</td></tr>
+<tr><th>Group address</th><td>The address of a subject, such as 1/1/1 for “switch the lamp”. All who are linked with it hear each other.</td></tr>
+<tr><th>Group object</th><td>An input or output of a device that can be linked with group addresses.</td></tr>
+<tr><th>Individual address</th><td>The address of one device, such as 1.0.1: area, line and device. Each address is there only once.</td></tr>
+<tr><th>Interface</th><td>The device that connects a computer with the bus. Here it is a part of the app.</td></tr>
+<tr><th>Link</th><td>The connection between a group object and a group address.</td></tr>
+<tr><th>Parameter</th><td>A setting of a device.</td></tr>
+<tr><th>Programming mode</th><td>The state after a press of the programming button. In this mode a device takes a new address.</td></tr>
+<tr><th>Serial number</th><td>A number that no other device has. It stays when the address changes.</td></tr>
+<tr><th>Telegram</th><td>One message on the bus.</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

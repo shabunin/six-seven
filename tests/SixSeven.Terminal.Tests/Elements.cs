@@ -1,6 +1,8 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using SixSeven.Tui;
@@ -225,6 +227,26 @@ public sealed class Elements(Terminal terminal)
         terminal.Press(Key.End, KeyMods.Ctrl);
         terminal.Until("Dimmer 60");
         Assert.Equal(59, terminal.Get(() => grid.SelectedIndex));
+        terminal.Close(w);
+    }
+
+    /// <summary>A column has whole cells, so it is a little wider than it has to be. When a longer text comes, it gets wider all the same.</summary>
+    [Fact]
+    public void AColumnGrowsWithItsCells()
+    {
+        var rows = new ObservableCollection<string[]>();
+        var w = terminal.Show(() =>
+        {
+            static DataGridTextColumn Column(int at, DataGridLength width) => new() { Header = $"{at}", Binding = new Binding($"[{at}]"), Width = width };
+            return new DataGrid { AutoGenerateColumns = false, CanUserAddRows = false, ItemsSource = rows, Columns = { Column(0, DataGridLength.SizeToCells), Column(1, DataGridLength.Auto), Column(2, new(1, DataGridLengthUnitType.Star)) } };
+        });
+        // The columns have their first widths before there is anything in them.
+        terminal.Until(static r => r[1].Contains('2'), "The heads");
+        foreach (var row in new string[][] { ["12:30", "1/1/2", "Lamp"], ["12:30:15", "11/7/255", "Blind"] })
+        {
+            terminal.Do(() => rows.Add(row));
+            terminal.Until(r => r.Any(line => row.All(line.Contains)), string.Join(", ", row));
+        }
         terminal.Close(w);
     }
 

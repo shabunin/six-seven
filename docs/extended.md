@@ -1,6 +1,6 @@
 # Elements for apps
 
-`WorkBench.Extended` is a small library of elements for WPF: toolbars, tabs, tables, fields with a hint, trees, chips. The windows of WorkBench, the script editor and our panel for ETS are made of it. An `.etsapp` can use it too.
+`WorkBench.Extended` is a small library of elements for WPF: toolbars, tabs, tables, fields with a hint, trees, chips. The windows of WorkBench, the script editor, the app with virtual devices and our panel for ETS are made of it. An `.etsapp` can use it too.
 
 - **In this program** the elements have the looks of the theme, and change with it while they are open.
 - **Everywhere else**, as in ETS, they are plain and light.
@@ -52,7 +52,7 @@ Our panel for ETS is a whole example: [src/Apps/WorkBench](../src/Apps/WorkBench
 | `HintBox`, `SearchBox` | A field that says what belongs there while it is empty. The second one has a lens |
 | `NumberBox` | A whole number with two small buttons, which are one round button in some themes. `Least`, `Most`, `Value` |
 | `PageTabs`, `PageTab` | Pages with tabs. A name such as `Devices (12)` shows its number on a ground of its own. `Tools` is what stands beside the tabs |
-| `TableGrid` | A table to look something up in: one line for each thing, headings that are never cut off, and nothing to write in unless you want it. The keyboard stays in it when rows go or are made anew, and what is typed in a cell is taken when the keyboard goes elsewhere. It is a `DataGrid` with these settings |
+| `TableGrid` | A table to look something up in: one line for each thing, headings that are never cut off, and nothing to write in unless you want it. A column as wide as its cells grows when a wider one comes, also behind a column that takes the rest. The keyboard stays in it when rows go or are made anew, and what is typed in a cell is taken when the keyboard goes elsewhere. It is a `DataGrid` with these settings |
 | `QuickMenu` | One field that finds things and commands while you type. See [below](#the-quick-menu) |
 | `Splitter` | What the user drags between two parts. `IsAcross` when one is above the other |
 | `Fold`, `FoldSign` | The sign that opens and closes a part, and the sign alone |
@@ -60,7 +60,7 @@ Our panel for ETS is a whole example: [src/Apps/WorkBench](../src/Apps/WorkBench
 | `Flyout` | The ground of a small window that opens over the page, for a `Popup` |
 | `DialogWindow` | A window that asks something |
 | `Sheet` | The ground of a panel. In some themes panels are sheets with round corners |
-| `Glyph`, `Icons` | An icon in the colours of the theme, and our icons |
+| `Glyph`, `Icons` | An icon in the colours of the theme, and our icons. `Icons.Draw` makes one of your own from its lines, with the letter that a terminal shows for it |
 | `Relief` | The frame that all of these are drawn with: flat, round, raised or sunken. With `CutsCorners` what is in it ends at its round corners too |
 | `Stripes` | Slanted stripes of two colours, for a bar that shows that something goes on |
 | `NoticeBar` | Notices at the edge of a page. See [below](#notices) |

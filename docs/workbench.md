@@ -215,6 +215,8 @@ Each of these is one step for Undo.
 
 With no project open, the start page shows **Local Projects**: a card for each recent project with its name, the number of devices, the time of its last change, its folder and its tags. The list can be ordered by last use, name or change, and shown as cards or as rows. Open a project from its card. Type in the search box to find cards by name, folder or tag. **New Project…**, **Open Project…** and **Open Working Copy…** are above the cards. A working copy starts in memory. Save asks for a destination and WorkBench refuses the original path while that copy is open.
 
+A fresh installation has one card there: **Virtual devices**, a project with [devices that need no hardware](virtual-devices.md). The file is a copy of your own, in the folder `projects` beside the local settings folder. Without a list of recent projects the program puts it there at the start. So it does not come back when you have taken the card off the list.
+
 Right-click a card or use its **More actions** button for **Open**, **Open a working copy**, **Details…**, **Export…**, **Show in folder**, **Copy path**, **Edit tags…** and **Remove from the list**. Export writes a copy of the file and leaves the project as it is. A card whose file is gone says **File not found**.
 
 The list keeps up to sixty file paths in `recent-projects.json` in the local settings folder. The first twelve are shown at once. Tags are kept by path in `project-tags.json`, also while the project is not in the list. **Clear List** removes the cards and leaves the projects on disk.
@@ -446,7 +448,7 @@ Apps come in two kinds:
 - An app for devices (DCA) follows what is selected. It is a page in the panel **Project**, beside **Parameters**.
 - Any other app, such as Scripts, works with the whole project. It is a panel with the name and the icon of the app. Its toolbar, its settings and its help are inside.
 
-The panel of an app opens where new panels open, and can be moved, split, grouped, floated and replaced as the others. The app keeps what it is doing meanwhile. There is one of each app in a project: start it again, and the program goes to it, also in another view. The app ends when its panel, its view or the project is closed, and it may ask first. It does not end with the panel **Project**. A saved workspace holds no apps. When you restore one, the apps that are open stay open.
+The panel of an app opens where new panels open, and can be moved, split, grouped, floated and replaced as the others. The app keeps what it is doing meanwhile. There is one of each app in a project: start it again, and the program goes to it, also in another view. The app ends when its panel, its view or the project is closed, and it may ask first. It does not end with the panel **Project**. A saved workspace holds the apps that come with the program, such as **Scripts** and **Virtual devices**, and starts them again. It holds no other apps: start those yourself. When you restore a workspace, the apps that are open stay open.
 
 The same app can be open in two projects at once, and in two windows for two devices of one project. Each copy has its own values, data and parts. The settings of the app are the same for all copies: a copy saves them when it ends, and only when it has changed them. When two copies have changed them, those of the one that ends last stay.
 
@@ -519,7 +521,9 @@ The main window keeps its bounds and maximized state in `window.json`. Closing a
 
 Choose **Panels** → **Workspaces** → **Save workspace** to save just the current view and window bounds in `workspace.json`. **Restore workspace** applies it to the active view. Older single layouts still open. Use manual layouts for unsaved copies and drafts. The choice between **Split Panels Horizontally** and **Vertically** is not saved.
 
-These settings do not save project edits, passwords or bus connections. Save changes to the project file before closing. For what happens to them after a crash, see [Unsaved changes](#unsaved-changes). On restart, connect to the bus and launch any device apps you need.
+**Scripts** and **Virtual devices** come back with the view that they were in. In a view that is not shown, they start when you go to it. Other apps are not started again.
+
+These settings do not save project edits, passwords or bus connections. Save changes to the project file before closing. For what happens to them after a crash, see [Unsaved changes](#unsaved-changes). On restart, connect to the bus and start the other apps that you need.
 
 ## Engineering tabs
 

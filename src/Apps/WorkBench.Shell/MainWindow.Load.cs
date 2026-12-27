@@ -411,7 +411,11 @@ public sealed partial class ProjectView
         ValidateTarget(o);
         o.Compared?.Tell(device, "Comparing");
         var job = new DeviceJob(model.File, device.Element(), task, o.From) { Keys = [.. _together.Keys] };
-        job.WaitsForButton += isSo => Dispatcher.BeginInvoke(() => (line.WaitsForButton, line.IsSerialPossible) = (isSo && !line.IsOver, isSo && !line.IsOver && job.KnowsSerial));
+        job.WaitsForButton += isSo => Dispatcher.BeginInvoke(() =>
+        {
+            (line.WaitsForButton, line.IsSerialPossible) = (isSo && !line.IsOver, isSo && !line.IsOver && job.KnowsSerial);
+            if (line.WaitsForButton) Tell(() => device.AskForButton(o.Type, Bus.Info.Way?.Name ?? ""));
+        });
         o.UseSerial = job.UseSerial;
         // Where the project knows the number, nobody has to go to the device.
         if ((Preferences.Current.UseSerialNumbers || _wantsSerials) && job.KnowsSerial) job.UseSerial();

@@ -143,6 +143,10 @@ public static class ShellProjectExtensions
     public static T Up<T>(this DomObject item) where T : class => item.Up<T>();
     public static void Touched(this DomObject item, string property) => item.Touched(property);
     public static void Begin(this Device device) => device.Begin();
+    /// <summary>Tells the apps that the programming button of this device is to be pressed. They hear of it whoever has begun the operation.</summary>
+    /// <param name="connection">The name of the connection to the bus.</param>
+    public static void AskForButton(this Device device, OnlineOperationType type, string connection) =>
+        device.Model.Project.Tell(device, new OnlineOperationProgModeEventArgs { Device = device, OperationType = type, BusConnectionInfo = connection });
     public static XElement Container(this DomCollectionBase items) => items.Container();
     public static IEnumerable<T> Of<T>(this DomCollectionBase items) => items.OfType<T>();
     public static IReadOnlyDictionary<ushort, GroupAddress> GroupAddressesByNumber(this Installation installation) =>

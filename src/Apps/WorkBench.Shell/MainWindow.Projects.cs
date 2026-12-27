@@ -47,9 +47,10 @@ public sealed partial class ProjectView
     private const int MostRecent = 60;
 
     private List<RecentProject> _recent => Frame.Desk.Recent;
-    private string RecentFile => Path.Combine(_settings.Folder, "recent-projects.json");
+    internal const string RecentName = "recent-projects.json", DevicesName = "project-devices.json";
+    private string RecentFile => Path.Combine(_settings.Folder, RecentName);
     private string TagsFile => Path.Combine(_settings.Folder, "project-tags.json");
-    private string DevicesFile => Path.Combine(_settings.Folder, "project-devices.json");
+    private string DevicesFile => Path.Combine(_settings.Folder, DevicesName);
 
     internal ItemsControl RecentFiles => StartProjects.Local;
     internal TextBox ProjectQuery => StartProjects.Query;

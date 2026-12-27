@@ -1,0 +1,12 @@
+<Project>
+  <!-- Puts the app with virtual devices beside the program, so that it is there from the start, and a project to try it with. -->
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)VirtualDevices.csproj" ReferenceOutputAssembly="false" OutputItemType="VirtualDevicesApp" />
+    <Content Include="$(MSBuildThisFileDirectory)projects/*" Link="projects/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="IncludeVirtualDevices" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <Content Include="@(VirtualDevicesApp->'%(RootDir)%(Directory)VirtualDevices.etsapp')" Link="apps/VirtualDevices.etsapp" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -264,6 +264,10 @@ public sealed partial class WindowTests
         Assert.Equal(ended + 1, Ended);
     });
 
+    /// <summary>What is in a layout: (tabs) and [halves].</summary>
+    private static string Kinds(PaneLayout n) => n.Tabs is { } tabs ? $"({string.Join(" ", tabs.Select(Kinds))})" : n.First != null ? $"[{Kinds(n.First)} {Kinds(n.Second!)}]" : n.Kind;
+    private SavedWorkspace Saved() => _window.StateOf(_window.Work[_window.WorkIndex]);
+
     [Fact]
     public void A_layout_is_saved_without_the_apps_in_it() => With(() =>
     {
@@ -271,8 +275,6 @@ public sealed partial class WindowTests
         var groups = _window.OpenPanel("Trades", Dock.Top);
         var (_, page, panel) = StartApp();
         var ended = Ended;
-        string Kinds(PaneLayout n) => n.Tabs is { } tabs ? $"({string.Join(" ", tabs.Select(Kinds))})" : n.First != null ? $"[{Kinds(n.First)} {Kinds(n.Second!)}]" : n.Kind;
-        SavedWorkspace Saved() => _window.StateOf(_window.Work[0]);
         Assert.Equal(["Project", "Trades"], Kinds(Saved().Root!).Trim('[', ']').Split(' ', 2).Order());
         // In a group of two only the other one is left, and it is no group any more.
         Drag(Place(panel.Grip), Place(groups.Body));
@@ -304,6 +306,178 @@ public sealed partial class WindowTests
         Assert.True(panel.Floating!.IsVisible);
         Assert.Equal(ended, Ended);
     });
+
+    /// <summary>Loads the app of the tests as one that comes with the program.</summary>
+    private AppPackage OwnApp()
+    {
+        var file = Path.Combine(_folder, "app.etsapp");
+        var app = File.Exists(file) ? _window.Add(file)! : App();
+        _frame.Desk.OwnApps.Add(app.Folder);
+        return app;
+    }
+
+    [Fact]
+    public void A_layout_has_the_apps_that_come_with_the_program() => With(() =>
+    {
+        const string own = "App/TEST-1";
+        Open();
+        var app = OwnApp();
+        var first = _window.Start(app)!;
+        Settle();
+        var beside = Saved();
+        Assert.Equal([own, "Project"], Kinds(beside.Root).Trim('[', ']').Split(' ').Order());
+        string Write(SavedWorkspace layout)
+        {
+            var file = Path.Combine(_folder, "layout.json");
+            File.WriteAllText(file, JsonSerializer.Serialize(layout));
+            return file;
+        }
+        void Restore(SavedWorkspace layout)
+        {
+            _window.LoadLayout(Write(layout), true);
+            Assert.Equal("Workspace restored.", _window.Word.Text);
+        }
+        CloseApp(first);
+        Assert.Equal("Project", Kinds(Saved().Root));
+
+        // It has its place at once, and is started when all of the project is there. The user stays where they are.
+        _window.FocusPanel(null);
+        Restore(beside);
+        var page = Assert.Single(_window.WorkPanels).App!;
+        Assert.True(page.IsWaiting);
+        Settle();
+        Assert.False(page.IsWaiting || page.HasFailed);
+        Assert.True(page.UI!.IsVisible);
+        Assert.False(page.Panel!.Body.IsKeyboardFocusWithin);
+        Assert.Equal(Kinds(beside.Root), Kinds(Saved().Root));
+
+        // One that runs goes on, in the place that the layout has for it.
+        var ended = Ended;
+        _window.FloatOrDock(page.Panel);
+        Settle();
+        var floating = Saved();
+        Assert.Equal((own, "Project"), (Assert.Single(floating.Floating), Kinds(floating.Root)));
+        Restore(beside);
+        Settle();
+        Assert.Equal(Kinds(beside.Root), Kinds(Saved().Root));
+        Restore(floating);
+        Settle();
+        Assert.Same(page, Assert.Single(_window.WorkPanels).App);
+        Assert.True(page.Panel.Floating!.IsVisible);
+        // Also when it is in another view: there it stays.
+        _window.NewWorkTab();
+        Settle();
+        Restore(beside);
+        Settle();
+        Assert.Equal("Project", Kinds(Saved().Root));
+        Assert.Same(page, Assert.Single(_window.Work[0].Panels).App);
+        Assert.Equal(ended, Ended);
+
+        // There are never two of it, and one that is not there leaves no gap.
+        _window.LoadLayout(Write(beside with { Floating = [own] }), true);
+        Assert.Equal("Invalid workspace.", _window.Word.Text);
+        _window.CloseWorkTab(0);
+        Settle();
+        _frame.Desk.OwnApps.Clear();
+        Restore(beside);
+        Settle();
+        Assert.Empty(_window.WorkPanels);
+        Assert.True(_window.Primary.IsVisible);
+    });
+
+    [Fact]
+    public void A_project_opens_with_the_app_that_it_was_closed_with() => With(() =>
+    {
+        void Again()
+        {
+            Assert.True(_window.CloseProject());
+            Settle();
+            Assert.True(_frame.Open(Path.Combine(_folder, "Office.knxproj")));
+        }
+        Assert.True(_frame.Open(ExampleFile("Office")));
+        Settle();
+        var first = _window.Start(OwnApp())!;
+        Settle();
+        Again();
+        // Before it is started it can be closed, as any other.
+        Assert.True(Assert.Single(_window.WorkPanels).App is { IsWaiting: true } waiting && waiting != first);
+        Settle();
+        Assert.True(Assert.Single(_window.WorkPanels).App is { HasFailed: false, UI.IsVisible: true });
+        // In a view that is not shown it waits until that is.
+        _window.NewWorkTab();
+        Settle();
+        Again();
+        Settle();
+        Assert.Equal((2, 1), (_window.WorkCount, _window.WorkIndex));
+        Assert.Equal("Project, Test app", string.Join(", ", _window.PanelsOf(_window.Work[0]).Split(", ").Order()));
+        Assert.Empty(_window.Work.SelectMany(w => w.Panels));
+        _window.SwitchWorkTab(0);
+        Settle();
+        var page = Assert.Single(_window.WorkPanels).App!;
+        Assert.True(page.UI!.IsVisible);
+        // One that was closed does not come back, also when its view was not shown then.
+        _window.SwitchWorkTab(1);
+        Settle();
+        _window.Close(page.Package);
+        Settle();
+        Again();
+        _window.SwitchWorkTab(0);
+        Settle();
+        Assert.Empty(_window.WorkPanels);
+    });
+
+    [Fact]
+    public void An_app_comes_back_in_the_window_that_it_was_in() => On(() =>
+    {
+        void Launch()
+        {
+            _frame = new MainWindow(new Settings(Path.Combine(_folder, "settings")), Path.Combine(_folder, "cache"));
+            _frame.Show();
+            Settle();
+            OwnApp();
+            _frame.RestorePrevious();
+            Settle();
+        }
+        Launch();
+        Assert.True(_frame.Open(ExampleFile("Office")));
+        _window.NewWorkTab();
+        Settle();
+        var other = Pull(_frame.Strip[1]);
+        // An app that runs stays in its window, wherever its view goes.
+        Assert.NotNull(other.Current.Start(other.Current.Runtime.Packages.Single()));
+        Settle();
+        (other.Left, other.Top) = (120, 90);
+        _frame.CloseAll();
+        Settle();
+        Launch();
+        var windows = _frame.Desk.Windows.ToList();
+        Assert.Equal(2, windows.Count);
+        var with = Assert.Single(windows, w => w.Left is > 118 and < 122);
+        Assert.True(Assert.Single(with.Current.WorkPanels).App is { IsWaiting: false, UI.IsVisible: true });
+        Assert.Empty(windows.Single(w => w != with).Current.WorkPanels);
+        _frame.CloseAll();
+        Settle();
+    });
+
+    [Fact]
+    public void A_layout_closes_the_gap_of_what_goes()
+    {
+        PaneLayout Of(string kind) => new(kind);
+        var tabs = new PaneLayout("Tabs", Tabs: [Of("App/A"), Of("Project"), Of("Trades")], Selected: 2);
+        Assert.Equal(("(Project Trades)", 1), (Kinds(tabs.Without(k => k == "App/A")!), tabs.Without(k => k == "App/A")!.Selected));
+        Assert.Equal("Trades", tabs.Without(k => k != "Trades")!.Kind);
+        var split = new PaneLayout("Rows", 0.3, new("Columns", 0.5, Of("App/A"), Of("App/B")), tabs);
+        Assert.Equal("[App/B (Project Trades)]", Kinds(split.Without(k => k == "App/A")!));
+        Assert.Null(split.Without(_ => true));
+        // What was empty stays so. What has become empty shows the project.
+        var none = new SavedWorkspace(Of("Empty"), []);
+        Assert.Equal("Empty", none.Without(_ => true).Root.Kind);
+        var alone = none with { Floating = ["App/A"], Bounds = [new(1, 2, 3, 4, false)] };
+        Assert.Equal("Project", alone.Without(_ => true).Root.Kind);
+        var two = alone with { Floating = ["App/A", "Trades"], Bounds = [null, new(1, 2, 3, 4, false)] };
+        var left = two.Without(k => k == "App/A");
+        Assert.Equal(("Empty", "Trades", 3), (left.Root.Kind, Assert.Single(left.Floating), Assert.Single(left.Bounds!)!.Width));
+    }
 
     /// <summary>Presses the cross in the head of its panel.</summary>
     private void CloseApp(AppPage page)
