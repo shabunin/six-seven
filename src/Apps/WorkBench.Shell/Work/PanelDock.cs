@@ -110,7 +110,21 @@ internal static class PanelDock
 }
 
 internal sealed record PaneLayout(string Kind, double Ratio = 0, PaneLayout? First = null, PaneLayout? Second = null,
-    PaneLayout[]? Tabs = null, int Selected = 0, PanelState? State = null);
+    PaneLayout[]? Tabs = null, int Selected = 0, PanelState? State = null)
+{
+    /// <summary>The same without the panels of some kinds. Null when nothing is left.</summary>
+    internal PaneLayout? Without(Func<string, bool> goes)
+    {
+        if (Kind == "Tabs")
+        {
+            var left = Tabs!.Select((t, i) => (Pane: t.Without(goes), IsSelected: i == Selected)).Where(t => t.Pane != null).ToList();
+            return left.Count < 2 ? left.FirstOrDefault().Pane : this with { Tabs = [.. left.Select(t => t.Pane!)], Selected = Math.Max(0, left.FindIndex(t => t.IsSelected)) };
+        }
+        if (Kind is not ("Rows" or "Columns")) return goes(Kind) ? null : this;
+        var (first, second) = (First!.Without(goes), Second!.Without(goes));
+        return first == null || second == null ? first ?? second : this with { First = first, Second = second };
+    }
+}
 /// <param name="TopologyOnly">Older files have only this for the section that the project tree is kept to.</param>
 /// <param name="TreePart">The section that the project tree is kept to, by its name. None: the whole tree.</param>
 internal sealed record SavedWorkspace(PaneLayout Root, string[] Floating, bool TopologyOnly = false,
@@ -118,4 +132,18 @@ internal sealed record SavedWorkspace(PaneLayout Root, string[] Floating, bool T
     string? TreePart = null)
 {
     internal Part? Section => Enum.TryParse<Part>(TreePart, out var part) && Enum.IsDefined(part) ? part : TopologyOnly ? Part.Topology : (Part?)null;
+
+    /// <summary>The same without the panels of some kinds. When none is left of what was open, it has that of the project.</summary>
+    internal SavedWorkspace Without(Func<string, bool> goes)
+    {
+        var root = Root.Kind == ProjectView.NoKind ? null : Root.Without(goes);
+        var left = Enumerable.Range(0, Floating.Length).Where(i => !goes(Floating[i])).ToArray();
+        T[]? Left<T>(T[]? all) => all == null ? null : [.. left.Select(i => all.ElementAtOrDefault(i)!)];
+        var hadPanels = Root.Kind != ProjectView.NoKind || Floating.Length > 0;
+        return this with
+        {
+            Root = root ?? new(hadPanels && left.Length == 0 ? ProjectView.ProjectKind : ProjectView.NoKind),
+            Floating = Left(Floating)!, Bounds = Left(Bounds), FloatingState = Left(FloatingState),
+        };
+    }
 }

@@ -87,6 +87,8 @@ internal sealed class AppPage : IDisposable
     public FrameworkElement? Sidebar => _sidebar.Content as FrameworkElement;
     /// <summary>For an app for devices: those that it shows.</summary>
     public IReadOnlyList<Device> Devices { get; set; } = [];
+    /// <summary>It has its place, and the app in it is started next.</summary>
+    public bool IsWaiting => App == null && !HasFailed;
     /// <summary>Whether there is a message where the panel of the app should be.</summary>
     public bool HasFailed { get; private set; }
     public event Action? Closed;

@@ -94,7 +94,7 @@ public sealed partial class MainWindow
         }
         else
         {
-            var (state, number) = (view.StateOf(page), page.Number);
+            var (state, number) = (view.StateToGive(page), page.Number);
             WorkPage? copy;
             if (there != null) copy = there.AddWorkTab(state, number);
             else

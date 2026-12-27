@@ -373,6 +373,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         try
         {
             var package = _runtime.Load(path);
+            if (Paths.Equals(Path.GetDirectoryName(Path.GetFullPath(path)), MainWindow.OwnApps)) Frame.Desk.OwnApps.Add(package.Folder);
             Frame.SharePackage(this, package);
             return package;
         }
@@ -434,9 +435,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         if (package.IsForDevices) instead = null;
         if (instead != null && !CanReplace(instead)) return null;
         _runtime.Select(Selection);
-        page = new AppPage(package);
-        page.Closed += () => Close(package);
-        _open[package] = page;
+        page = MakePage(package);
         if (page.Tab != null)
         {
             Pages.Items.Add(page.Tab);
@@ -458,6 +457,22 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
                 FocusPanel(panel);
             }
         }
+        Run(page);
+        return page;
+    }
+
+    /// <summary>Makes the page of an app that is not open. It has no place yet, and the app is not started.</summary>
+    private AppPage MakePage(AppPackage package)
+    {
+        var page = new AppPage(package);
+        page.Closed += () => Close(package);
+        return _open[package] = page;
+    }
+
+    /// <summary>Starts the app of a page that has its place.</summary>
+    private void Run(AppPage page)
+    {
+        var package = page.Package;
         page.Start(subscribe => _runtime.Start(package, app =>
         {
             if (ActiveApp == page) _runtime.Activate(package);
@@ -467,7 +482,6 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         }));
         _told = Selection;
         if (package.IsForDevices) ShowDevice(page); else page.App?.Select(_told);
-        return page;
     }
 
     /// <summary>Goes to an app that is open, also when it is in another view.</summary>

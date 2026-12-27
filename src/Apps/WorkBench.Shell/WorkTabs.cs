@@ -51,16 +51,17 @@ public sealed partial class ProjectView
             _ => page.AllPanels.Where(p => p.Body == place).Select(NameOf),
         };
         // A view that was not shown since the start has only what was written down of it.
+        IEnumerable<string> Named(string kind) => kind == ProjectKind ? [project] : !IsOfApp(kind) ? [kind] : OwnApp(kind) is { } app ? [app.Name] : [];
         IEnumerable<string> Kept(PaneLayout? n) => n?.Kind switch
         {
             null or NoKind => [],
             "Tabs" => (n.Tabs ?? []).SelectMany(Kept),
             "Rows" or "Columns" => Kept(n.First).Concat(Kept(n.Second)),
-            var kind => [kind == ProjectKind ? project : kind],
+            var kind => Named(kind),
         };
         var names = page.IsCurrent || page.IsBuilt
             ? Docked((page.IsCurrent ? DockRoot : page.Stored).Children.OfType<FrameworkElement>().FirstOrDefault()).Concat(page.AllPanels.Where(p => p.Floating != null).Select(NameOf))
-            : Kept(page.State?.Root).Concat((page.State?.Floating ?? []).Select(k => k == ProjectKind ? project : k)).Concat(page.Panels.Select(NameOf));
+            : Kept(page.State?.Root).Concat((page.State?.Floating ?? []).SelectMany(Named)).Concat(page.Panels.Select(NameOf));
         var all = names.GroupBy(n => n).Select(g => g.Count() == 1 ? g.Key : $"{g.Key} ×{g.Count()}").ToList();
         return all.Count == 0 ? "No panels" : string.Join(", ", all);
     }
@@ -188,6 +189,8 @@ public sealed partial class ProjectView
         if (!keepsApps && _work[index].Panels.Select(p => p.App).OfType<AppPage>().ToList().Any(a => !CloseApp(a.Package))) return;
         if (index == _workIndex) SwitchWorkTab(index == 0 ? 1 : index - 1);
         if (index == _workIndex) return;
+        // One that was only about to start does so where the view goes.
+        foreach (var app in _work[index].Panels.Select(p => p.App).OfType<AppPage>().Where(a => a.IsWaiting).ToList()) CloseApp(app.Package);
         // Those that agents work in go on: they are not the user's to end with a view.
         PutBack(TakeApps(_work[index]));
         ReleaseWorkPage(index);

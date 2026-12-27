@@ -446,7 +446,7 @@ Apps come in two kinds:
 - An app for devices (DCA) follows what is selected. It is a page in the panel **Project**, beside **Parameters**.
 - Any other app, such as Scripts, works with the whole project. It is a panel with the name and the icon of the app. Its toolbar, its settings and its help are inside.
 
-The panel of an app opens where new panels open, and can be moved, split, grouped, floated and replaced as the others. The app keeps what it is doing meanwhile. There is one of each app in a project: start it again, and the program goes to it, also in another view. The app ends when its panel, its view or the project is closed, and it may ask first. It does not end with the panel **Project**. A saved workspace holds no apps. When you restore one, the apps that are open stay open.
+The panel of an app opens where new panels open, and can be moved, split, grouped, floated and replaced as the others. The app keeps what it is doing meanwhile. There is one of each app in a project: start it again, and the program goes to it, also in another view. The app ends when its panel, its view or the project is closed, and it may ask first. It does not end with the panel **Project**. A saved workspace holds the apps that come with the program, such as **Scripts** and **Virtual devices**, and starts them again. It holds no other apps: start those yourself. When you restore a workspace, the apps that are open stay open.
 
 The same app can be open in two projects at once, and in two windows for two devices of one project. Each copy has its own values, data and parts. The settings of the app are the same for all copies: a copy saves them when it ends, and only when it has changed them. When two copies have changed them, those of the one that ends last stay.
 
@@ -519,7 +519,9 @@ The main window keeps its bounds and maximized state in `window.json`. Closing a
 
 Choose **Panels** → **Workspaces** → **Save workspace** to save just the current view and window bounds in `workspace.json`. **Restore workspace** applies it to the active view. Older single layouts still open. Use manual layouts for unsaved copies and drafts. The choice between **Split Panels Horizontally** and **Vertically** is not saved.
 
-These settings do not save project edits, passwords or bus connections. Save changes to the project file before closing. For what happens to them after a crash, see [Unsaved changes](#unsaved-changes). On restart, connect to the bus and launch any device apps you need.
+**Scripts** and **Virtual devices** come back with the view that they were in. In a view that is not shown, they start when you go to it. Other apps are not started again.
+
+These settings do not save project edits, passwords or bus connections. Save changes to the project file before closing. For what happens to them after a crash, see [Unsaved changes](#unsaved-changes). On restart, connect to the bus and start the other apps that you need.
 
 ## Engineering tabs
 

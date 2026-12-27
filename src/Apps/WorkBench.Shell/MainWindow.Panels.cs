@@ -70,7 +70,7 @@ public sealed partial class ProjectView
     internal const string ProjectKind = "Project";
     private const string AppKind = "App";
     /// <summary>What an empty layout has in the file.</summary>
-    private const string NoKind = "Empty";
+    internal const string NoKind = "Empty";
     private const string CatalogKind = "Catalog", SearchKind = "Project Search", JobsKind = "Pending Operations", MessagesKind = "Messages", SessionKind = "Session";
     /// <summary>The kinds of the other panels.</summary>
     private static readonly string[] Kinds = ["Group Addresses", "Topology", "Buildings", "Trades", CatalogKind, SearchKind, "Diagnostics", "Line Scan", "Group Editor", "Group Values", JobsKind, "Project Tracing", SessionKind, MessagesKind];
@@ -623,9 +623,11 @@ public sealed partial class ProjectView
     /// <summary>Takes a panel out of its view for good.</summary>
     private void Discard(WorkPanel panel)
     {
-        if (!_work.Any(w => w.Panels.Remove(panel))) return;
+        if (_work.Find(w => w.Panels.Remove(panel)) is not { } from) return;
         if (_dragging?.Panel == panel) EndDockDrag();
         TakeOut(panel);
+        // That view was written down with the panel in it.
+        if (from is { IsCurrent: false, IsBuilt: true, State: { } state }) from.State = PanelsIn(from, state);
         PanelsChanged();
         if (_activePanel != panel) return;
         if (_restoring) ActivatePanel(null);

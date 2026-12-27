@@ -17,6 +17,8 @@ internal sealed class OpenWindows
     internal Dictionary<string, string> Tags { get; } = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     /// <summary>How many devices a project file had when it was here, by the path of the file.</summary>
     internal Dictionary<string, int> Devices { get; } = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    /// <summary>The apps that come with the program, by the folders that they are in, see <see cref="AppPackage.Folder"/>.</summary>
+    internal HashSet<string> OwnApps { get; } = [];
     /// <summary>The files with the three lists above are read already.</summary>
     internal bool IsRead { get; set; }
     /// <summary>What the windows had when the user has ended the program: they are closed one after the other then. Null otherwise.</summary>
