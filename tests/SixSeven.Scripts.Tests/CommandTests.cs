@@ -221,6 +221,19 @@ public sealed class CommandTests : IDisposable
         Assert.Contains(bus.Said, t => t.Service == Service.GroupValueWrite);
     }
 
+    /// <summary>No project can take the place of a folder, not with --replace either.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void Nor_does_it_when_there_is_a_folder_with_that_name(bool isReplacing)
+    {
+        var bus = new VirtualBus();
+        using var way = new VirtualInterface(bus);
+        var folder = Directory.CreateDirectory(_shop.PathOf("there")).FullName;
+        string[] args = [_shop.Script("write.js", "bus.write('0/0/1', false)"), _shop.Project, "--to", folder, "--bus", "write", "--interface", $"127.0.0.1:{way.Port}"];
+        if (isReplacing) args = [.. args, "--replace"];
+        Assert.Equal($"{folder} is a folder.", Assert.Throws<Scripting.Binding.ScriptMistake>(() => _shop.Run(args)).Message);
+        Assert.Empty(bus.Said);
+    }
+
     /// <summary>The settings of a client from before still start the server. What they say of the bus means nothing.</summary>
     [Theory]
     [InlineData("--bus", "full")]
