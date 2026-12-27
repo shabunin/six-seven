@@ -7,72 +7,72 @@ using SixSeven.Scripting.Binding;
 namespace SixSeven.Scripting.Api;
 
 /// <summary>What a script can use without any object before it.</summary>
-[Doc("What a script can use without any object before it.")]
+[Doc("Objects and functions that are available everywhere in a script.")]
 internal sealed class GlobalsApi(Scope scope, ScriptRunner.Work run) : ApiObject(scope)
 {
-    [Doc("The project that is open.")]
+    [Doc("Current project.")]
     public ProjectApi Project => Scope.Project;
-    [Doc("What the user has selected in the program: devices, group addresses, and so on.", Type = "any[]")]
+    [Doc("Objects selected in the program, for example devices or group addresses.", Type = "any[]")]
     public ApiObject[] Selection => run.Selection;
-    [Doc("The parameters of the script, as its header names them with @param.", Type = "{ [name: string]: any }")]
+    [Doc("Values of the script parameters, declared with @param in the header.", Type = "{ [name: string]: any }")]
     public JsValue Params => run.Parameters;
-    [Doc("This is a trial run: all changes are taken back at its end.")]
+    [Doc("True in a trial run. All changes are undone at its end.")]
     public bool IsTrial => run.IsTrial;
-    [Doc("The bus itself, when the script may use it.")]
+    [Doc("KNX bus. Requires bus access for the script.")]
     public BusApi Bus => _bus ??= new(Scope, run);
     private BusApi? _bus;
-    [Doc("Reads and writes tables with commas or semicolons.")]
+    [Doc("Reads and writes CSV tables.")]
     public CsvApi Csv { get; } = new(scope, run);
 
-    [Doc("The log, by the names that JavaScript has for it.")]
+    [Doc("Log, with the function names of the JavaScript console.")]
     public ConsoleApi Console { get; } = new(scope, run);
 
-    [Doc("Writes something into the log.")]
+    [Doc("Writes values to the log.")]
     public void Log(params JsValue[] values) => run.Write(LineKind.Info, values);
-    [Doc("Writes a warning into the log.")]
+    [Doc("Writes a warning to the log.")]
     public void Warn(params JsValue[] values) => run.Write(LineKind.Warning, values);
-    [Doc("Writes a list of objects into the log as a table. Without columns it takes the fields that they have.")]
+    [Doc("Writes a list of objects to the log as a table. Default columns: the properties of the objects.")]
     public void Table([Accepts("any[]")] JsValue rows, [Accepts("string[]")] string[]? columns = null) => run.Write(LineKind.Info, Tables.Text(run.Converter, rows, columns, run.IsShort));
-    [Doc("Gives a file to the user: a text, or anything else as JSON. It is offered for saving when the script is done.")]
+    [Doc("Creates a file for the user: a text as it is, any other value as JSON. The file is offered for saving after the script has finished.")]
     public void Save(string name, [Accepts("any")] JsValue content) => run.Save(name, content);
-    [Doc("Waits for some seconds: wait(0.5).")]
+    [Doc("Waits for the given number of seconds (maximum 3600), for example wait(0.5).")]
     public void Wait(double seconds)
     {
         if (seconds is not (>= 0 and <= 3600)) throw new ScriptMistake("The time of wait() must be between 0 and 3600 seconds.");
         run.Wait(async c => { await Task.Delay(TimeSpan.FromSeconds(seconds), c); return true; });
     }
-    [Doc("Stops the script with a message, and takes back all of its changes.")]
+    [Doc("Stops the script with an error message. All changes of the script are undone.")]
     public void Fail(string message) => throw new ScriptMistake(message);
     public override string ToString() => "globals";
 }
 
-[Doc("The log, by the names that JavaScript has for it.")]
+[Doc("Log, with the function names of the JavaScript console.")]
 internal sealed class ConsoleApi(Scope scope, ScriptRunner.Work run) : ApiObject(scope)
 {
     public override string ToString() => "console";
 
-    [Doc("Writes something into the log.")]
+    [Doc("Writes values to the log.")]
     public void Log(params JsValue[] values) => run.Write(LineKind.Info, values);
-    [Doc("The same as log.")]
+    [Doc("Same as log().")]
     public void Info(params JsValue[] values) => Log(values);
-    [Doc("The same as log.")]
+    [Doc("Same as log().")]
     public void Debug(params JsValue[] values) => Log(values);
-    [Doc("Writes a warning into the log.")]
+    [Doc("Writes a warning to the log.")]
     public void Warn(params JsValue[] values) => run.Write(LineKind.Warning, values);
-    [Doc("Writes an error into the log. The script goes on.")]
+    [Doc("Writes an error to the log. The script continues.")]
     public void Error(params JsValue[] values) => run.Write(LineKind.Error, values);
-    [Doc("Writes a list of objects into the log as a table. Without columns it takes the fields that they have.")]
+    [Doc("Writes a list of objects to the log as a table. Default columns: the properties of the objects.")]
     public void Table([Accepts("any[]")] JsValue rows, [Accepts("string[]")] string[]? columns = null) => run.Write(LineKind.Info, Tables.Text(run.Converter, rows, columns, run.IsShort));
-    [Doc("Empties the log.")]
+    [Doc("Clears the log.")]
     public void Clear() => run.Clear();
 }
 
-[Doc("Reads and writes tables with commas or semicolons.")]
+[Doc("Reads and writes CSV tables.")]
 internal sealed class CsvApi(Scope scope, ScriptRunner.Work run) : ApiObject(scope)
 {
     public override string ToString() => "csv";
 
-    [Doc("Reads a table. The first line has the names of the columns; each other line becomes an object with texts. It finds the separator by itself.", Type = "{ [column: string]: string }[]")]
+    [Doc("Reads a CSV table. The first line contains the column names, each further line becomes an object with text values. Without a separator, semicolon, tab or comma is detected.", Type = "{ [column: string]: string }[]")]
     public Dictionary<string, object?>[] Parse(string text, string? separator = null)
     {
         var lines = Tables.Read(text, separator is { Length: > 0 } s ? s[0] : null);
@@ -81,7 +81,7 @@ internal sealed class CsvApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
         return [.. lines.Skip(1).Where(l => l.Any(c => c.Length > 0)).Select(l => names.Select((n, i) => (n, i)).Where(n => n.n.Length > 0).DistinctBy(n => n.n).ToDictionary(n => n.n, n => (object?)(n.i < l.Count ? l[n.i] : "")))];
     }
 
-    [Doc("Writes a list of objects as a table. Without columns it takes the fields that they have.")]
+    [Doc("Converts a list of objects to a CSV table. Default columns: the properties of the objects. Default separator: comma.")]
     public string Stringify([Accepts("any[]")] JsValue rows, [Accepts("string[]")] string[]? columns = null, string separator = ",")
     {
         var (names, cells) = Tables.Cells(run.Converter, rows, columns);

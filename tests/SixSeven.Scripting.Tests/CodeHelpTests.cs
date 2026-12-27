@@ -73,7 +73,8 @@ public sealed class CodeHelpTests
     public void Explains_names_and_calls()
     {
         const string code = "const d = project.device('1.1.1'); d.set('Delay', 5)";
-        Assert.Equal("device(address: string): Device", CodeHelp.About(code, code.IndexOf("device('"))!.Signature);
+        var device = CodeHelp.About(code, code.IndexOf("device('"))!;
+        Assert.Equal(("device(address: string): Device", "Device with this address, for example \"1.1.5\", or with this name if it is unique."), (device.Signature, device.Text));
         Assert.Equal("d: Device", CodeHelp.About(code, 6)!.Signature);
         Assert.Null(CodeHelp.About(code, code.IndexOf("Delay") + 1));
         var (f, n) = CodeHelp.Call(code, code.Length - 1)!.Value;

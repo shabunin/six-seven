@@ -9,7 +9,7 @@ using SixSeven.Scripting.Binding;
 
 namespace SixSeven.Scripting.Api;
 
-[Doc("The bus itself, over the connection that the program has. All functions wait for their answers. A trial sends no values and changes no device: it only tells what would be sent.")]
+[Doc("KNX bus, through the connection of the program. All functions wait for their result. In a trial run no values are sent and no devices are changed; the commands are only listed.")]
 internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(scope)
 {
     private readonly ValueReader _values = new(scope);
@@ -19,11 +19,11 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
 
     private IBusStation? Station => Inside.Bus(Scope.Dom);
 
-    [Doc("There is a connection, and the script may use it.")]
+    [Doc("True if the program is connected and the script has bus access.")]
     public bool IsConnected => run.Bus != BusAccess.None && Station is { Info.IsOn: true, Link: not null };
-    [Doc("The name of the interface, or null.")]
+    [Doc("Name of the interface, or null without a connection.")]
     public string? Connection => Station is { Info: { IsOn: true } info } ? info.Way?.Name ?? "" : null;
-    [Doc("The individual address that telegrams are sent with, or null.")]
+    [Doc("Individual address used as source address, or null.")]
     public string? Address => Station is { Info: { IsOn: true } info } ? KnxAddress.Individual(info.Address) : null;
 
     private IBusStation On
@@ -84,7 +84,7 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
 
     // ------------------------------------------------------------ group addresses
 
-    [Doc("Asks for the value of a group address: true or false, a number or a text, as its datapoint type says; null when nobody answers.", Type = "boolean | number | string | null")]
+    [Doc("Reads the value of a group address: boolean, number or text, according to its datapoint type. Null if there is no response.", Type = "boolean | number | string | null")]
     public object? Read([Accepts("GroupAddress | string")] JsValue address)
     {
         var (n, known) = GroupOf(address);
@@ -94,7 +94,7 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
         return run.Wait(c => link.ReadGroup(n, cancel: c)) is { } answer ? _values.ValueOf(answer).Value : null;
     }
 
-    [Doc("Sends a value to a group address. dpt is only needed when the address has no type in the project. In a trial nothing is sent.")]
+    [Doc("Sends a value to a group address. dpt is only required if the address has no datapoint type in the project. In a trial run nothing is sent.")]
     public void Write([Accepts("GroupAddress | string")] JsValue address, [Accepts("boolean | number | string")] JsValue value, string? dpt = null)
     {
         var (n, known) = GroupOf(address);
@@ -109,7 +109,7 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
         if (!run.Wait(c => link.Send(Telegram.ToGroup(Service.GroupValueWrite, n, made.Bytes, made.IsShort), c))) throw new ScriptMistake($"The telegram to {Scope.Text(n)} was not acknowledged.");
     }
 
-    [Doc("Listens to the bus for some seconds and gives all telegrams. A function gets each one at once, and ends the listening with false.")]
+    [Doc("Receives telegrams for the given number of seconds (maximum 3600) and returns them. The callback is called for every telegram and can return false to stop.")]
     public TelegramApi[] Listen(double seconds, [Accepts("(telegram: Telegram) => any")] JsValue? each = null)
     {
         if (each is { } f && !f.IsNull() && !f.IsCallable()) throw new ScriptMistake("The second argument of listen() must be a function, for example bus.listen(10, t => log(t)).");
@@ -123,7 +123,7 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
         return [.. all];
     }
 
-    [Doc("Waits until a value is sent to a group address, by a device or by others; null when none comes in this time.")]
+    [Doc("Waits for a value sent to a group address and returns the telegram, or null if none is received in this time (default: 60 seconds).")]
     public TelegramApi? WaitFor([Accepts("GroupAddress | string")] JsValue address, double seconds = 60)
     {
         var (n, _) = GroupOf(address);
@@ -156,12 +156,12 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
         finally { station.Heard -= Take; }
     }
 
-    [Doc("The telegrams that the program has heard already, the last ones; it keeps up to 10000.")]
+    [Doc("Last telegrams recorded by the program. Default count: 1000. Maximum: 10000.")]
     public TelegramApi[] History(int count = 1000) => [.. On.Last.TakeLast(Math.Max(0, count)).Select(h => new TelegramApi(_values, h))];
 
     // ------------------------------------------------------------ devices
 
-    [Doc("Asks whether there is a device with this address: what it is, or null.", Type = "{ address: string; mask: string | null; device: Device | null } | null")]
+    [Doc("Checks whether a device responds at this address. Returns its data, or null.", Type = "{ address: string; mask: string | null; device: Device | null } | null")]
     public Dictionary<string, object?>? Ping([Accepts("Device | string")] JsValue device)
     {
         var (n, link) = (DeviceOf(device), Link);
@@ -169,7 +169,7 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
     }
     private Dictionary<string, object?> Found(FoundDevice f) => new() { ["address"] = KnxAddress.Individual(f.Address), ["mask"] = f.Mask is { } m ? Inside.MaskName(Scope.Dom, m) : null, ["device"] = DeviceAt(f.Address) };
 
-    [Doc("Looks which devices are there: on a whole line \"1.1\", or with these addresses. A whole line takes some time.", Type = "{ address: string; mask: string | null; device: Device | null }[]")]
+    [Doc("Searches for devices on a line, for example \"1.1\", or at the given addresses. Scanning a complete line takes some time.", Type = "{ address: string; mask: string | null; device: Device | null }[]")]
     public Dictionary<string, object?>[] Scan([Accepts("Line | string | string[]")] JsValue line)
     {
         IReadOnlyList<ushort> all = line.IsArray() ? [.. line.AsArray().Select(v => v is Face { Target: DeviceApi d } ? DeviceOf(v) : BusQuestions.Device(Shown.Text(v)))]
@@ -178,10 +178,10 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
         return [.. run.Wait(c => link.Scan(all, cancel: c)).Select(Found)];
     }
 
-    [Doc("The addresses of the devices whose programming button is on now.")]
+    [Doc("Individual addresses of the devices in programming mode.")]
     public string[] ProgrammingMode() { var link = Link; return [.. run.Wait(c => link.Programming(c)).Select(KnxAddress.Individual)]; }
 
-    [Doc("The address of the device with this serial number, 12 hexadecimal digits; null when it does not answer.")]
+    [Doc("Individual address of the device with this serial number (12 hexadecimal digits), or null if it does not respond.")]
     public string? FindSerial(string serial)
     {
         byte[] number;
@@ -210,7 +210,7 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
         return run.Wait(async c => { using var turn = await station.Begin(BusDeed.Reset, words, [n], c); return await BusQuestions.With(link, n, key, work, c); });
     }
 
-    [Doc("What a device tells of itself: manufacturer, serial number, program, state, errors. With groups also the group addresses that it has, by the numbers of its group objects.", Type = "{ address: string; facts: { [name: string]: string }; groups?: { object: number; addresses: string[] }[] | null }")]
+    [Doc("Reads device information: manufacturer, serial number, application program, state, errors. With groups, also the group addresses by group object number.", Type = "{ address: string; facts: { [name: string]: string }; groups?: { object: number; addresses: string[] }[] | null }")]
     public Dictionary<string, object?> Info([Accepts("Device | string")] JsValue device, bool groups = false)
     {
         var r = With(device, (d, c) => Inside.Report(Scope.Dom, d, groups, c));
@@ -219,7 +219,7 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
         return all;
     }
 
-    [Doc("Compares what is in a device with what the project would load into it. Nothing is changed.", Type = "{ isSame: boolean; text: string; differences: { part: string; name: string; wanted: string; found: string }[] }")]
+    [Doc("Compares the data in the device with the project. Nothing is changed.", Type = "{ isSame: boolean; text: string; differences: { part: string; name: string; wanted: string; found: string }[] }")]
     public Dictionary<string, object?> Compare(DeviceApi device)
     {
         var link = ForDevices;
@@ -235,22 +235,22 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
         };
     }
 
-    [Doc("Reads a property of a device, as hexadecimal digits; null when it does not have it. index is the number of the interface object.")]
+    [Doc("Reads a property of an interface object as hexadecimal digits, or null if it does not exist. index is the object index, id the property ID.")]
     public string? ReadProperty([Accepts("Device | string")] JsValue device, int index, int id, int start = 1, int count = 1)
     {
         if (index is < 0 or > 255 || id is < 0 or > 255 || start is < 0 or > 4095 || count is < 1 or > 4095) throw new ScriptMistake("index and id must be between 0 and 255, start between 0 and 4095, count between 1 and 4095.");
         return With(device, (d, c) => d.TryProperty((byte)index, (byte)id, start, count, c)) is { } b ? Convert.ToHexString(b) : null;
     }
-    [Doc("Reads the memory of a device, as hexadecimal digits.")]
+    [Doc("Reads the memory of a device as hexadecimal digits. count is the number of bytes.")]
     public string ReadMemory([Accepts("Device | string")] JsValue device, int address, int count)
     {
         if (address < 0 || count is < 1 or > 65536) throw new ScriptMistake("count must be between 1 and 65536.");
         return Convert.ToHexString(With(device, (d, c) => d.Memory((uint)address, count, null, c)));
     }
 
-    [Doc("Starts a device again, as when it gets power. In a trial nothing is sent.")]
+    [Doc("Restarts a device. In a trial run nothing is sent.")]
     public void Restart([Accepts("Device | string")] JsValue device) => Change(device, "restart", "Restart", async (d, c) => { await d.Restart(c); return true; });
-    [Doc("Switches the programming mode of a device, as its button does. In a trial nothing is sent.")]
+    [Doc("Turns the programming mode of a device on or off. In a trial run nothing is sent.")]
     public void SetProgrammingMode([Accepts("Device | string")] JsValue device, bool on)
     {
         var state = $"programming mode {(on ? "on" : "off")}";
@@ -264,7 +264,7 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
 /// <summary>What a telegram is for.</summary>
 public enum TelegramKind { Write, Read, Answer, Other }
 
-[Doc("A telegram that was heard on the bus.")]
+[Doc("Telegram on the bus.")]
 internal sealed class TelegramApi(ValueReader values, Heard heard) : ApiObject(values.Scope)
 {
     internal Heard Heard => heard;
@@ -274,27 +274,27 @@ internal sealed class TelegramApi(ValueReader values, Heard heard) : ApiObject(v
     public override string ToString() => $"{heard.Time.ToLocalTime():HH:mm:ss.fff} {Source} → {Destination} {Kind.ToString().ToLowerInvariant()} {Text}".TrimEnd();
     internal override string Label => ToString();
 
-    [Doc("When it was heard.")]
+    [Doc("Time of the telegram.")]
     public DateTime Time => heard.Time;
-    [Doc("What it is for.")]
+    [Doc("Service: write, read or answer (response) of a group value; other for all other telegrams.")]
     public TelegramKind Kind => KindOf(T);
     internal static TelegramKind KindOf(Telegram t) => !t.IsGroupValue ? TelegramKind.Other : t.Service switch { Service.GroupValueRead => TelegramKind.Read, Service.GroupValueResponse => TelegramKind.Answer, _ => TelegramKind.Write };
-    [Doc("The individual address of whoever has sent it.")]
+    [Doc("Individual address of the sender.")]
     public string Source => KnxAddress.Individual(T.Source);
-    [Doc("Where it goes to: a group address or an individual address.")]
+    [Doc("Destination: group address or individual address, \"all\" for a broadcast.")]
     public string Destination => T.IsBroadcast ? "all" : T.IsGroup ? Scope.Text(T.Destination) : KnxAddress.Individual(T.Destination);
-    [Doc("The value: true or false, a number or a text, as the datapoint type of the address says; null when it has none.", Type = "boolean | number | string | null")]
+    [Doc("Value according to the datapoint type of the group address, or null.", Type = "boolean | number | string | null")]
     public object? Value => Content.Value;
-    [Doc("The value as people read it: \"21.5 °C\". For other telegrams what they do.")]
+    [Doc("Formatted value, for example \"21.5 °C\". For other telegrams the name of the service.")]
     public string Text => T.IsGroupValue ? Content.Text : T.Text;
-    [Doc("Its bytes, as hexadecimal digits.")]
+    [Doc("Transport and application layer (TPDU) as hexadecimal digits.")]
     public string Raw => T.Raw;
-    [Doc("It was protected with KNX Data Secure.")]
+    [Doc("True if the telegram was sent with KNX Data Secure.")]
     public bool IsSecure => T.IsSecure;
-    [Doc("It was sent by this program.")]
+    [Doc("True if the telegram was sent by this program.")]
     public bool IsOwn => T.IsOwn;
-    [Doc("The device of the project that has sent it, or null.")]
+    [Doc("Device of the sender in the project, or null.")]
     public DeviceApi? Device => values.DeviceAt(T.Source);
-    [Doc("The group address of the project that it goes to, or null.")]
+    [Doc("Destination group address in the project, or null.")]
     public GroupAddressApi? Address => T.IsGroup ? values.GroupAt(T.Destination) : null;
 }
