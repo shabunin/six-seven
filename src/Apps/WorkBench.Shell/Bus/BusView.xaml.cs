@@ -189,7 +189,7 @@ public sealed partial class BusView : UserControl
         {
             BusState.On => isOfBus ? "Connected (bus monitor mode)" : $"Connected as {KnxAddress.Individual(info.Address)}{(info.ListensOnly ? ", listen only" : "")}",
             BusState.Connecting => "Connecting…",
-            BusState.Lost => $"Connection lost, reconnecting{(info.Error is { } e ? $": {e}" : "")}",
+            BusState.Lost => LostText(info),
             _ => "No connection to the bus",
         };
         State.Ink = info.State == BusState.Lost ? Palette.Error : SystemColors.ControlTextBrushKey;
@@ -221,9 +221,12 @@ public sealed partial class BusView : UserControl
     {
         BusState.On => i.IsBusMonitor ? $"{i.Way?.Name} (bus monitor mode)" : $"{i.Way?.Name} as {KnxAddress.Individual(i.Address)}{(i.ListensOnly ? ", listen only" : "")}",
         BusState.Connecting => $"Connecting to {i.Way?.Name}…",
-        BusState.Lost => $"Connection to {i.Way?.Name} lost, reconnecting{(i.Error is { } e ? $": {e}" : "")}",
+        BusState.Lost => LostText(i),
         _ => "No connection to the bus",
     };
+
+    /// <summary>The error is a whole sentence: that the connection was lost, or why it could not be made again.</summary>
+    private static string LostText(BusInfo i) => $"{(i.Error ?? $"Connection to {i.Way?.Name} lost").TrimEnd('.')}. Reconnecting…";
 
     /// <summary>Shows the telegrams of a file, after those that are there already.</summary>
     internal void ShowRecord(IReadOnlyList<RecordEntry> all, ProjectWorkspace? model)

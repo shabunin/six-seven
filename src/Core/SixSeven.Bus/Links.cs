@@ -353,7 +353,7 @@ public sealed class TunnelLink : ConfirmingLink
 
     private void Fail(string why)
     {
-        if (End(new($"Connection to {Name} lost: {why}.") { IsNoBus = true })) _over.Cancel();
+        if (End(new($"Connection to {Name} lost: {why.TrimEnd('.')}.") { IsNoBus = true })) _over.Cancel();
     }
 
     private async Task Listen()
@@ -408,8 +408,15 @@ public sealed class TunnelLink : ConfirmingLink
                     await _wire.Send(Packet.Make(IpService.StateRequest, [_channel, 0], _wire.Here), _over.Token);
                     try
                     {
-                        if (await state.Task.WaitAsync(StateTime, _over.Token) is 0) break;
-                        why = "connection ID no longer valid";
+                        var answer = await state.Task.WaitAsync(StateTime, _over.Token);
+                        if (answer == 0) break;
+                        why = answer switch
+                        {
+                            0x21 => "connection ID no longer valid",
+                            0x26 => "the interface reports an error of its data connection",
+                            0x27 => "the interface is not connected to the bus",
+                            _ => $"the interface reports error {answer:X2}",
+                        };
                         await Task.Delay(AckTime, _over.Token);
                     }
                     catch (TimeoutException) { why = "no response"; }

@@ -301,7 +301,7 @@ internal sealed class Monitors
             r.Begin(time, name, _info.IsBusMonitor ? $"Connected to {name}" : $"Connected to {name} as {KnxAddress.Individual(_info.Address)}");
         else r.End(time, !r.IsWanted ? "By user" : _info switch
         {
-            { State: BusState.Lost } => $"Connection lost{(_info.Error is { } e ? $": {e}" : "")}",
+            { State: BusState.Lost } => (_info.Error ?? "Connection lost").TrimEnd('.'),
             { State: BusState.Off } => "Disconnected",
             { Way.IsBusMonitor: true } when r.Mode != MonitorMode.Bus => "Interface in bus monitor mode",
             { Way.IsBusMonitor: false } when r.Mode == MonitorMode.Bus => "Interface in normal mode",

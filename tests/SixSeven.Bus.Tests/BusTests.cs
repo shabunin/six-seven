@@ -477,6 +477,21 @@ public class BusTests
         Assert.True(await Soon(() => at.IsClosed));
     }
 
+    /// <summary>The interface has said what is wrong. Whoever looks for the reason needs that, and not another one.</summary>
+    [Theory]
+    [InlineData(0x26, "the interface reports an error of its data connection")]
+    [InlineData(0x27, "the interface is not connected to the bus")]
+    [InlineData(0x29, "the interface reports error 29")]
+    public async Task A_lost_connection_has_the_reason_of_the_interface(byte error, string why)
+    {
+        var (bus, _) = House();
+        using var at = new VirtualInterface(bus) { RefuseStates = 100, StateError = error };
+        await using var link = await TunnelLink.Open(new("127.0.0.1", at.Port) { StateEach = TimeSpan.FromMilliseconds(100) }, Cancel);
+        var lost = new TaskCompletionSource<BusException?>();
+        link.Lost += lost.SetResult;
+        Assert.Equal($"Connection to {link.Name} lost: {why}.", (await lost.Task.WaitAsync(Long, Cancel))!.Message);
+    }
+
     /// <summary>One interface opens a connection only when it is told where to answer, and from behind a router no answer comes to our address.</summary>
     [Theory]
     [InlineData(true, false)] [InlineData(false, true)]

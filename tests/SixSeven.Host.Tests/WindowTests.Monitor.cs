@@ -701,6 +701,16 @@ public sealed partial class WindowTests
         Assert.Equal("_Write", m.WriteButton.Content);
     });
 
+    /// <summary>The error says already that the connection was lost. When it cannot be made again, the error says why.</summary>
+    [Fact]
+    public void A_lost_connection_is_told_once()
+    {
+        static string Told(string? error) => BusView.TextOf(new(BusState.Lost, new(BusKind.Tunnel, "Office"), Error: error));
+        Assert.Equal("Connection to Office lost: no response. Reconnecting…", Told("Connection to Office lost: no response."));
+        Assert.Equal("The interface has no free connection. Reconnecting…", Told("The interface has no free connection."));
+        Assert.Equal("Connection to Office lost. Reconnecting…", Told(null));
+    }
+
     [Fact]
     public void Telegrams_are_counted_replayed_and_recorded() => WithBus((bus, at) =>
     {

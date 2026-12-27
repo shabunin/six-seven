@@ -191,7 +191,7 @@ public sealed class UsbLink : ConfirmingLink
 
     private void Fail(string why)
     {
-        if (End(new($"Connection to {Name} lost: {why}") { IsNoBus = true })) _over.Cancel();
+        if (End(new($"Connection to {Name} lost: {why.TrimEnd('.')}.") { IsNoBus = true })) _over.Cancel();
     }
 
     private async Task Listen()
@@ -203,12 +203,12 @@ public sealed class UsbLink : ConfirmingLink
             {
                 if (_joiner.Add(report.AsSpan(0, n)) is not var (protocol, service, body)) continue;
                 if (_asked is { } q && q.Is(protocol, service, body)) q.Answer.TrySetResult(body);
-                else if (protocol == Access && service == 4 && body is [3, 0, ..]) { if (!_isStarting) { Fail("bus disconnected."); return; } }
+                else if (protocol == Access && service == 4 && body is [3, 0, ..]) { if (!_isStarting) { Fail("bus disconnected"); return; } }
                 else if (protocol == Tunnel && _emi == Cemi) Take(body);
                 else if (protocol == Tunnel && body.Length >= 8 && body[0] is Telegram.Indication or Telegram.Confirmation or Telegram.Request)
                     Take([body[0], 0, body[1], (byte)(body[6] & 0xF0), body[2], body[3], body[4], body[5], (byte)(body[6] & 15), .. body[7..]]);
             }
-            Fail("USB device disconnected.");
+            Fail("USB device disconnected");
         }
         catch (OperationCanceledException) { }
         // However the listening ends, the link is lost and says so. One that hears nothing more and seems to live is worse than none.

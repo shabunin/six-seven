@@ -258,7 +258,7 @@ public sealed partial class ProjectView
         if (was.ListensOnly != now.ListensOnly && IsFirst) Log.Write("Bus", "INFO", now.ListensOnly ? "Listen only on." : "Listen only off.");
         if (was.State == now.State || !IsFirst) return;
         if (now.IsOn) Log.Write("Bus", "INFO", now.IsBusMonitor ? $"Connected to {now.Way?.Name} (bus monitor mode)." : $"Connected to {now.Way?.Name} as {KnxAddress.Individual(now.Address)}.");
-        else if (now is { State: BusState.Lost, Error: { } why } && was.IsOn) Log.Write("Bus", "ERROR", $"Connection to {now.Way?.Name} lost: {why}");
+        else if (now is { State: BusState.Lost, Error: { } why } && was.IsOn) Log.Write("Bus", "ERROR", why);
     }
 
     // ------------------------------------------------------------ the menu
