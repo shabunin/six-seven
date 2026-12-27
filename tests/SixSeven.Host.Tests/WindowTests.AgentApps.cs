@@ -403,25 +403,36 @@ public sealed partial class WindowTests
     {
         var app = OpenApp(agent);
         Assert.StartsWith("The app has made a mistake: System.InvalidOperationException: The app has made a mistake.", Use(agent, app.Number, "press \"Service\"", "press \"Make a mistake\""));
-        var clock = Stopwatch.StartNew();
         // Only this one gets so little time. On a busy computer an app that works can need as long for its first mistake.
         var usual = StagedApp.MostSilence;
-        StagedApp.MostSilence = TimeSpan.FromSeconds(1.5);
-        try { Assert.Equal("Nothing was done. press \"Hang\": The app does not answer since 2 seconds. It is busy, or it hangs. Look again later, or give it back.", Use(agent, app.Number, "press \"Hang\"", "press \"General\"")); }
-        finally { StagedApp.MostSilence = usual; }
-        // The user goes on meanwhile.
-        Select("1.1.1");
-        Write(BoxOf("Name"), "Kitchen");
-        Press(Enter);
-        Assert.Contains("1.1.1  Kitchen", Text);
-        Assert.True(clock.ElapsedMilliseconds < 5900, clock.Elapsed.ToString());
-        Until(() => panelIsAwake(), 2000);
+        // It hangs until the user is done, however long that takes on a busy computer.
+        using var goesOn = new ManualResetEventSlim();
+        Task awake;
+        try
+        {
+            AppContext.SetData("GatewayApp.GoesOn", goesOn);
+            StagedApp.MostSilence = TimeSpan.FromSeconds(1.5);
+            Assert.Equal("Nothing was done. press \"Hang\": The app does not answer since 2 seconds. It is busy, or it hangs. Look again later, or give it back.", Use(agent, app.Number, "press \"Hang\"", "press \"General\""));
+            awake = ItsPanel.App.Dispatcher.InvokeAsync(() => { }).Task;
+            // The user goes on meanwhile.
+            Select("1.1.1");
+            Write(BoxOf("Name"), "Kitchen");
+            Press(Enter);
+            Assert.Contains("1.1.1  Kitchen", Text);
+            Assert.False(awake.IsCompleted);
+        }
+        finally
+        {
+            StagedApp.MostSilence = usual;
+            AppContext.SetData("GatewayApp.GoesOn", null);
+            goesOn.Set();
+        }
+        Until(() => awake.IsCompleted, 2000);
         Assert.Contains("- Awake again", Read(agent, app.Number));
         // One that makes mistakes at the end is closed all the same.
         Use(agent, app.Number, "press \"Fail at the end\"");
         GiveBack(agent, app.Number);
         Until(() => AgentPanels.Length == 0 && _window.Session!.Apps.Count == 0);
-        bool panelIsAwake() => ItsPanel.App.Dispatcher.InvokeAsync(() => { }).Task.Wait(1);
     });
 
     [Fact]

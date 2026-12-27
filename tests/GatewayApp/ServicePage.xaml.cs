@@ -47,6 +47,11 @@ public partial class ServicePage : UserControl
 
     private async void AskOther(object sender, RoutedEventArgs e) => Said.Text = await _line.AskOther();
     private void MakeMistake(object sender, RoutedEventArgs e) => throw new InvalidOperationException("The app has made a mistake.");
-    private void Hang(object sender, RoutedEventArgs e) { Thread.Sleep(6000); Said.Text = "Awake again"; }
+    /// <summary>It hangs for some seconds, or until a test has seen enough of that.</summary>
+    private void Hang(object sender, RoutedEventArgs e)
+    {
+        if (AppContext.GetData("GatewayApp.GoesOn") is ManualResetEventSlim goesOn) goesOn.Wait(60000); else Thread.Sleep(6000);
+        Said.Text = "Awake again";
+    }
     private void SetFails(object sender, RoutedEventArgs e) => _app.FailsAtEnd = Fails.IsChecked == true;
 }
