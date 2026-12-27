@@ -57,6 +57,9 @@ public sealed class LevelTests : SeveralPeople
     public void The_levels_have_names()
     {
         Assert.Equal(["Minimal", "Project", "Project and bus", "Full"], AgentLevel.Usual.Select(l => l.Name));
+        // The list of the members shows the name and no more. One that may use the bus is not called like one that may not.
+        Assert.Equal(["Read-only", "Read-only and bus", "Read-only and full bus"], Enum.GetValues<BusRight>().Select(b => new AgentLevel(Right.Look, b).Name));
+        Assert.Equal(9, Enum.GetValues<Right>().SelectMany(p => Enum.GetValues<BusRight>().Select(b => new AgentLevel(p, b).Name)).Distinct().Count());
         Assert.Equal([(Right.Draft, BusRight.None), (Right.Work, BusRight.None), (Right.Work, BusRight.Ask), (Right.Work, BusRight.Free)], AgentLevel.Usual.Select(l => (l.Project, l.Bus)));
         Assert.Equal(new AgentLevel(Right.Draft, BusRight.Ask), new AgentLevel(Right.Work, BusRight.Ask).AtMost(new(Right.Draft, BusRight.Free)));
         Assert.False(new AgentLevel(Right.Draft, BusRight.Ask).IsWithin(AgentLevel.ProjectOnly));
