@@ -1,6 +1,6 @@
 # Elements for apps
 
-`WorkBench.Extended` is a small library of elements for WPF: toolbars, tabs, tables, fields with a hint, trees, chips. The windows of WorkBench, the script editor and our panel for ETS are made of it. An `.etsapp` can use it too.
+`WorkBench.Extended` is a small library of elements for WPF: toolbars, tabs, tables, fields with a hint, trees, chips. The windows of WorkBench, the script editor, the app with virtual devices and our panel for ETS are made of it. An `.etsapp` can use it too.
 
 - **In this program** the elements have the looks of the theme, and change with it while they are open.
 - **Everywhere else**, as in ETS, they are plain and light.

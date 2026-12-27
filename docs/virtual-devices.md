@@ -1,21 +1,65 @@
 # Virtual devices
 
-`src/Virtual/SixSeven.Virtual` is a KNX line whose devices exist only in a program. ETS, SixSeven and everything else that speaks KNXnet/IP can load them, ask them and talk with them, as with real ones. Then a button is pressed, a lamp goes on and a blind goes down, and all of that is on the bus.
+**Virtual devices** is an app that comes with the program. It shows the devices of a project as lamps, blinds, buttons and sensors in their rooms, and they work without hardware. They are on a KNX line that exists only in the program. SixSeven, ETS and everything else that speaks KNXnet/IP can load them, ask them and talk with them, as with real ones. Then a button is pressed, a lamp goes on and a blind goes down, and all of that is on the bus.
 
-This is a beginning. The devices work, and there is a tool to try them in a terminal. The window in which people see the lamps and press the buttons is still to be made, as an app of its own.
+![The virtual devices of a house, with the telegrams and the group objects of a lamp](pictures/virtual-devices.png)
 
 ## Try it
+
+1. Open a project, and then **Apps** → **Virtual devices**. All devices of the project are on the line now, as they come out of their box: without an address and without a program. What is not loaded has a dashed frame.
+2. Connect to the interface **Virtual devices** with **Bus** → **Connect…**. The search finds it at `127.0.0.1:3671`.
+3. Select devices in the project, and then **Download** → **Download All**.
+4. The program waits for the programming button of a device now. The app says which device that is. Press **Press** there, or **Prog** in the list. With **Automatic programming mode** the button is pressed for you, and a whole line is loaded without anybody.
+5. Press the buttons. A click is a short press. For a long press, hold the button for half a second.
+
+### From ETS
+
+The app runs only in SixSeven: ETS starts only apps that have a licence of KNX Association, and this one has none. But its devices are on the network of the computer, so ETS loads them as well.
+
+1. Export the project from ETS, open the file here, and start the app. The project can stay open in ETS.
+2. Select the interface **Virtual devices** in ETS, on the same computer. With the setting **Automatic** ETS may take a real one instead.
+3. Download, as above.
+
+ETS and the app need the same project, because a device has to know which product it is. When something has changed in ETS, download it from there. The devices take it, and the app says in what they differ from the file that is open here. For the new names and rooms, export the project again and open the new file. The devices keep what is loaded.
+
+It does not work the other way round: ETS does not import a project that was saved here.
+
+### The window
+
+| | |
+|---|---|
+| The list on the left | The devices with their address, their state and the LED of their programming button. **Prog** presses it. The list also has the devices that are not simulated, and says why |
+| **Rooms** | A tile for each lamp, blind, button and value, in the room where it is |
+| **Devices** | The same tiles by device. A project without rooms has only this |
+| **Not linked** | Shows the channels without group addresses too |
+| **Telegrams** | What is said to group addresses, with the names and values. A grey line was acknowledged by nobody: no device has a link for it, as with many a status |
+| **Group objects** | What the selected device or tile has. The value of a sensor can be typed there |
+| **1×**, **10×** | How fast lamps and blinds are. Telegrams and the time of a long press stay as they are |
+
+A tile lights up for a moment when it gets a telegram. Buttons also work with the space bar.
+
+It is the same app in a terminal, with `--ui console`.
+
+### When the project changes
+
+- New names, rooms and functions are shown at once.
+- A new device is there at once, without an address and a program. A deleted one is gone. When it comes back with **Undo**, it is loaded as before.
+- An address, a parameter, a link or another version of the program comes into a device only with a download, as with a real one. Until then the list says **Differs from project**, and in what.
+- Another product in the place of a device is a new device.
+
+### What is kept
+
+What is loaded stays when the app is closed. The next time the devices work at once. Each project has a folder for it, by its number, in `SixSeven/virtual-devices` where the system keeps settings, or in `virtual-devices` in the folder of `--data`. To have all devices new again, close the app and delete the folder. Values are not kept: after a start the lamps are off and the blinds are up.
+
+The devices of a project are in one window at a time. **Open here** takes them away from another window of the program. Another program has to close them first.
+
+### Without a window
+
+`tools/TryDevices` is a small program for the same devices. Tests and scripts can use it, for it needs nothing but a console:
 
 ```
 dotnet run --project tools/TryDevices -- project.knxproj
 ```
-
-1. Make a project in ETS, with devices from the catalog, group addresses and links. Export it, and leave it open in ETS.
-2. Start the tool with the exported file. All devices of the project are on one line now, as they come out of their box: without an address and without a program.
-3. Choose the connection **Virtual devices** in ETS. It is found by itself, at `127.0.0.1:3671`.
-4. **Download All**. When ETS asks for the programming button of a device, type `prog 1.1.2` in the tool.
-
-SixSeven does the same with the same connection. The file can also be one that was made here.
 
 | | |
 |---|---|
@@ -23,61 +67,99 @@ SixSeven does the same with the same connection. The file can also be one that w
 | `prog 1.1.2` | Presses the programming button of the device that has this address in the project |
 | `press 1.1.2 1 up` | Presses a button of the device for a moment: the first one, on the side for on. `down` is the other side, and a number behind it says for how many seconds: `press 1.1.2 1 up 2.5` |
 | `set 1.1.2 7 01` | Gives a group object of the device a value, as if it was measured |
-| `pace 10` | Makes lamps and blinds ten times faster. Telegrams keep their time |
+| `pace 10` | Makes lamps and blinds ten times faster |
 | `quit` | Ends it. Nothing is kept: the next time the devices are new |
 
 It prints every telegram, and everything that changes.
 
-If another program has the port 3671, such as another simulator, it takes a free one and says which. Programs do not find it then: type the address. Only this computer can come in. With `--open` others in the network can too, and nobody asks them who they are.
+### The interface
+
+It is a KNXnet/IP interface with four tunnels, and only this computer can come in. With `--open` the interface of `tools/TryDevices` is open for the network too. Nobody is asked there who they are.
+
+If another program has the port 3671, such as another simulator, a free one is taken, and the app says which. Search does not find it then: type the address.
+
+## How a device knows what it is
+
+Nobody has to describe products here, so those of every manufacturer work, if they are of the mask 07B0. A device takes from the bus what every device takes: the tables with its group objects, links and group addresses, and the memory with its parameters. A project tells what the numbers mean: the names and types of the group objects, and where a parameter is.
+
+Each channel of a device is one thing. Its first group object with a type for switching, moving, dimming, brightness or scenes decides which:
+
+| The channel | is |
+|---|---|
+| sends up and down (1.008), dimming (3.007), on and off (1.001) or a scene (17.001, 18.001) | a button. A short press switches, a long one dims. For blinds a long one moves and a short one stops. For scenes a short one calls it, and a long one stores it |
+| takes up and down (1.008) | a blind. With an object for steps (1.007) it has slats too, and they turn before the blind moves |
+| takes on and off, or dimming | a lamp. With an object for dimming or for a percentage it can be dimmed. When a parameter with "stair" in its name says a time, such as "3 seconds", the light goes out by itself |
+| has anything else | values, each with a tile of its own. Those that the device sends can be set by hand, as a sensor would do it |
+
+An object that can be read and takes nothing tells how something is. So a detector or a contact is no button, and its value can be set. What takes scenes and sends orders is a module for scenes. It has only its values here.
+
+A device that is loaded with something else than the project has still works. It only has no names then.
+
+Newer products also tell in their data what a channel is for. That would be more exact than the types, and is not used yet.
+
+### Names and rooms
+
+A lamp is somewhere else than its actuator, and the project does not say where. So the app looks how it is linked:
+
+| | Where it is |
+|---|---|
+| A lamp or a blind | In the room that has a function with its group address, or else in the room of the button that sends to it, or else where its device is |
+| A button or a value | Where its device is. If that is a cabinet, then in the room that has a function with its group address |
+
+It is called what somebody has called the channel in the project, or else like the function, or else by what the names of its group addresses begin with: "Ceiling, on/off" and "Ceiling, status" are "Ceiling". Without all that it has the text of the manufacturer.
 
 ## How it is made
 
-It needs nothing of the rest of SixSeven, and is built for .NET 10 and for .NET Framework 4.8.
+### The line
+
+`src/Virtual/SixSeven.Virtual` needs nothing of the rest of SixSeven, and is built for .NET 10 and for .NET Framework 4.8.
 
 | | |
 |---|---|
 | `Frame.cs` | A telegram, and the form in which interfaces pass it on (cEMI) |
 | `Clock.cs` | The time of a line. One thing is done after another, so no device has to lock anything. Tests turn it by hand |
 | `VirtualLine.cs` | The line. What one says all others hear, and who sends is told whether somebody has taken it |
-| `VirtualDevice.cs` | A device of System B (mask 07B0): its address, its programming button, and its program with the group objects |
+| `VirtualDevice.cs` | A device of System B (mask 07B0): its address, its programming button, its program, what of it is kept, and in what it differs from the project |
 | `VirtualDevice.Management.cs` | What loads and asks it: connections, properties, memory, load states, keys, restart and reset |
-| `GroupObject.cs` | A group object with its flags, its group addresses and its value |
+| `DeviceProgram.cs` | What the memory of a device makes of it: its group objects, their links and what people see of them |
+| `GroupObject.cs`, `DataType.cs` | A group object with its flags, its group addresses and its value, and what its value means |
 | `Thing.cs`, `Lamp.cs`, `Blind.cs`, `Button.cs` | What people see of a device |
 | `DeviceInfo.cs` | What a project tells of a device |
+| `ButtonRequest.cs` | Notices when somebody waits for a programming button |
 | `IpInterface.cs` | The way in over the network: KNXnet/IP over UDP, with an address for each who comes |
-
-`tools/TryDevices/ProjectDevices.cs` reads `DeviceInfo` from a project. It uses only the SDK of ETS.
 
 The behaviour comes from the standard, and from watching the bus while ETS has loaded devices. No other program was looked into.
 
-### How a device knows what it is
+The question for devices in programming mode does not say which device is meant. But ETS first tries the address that it is going to give, and nobody has it yet. So the line knows the device. SixSeven tells the app itself, in the window that loads.
 
-Nobody has to describe products here, so those of every manufacturer work, if they are of the mask 07B0. A device takes from the bus what every device takes: the tables with its group objects, links and group addresses, and the memory with its parameters. A project tells what the numbers mean: the names and types of the group objects, and where a parameter is.
+### The app
 
-Each channel of a device is one thing, and its first group object decides which:
+`src/Apps/VirtualDevices` is packed into `apps/VirtualDevices.etsapp` beside the program, with the library in it. It uses the SDK as every app does, and [our elements](extended.md). Only to notice changes of a project it asks the program itself.
 
-| The channel | is |
+| | |
 |---|---|
-| sends something for switching, moving, dimming or scenes | a button. A short press switches, a long one dims. For blinds a long one moves and a short one stops |
-| takes up and down (1.008) | a blind. With an object for steps (1.007) it has slats too, and they turn before the blind moves |
-| takes on and off, or dimming | a lamp. With an object for dimming or for a percentage it can be dimmed. When a parameter with "stair" in its name says a time, such as "3 seconds", the light goes out by itself |
-| has anything else | a list of values that can be set by hand |
+| `ProjectDevices.cs`, `ProjectNames.cs` | Read from a project what the devices have to know, and the names and rooms. They use only the SDK of ETS |
+| `ProjectWatch.cs` | Follows the project. A large one is read a few devices at a time, so the window can be used meanwhile |
+| `Simulation.cs`, `Pictures.cs` | The line with all its devices. It hands out pictures of them, and takes what a person does |
+| `DeviceStore.cs` | Keeps what is loaded |
+| `Places.cs` | Finds a name and a room for each lamp |
+| `DevicesView.xaml`, `Tiles.cs`, `Drawings.cs` | The window |
 
-A device that is loaded with something else than the project has still works. It only has no names then.
+There are two threads. The devices have the one of their clock, and the window has the one of the project. `Simulation` stands between them: nothing that one of them changes is seen by the other. The window gets at most 25 pictures in a second, and the next one only when it has shown the one before.
 
-Newer products also tell in their data what a channel is for. That would be more exact than the types, and is not used yet.
+## What it lacks
 
-### What it lacks
-
+- What the program of the manufacturer does. Times, logic and scenes in parameters are not known, apart from the time of a staircase light.
 - Data Secure, and secure connections of KNXnet/IP. Connections over TCP, the extended search and routing.
-- Couplers: all devices of a project are on one line.
-- Other masks than 07B0, and memory above 64 KB.
+- Couplers: all devices of a project are on one line, and only those of its first installation.
+- Other masks than 07B0.
+- Properties of the application, and functions of properties. Products that keep their parameters there cannot be loaded.
 - A bus monitor. The line has no signals that it could show.
-- Properties of the application, and functions of properties.
-- The state is not kept when the program ends.
+- A way to put the project into all devices at once, without a download.
+- When somebody else in a [session](sessions.md) loads a device, such as an agent, the app says only that a programming button is requested, and not which one. Then **Automatic programming mode** does nothing.
 - Some channels have the text of their group objects for a name, because our SDK does not tell the names of the channels in modules.
 
-### What it does otherwise than some devices
+It does some things otherwise than some devices:
 
 - After it was unloaded it says so when it is asked. There are devices that go on to say "loaded".
 - 15.15.255 takes its address away by the programming button as well as by the serial number. There are devices that know only one of the two ways.
@@ -85,13 +167,10 @@ Newer products also tell in their data what a channel is for. That would be more
 
 ## Tests
 
-`tests/SixSeven.Virtual.Tests` turns the clock by hand and needs no patience. One of its classes loads a device over the network with the loader of SixSeven, as in [loading.md](loading.md).
+| | |
+|---|---|
+| `tests/SixSeven.Virtual.Tests` | The library. It turns the clock by hand and needs no patience. One class loads a device over the network with the loader of SixSeven, as in [loading.md](loading.md) |
+| `tests/SixSeven.VirtualDevices.Tests` | The app, with the project of a small house |
+| `tests/SixSeven.Host.Tests`, `tests/SixSeven.Terminal.Tests` | The app within the program: in a window, where its devices are loaded from the menu, and in a terminal |
 
-ETS 6.3 has loaded 15 different devices this way. It has done Download All, Download Application, a partial download after a changed parameter, Compare Device, Device Info, Restart Device and both ways to unload, and found no differences.
-
-## On the way to an app
-
-- ETS runs apps on .NET Framework 4.8, and takes only assemblies that are signed with the key of their author. With `WorkbenchKey` set the build signs this one too.
-- Compile `ProjectDevices.cs` in the app, against the SDK of ETS. The project that is open in ETS is enough then: nobody has to export it.
-- A window shows the `Things` of each device, and draws them again when they say `Changed`. That comes from the thread of the line, so go to the window with its dispatcher, and to the devices with `Clock.Post`.
-- What a person would want next: load all devices at once without a download, keep their state in a file, faster time with one click, and devices without a project that are only a serial number and a button.
+On 27 December 2026 the 17 devices of a project with the products of KNX Virtual were loaded into the app, once by SixSeven and once by ETS 6.3. ETS compared them after that and found no differences. Buttons, lamps, blinds and a staircase light worked, and the group monitor of ETS saw what they said. The day before, ETS 6.3 had also done Download Application, a partial download after a changed parameter, Device Info, Restart Device and both ways to unload with 15 of them.

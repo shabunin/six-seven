@@ -36,6 +36,7 @@ The house and its devices in the pictures are made up.
 | Printing | WPF, System.Drawing and Windows Forms print on every system: into PDF files, to printers of CUPS and to those of Windows. |
 | Bus | Tunnels of KNXnet/IP, secure ones too, plain and secure routing, USB interfaces, `.knxkeys` keyrings, and KNX Data Secure (group and device management). A monitor, group values, device info and the search for devices, for apps as well. See [docs/bus.md](docs/bus.md). |
 | Downloads | Individual addresses, parameters, group addresses and whole programs go into devices of System B and BIM M112, and out of them again; a device can be compared with the project. For apps as well. Tried on three real devices. See [docs/loading.md](docs/loading.md). |
+| Virtual devices | The devices of a project without hardware, as lamps, blinds, buttons and sensors in their rooms. They are on a virtual KNX line, and are loaded over the network like real ones, from here or from ETS. An app that comes with the program. See [docs/virtual-devices.md](docs/virtual-devices.md). |
 
 Not done: signing projects (see the warning above), the print preview of Windows Forms, and its rarer half for apps.
 
@@ -74,7 +75,7 @@ dotnet run --project src/App/SixSeven -- project.knxproj --app some.etsapp --ui 
 | `wpf` | The port of the real WPF. Taken if there is a desktop and nothing else is said |
 | `console` | The same port in a terminal: its windows, menus and tables, drawn in cells. Taken if there is no desktop |
 
-The variable `SIXSEVEN_UI` says the same. `--data folder` puts the settings of the program and the apps, and your scripts, somewhere else.
+The variable `SIXSEVEN_UI` says the same. `--data folder` puts the settings of the program and the apps, your scripts, and what is loaded into virtual devices, somewhere else.
 
 A project in a session goes on when its window or terminal is closed, and others can come in:
 
@@ -113,7 +114,7 @@ The [156-package survey](docs/app-survey.md) compares SDK references with the pa
 | Folder | |
 |---|---|
 | `src/App` | The runtime, SDK bridge and app loader, and the program for scripts on the command line and for AI agents |
-| `src/Apps` | The default WorkBench shell and portable ETS panel, and the script editor |
+| `src/Apps` | The default WorkBench shell and portable ETS panel, the script editor, and the app with virtual devices |
 | `src/Extended` | The elements that WorkBench is made of, as a library that apps can use too. See [docs/extended.md](docs/extended.md) |
 | `src/Core` | The project file, the history for undo and redo, the rules for parameters and group objects, product databases, sessions, and the bus |
 | `src/Scripting` | The script engine: the objects that scripts work with, the library of scripts, and the debugger |
