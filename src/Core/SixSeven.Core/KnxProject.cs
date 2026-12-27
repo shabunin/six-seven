@@ -26,7 +26,7 @@ public sealed partial class KnxProject : IDisposable
         (_data, _information) = (data, info);
         foreach (var d in new[] { data, info }) Watch(d);
         _ = new Meeting(this);
-        CouplerWatch.Of(this);
+        TableWatch.Of(this);
         IpSettings.Watch(this);
         Marks = new(this);
         Tracing = new(this);

@@ -40,7 +40,7 @@ Under the list are the differences of the chosen device: the object or the param
 
 A device of System B also tells of each part whether it is loaded. A part that is not does not work, even if all of its memory is right: a download may have stopped just before its end. So that is a difference too, and the rest of this part is not compared then.
 
-**Program State** shows where the marks in the project are wrong: `+Par` for a part that the device has and the project does not know of, `-Grp` for a part that is loaded by the mark only. **Update Programming State** puts these marks right. This writes nothing to the device, and cannot be undone, like all marks of what is loaded. If a device was loaded or changed in the project since then, its result is too old, and it has to be compared again.
+**Program State** shows where the marks in the project are wrong: `+Par` for a part that the device has and the project does not know of, `-Grp` for a part that is loaded by the mark only. **Update Programming State** puts these marks right. This writes nothing to the device, and cannot be undone, like all marks of what is loaded. The keys and the senders of a secured device are not compared, so its group addresses can lose their mark there, but not get it. If a device was loaded or changed in the project since then, its result is too old, and it has to be compared again.
 
 ### What protects from mistakes
 
@@ -56,6 +56,7 @@ A device of System B also tells of each part whether it is loaded. A part that i
 - A serial number belongs to one device of the project. When a device is taken off and gets the address of another place, the place where it was before forgets the number. So a download there asks for the button of the next device, and does not take this one away from its new place. ETS does the same.
 - If two devices of the project have the same address, the question before the download says so. Without a serial number in the project, nothing tells which of the two answers there. Loading one of them takes the marks off the other. An agent does not load such a device.
 - The parameters tell which group objects a device has. When other parameters bring other ones, the mark of the group addresses goes off too, and **Download Partial** downloads both. Otherwise it leaves the group addresses alone.
+- A device that is secured with KNX Data Secure takes secured telegrams only from the devices in its list of senders. When another device is linked with one of its secured group addresses, unlinked, removed or given another address, the mark of its group addresses goes off, and **Download Partial** writes the list again. The same happens when the group address gets another key. Undo puts the mark back, unless the device was loaded in the meantime.
 - A new number for an area, a line or a group of addresses changes all addresses below it. The marks go off in all devices that have one of them, so they are loaded again. The same happens when a group address goes into another group.
 
 ## Which devices

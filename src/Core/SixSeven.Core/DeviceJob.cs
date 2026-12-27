@@ -260,8 +260,10 @@ public sealed class DeviceJob
         // With another program the rest means nothing, and without IP settings of the project there is nothing to be wrong.
         if (wrong.HasFlag(DeviceParts.Program)) wrong |= DeviceParts.Parameters | DeviceParts.Settings;
         const DeviceParts all = DeviceParts.Address | DeviceParts.Program | DeviceParts.Parameters | DeviceParts.Groups | DeviceParts.Settings;
+        // The keys and the senders of a secured device are not compared. So without a difference nobody knows whether it has all of its groups.
+        var known = _security.IsSecure && !wrong.HasFlag(DeviceParts.Groups) ? all & ~DeviceParts.Groups : all;
         var isDoubtful = found.All(f => f.Part == DeviceParts.Parameters) && !IsComparable && Differences.All(d => d.Error == null);
-        return Result(found.Count == 0 ? DeviceMatch.Same : isDoubtful ? DeviceMatch.Doubtful : DeviceMatch.Different, null, found, all, all & ~wrong);
+        return Result(found.Count == 0 ? DeviceMatch.Same : isDoubtful ? DeviceMatch.Doubtful : DeviceMatch.Different, null, found, known, known & ~wrong);
     }
 
     /// <summary>Whether the manufacturer says that the memory of the device stays as it was loaded.</summary>
@@ -476,7 +478,8 @@ public sealed class DeviceJob
             if (_unload != null || _loaded == DownloadKind.Full) foreach (var all in new[] { "ApplicationProgramLoaded", "MediumConfigLoaded" }) Set(all, _isDone && _unload == null && hasProgram);
             if (_unload != null || hasParameters) Set("ParametersLoaded", isSame);
             if (_unload == null && hasParameters && (_whole ?? _plan)?.Ip != null) Set("MediumConfigLoaded", isSame && _refused.Count == 0);
-            if (_unload != null || hasGroups) Set("CommunicationPartLoaded", isSame);
+            // Others may have come to the group addresses of a secured one.
+            if (_unload != null || hasGroups) Set("CommunicationPartLoaded", isSame && (!_security.IsSecure || _security.IsLike(SecurityPlan.Of(_file, Device))));
             if (_isDone && _unload == null)
             {
                 Set("IndividualAddressLoaded", hasAddress);
