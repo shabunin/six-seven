@@ -50,6 +50,15 @@ public sealed class CodeHelpTests
         Assert.Equal(all.Distinct().Count(), all.Count);
     }
 
+    [Fact]
+    public void Tells_what_the_functions_of_lists_and_texts_do()
+    {
+        var filter = Assert.Single(At("project.devices.|", out _), s => s.Name == "filter");
+        Assert.Equal(("filter(condition: (item, index) => boolean): item[]", "Elements that meet the condition."), (filter.Signature, filter.Text));
+        var split = Assert.Single(At("project.name.|", out _), s => s.Name == "split");
+        Assert.Equal(("split(separator: string | RegExp): string[]", "Splits the text at the separator."), (split.Signature, split.Text));
+    }
+
     [Theory]
     [InlineData("// project.|")]
     [InlineData("/* project.|")]
