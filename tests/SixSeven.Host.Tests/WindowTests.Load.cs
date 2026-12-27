@@ -369,7 +369,7 @@ public sealed partial class WindowTests
         // The project is not closed in the middle without a question.
         Menu("Download", "Download _Individual Address");
         Until(() => _window.Jobs.Lines[^1].IsRunning);
-        Assert.Contains("is not finished. If it is canceled", Answer(false, () => Assert.False(_window.CloseProject())));
+        Assert.Equal("1.1.2: Download individual address is not finished. If it is canceled, the device may not work until the next download.", Answer(false, () => Assert.False(_window.CloseProject())));
         Until(() => _window.Jobs.Lines[^1].State.StartsWith("Press", StringComparison.Ordinal));
         Answer(true, () => Click("Stop"));
         UntilOver(4);

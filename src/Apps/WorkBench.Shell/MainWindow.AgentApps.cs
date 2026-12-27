@@ -503,7 +503,7 @@ public sealed partial class ProjectView
             Later(view =>
             {
                 if (view._model!.Find(id) is Device own) ((IShellCallbacks)view).Operate(own, type, isWithGroups, task, from, state, percent);
-                else state(OnlineOperationState.Failed, "The device is not in the project any more.");
+                else state(OnlineOperationState.Failed, "The device is no longer in the project.");
             });
         }
     }

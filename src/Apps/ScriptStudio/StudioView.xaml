@@ -344,7 +344,7 @@
                       <TextBox x:Name="Box" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Padding="3,2" VerticalContentAlignment="Center" />
                       <ComboBox x:Name="Choice" ItemsSource="{Binding Of.Choices}" SelectedItem="{Binding Value}" Visibility="Collapsed" />
                       <DockPanel x:Name="Pick" Visibility="Collapsed">
-                        <e:PushButton DockPanel.Dock="Right" Content="Choose…" Margin="6,0,0,0" Click="PickFile" />
+                        <e:PushButton DockPanel.Dock="Right" Content="Select…" Margin="6,0,0,0" Click="PickFile" />
                         <TextBlock Text="{Binding File}" VerticalAlignment="Center" Foreground="{e:Theme Dim}" TextTrimming="CharacterEllipsis" />
                       </DockPanel>
                       <TextBlock x:Name="Note" Text="{Binding Hint}" Style="{StaticResource Caption}" FontWeight="Normal" FontFamily="{e:Theme CodeFont}" Margin="1,2,0,0" />
