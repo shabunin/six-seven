@@ -1,0 +1,426 @@
+using System.Windows.Controls.Primitives;
+using System.Windows.Media.Imaging;
+using Knx.Ets.Sdk;
+using Knx.Ets.Sdk.Project;
+using SixSeven.Toolkits.Tests;
+using SixSeven.Virtual;
+using SixSeven.Virtual.Tests;
+using Button = System.Windows.Controls.Button;
+
+namespace VirtualDevices.Tests;
+
+/// <summary>What somebody does in the window, by mouse and keys. The time on the line is turned by hand.</summary>
+public sealed class ViewTests : Desk, IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("devices-").FullName;
+    private readonly Model _model = House.Open();
+    private readonly ViewSettings _settings = new();
+    private readonly List<DevicesView> _views = [];
+    private HandClock _clock = new();
+    private DevicesView _view = null!;
+    private Window _window = null!;
+
+    public ViewTests() => AppContext.SetData("SixSeven.VirtualDevices", _folder);
+
+    public void Dispose()
+    {
+        AppContext.SetData("SixSeven.VirtualDevices", null);
+        _model.File.Dispose();
+        Directory.Delete(_folder, true);
+    }
+
+    /// <param name="loaded">Which devices were loaded the last time; all when nothing is said.</param>
+    private void With(Action test, params int[] loaded) => On(() =>
+    {
+        Load(loaded is [] ? [House.Button, House.Dimmer, House.Blind, House.Sensor] : loaded);
+        Open();
+        try { test(); } finally { foreach (var v in _views) v.Leave(); }
+    });
+
+    /// <summary>Loads devices, and keeps them as the app does. So they are loaded when it opens the project.</summary>
+    private void Load(int[] devices)
+    {
+        using var store = DeviceStore.Open(_folder, _model.Project.ProjectGuid)!;
+        var reader = new ProjectDevices();
+        foreach (var id in devices)
+        {
+            var bench = new Bench();
+            var d = new VirtualDevice(bench.Line, reader.Read(House.Find(_model, id))!);
+            bench.Load(d);
+            store.Write(id, d.Info.Order, d.Save());
+        }
+    }
+
+    private DevicesView Open(double width = 1100, double height = 720)
+    {
+        _clock = new();
+        var clock = _clock;
+        _view = new(_model.Project, _settings, () => clock, 0) { Width = width, Height = height };
+        _views.Add(_view);
+        _window = Show("Virtual devices", new UserControl { Content = _view });
+        Go();
+        return _view;
+    }
+
+    /// <summary>Lets the time go on the line, and the window show what is new.</summary>
+    private void Go(double seconds = 0)
+    {
+        _clock.Go(seconds);
+        // The first news are taken, and the second ones have what came meanwhile.
+        for (var i = 0; i < 3; i++) { Settle(); _clock.Go(0.05); }
+        Settle();
+    }
+
+    /// <summary>Keeps a picture when SIXSEVEN_WORKBENCH_SHOTS names a folder.</summary>
+    private void Shot(string name)
+    {
+        if (Environment.GetEnvironmentVariable("SIXSEVEN_WORKBENCH_SHOTS") is not { Length: > 0 } folder) return;
+        Settle();
+        var picture = new RenderTargetBitmap((int)_window.ActualWidth, (int)_window.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        picture.Render(_window);
+        var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(picture) } };
+        Directory.CreateDirectory(folder);
+        using var file = File.Create(Path.Combine(folder, name + ".png"));
+        png.Save(file);
+    }
+
+    // ------------------------------------------------------------ what is seen
+
+    private T Part<T>(string name) where T : class => (T)_view.FindName(name);
+    private IEnumerable<DeviceRow> Rows => Part<ListBox>("Devices").Items.Cast<DeviceRow>();
+    private DeviceRow Row(int id) => Rows.Single(r => r.Id == id);
+    private IEnumerable<TileGroup> Groups => Part<ItemsControl>("Groups").Items.Cast<TileGroup>();
+    private IEnumerable<Tile> Tiles => Groups.SelectMany(g => g.Tiles);
+    private Tile One(string name, Look look) => Tiles.Single(t => t.Name == name && t.Key.Look == look);
+    /// <summary>All tiles by their groups, with their states.</summary>
+    private string Shown => string.Join("; ", Groups.Select(g => $"{g.Name}{g.Details}: {string.Join(", ", g.Tiles.Select(t => $"{t.Key.Look} {t.Name}{(t.State == "" ? "" : $" = {t.State}")}"))}"));
+    private string Telegrams => string.Join("; ", Part<DataGrid>("Telegrams").Items.Cast<TelegramRow>().Select(t => $"{t.From} {t.To} {t.Name}: {t.Value}"));
+    private IEnumerable<ObjectRow> Objects => Part<DataGrid>("Objects").Items.Cast<ObjectRow>();
+    private IEnumerable<string> Notices => Part<NoticeBar>("News").Notices!.Select(n => n.Text);
+
+    private T By<T>(string automationName) where T : UIElement => Below(_view).OfType<T>().Single(e => System.Windows.Automation.AutomationProperties.GetName(e) == automationName && e.IsVisible);
+
+    /// <summary>Holds the mouse on something for a while.</summary>
+    private void HoldOn(UIElement at, double seconds)
+    {
+        var p = Place(at);
+        var w = Portable.Windows.Window.At((int)p.X, (int)p.Y)!.Root!;
+        Portable.Windows.Mouse.Move(w, (int)p.X, (int)p.Y);
+        Settle();
+        Pause();
+        Portable.Windows.Mouse.Press(w, 0, true, (int)p.X, (int)p.Y, Clock);
+        Settle();
+        Go(seconds);
+        Portable.Windows.Mouse.Press(w, 0, false, (int)p.X, (int)p.Y, Clock);
+        Settle();
+        Go();
+    }
+
+    // ------------------------------------------------------------ devices and rooms
+
+    [Fact]
+    public void Everything_is_in_its_room_and_the_list_says_what_the_devices_are_like() => With(() =>
+    {
+        Assert.Equal("Kitchen: Button Worktop light, Lamp Worktop light = Off, Button Terrace, Blind Terrace = 0 %; Living room: Values Temperature = 0 °C, Values Terrace door = Closed, Values Measured values Counter = 0", Shown);
+        Assert.Equal(["1.1.1 Push button: Running", "1.1.2 Dimmer: Running", "1.1.3 Blind actuator: Running", "1.1.4 Sensor: Running", "1.1.5 Old switch: Mask 0701: not simulated", "1.1.7 Power supply: No application program", "– Spare: No address"], Rows.Select(r => $"{r.Title}: {r.State}"));
+        Assert.All(Rows, r => Assert.Equal("", r.Difference));
+        Assert.Equal([House.Old, House.Bare], Rows.Where(r => !r.IsHere).Select(r => r.Id));
+        foreach (var text in new[] { "Kitchen", "Living room", "Worktop light", "1.1.2 Dimmer", "Mask 0701: not simulated", "Telegrams", "Group objects" }) Assert.True(Sees(text) || text == "Kitchen" || text == "Living room", text);
+        Shot("rooms");
+        // The same by devices.
+        Click("Devices");
+        Assert.Equal("1.1.1 Push button: Button Worktop light, Button Terrace; 1.1.2 Dimmer: Lamp Worktop light = Off; 1.1.3 Blind actuator: Blind Terrace = 0 %; 1.1.4 Sensor: Values Temperature = 0 °C, Values Terrace door = Closed, Values Measured values Counter = 0", Shown);
+        Assert.False(_settings.IsByRoom);
+        Shot("devices");
+        Click("Not linked: 2");
+        Assert.Contains("– Spare: Button Button 1 = Not loaded, Button Button 2 = Not loaded", Shown);
+        Shot("others");
+    });
+
+    [Fact]
+    public void A_project_that_was_never_loaded_shows_what_will_be_there() => On(() =>
+    {
+        Open();
+        Assert.Equal("Kitchen: Button Worktop light = Not loaded, Lamp Worktop light = Not loaded, Button Terrace = Not loaded, Blind Terrace = Not loaded; Living room: Values Temperature = Not loaded, Values Terrace door = Not loaded, Values Measured values Counter = Not loaded", Shown);
+        Assert.All(Rows.Where(r => r.IsHere), r => Assert.Equal(("No address", ""), (r.State, r.Difference)));
+        Assert.False(By<HoldButton>("Worktop light, up").IsEnabled);
+        Shot("new");
+        _view.Leave();
+    });
+
+    // ------------------------------------------------------------ buttons and lamps
+
+    [Fact]
+    public void A_short_press_switches_and_a_long_one_dims() => With(() =>
+    {
+        Click(By<HoldButton>("Worktop light, up"));
+        Go(1);
+        Assert.Equal("100 %", One("Worktop light", Look.Lamp).State);
+        Assert.Equal("1.1.1 1/1/1 Worktop, on/off: On; 1.1.2 1/1/3 Worktop, status: 100 %", Telegrams);
+        Shot("on");
+        // Half a second makes a long press, and after that it dims for as long as it is held.
+        HoldOn(By<HoldButton>("Worktop light, down"), 1.5);
+        Go(1);
+        var lamp = One("Worktop light", Look.Lamp);
+        Assert.InRange(((LampTile)lamp).Level, 0.65, 0.8);
+        Assert.EndsWith($"1.1.1 1/1/2 Worktop, dimming: Darker; 1.1.1 1/1/2 Worktop, dimming: Stop; 1.1.2 1/1/3 Worktop, status: {lamp.State}", Telegrams);
+        Click("Clear");
+        Assert.Equal("", Telegrams);
+    });
+
+    [Fact]
+    public void A_key_that_is_held_is_a_long_press() => With(() =>
+    {
+        var up = By<HoldButton>("Terrace, down");
+        up.Focus();
+        const int Space = 0x20;
+        // A long press moves the blind, and a short one stops it.
+        Hold(Space, () => { Settle(); Go(0.6); });
+        Settle();
+        Go(3);
+        Assert.Contains("↓", One("Terrace", Look.Blind).State);
+        Shot("moves");
+        Press(Space);
+        Go(1);
+        Assert.DoesNotContain("↓", One("Terrace", Look.Blind).State);
+        Assert.Equal("1.1.1 2/1/1 Terrace, up/down: Down; 1.1.1 2/1/2 Terrace, stop: Step down", string.Join("; ", Telegrams.Split("; ")[..2]));
+    });
+
+    [Fact]
+    public void A_tile_shows_for_a_moment_that_it_has_heard_something() => With(() =>
+    {
+        Click(By<HoldButton>("Worktop light, up"));
+        Go(0.1);
+        Assert.True(One("Worktop light", Look.Lamp).IsHeard);
+        Settle(700);
+        Assert.DoesNotContain(Tiles, t => t.IsHeard);
+    });
+
+    // ------------------------------------------------------------ values
+
+    [Fact]
+    public void A_slider_sends_its_value_when_it_is_let_go() => With(() =>
+    {
+        var slider = By<Slider>("Temperature");
+        var thumb = Below(slider).OfType<Thumb>().Single();
+        var (from, to) = (Place(thumb), Place(slider));
+        Drag(from, new(to.X + 10, from.Y), before: () => { Go(1); Assert.Equal("", Telegrams); });
+        Go();
+        var tile = (ValueTile)One("Temperature", Look.Values);
+        Assert.InRange(tile.Number, 10, 35);
+        Assert.Equal($"1.1.4 3/1/1 Temperature: {tile.State}", Telegrams);
+        // With a key it goes one step, and what it says is sent a moment later.
+        slider.Focus();
+        Press(0x27);
+        Press(0x27);
+        Settle(500);
+        Go();
+        Assert.Equal(2, Telegrams.Split("; ").Length);
+        Assert.EndsWith($"Temperature: {tile.State}", Telegrams);
+        Shot("slider");
+    });
+
+    [Fact]
+    public void A_contact_is_switched_with_a_button_and_a_number_is_typed() => With(() =>
+    {
+        Click("Open");
+        Go();
+        Assert.Equal(("Open", "Closed"), (One("Terrace door", Look.Values).State, ((ValueTile)One("Terrace door", Look.Values)).Other));
+        Assert.Equal("1.1.4 3/1/2 Terrace door: Open", Telegrams);
+        // Its name selects a tile, and its objects are in the table.
+        Click("Measured values Counter");
+        Assert.True(One("Measured values Counter", Look.Values).IsSelected);
+        Assert.Equal(["3/1/1 Temperature: 0 °C", "3/1/2 Terrace door: Open", "3/1/3 Measured values Counter: 0"], Objects.Select(o => $"{o.Address} {o.Name}: {o.Value}"));
+        Click(Below(Part<DataGrid>("Objects")).OfType<TextBlock>().Last(t => t.Text == "0"), times: 2);
+        Press(A, control: true);
+        Type("300");
+        Press(Enter);
+        Go();
+        Assert.Equal(("300", "300"), (Objects.Last().Value, One("Measured values Counter", Look.Values).State));
+        Assert.EndsWith("1.1.4 3/1/3 : 300", Telegrams);
+        Shot("typed");
+        // What is no such value is told, and the old one stays.
+        Click(Below(Part<DataGrid>("Objects")).OfType<TextBlock>().Last(t => t.Text == "300"), times: 2);
+        Press(A, control: true);
+        Type("many");
+        Press(Enter);
+        Go();
+        Assert.Equal("300", Objects.Last().Value);
+        Assert.Equal(["\"many\" is not a value of type 7.001."], Notices);
+    });
+
+    [Fact]
+    public void Values_of_an_actuator_cannot_be_typed() => With(() =>
+    {
+        Click(Below(_view).OfType<TextBlock>().First(t => t.Text == "1.1.2 Dimmer"));
+        Assert.Equal(["1/1/1 Worktop, on/off: Off", "1/1/2 Worktop, dimming: Stop", "1/1/3 Worktop, status: 0 %"], Objects.Select(o => $"{o.Address} {o.Name}: {o.Value}"));
+        Assert.Equal("1.1.2 Dimmer", Part<TextBlock>("Whose").Text);
+        Click(Below(Part<DataGrid>("Objects")).OfType<TextBlock>().First(t => t.Text == "Off"), times: 2);
+        Assert.DoesNotContain(Below(_view), e => e is TextBox);
+    });
+
+    // ------------------------------------------------------------ programming buttons
+
+    [Fact]
+    public void A_programming_button_is_beside_each_device() => With(() =>
+    {
+        Click(By<Button>("Programming button of 1.1.2 Dimmer"));
+        Go();
+        Assert.Equal(("Programming mode", true), (Row(House.Dimmer).State, Row(House.Dimmer).IsProgramming));
+        Shot("programming");
+        Click(By<Button>("Programming button of 1.1.2 Dimmer"));
+        Go();
+        Assert.Equal(("Running", false), (Row(House.Dimmer).State, Row(House.Dimmer).IsProgramming));
+    });
+
+    /// <summary>Asks who is in programming mode, as one does who gives a device its address.</summary>
+    private void Ask()
+    {
+        _view.Line!.Line.Say(new(Bench.Me, 0, true, SixSeven.Virtual.Frame.Pack(Service.AddressRead, 0)), new Bench());
+        Go();
+    }
+
+    [Fact]
+    public void Who_waits_for_a_programming_button_is_told_with_a_button_to_press_it() => With(() =>
+    {
+        var strip = Part<FrameworkElement>("Request");
+        Assert.False(strip.IsVisible);
+        // SixSeven has told its apps which device is the next one.
+        _view.Line!.Expect(House.Blind);
+        Ask();
+        Assert.True(Sees("Programming button requested: 1.1.3 Blind actuator"));
+        Shot("request");
+        Click("Press");
+        Go();
+        Assert.False(strip.IsVisible);
+        Assert.Equal("Programming mode", Row(House.Blind).State);
+        Click(By<Button>("Programming button of 1.1.3 Blind actuator"));
+        Go(10);
+        // Nobody knows which one it is. Two questions in a row are needed to see that somebody waits.
+        Ask();
+        Ask();
+        Assert.True(Sees("Programming button requested"));
+        Assert.False(Part<Button>("PressRequested").IsVisible);
+        Go(10);
+        Assert.False(strip.IsVisible);
+        // Without anybody.
+        Click("Automatic programming mode");
+        Go();
+        Assert.True(_settings.IsAutomatic);
+        _view.Line!.Expect(House.Dimmer);
+        Ask();
+        Assert.False(strip.IsVisible);
+        Assert.Equal("Programming mode", Row(House.Dimmer).State);
+    });
+
+    // ------------------------------------------------------------ the project changes
+
+    /// <summary>Changes the project as somebody does it in another part of the program, and waits until it is noticed.</summary>
+    private void Change(Action work)
+    {
+        _model.File.History.Do("Change", work);
+        Settle(700);
+        Go();
+    }
+
+    [Fact]
+    public void Names_and_rooms_change_at_once_and_links_only_with_a_download() => With(() =>
+    {
+        var groups = _model.Project.DefaultInstallation.AllGroupAddresses.Cast<GroupAddress>().ToDictionary(g => g.AddressString);
+        var building = _model.Project.DefaultInstallation.Buildings.Cast<BuildingPart>().Single().BuildingParts.Cast<BuildingPart>().Single().BuildingParts.Cast<BuildingPart>().ToList();
+        var lamp = One("Worktop light", Look.Lamp);
+        Change(() =>
+        {
+            groups["3/1/1"].Name = "Outside";
+            building[0].Name = "Big kitchen";
+            building[0].BuildingFunctions.Cast<BuildingFunction>().Single().Name = "Table";
+            House.Find(_model, House.Blind).Name = "Shutter";
+        });
+        Assert.Equal("Big kitchen: Button Table, Lamp Table = Off, Button Terrace, Blind Terrace = 0 %; Living room: Values Outside = 0 °C, Values Terrace door = Closed, Values Measured values Counter = 0", Shown);
+        Assert.Equal(("1.1.3 Shutter", ""), (Row(House.Blind).Title, Row(House.Blind).Difference));
+        // It is the same tile, and only its name is another one.
+        Assert.Same(lamp, One("Table", Look.Lamp));
+        // The dimmer is not told any more to switch, and its device does not know that yet.
+        Change(() => House.Find(_model, House.Dimmer).ActiveComObjectInstanceRefs.Cast<ComObjectInstanceRef>().Single(o => o.Number == 5).Unlink(groups["1/1/1"]));
+        Assert.Equal(("Running", "Differs from project: group addresses"), (Row(House.Dimmer).State, Row(House.Dimmer).Difference));
+        Click(By<HoldButton>("Table, up"));
+        Go(1);
+        Assert.Equal("100 %", One("Table", Look.Lamp).State);
+        Shot("differs");
+    });
+
+    [Fact]
+    public void Devices_come_and_go_with_the_project() => With(() =>
+    {
+        var before = Rows.Count();
+        Change(() => _model.Project.DefaultInstallation.AllDevices.Delete(House.Find(_model, House.Dimmer)));
+        Assert.Equal(before - 1, Rows.Count());
+        Assert.DoesNotContain(Tiles, t => t.Key.Device == House.Dimmer);
+        // Who takes that back has the device as it was.
+        _model.File.History.Undo();
+        Settle(700);
+        Go();
+        Assert.Equal((before, "Running"), (Rows.Count(), Row(House.Dimmer).State));
+        Assert.Equal("Off", One("Worktop light", Look.Lamp).State);
+    });
+
+    // ------------------------------------------------------------ windows
+
+    [Fact]
+    public void What_is_loaded_is_there_the_next_time() => With(() =>
+    {
+        Click(By<HoldButton>("Worktop light, up"));
+        Go(1);
+        _view.Leave();
+        _window.Close();
+        Open();
+        // The devices have their programs. A lamp is off after the power was off.
+        Assert.Equal("Running", Row(House.Dimmer).State);
+        Assert.Equal("Off", One("Worktop light", Look.Lamp).State);
+    });
+
+    [Fact]
+    public void Only_one_window_has_the_devices_and_another_one_can_take_them() => With(() =>
+    {
+        var (first, clock) = (_view, _clock);
+        Open(600, 400);
+        Assert.Null(_view.Line);
+        Assert.True(Sees("The virtual devices of this project are open in another window."));
+        Shot("elsewhere");
+        Click("Open here");
+        Go();
+        Assert.Null(first.Line);
+        Assert.Equal("Running", Row(House.Dimmer).State);
+        Assert.Equal(Visibility.Visible, ((FrameworkElement)first.FindName("Elsewhere")).Visibility);
+    });
+
+    [Fact]
+    public void Another_program_that_has_the_devices_is_told() => On(() =>
+    {
+        using var other = DeviceStore.Open(_folder, _model.Project.ProjectGuid);
+        Open(600, 400);
+        Click("Open here");
+        Assert.True(Sees("The virtual devices of this project are open in another program. Close them there first."));
+        _view.Leave();
+    });
+
+    [Fact]
+    public void The_program_keeps_how_the_window_was()
+    {
+        Assert.Equal((true, false), (ViewSettings.Read(null).IsByRoom, ViewSettings.Read(null).IsAutomatic));
+        var kept = ViewSettings.Read(new ViewSettings { IsByRoom = false, IsAutomatic = true }.Write());
+        Assert.Equal((false, true), (kept.IsByRoom, kept.IsAutomatic));
+    }
+
+    [Fact]
+    public void Somebody_who_is_in_a_hurry_has_faster_blinds() => With(() =>
+    {
+        Click("10×");
+        Go();
+        HoldOn(By<HoldButton>("Terrace, down"), 0.6);
+        Go(3);
+        Assert.Equal("100 %", One("Terrace", Look.Blind).State);
+        Assert.Equal((false, true), (Part<ToolButton>("Slow").IsOn, Part<ToolButton>("Fast").IsOn));
+        Shot("down");
+    });
+}

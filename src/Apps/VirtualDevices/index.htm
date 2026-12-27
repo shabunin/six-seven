@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html><head><title>Virtual devices</title></head><body>
+<h1>Virtual devices</h1>
+<p>The devices of the project, without hardware. They are on a virtual KNX line. Load them as you load real devices. Then press their buttons and see what the lamps and blinds do.</p>
+<h2>Load the devices</h2>
+<ol>
+<li>Open this app. It is a KNXnet/IP interface at 127.0.0.1:3671 as long as it is open.</li>
+<li>Connect to the interface <b>Virtual devices</b>, here or in ETS on this computer.</li>
+<li>Load the devices. When a programming button is requested, press <b>Press</b> or <b>Prog</b>. With <b>Automatic programming mode</b> it is pressed for you.</li>
+</ol>
+<p>ETS needs the same project. Save it here and import it there, or the other way round.</p>
+<h2>Rooms and devices</h2>
+<ul>
+<li><b>Rooms</b> shows lamps and blinds where the project has them: in the room with a function for their group address, or else in the room of the button that switches them. <b>Devices</b> shows them by device.</li>
+<li>A dashed tile is not loaded yet.</li>
+<li>Hold a button for half a second for a long press. That also works with the space bar.</li>
+<li>Values of sensors have a slider or a button. Others can be typed in the table <b>Group objects</b>.</li>
+<li><b>10×</b> makes lamps and blinds faster. Telegrams keep their time.</li>
+</ul>
+<h2>When the project changes</h2>
+<p>New names, rooms and functions are shown at once. Addresses, parameters and links come into a device only with a download. Until then the list says in what it differs from the project.</p>
+<p>What is loaded is kept when the project is closed.</p>
+<h2>What is not simulated</h2>
+<ul>
+<li>Devices with another mask than 07B0, and KNX Data Secure.</li>
+<li>The program of the manufacturer. What a device does is worked out from the types and flags of its group objects. Times, logic and scenes in its parameters are not known, except for the time of a staircase light.</li>
+</ul>
+</body></html>

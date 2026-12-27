@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    An app with virtual devices: the devices of a project as lamps, blinds and buttons, which are loaded over a KNX IP interface like
+    real ones. It is packed into an .etsapp file like any other app, and it is only for SixSeven.
+  -->
+  <PropertyGroup>
+    <!-- CA1416: the libraries say that they are for Windows only. That is their package, not their code. -->
+    <NoWarn>$(NoWarn);NU1701;CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Sdk/Knx.Ets.Sdk.AddIns.AddInViews/Knx.Ets.Sdk.AddIns.AddInViews.csproj" />
+    <ProjectReference Include="../../Compat/System.AddIn/System.AddIn.csproj" />
+    <!-- It tells when somebody has changed the project. -->
+    <ProjectReference Include="../../App/SixSeven.Host/SixSeven.Host.csproj" />
+    <ProjectReference Include="../../Virtual/SixSeven.Virtual/SixSeven.Virtual.csproj" />
+    <ProjectReference Include="../../Extended/WorkBench.Extended/WorkBench.Extended.csproj" />
+    <Using Include="WorkBench.Extended" />
+    <AssemblyMetadata Include="AppId" Value="LOCAL-VirtualDevices" />
+    <InternalsVisibleTo Include="SixSeven.VirtualDevices.Tests" />
+    <None Include="AddInManifest.xml;Devices.png;index.htm" />
+  </ItemGroup>
+  <Import Project="../../Presentation/Wpf.targets" />
+  <Target Name="MakePackage" AfterTargets="Build"
+          Inputs="$(TargetPath);@(ReferencePath);AddInManifest.xml;Devices.png;index.htm;$(MSBuildProjectFullPath)"
+          Outputs="$(TargetDir)VirtualDevices.etsapp">
+    <PropertyGroup>
+      <Stage>$(IntermediateOutputPath)package</Stage>
+    </PropertyGroup>
+    <Copy SourceFiles="$(TargetPath);$(TargetDir)SixSeven.Virtual.dll;AddInManifest.xml;Devices.png" DestinationFolder="$(Stage)" />
+    <Copy SourceFiles="index.htm" DestinationFolder="$(Stage)/Help" />
+    <ZipDirectory SourceDirectory="$(Stage)" DestinationFile="$(TargetDir)VirtualDevices.etsapp" Overwrite="true" />
+  </Target>
+</Project>

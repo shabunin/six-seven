@@ -94,6 +94,7 @@
   </Folder>
   <Folder Name="/src/Virtual/">
     <Project Path="src/Virtual/SixSeven.Virtual/SixSeven.Virtual.csproj" />
+    <Project Path="src/Apps/VirtualDevices/VirtualDevices.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SixSeven.Host.Tests/SixSeven.Host.Tests.csproj" />
@@ -108,6 +109,7 @@
     <Project Path="tests/SixSeven.Toolkits.Tests/SixSeven.Toolkits.Tests.csproj" />
     <Project Path="tests/SixSeven.Tui.Tests/SixSeven.Tui.Tests.csproj" />
     <Project Path="tests/SixSeven.Virtual.Tests/SixSeven.Virtual.Tests.csproj" />
+    <Project Path="tests/SixSeven.VirtualDevices.Tests/SixSeven.VirtualDevices.Tests.csproj" />
     <Project Path="tests/GatewayApp/GatewayApp.csproj" />
     <Project Path="tests/GatewayParts/GatewayParts.csproj" />
     <Project Path="tests/GatewayParts/Other/OtherParts.csproj" />
