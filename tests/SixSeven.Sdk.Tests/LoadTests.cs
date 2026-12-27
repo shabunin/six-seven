@@ -420,11 +420,11 @@ public sealed class LoadTests : IDisposable
         Assert.Equal(("----", null), (Flags, SerialOf(Two)));
     }
 
-    /// <summary>Some lose their address only by their serial number, and others do not know that way.</summary>
-    [Theory, InlineData(true), InlineData(false)]
-    public async Task The_address_is_taken_in_the_way_that_the_device_knows(bool bySerial)
+    /// <summary>Some lose their address only by their serial number, and others do not know that way. Of these some need a moment, and some are not in programming mode any more afterwards, so that nobody answers for the new address.</summary>
+    [Theory, InlineData(true, false, 0), InlineData(false, false, 0), InlineData(false, true, 0), InlineData(false, true, 1000)]
+    public async Task The_address_is_taken_in_the_way_that_the_device_knows(bool bySerial, bool isOnce, int time)
     {
-        (_device.KeepsAnAddress, _device.IgnoresItsSerial) = (bySerial, !bySerial);
+        (_device.KeepsAnAddress, _device.IgnoresItsSerial, _device.IsProgrammedOnce, _device.ProgrammingTime) = (bySerial, !bySerial, isOnce, time);
         await Do(DeviceTask.Program);
         Assert.Equal("Application and individual address unloaded", await Do(DeviceTask.UnloadAll));
         Assert.Equal(("----", 0xFFFF, false), (Flags, _device.Address, _device.IsProgramming));
