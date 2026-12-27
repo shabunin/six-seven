@@ -121,7 +121,8 @@ internal sealed partial class ConnectWindow : DialogWindow
         if (c.Way.IsKept && MessageBox.Show(this, $"The connection {c.Name}, its settings and its password will be deleted.", $"Remove {c.Name}?", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
         var at = Found.SelectedIndex;
         _interfaces.Known.Remove(c.Way);
-        _shown = _first = null;
+        if (_first is { } f && Interfaces.AreSame(f, c)) _first = null;
+        _shown = null;
         Fill();
         // What answers is there all the same, and can be chosen.
         Choose(_all.FirstOrDefault(o => o.IsLike(c)) ?? _all.ElementAtOrDefault(Math.Min(Math.Max(at, 0), _all.Count - 1)));
@@ -228,6 +229,8 @@ internal sealed partial class ConnectWindow : DialogWindow
         BusWay kept;
         try { kept = _interfaces.Known.Keep(way, _shown?.Way, Remembers); }
         catch (IOException x) { throw new ValueException($"The password cannot be saved: {x.Message}"); }
+        // The window may be open for just this one. As it was before, it would stand in the list beside the saved one.
+        if (_first is { } f && (f.Way.IsLike(kept) || _shown is { } s && Interfaces.AreSame(s, f))) _first = null;
         _shown = BusChoice.Before(kept);
         Fill();
         Called.Text = kept.Name;

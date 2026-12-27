@@ -200,6 +200,47 @@ public sealed partial class WindowTests
         Assert.Equal(["✓ Workshop, first floor", "-"], Offered.Take(2));
     }, isOpen: false);
 
+    /// <summary>The window is open for an interface that needs its password. When that is saved there, it does not stay in the list as it was before.</summary>
+    [Fact]
+    public void An_interface_that_is_saved_stands_in_the_list_once() => WithBus((_, _) =>
+    {
+        Find(Answers("Vault", 1, true));
+        // First it has only answered. Then it is set up, and gets another name.
+        foreach (var name in new[] { "Vault", "Safe" })
+        {
+            ShowInterfaces();
+            Until(() => Offered.Contains("Vault"));
+            InWindow<ConnectWindow>(() => TakeOffered("Vault"), w =>
+            {
+                w.Called.Text = name;
+                Click(w.SaveButton);
+                Settle();
+                Assert.Equal([name], w.Found.Items.Cast<BusChoice>().Select(c => c.Name));
+            });
+        }
+    }, isOpen: false);
+
+    /// <summary>The window is open for an interface that does not answer just now. What is done with another connection there does not take it out of the list.</summary>
+    [Fact]
+    public void What_the_window_is_open_for_stays_in_the_list() => WithBus((_, _) =>
+    {
+        Find(Answers("Vault", 1, true));
+        ShowInterfaces();
+        Until(() => Offered.Contains("Vault"));
+        Find();
+        InWindow<ConnectWindow>(() => TakeOffered("Vault"), w =>
+        {
+            string[] Names() => [.. w.Found.Items.Cast<BusChoice>().Select(c => c.Name)];
+            Until(() => !_window.Interfaces.IsSearching);
+            Click(w.NewButton);
+            (w.Called.Text, w.Host.Text) = ("Office", "10.0.0.7");
+            Click(w.SaveButton);
+            Assert.Equal(["Vault", "Office"], Names());
+            Answer(true, () => Click(w.RemoveButton));
+            Assert.Equal(["Vault"], Names());
+        });
+    }, isOpen: false);
+
     [Fact]
     public void What_is_wrong_with_a_connection_is_told_in_its_window() => WithBus((_, _) =>
     {
