@@ -212,7 +212,7 @@ public sealed class AppBusTests : IDisposable
         d.CompareProperty(3, 51, PropType.PDT_GENERIC_01, 1, 2, [1, 2], null!);
         Assert.Contains("3.51", Assert.Throws<OnlineManagementException>(() => d.CompareProperty(3, 51, PropType.PDT_GENERIC_01, 1, 2, [1, 3], null!)).Message);
         var gone = Assert.Throws<OnlineManagementException>(() => d.ReadProperty(3, 99, PropType.PDT_GENERIC_01, 1, 1, 1));
-        Assert.Equal(("1.1.1 refused read access to property 99 of object 3.", false), (gone.Message, gone.IsBusAccessException));
+        Assert.Equal(("1.1.1 returned no value for property 99 of object 3.", false), (gone.Message, gone.IsBusAccessException));
         Assert.Throws<OnlineManagementException>(() => d.LocateObject(77, 0));
         d.Disconnect();
         Assert.Empty(_bus.Changes);

@@ -505,7 +505,8 @@ public class SecureTests
         var bus = new VirtualBus { Devices = { device } };
         await using var link = new VirtualLink(bus, 220);
         await using var d = new BusDevice(link, 0x1105, patience: Patience.Short, toolKey: Key(0x99));
-        await Assert.ThrowsAsync<BusException>(() => d.Descriptor(Cancel));
+        var e = await Assert.ThrowsAsync<BusException>(() => d.Descriptor(Cancel));
+        Assert.Equal("1.1.5 does not respond to the synchronization request of Data Secure. The tool key may not match.", e.Message);
     }
 
     // ------------------------------------------------------------ router memory & L_Busmon

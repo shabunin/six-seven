@@ -202,7 +202,7 @@ public class BusTests
         device.Deaf = 9;
         Assert.Equal("1.1.5 stopped responding. Last request: Device descriptor read, type 0.", (await Assert.ThrowsAsync<SilentException>(() => d.Descriptor(Cancel))).Message);
         await using (var none = new BusDevice(link, 0x1109))
-            Assert.Equal("1.1.9 does not respond. The device is not connected or has no power.", (await Assert.ThrowsAsync<SilentException>(() => none.Descriptor(Cancel))).Message);
+            Assert.Equal("1.1.9 does not respond. The device is not connected, has no power or has another individual address.", (await Assert.ThrowsAsync<SilentException>(() => none.Descriptor(Cancel))).Message);
         // It tells where something was written, but not what: that may be a key.
         Assert.Equal("1.1.5 stopped responding. Last request: Property value write, object 4, property 13 (program version).", (await Assert.ThrowsAsync<SilentException>(() => d.WriteProperty(4, 13, 1, 1, [0, 0xFA, 0, 1, 0x10], Cancel))).Message);
         // And it is there again later.
@@ -987,7 +987,7 @@ public class BusTests
         await using var link = new VirtualLink(bus);
         await using var d = new BusDevice(link, 0x1105) { HasExtendedMemory = true };
         var writing = d.WriteMemory(0x4000, [.. Enumerable.Repeat((byte)9, 20)], true, null, Cancel);
-        if (code >= 0x80) Assert.Contains("(error F1)", (await Assert.ThrowsAsync<RefusedException>(() => writing)).Message, StringComparison.Ordinal);
+        if (code >= 0x80) Assert.Equal("1.1.5 did not accept the data for memory at 004000 (error F1).", (await Assert.ThrowsAsync<RefusedException>(() => writing)).Message);
         else
         {
             await writing;

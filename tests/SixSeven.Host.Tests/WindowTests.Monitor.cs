@@ -813,7 +813,7 @@ public sealed partial class WindowTests
         // Why there is no answer is said where it was asked.
         ((TextBox)info.Tag).Text = "1.1.2";
         Asked("Device Info", "Read");
-        Assert.Equal("1.1.2 does not respond. The device is not connected or has no power.", info.State);
+        Assert.Equal("1.1.2 does not respond. The device is not connected, has no power or has another individual address.", info.State);
         Assert.Equal(["Device Info", "1.1.1 Switch 2-fold"], Entries());
         CaptureDemo(_frame, "diagnostics-device-silent");
 
