@@ -349,7 +349,8 @@ public sealed partial class WindowTests
         var panel = Engineering("Line Scan").Scan!;
         panel.Range.Text = "1.1.1";
         Click(panel.ScanButton);
-        Until(() => panel.Rows[0].Checked);
+        // The row is checked before the device was asked who has made it, and nothing can be loaded until that is done.
+        Until(() => panel.Rows[0].Checked && !panel.IsBusy, 6000);
         panel.Devices.SelectedIndex = 0;
         Settle();
         Assert.True(panel.Download.IsEnabled);
