@@ -199,6 +199,15 @@ public sealed class NewTests : WithProject
 public sealed class UnloadedTests : WithProject
 {
     [Fact]
+    public async Task A_master_reset_is_confirmed_before_the_address_is_gone()
+    {
+        await using var link = await Open();
+        await Load(link);
+        await using (var d = new BusDevice(link, Two)) await d.Reset(BusDevice.FactoryReset, 0, Cancel);
+        Assert.Equal((VirtualDevice.NoAddress, false), await See(() => (_device.Address, _device.IsRunning)));
+    }
+
+    [Fact]
     public async Task An_unloaded_device_is_as_it_was_in_its_box()
     {
         await using var link = await Open();

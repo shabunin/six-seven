@@ -93,9 +93,9 @@ internal sealed class Bench : IOnTheLine
     }
 
     /// <summary>Asks something within the connection.</summary>
-    /// <returns>Null when there is no answer.</returns>
+    /// <returns>Null when there is no answer. One that comes from another address is none.</returns>
     public byte[]? Ask(Service s, int small, byte[] data, ushort to = Device) =>
-        Say(Frame.Numbered(Frame.Pack(s, small, data), _number++), to).FirstOrDefault(f => f.Transport == Transport.Numbered)?.Data;
+        Say(Frame.Numbered(Frame.Pack(s, small, data), _number++), to).FirstOrDefault(f => f.Transport == Transport.Numbered && f.From == to)?.Data;
 
     /// <summary>What a project tells of a device with these objects.</summary>
     /// <param name="memory">What its parameters are to be.</param>

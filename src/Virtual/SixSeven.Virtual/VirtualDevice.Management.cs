@@ -240,9 +240,10 @@ public sealed partial class VirtualDevice
             case Service.AdcRead: return Frame.Pack(Service.AdcResponse, f.Small, 0, 0, 0);
             case Service.Restart when (f.Small & 1) == 0: Restart(); return null;
             case Service.Restart when d.Length == 2 && (f.Small & 0x20) == 0:
-                // It is over at once.
-                var error = !MayWrite ? 1 : !Reset(d[0]) ? 2 : 0;
-                if (error == 0) Line.Clock.Post(Restart);
+                var reset = Reset(d[0]);
+                var error = !MayWrite ? 1 : reset == null ? 2 : 0;
+                // It says yes first, from the address that it still has. After that it needs no time.
+                if (error == 0) Line.Clock.Post(() => { reset!(); Restart(); });
                 return Frame.Pack(Service.Restart, 0x21, (byte)error, 0, 0);
             default: return null;
         }
@@ -380,30 +381,32 @@ public sealed partial class VirtualDevice
         _loading.Remove(p);
     }
 
-    /// <summary>Puts something back to what it was in the box.</summary>
-    /// <returns>Whether it knows how to do that.</returns>
-    private bool Reset(byte what)
+    /// <summary>How it puts something back to what it was in the box.</summary>
+    /// <returns>Null when it does not know how to do that.</returns>
+    private Action? Reset(byte what)
     {
-        switch (what)
+        return what switch
         {
-            case 1: return true;
-            case 2 or 7:
-                Stop();
-                foreach (var p in _parts)
-                {
-                    p.Clear();
-                    _loading.Remove(p);
-                }
-                for (var i = 0; i < _keys.Length; i++) _keys[i] = Open;
-                if (what == 2) Address = NoAddress;
-                return true;
-            case 3: Address = NoAddress; return true;
+            1 => () => { },
+            2 => () => { EmptyAll(); Address = NoAddress; },
+            3 => () => Address = NoAddress,
             // In the middle of a download the program only begins anew. The parameters are written after that, and the rest may be left out.
-            case 4 or 5: if (_parts[4].State == LoadState.Loaded) Empty(_parts[4]); return true;
-            case 6: foreach (var p in _parts.Skip(1).Take(2)) Empty(p); return true;
-            default: return false;
-        }
+            4 or 5 => () => { if (_parts[4].State == LoadState.Loaded) Empty(_parts[4]); },
+            6 => () => { foreach (var p in _parts.Skip(1).Take(2)) Empty(p); },
+            7 => EmptyAll,
+            _ => null,
+        };
         static void Empty(Part p) => Array.Clear(p.Data, 0, p.Data.Length);
+        void EmptyAll()
+        {
+            Stop();
+            foreach (var p in _parts)
+            {
+                p.Clear();
+                _loading.Remove(p);
+            }
+            for (var i = 0; i < _keys.Length; i++) _keys[i] = Open;
+        }
     }
 
     /// <summary>Begins anew, as after a power failure. What is loaded stays.</summary>
