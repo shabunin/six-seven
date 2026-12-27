@@ -259,12 +259,14 @@ public sealed class History
         if (isWhole) Settle("");
     }
 
-    /// <summary>Changes that somebody else has made.</summary>
+    /// <summary>Changes that somebody else has made. When they cannot be done to the end, nothing of them stays.</summary>
     internal Done Quietly(string author, Action work)
     {
         var start = _since.Count;
         (Author, _isKeeping) = (author, true);
-        try { As(Mode.Quiet, work); } finally { (Author, _isKeeping) = (null, false); }
+        try { As(Mode.Quiet, work); }
+        catch { Refuse(start); throw; }
+        finally { (Author, _isKeeping) = (null, false); }
         var done = _since[start..];
         _since.RemoveRange(start, done.Count);
         return new(done, Clock, Number++, true, Taken.Nothing);
@@ -411,6 +413,8 @@ public sealed class History
                 Loosen(p.Part);
                 if (p.Next?.Parent == around) p.Next.AddBeforeSelf(p.Part); else if (p.Part is XElement part && around != p.Around) ProjectParts.Place(around, part); else around.Add(p.Part);
                 break;
+            // Of the files of products that others bring nobody keeps what was there before. So what has come stays.
+            case FileEdit { From: null, To: null }: break;
             case FileEdit f: Meeting!.SetFile(f.Name, f.To); break;
             case ForeignEdit f: f.Do(); Count++; Record(f.Copied()); break;
         }

@@ -503,6 +503,8 @@ public sealed class LevelTests : SeveralPeople
     private static void Level(BinaryWriter w, AgentLevel l) => w.WriteLevel(l);
 
     private const string Project = "P-0001/0.xml";
+    /// <summary>No line has so many parts.</summary>
+    private static readonly Edit Nowhere = new(EditKind.Attribute, Project, [0, 0, 0, 0, 77], "Name", "x");
     private static byte[] Step(params Edit[] edits) => new Batch("Something", edits).ToBytes();
     /// <summary>What a program says that hands in some steps. It knows of none yet.</summary>
     private static void Steps(BinaryWriter w, params byte[][] steps)
@@ -725,6 +727,94 @@ public sealed class LevelTests : SeveralPeople
         Assert.True(_store.IsRunning(draft.Name));
         Assert.Equal(Say.No, answer?.Kind);
         Assert.StartsWith($"Session {draft.Name} received unreadable data: ", answer!.Open().ReadString());
+    }
+
+    /// <summary>
+    /// The session does not know the project, and cannot look into a password. So the others may get something that cannot be done in
+    /// their copy. They leave the session in good order then: nothing of such a step is in the copy. What was done there and had not
+    /// arrived yet still is, as the window says.
+    /// </summary>
+    [Theory]
+    [InlineData("something is changed that is not there")]
+    [InlineData("only the first half of it can be done")]
+    [InlineData("a password that ends too early")]
+    [InlineData("a password with a salt that is none")]
+    public void Who_cannot_take_in_a_step_leaves_in_good_order(string what)
+    {
+        Serve();
+        var a = Begin();
+        a.Client.IsSlow = true;
+        a.Device(0).Name = "Mine";
+        var before = a.Contents;
+        using var odd = new Raw(_store, "Odd", "console", null);
+        void Lock(params byte[] secret) => odd.Send(Say.Lock, w => { w.Write(1); w.Write(0L); w.WriteOptional(null); w.Write(""); w.WriteData([1]); w.WriteData(secret); });
+        switch (what)
+        {
+            case "something is changed that is not there": odd.Send(Say.Submit, w => Steps(w, Step(Nowhere))); break;
+            // The line goes with all its devices. What others have brought of the products stays, for nobody has kept what was there before.
+            case "only the first half of it can be done":
+                const string Products = "M-00FA/Hardware.xml";
+                odd.Send(Say.Submit, w => Steps(w, Step(new Edit(EditKind.Remove, Project, [0, 0, 0, 0, 0, 0]), new Edit(EditKind.File, Products, [], Data: a.File.Archive.Read(Products)), Nowhere)));
+                break;
+            case "a password that ends too early": Lock(1); break;
+            default: Lock(1, 1, (byte)'x', 1, 1, (byte)'p'); break;
+        }
+        a.Wait(() => !a.Client.IsOpen);
+        Assert.StartsWith("The local project no longer matches the session: ", a.Heard[^1]);
+        Assert.Equal(1, a.Client.Lost);
+        Assert.Equal(before, a.Contents);
+    }
+
+    /// <summary>Whoever comes in does all that was done before. A step that cannot be done there keeps them out too, and they hear why.</summary>
+    [Fact]
+    public void Who_comes_after_such_a_step_hears_why_it_cannot_be()
+    {
+        Serve();
+        var a = Begin();
+        using var odd = new Raw(_store, "Odd", "console", null);
+        odd.Send(Say.Submit, w => Steps(w, Step(Nowhere)));
+        a.Wait(() => !a.Client.IsOpen);
+        const string Why = "The element is missing in P-0001/0.xml.";
+        Assert.Equal($"The local project no longer matches the session: {Why}", a.Heard[^1]);
+        Assert.Equal($"Session house cannot be opened: {Why}", Assert.Throws<InvalidDataException>(() => Attach()).Message);
+    }
+
+    /// <summary>What was deleted here is deleted in the copy that is left too. It would stay if the other one still counted for somebody who had just changed it.</summary>
+    [Fact]
+    public void Half_of_a_step_leaves_no_trace()
+    {
+        Serve();
+        var a = Begin();
+        a.Client.IsSlow = true;
+        var way = new Stack<int>();
+        for (var n = a.Device(0).Xml; n.Parent != null; n = n.Parent) way.Push(n.ElementsBeforeSelf().Count());
+        a.Delete(a.Device(0));
+        var before = a.Contents;
+        using var odd = new Raw(_store, "Odd", "console", null);
+        odd.Send(Say.Submit, w => Steps(w, Step(new Edit(EditKind.Attribute, Project, [.. way], "Description", "Of Odd"), Nowhere)));
+        a.Wait(() => !a.Client.IsOpen);
+        Assert.Equal(1, a.Client.Lost);
+        Assert.Equal(before, a.Contents);
+    }
+
+    /// <summary>The first step takes away what was changed here, and the next one cannot be done. What has become of the own change is told as always.</summary>
+    [Fact]
+    public void Who_leaves_hears_what_has_come_to_nothing()
+    {
+        Serve();
+        var a = Begin();
+        a.Client.IsSlow = true;
+        a.Device(0).Name = "Mine";
+        // Nothing is taken in while a step is open. So both of them are there when it is over, and not one after the other.
+        var open = a.File.History.Begin("Open");
+        using var odd = new Raw(_store, "Odd", "console", null);
+        odd.Send(Say.Submit, w => Steps(w, Step(new Edit(EditKind.Remove, Project, [0, 0, 0, 0, 0, 0])), Step(Nowhere)));
+        odd.Next(Say.Done);
+        Thread.Sleep(200);
+        a.File.History.Discard(open);
+        a.Wait(() => !a.Client.IsOpen);
+        Assert.StartsWith("gone Change name of device: ", a.Heard[^2]);
+        Assert.StartsWith("The local project no longer matches the session: ", a.Heard[^1]);
     }
 
     /// <summary>Some agents say that they are something else, or come from an older time.</summary>

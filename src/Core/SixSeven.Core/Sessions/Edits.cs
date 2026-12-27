@@ -139,7 +139,7 @@ public sealed record Batch(string Description, IReadOnlyList<Edit> Edits)
             XElement At(ReadOnlySpan<int> path)
             {
                 var n = document.Root!;
-                foreach (var p in path) n = n.Elements().ElementAt(p);
+                foreach (var p in path) n = n.Elements().ElementAtOrDefault(p) ?? throw new InvalidDataException($"The element is missing in {e.File}.");
                 return n;
             }
             switch (e.Kind)
