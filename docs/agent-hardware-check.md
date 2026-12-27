@@ -23,7 +23,7 @@ Open the project, choose **Invite an AI agent…** in the menu **Session**, and 
 | 15 | `restart` | It starts again |
 | 16 | `master_reset`, only for a device that may lose everything. The project has to know its serial number, which came with the download | Its address and program are gone. This was never tried on any real device |
 | 17 | Two devices on two lines, with a coupler to load | The coupler is first |
-| 18 | A download with the answer **Do Not Allow** and a reason, and once more with **Allow** | The first time nothing is written, and the agent tells you the reason |
+| 18 | A download with the answer **Deny** and a reason, and once more with **Allow** | The first time nothing is written, and the agent tells you the reason |
 | 19 | A download with the answer **Allow All Downloads**, then a second one, then `restart` and `unload` | The second download begins without a question. The other two ask |
 | 20 | A script with `bus.write`, for two group addresses | The question shows both with their values. After **Allow** just these two are sent |
 | 21 | The level **Full**, and a device whose address another one has too | No question, and the download is refused all the same |

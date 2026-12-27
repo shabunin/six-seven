@@ -126,7 +126,7 @@ public sealed partial class SessionServer
         }
     }
 
-    private SessionStore.Seat SeatOf(int number) => Members.Select(g => g.Seat!).Concat(_lost).FirstOrDefault(s => s.Number == number) ?? throw new NotAllowedException("They are not in the session any more.");
+    private SessionStore.Seat SeatOf(int number) => Members.Select(g => g.Seat!).Concat(_lost).FirstOrDefault(s => s.Number == number) ?? throw new NotAllowedException("The member is no longer in the session.");
 
     /// <summary>Another place for the same one.</summary>
     private void Change(SessionStore.Seat now)
@@ -139,7 +139,7 @@ public sealed partial class SessionServer
     /// <param name="level">For a person only what it says of the project counts.</param>
     private void Allow(SessionStore.Seat by, int person, AgentLevel level, bool loadsFreely)
     {
-        if (_own != null) throw new NotAllowedException($"This is a draft. What somebody may do is said in the session {_own.Session}.");
+        if (_own != null) throw new NotAllowedException($"Access is set in session {_own.Session}, not in a draft.");
         var seat = SeatOf(person);
         loadsFreely &= level.Bus == BusRight.Ask;
         if (Rights.WhyNotAllow(PersonOf(by, null), PersonOf(seat, null), level, loadsFreely) is { } why) throw new NotAllowedException(why);
@@ -165,7 +165,7 @@ public sealed partial class SessionServer
     /// <returns>With that the agent comes. It is only good for this owner.</returns>
     private string Invite(SessionStore.Seat by, AgentLevel level)
     {
-        if (_own != null) throw new NotAllowedException($"This is a draft. Agents are invited to the session {_own.Session}.");
+        if (_own != null) throw new NotAllowedException($"Agents are invited to session {_own.Session}, not to a draft.");
         if (by.IsAgent) throw new NotAllowedException("An agent cannot invite others.");
         if (Rights.WhyNotGive(by.Right, level) is { } why) throw new NotAllowedException(why);
         var code = NewToken();
@@ -177,10 +177,10 @@ public sealed partial class SessionServer
     /// <summary>An agent that came without an invitation belongs to somebody from now on. What it may do stays the least until its owner says more.</summary>
     private void TakeOver(SessionStore.Seat by, int agent)
     {
-        if (!by.CanAllow) throw new NotAllowedException("Only somebody who may change the project can take over an agent.");
+        if (!by.CanAllow) throw new NotAllowedException("Taking ownership of an agent requires full access to the project.");
         var seat = SeatOf(agent);
         if (NoteOf(seat) is not { } note) throw new NotAllowedException($"{seat.Name} is not an agent.");
-        if (note.Owner is { } owner) throw new NotAllowedException($"{note.FullName} belongs to {owner} already.");
+        if (note.Owner is { } owner) throw new NotAllowedException($"{note.FullName} already belongs to {owner}.");
         note = Put(note with { Owner = by.Own, OwnerMay = by.Right, Level = AgentLevel.Minimal, LoadsFreely = false, Apps = [], Name = FreeName(note.Name, by.Own, note.Id, note.Name) });
         Change(seat with { Name = note.FullName, Own = note.Name });
         for (var i = 0; i < _drafts.Count; i++) _drafts[i] = Named(_drafts[i]);
@@ -223,6 +223,6 @@ public sealed partial class SessionServer
         }
         catch (NotAllowedException e) { Result(g, id, e.Message); }
         // The one who ends the session waits until it is over. So they hear at once when it cannot be now, and it goes on.
-        catch (Exception e) when (kind == Say.End && e is IOException or UnauthorizedAccessException) { Result(g, id, $"The session cannot be ended now: {e.Message}"); }
+        catch (Exception e) when (kind == Say.End && e is IOException or UnauthorizedAccessException) { Result(g, id, $"Ending the session failed: {e.Message}"); }
     }
 }

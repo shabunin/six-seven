@@ -8,10 +8,10 @@
     <Border DockPanel.Dock="Top" Background="{DynamicResource Theme.Note}" BorderBrush="{DynamicResource Theme.NoteEdge}" BorderThickness="0,0,0,1" Padding="10,6">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-          <e:PushButton x:Name="DoneButton" Content="Done" Click="SayDone" Margin="8,0,0,0" ToolTip="The agent goes on" />
-          <e:PushButton x:Name="NotButton" Content="I Will Not" Click="SayNot" Margin="8,0,0,0" ToolTip="The agent is told that you do not want to do that" />
-          <e:PushButton x:Name="TakeButton" Content="Take Over" Click="TakeOver" Margin="8,0,0,0" ToolTip="You go on here by yourself. The agent cannot do anything here any more." />
-          <e:PushButton x:Name="StopButton" Content="Stop" Click="Stop" Margin="8,0,0,0" ToolTip="Closes the app for the agent. What it has done stays, and you can take it back in the panel Session." />
+          <e:PushButton x:Name="DoneButton" Content="Done" Click="SayDone" Margin="8,0,0,0" ToolTip="Confirm and return the app to the agent" />
+          <e:PushButton x:Name="NotButton" Content="Decline" Click="SayNot" Margin="8,0,0,0" ToolTip="Decline the request. The agent is informed." />
+          <e:PushButton x:Name="TakeButton" Content="Take Over" Click="TakeOver" Margin="8,0,0,0" ToolTip="Continue in the app yourself. The agent loses access to it." />
+          <e:PushButton x:Name="StopButton" Content="Stop" Click="Stop" Margin="8,0,0,0" ToolTip="Close the app for the agent. Its changes are kept and can be reverted in the panel Session." />
         </StackPanel>
         <local:PeopleMarks x:Name="Mark" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,4,0" />
         <TextBlock x:Name="Words" Foreground="{DynamicResource Theme.NoteText}" TextWrapping="Wrap" VerticalAlignment="Center" />

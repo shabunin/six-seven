@@ -106,10 +106,10 @@ public sealed class ProjectMergeTests : IDisposable
         Assert.Equal([("Device 1.1.2 Renamed there", MergeKind.Changed, false, true), ("Device 1.1.3 Lamp", MergeKind.New, false, true), ("Room Kitchen", MergeKind.Changed, false, false), ("Group address 0/0/3 Lamp", MergeKind.New, true, false)],
             merge.Items.Select(i => (i.Name, i.Kind, i.IsConflict, i.IsInPart == true)).OrderBy(i => i.Name.StartsWith("Group", StringComparison.Ordinal) ? 3 : i.Name.StartsWith("Building", StringComparison.Ordinal) ? 2 : 1).ThenBy(i => i.Name, StringComparer.Ordinal));
         Assert.All(merge.Items, i => Assert.Equal(MergeTake.Theirs, i.Take));
-        Assert.Contains(merge.Items, i => i.Details.Contains("Name = Renamed there") && i.Here == "Changed too");
-        Assert.Contains(merge.Items, i => i.Here == "The address belongs to “Blind” here");
+        Assert.Contains(merge.Items, i => i.Details.Contains("Name = Renamed there") && i.Here == "Also changed");
+        Assert.Contains(merge.Items, i => i.Here == "Address in use by “Blind”");
         var words = merge.Do();
-        Assert.Equal(2, words.Count(w => w.Contains("is in use here", StringComparison.Ordinal)));
+        Assert.Equal(2, words.Count(w => w.Contains("address in use, changed to", StringComparison.Ordinal)));
 
         var devices = _master.Project.DefaultInstallation.AllDevices.Of<Device>().ToDictionary(d => d.Name ?? "");
         Assert.Equal(4, devices.Count);
@@ -154,8 +154,8 @@ public sealed class ProjectMergeTests : IDisposable
         // The interface goes past its own first tunnel. A tunnel whose address a device has here gets the next free one.
         Assert.Equal("1.1.5: 4 13", Told(devices.Single(d => d.Name == "Interface")));
         Assert.Equal("1.1.2: 14", Told(Device(_master, 2)));
-        Assert.Equal(3, words.Count(w => w.Contains("is in use here", StringComparison.Ordinal)));
-        Assert.Contains(words, w => w.Contains("tunnel 1.1.11", StringComparison.Ordinal) && w.EndsWith("so it is 1.1.13 now.", StringComparison.Ordinal));
+        Assert.Equal(3, words.Count(w => w.Contains("address in use, changed to", StringComparison.Ordinal)));
+        Assert.Contains(words, w => w.Contains("tunnel 1.1.11", StringComparison.Ordinal) && w.EndsWith("changed to 1.1.13.", StringComparison.Ordinal));
         var all = devices.SelectMany(d => d.AdditionalAddresses.Select(a => (int)a).Append(d.Address ?? 0)).ToList();
         Assert.Equal(all.Count, all.Distinct().Count());
     }
@@ -222,7 +222,7 @@ public sealed class ProjectMergeTests : IDisposable
         var merge = Merge(split);
         // Copies of a device are in its room.
         Assert.Equal([("Device 1.1.2 Other there", MergeKind.New), ("Room Kitchen", MergeKind.Changed)], merge.Items.Select(i => (i.Name, i.Kind)));
-        Assert.Contains("so it is Device 1.1.3 Other there now", Assert.Single(merge.Do()));
+        Assert.Contains("changed to Device 1.1.3 Other there.", Assert.Single(merge.Do()));
         Assert.Equal(["", "Other here", "Other there"], _master.Project.DefaultInstallation.AllDevices.Of<Device>().Select(d => d.Name ?? "").Order(StringComparer.Ordinal));
         Assert.Equal(3, Thing<BuildingPart>(_master, "BP-2").Devices.Of<Device>().Count());
     }
@@ -248,7 +248,7 @@ public sealed class ProjectMergeTests : IDisposable
         merge = Merge(second);
         item = Assert.Single(merge.Items);
         Assert.Equal((MergeKind.Gone, true), (item.Kind, item.IsConflict));
-        Assert.Contains(merge.Do(), w => w.Contains("stays, because something else is in it", StringComparison.Ordinal));
+        Assert.Contains(merge.Do(), w => w.Contains("is kept because it contains other objects", StringComparison.Ordinal));
         Assert.Equal("Roof", (string?)roof.Attribute("Name"));
         Assert.Single(_master.Project.DefaultInstallation.AllDevices.Of<Device>());
     }
@@ -269,7 +269,7 @@ public sealed class ProjectMergeTests : IDisposable
         Object(Device(_master, 1)).Unlink(Group(_master, 3));
         var merge = Merge(split);
         Assert.Equal([false, false], merge.Items.Select(i => i.IsConflict));
-        Assert.Equal(["Channels = two", "Loaded into the device"], merge.Items[0].Details);
+        Assert.Equal(["Channels = two", "Downloaded"], merge.Items[0].Details);
         merge.Do();
         Assert.Equal("2", _master.File.Configuration(Device(_master, 1).Element())!.Values()["M-00FA_A-0001-10-ABCD_P-1_R-1"]);
         Assert.Equal(2, Device(_master, 1).ComObjectInstanceRefs.Of<ComObjectInstanceRef>().Count());
@@ -306,7 +306,7 @@ public sealed class ProjectMergeTests : IDisposable
         Assert.Null(_master.File.FindProduct(ProgramUpdateTests.New));
         var merge = Merge(split);
         Assert.Equal([(false, 2), (true, 2)], merge.Items.Select(i => (i.IsConflict, i.Choices.Count)));
-        Assert.Equal("Changed too, with another program", merge.Items[1].Here);
+        Assert.Equal("Also changed, different application program", merge.Items[1].Here);
         merge.Do();
         Assert.NotNull(_master.File.FindProduct(ProgramUpdateTests.New));
         Assert.All(new[] { 1, 2 }, n => Assert.Equal(ProgramUpdateTests.New, Device(_master, n).Hardware2Program.ApplicationProgram.Id));
@@ -474,7 +474,7 @@ public sealed class ProjectMergeTests : IDisposable
         var merge = look();
         Assert.Equal([("Project", MergeTake.Ours), ("Device 1.1.1 there", MergeTake.Ours), ("Device 1.1.2 Two channels", MergeTake.Nothing)], merge.Items.Select(i => (i.Name, i.Take)));
         Assert.All(merge.Items, i => Assert.True(i.IsConflict));
-        Assert.Equal("2 of 3 changes. Not taken: Device 1.1.2 Two channels (deleted). Taken only as far as the project had not been changed there too: Project, Device 1.1.1 there.", merge.Told);
+        Assert.Equal("2 of 3 changes. Skipped: Device 1.1.2 Two channels (deleted). Merged except for conflicting values: Project, Device 1.1.1 there.", merge.Told);
         merge.Do(true);
         Assert.Equal(("here", "only there"), (Device(_master, 1).Name, Device(_master, 1).Description));
         Assert.Equal(("here", "only there"), (_master.Project.Comment, _master.Project.ContractNumber));
@@ -503,7 +503,7 @@ public sealed class ProjectMergeTests : IDisposable
         _master.Project.DefaultInstallation.AllDevices.Copy([Device(_master, 1)], 1).Single().Name = "Own";
         var merge = look();
         merge.Items.Single(i => i.Name.EndsWith("Second", StringComparison.Ordinal)).Take = MergeTake.Nothing;
-        Assert.StartsWith("2 of 3 changes. Not taken: Device 1.1.4 Second (new).", merge.Told, StringComparison.Ordinal);
+        Assert.StartsWith("2 of 3 changes. Skipped: Device 1.1.4 Second (new).", merge.Told, StringComparison.Ordinal);
         merge.Do();
         Assert.Equal("1.1.1, 1.1.2 Two channels, 1.1.3 Own, 1.1.4 First", Names);
         Assert.NotEqual("", OwnNotes);
@@ -676,7 +676,7 @@ public sealed class ProjectMergeTests : IDisposable
         Write(_master, "Halls", "log('All halls');\n");
         Write(_master, "Lamps", "log('Ours');\n");
         merge = look();
-        Assert.Contains("Changed Script Rooms: 1 line changed, 1 new (changed here) ! The same was changed", Told(merge));
+        Assert.Contains("Changed Script Rooms: 1 line changed, 1 new (changed here) ! Same value changed", Told(merge));
         Assert.Contains("Changed Script Lamps: 1 line changed (changed here) ! Different", Told(merge));
         Assert.Contains("Gone Script Halls:  ! Changed here", Told(merge));
         Assert.Equal("- let a = 3;\n+ let a = 2;\n  log(a);\n+ log('More');", merge.Items.Single(i => i.Name == "Script Rooms").Code);

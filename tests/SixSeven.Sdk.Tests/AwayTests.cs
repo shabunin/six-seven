@@ -154,8 +154,8 @@ public sealed class AwayTests : SeveralPeople
         }
         foreach (var how in new[] { Say.Attach, Say.Knock })
         {
-            Assert.Equal("The session house goes on in a newer version of the program.", (await Come(Message.Version - 1, how))!.Open().ReadString());
-            Assert.Equal("The session house is open in an older version of the program, and Anna is in it. When nobody is any more, it can go on in this one.", (await Come(Message.Version + 1, how))!.Open().ReadString());
+            Assert.Equal("Session house is running in a newer version of the program.", (await Come(Message.Version - 1, how))!.Open().ReadString());
+            Assert.Equal("Session house is running in an older version of the program and is in use by Anna. It can continue in this version after all members have left.", (await Come(Message.Version + 1, how))!.Open().ReadString());
         }
         a.Client.Dispose();
         Assert.True(SpinWait.SpinUntil(() => server.CanSuspend, TimeSpan.FromSeconds(10)));
@@ -205,7 +205,7 @@ public sealed class AwayTests : SeveralPeople
         a.Client.Save(At("house.knxproj"));
         Same(a);
         b.Wait(() => !b.Client.IsOpen);
-        Assert.Equal("The session house does not have the steps any more that were done meanwhile.", b.Heard[^1]);
+        Assert.Equal("Session house no longer has the steps made in the meantime.", b.Heard[^1]);
         // It is a copy by itself now, with all that was done here.
         Assert.Equal(("From Boris", "", true), (b.Device(1).Name, b.Device(0).Name, b.File.IsChanged));
         b.Device(0).Name = "Alone";
@@ -231,7 +231,7 @@ public sealed class AwayTests : SeveralPeople
         // It cannot be ended for all while nobody can hear it.
         next.Dispose();
         a.Wait(() => !a.Client.IsConnected);
-        Assert.Contains("cannot be reached now", Assert.Throws<IOException>(a.Client.End).Message, StringComparison.Ordinal);
+        Assert.Contains("is unavailable", Assert.Throws<IOException>(a.Client.End).Message, StringComparison.Ordinal);
         Assert.True(a.Client.IsOpen);
         using var last = Serve();
         Same(a, b);
@@ -249,7 +249,7 @@ public sealed class AwayTests : SeveralPeople
         b.Client.Cut();
         a.Client.End();
         b.Wait(() => !b.Client.IsOpen);
-        Assert.Equal("The session house has ended.", b.Heard[^1]);
+        Assert.Equal("Session house has ended.", b.Heard[^1]);
         // Another one has its name when it is looked for.
         Serve();
         var (c, d) = (Begin(), Attach());
@@ -259,7 +259,7 @@ public sealed class AwayTests : SeveralPeople
         Serve();
         Begin("Clara");
         d.Wait(() => !d.Client.IsOpen);
-        Assert.Equal("The session house has ended, and another one has its name now.", d.Heard[^1]);
+        Assert.Equal("Session house has ended. Another session now has this name.", d.Heard[^1]);
     }
 
     /// <summary>
@@ -304,7 +304,7 @@ public sealed class AwayTests : SeveralPeople
         var (a, b) = (Begin(), Attach());
         Same(a, b);
         using (new FileStream(Path.Combine(_store.Folder, "house.session"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            Assert.StartsWith("The session cannot be ended now:", Assert.Throws<NotAllowedException>(a.Client.End).Message, StringComparison.Ordinal);
+            Assert.StartsWith("Ending the session failed:", Assert.Throws<NotAllowedException>(a.Client.End).Message, StringComparison.Ordinal);
         Assert.False(server.End.IsCompleted);
         a.Device(0).Name = "Still here";
         Same(a, b);
@@ -325,7 +325,7 @@ public sealed class AwayTests : SeveralPeople
         _store.Writing = () => { if (Volatile.Read(ref isFull) && Interlocked.Increment(ref calls) >= when) { calls = 0; throw new IOException("There is no space left."); } };
         a.Device(0).Name = "From Anna";
         a.Wait(() => a.Client.Trouble != null);
-        Assert.Equal(("The session could not write: There is no space left.", 1, true), (a.Client.Trouble, a.Client.Waiting, a.Client.IsConnected));
+        Assert.Equal(("The session cannot save changes: There is no space left.", 1, true), (a.Client.Trouble, a.Client.Waiting, a.Client.IsConnected));
         // The work goes on, and saving does not wait for the session.
         a.Device(0).Description = "And more";
         b.Device(0).Name = "From Boris";
@@ -402,11 +402,11 @@ public sealed class AwayTests : SeveralPeople
     {
         using var server = Serve();
         Begin();
-        Assert.Equal("There is a session house already.", Assert.Throws<IOException>(() => new SessionServer(_store, "house")).Message);
+        Assert.Equal("Session house already exists.", Assert.Throws<IOException>(() => new SessionServer(_store, "house")).Message);
         // Also when it cannot be reached at the moment. It may be ending just then, so it is waited a little.
         foreach (var f in Directory.GetFiles(_store.Folder, "*.sock")) File.Delete(f);
         _store.MostEnding = TimeSpan.FromSeconds(0.1);
-        Assert.Equal("There is a session house already.", Assert.Throws<IOException>(() => new SessionServer(_store, "house")).Message);
+        Assert.Equal("Session house already exists.", Assert.Throws<IOException>(() => new SessionServer(_store, "house")).Message);
         _store.MostEnding = TimeSpan.FromSeconds(10);
         var next = Task.Run(() => Serve(), TestContext.Current.CancellationToken);
         await Assert.ThrowsAsync<TimeoutException>(() => next.WaitAsync(TimeSpan.FromSeconds(0.2), TestContext.Current.CancellationToken));
@@ -421,7 +421,7 @@ public sealed class AwayTests : SeveralPeople
         using var server = Serve();
         List<Someone> all = [Begin()];
         for (var n = 2; n <= 16; n++) all.Add(Attach($"Number {n}"));
-        Assert.Equal("There are 16 people and agents in the session house already.", Assert.Throws<IOException>(() => Attach("Number 17")).Message);
+        Assert.Equal("Session house already has 16 members.", Assert.Throws<IOException>(() => Attach("Number 17")).Message);
         // Each counts for itself.
         foreach (var s in all) s.Group.GroupAddresses.Add($"From {s.Client.Me?.Name}", 1);
         Same([.. all]);
@@ -433,7 +433,7 @@ public sealed class AwayTests : SeveralPeople
         Assert.True(SpinWait.SpinUntil(() => _store.Find("house")!.People.Count == 15, TimeSpan.FromSeconds(5)));
         Attach("Later");
         all[5].Wait(() => !all[5].Client.IsOpen);
-        Assert.Equal("The session house has gone on without you for too long.", all[5].Heard[^1]);
+        Assert.Equal("The connection to session house was interrupted for too long.", all[5].Heard[^1]);
     }
 
     /// <summary>A session that an older version of the program has kept goes on in this one, with all that was not saved.</summary>

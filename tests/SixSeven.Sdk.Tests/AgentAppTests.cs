@@ -136,7 +136,7 @@ public sealed class AgentAppTests : SeveralPeople
         {
             var q = Asked(a);
             Assert.Equal(("Claude (Anna)", "Anna", BusDeed.App, "DALI gateway", $"use the app {InOffice}"), (q.By, q.Owner, q.Deed, q.App, q.What));
-            Assert.Contains("can use files and the network", q.Note);
+            Assert.Contains("with access to files and the network", q.Note);
             Assert.Contains("/home/anna/work", q.Note);
             a.Wait(() => a.Client.Apps.Count == 1);
             Assert.Equal((AgentAppState.Asked, true, "Claude (Anna)", "Anna"), (a.Client.Apps[0].State, a.Client.Apps[0].IsAsked, a.Client.Apps[0].By, a.Client.Apps[0].Owner));
@@ -196,9 +196,9 @@ public sealed class AgentAppTests : SeveralPeople
         // The app runs in the window of Anna, so nobody else can allow it.
         var q = Asked(b);
         Assert.False(b.Client.IsAsked(q));
-        Assert.Equal("The app runs in the window of Anna, who decides on it.", b.Client.WhyNotDecide(q));
+        Assert.Equal("The app runs in the window of Anna. Only Anna can decide.", b.Client.WhyNotDecide(q));
         b.Client.Answer(q, true);
-        b.Wait(() => b.Heard.Contains("refused: The app runs in the window of Anna, who decides on it."));
+        b.Wait(() => b.Heard.Contains("refused: The app runs in the window of Anna. Only Anna can decide."));
         Assert.True(a.Client.IsAsked(Asked(a)));
         a.Client.Answer(Asked(a), false, words: "It is not mine.");
         Assert.Equal("Anna does not want that: It is not mine.", Refused(opening, a, agent));
@@ -213,8 +213,8 @@ public sealed class AgentAppTests : SeveralPeople
             opening = Open(who, app, app == "DALI gateway" ? "Office" : "", folder: folder);
             q = Asked(a);
             Assert.Equal((who.Client.Me!.Name, app), (q.By, q.App));
-            Assert.Contains(folder.Length > 0 ? $"can choose only what is in {folder}." : "the agent cannot choose any.", q.Note);
-            Assert.Equal(app == "Scripts", $"{q.Note}".Contains("It can be open only once: if you have it open, it is closed until the agent is done.", StringComparison.Ordinal));
+            Assert.Contains(folder.Length > 0 ? $"The agent can only select files in {folder}." : "The agent cannot select files.", q.Note);
+            Assert.Equal(app == "Scripts", $"{q.Note}".Contains("Only one instance is possible: if the app is open in your window, it is closed until the agent has finished.", StringComparison.Ordinal));
             a.Client.Answer(q, false);
             Refused(opening, a, who);
             a.Wait(() => a.Client.Questions.Count == 0);
@@ -294,7 +294,7 @@ public sealed class AgentAppTests : SeveralPeople
             who.Wait(() => who.Heard.Count(h => h == "refused: The app runs in another window.") == 4);
             Assert.Contains("Only an agent", Refused(app.Client.ForApp(new(AppDeed.List)), a, app));
             who.Client.Close(a.Client.Apps[0]);
-            who.Wait(() => who.Heard.Any(h => h.StartsWith("refused: Only Anna can close this app", StringComparison.Ordinal)));
+            who.Wait(() => who.Heard.Any(h => h.StartsWith("refused: Only Anna or a member with full access to the project can close this app", StringComparison.Ordinal)));
         }
         Assert.Equal(AgentAppState.Ready, StateOf(a, number));
         // It has the name of the agent, and nothing that belongs to a person.
@@ -326,9 +326,9 @@ public sealed class AgentAppTests : SeveralPeople
             // The app waits as long as the person needs, and does not even know of it.
             var looking = Look(Switch);
             var q = Asked(a);
-            Assert.Equal(("Claude (Anna)", "Anna", BusDeed.App, null, "let the app DALI gateway work with 1.1.5 Office"), (q.By, q.Owner, q.Deed, q.App, q.What));
-            Assert.Contains("Nobody can see what the app writes", q.Note);
-            Assert.Equal("1.1.5 Office: the app works with it", $"{q.Parts.Single()}");
+            Assert.Equal(("Claude (Anna)", "Anna", BusDeed.App, null, "give the app DALI gateway access to 1.1.5 Office"), (q.By, q.Owner, q.Deed, q.App, q.What));
+            Assert.Contains("The data written by the app cannot be checked", q.Note);
+            Assert.Equal("1.1.5 Office: access by the app", $"{q.Parts.Single()}");
             a.Wait(() => a.Client.Apps[0].IsAsked);
             Assert.False(looking.IsCompleted);
             a.Client.Answer(q, false, words: "Not now.");
@@ -378,7 +378,7 @@ public sealed class AgentAppTests : SeveralPeople
         Assert.Equal([1], (await bus.Link!.ReadGroup(Kitchen, cancel: Cancel))!.Value!);
         var sending = Send(Kitchen, 0);
         var q = Asked(a);
-        Assert.Equal(("let the app Lists work with 1/0/1", "1/0/1: the app sends values there"), (q.What, $"{q.Parts.Single()}"));
+        Assert.Equal(("give the app Lists access to 1/0/1", "1/0/1: sending of values by the app"), (q.What, $"{q.Parts.Single()}"));
         // What comes meanwhile waits too, and is asked after that.
         var looking = Look(Dimmer);
         var more = Send(Kitchen, 1);
@@ -387,7 +387,7 @@ public sealed class AgentAppTests : SeveralPeople
         await sending.WaitAsync(Soon, Cancel);
         await more.WaitAsync(Soon, Cancel);
         a.Wait(() => a.Client.Questions.Count == 1 && a.Client.Questions[0].Id != q.Id);
-        Assert.Equal("let the app Lists work with 1.1.6", a.Client.Questions[0].What);
+        Assert.Equal("give the app Lists access to 1.1.6", a.Client.Questions[0].What);
         a.Client.Answer(a.Client.Questions[0], true);
         Assert.Equal(0x07B0, await looking.WaitAsync(Soon, Cancel));
         await Send(Kitchen, 0);
@@ -513,7 +513,7 @@ public sealed class AgentAppTests : SeveralPeople
         b.Wait(() => b.Client.Apps is [{ State: AgentAppState.Ready }]);
         Give(a, b, Right.Draft);
         b.Client.Close(b.Client.Apps[0]);
-        b.Wait(() => b.Heard.Contains("refused: Only Anna can close this app, or somebody who may change the project."));
+        b.Wait(() => b.Heard.Contains("refused: Only Anna or a member with full access to the project can close this app."));
         Give(a, b, Right.Work);
         b.Client.Close(b.Client.Apps[0]);
         a.Wait(() => a.Client.Apps.Count == 0);

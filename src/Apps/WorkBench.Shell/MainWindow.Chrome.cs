@@ -84,7 +84,7 @@ public sealed partial class ProjectView
     internal IReadOnlyList<OpenCard> OpenCards() => [.. Frame.Desk.Tabs.Where(t => t.Model != null && (_together.Views.Contains(t) ? t == this : t.IsFirst)).Select(t => new OpenCard(t,
         t.ShownName(),
         t == this ? "Active" : t.OwnDraft == null && t.Model!.File.IsChanged ? "Unsaved changes" : "Open",
-        t.Model!.File.FilePlace ?? t._copySource ?? (t.OwnDraft is { } d ? $"Of the session {d.Session}" : "In memory"), t == this))];
+        t.Model!.File.FilePlace ?? t._copySource ?? (t.OwnDraft is { } d ? $"Session {d.Session}" : "In memory"), t == this))];
 
     private void NewTabClick(object sender, RoutedEventArgs e)
     {

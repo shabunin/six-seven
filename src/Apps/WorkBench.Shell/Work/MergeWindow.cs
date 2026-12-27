@@ -18,10 +18,10 @@ internal sealed class MergeWindow : DialogWindow
     private readonly TextBox _details = new() { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, BorderThickness = new(1), Padding = new(6) };
 
     /// <summary>Something has changed since the user has looked at it.</summary>
-    internal const string Again = "Something was changed meanwhile, so please look at it once more. What you had chosen is still chosen where nothing is different.";
+    internal const string Again = "The project or the draft was changed in the meantime. Check the list again. Selections without differences are kept.";
 
     /// <summary>Somebody wanted all of a proposal, and that is not possible without a look at it.</summary>
-    internal const string Crossed = "The project was changed at the same places since this was begun. Those lines are red: choose what stays, and then accept it.";
+    internal const string Crossed = "Conflicts with later changes of the project are marked red. Select which value to keep, then accept.";
 
     /// <param name="note">What the user should see before the rest.</param>
     /// <param name="forbidden">Why this one can only look. Null when they can take something over.</param>
@@ -31,7 +31,7 @@ internal sealed class MergeWindow : DialogWindow
         var isDraft = merge.Draft != null;
         _isProposal = merge.Draft?.IsOfAgent == true;
         Resources.MergedDictionaries.Add(ListLooks.Framed);
-        (Title, Owner, Width, Height, MinWidth, MinHeight, WindowStartupLocation, ShowInTaskbar) = (_isProposal ? "Accept a Proposal" : isDraft ? "Take Over a Draft" : "Merge Split Project", owner, Looks.Grow(1040), Looks.Grow(640), Looks.Grow(700), Looks.Grow(420), WindowStartupLocation.CenterOwner, false);
+        (Title, Owner, Width, Height, MinWidth, MinHeight, WindowStartupLocation, ShowInTaskbar) = (_isProposal ? "Accept Proposal" : isDraft ? "Merge Draft" : "Merge Split Project", owner, Looks.Grow(1040), Looks.Grow(640), Looks.Grow(700), Looks.Grow(420), WindowStartupLocation.CenterOwner, false);
 
         var head = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 8), Text = merge.About };
         var said = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 8), FontWeight = FontWeights.SemiBold, Ink = Palette.Warning, Text = note ?? "" };
@@ -40,8 +40,8 @@ internal sealed class MergeWindow : DialogWindow
         _shown = new(merge.Items.ToList()) { Filter = o => IsShown((MergeItem)o) };
         List.ItemsSource = _shown;
         var view = new GridView();
-        view.Columns.Add(new() { Header = "Take Over", Width = Looks.Grow(190), CellTemplate = Chooser() });
-        foreach (var (name, path, width) in new[] { ("What", nameof(MergeItem.What), 70.0), ("Object", nameof(MergeItem.Name), 250), ("In the Part", nameof(MergeItem.Part), 75), ("In This Project", nameof(MergeItem.Here), 180), ("Details", nameof(MergeItem.Summary), 200) })
+        view.Columns.Add(new() { Header = "Action", Width = Looks.Grow(190), CellTemplate = Chooser() });
+        foreach (var (name, path, width) in new[] { ("Change", nameof(MergeItem.What), 70.0), ("Object", nameof(MergeItem.Name), 250), ("In Part", nameof(MergeItem.Part), 75), ("In This Project", nameof(MergeItem.Here), 180), ("Details", nameof(MergeItem.Summary), 200) })
             if (path != nameof(MergeItem.Part) || merge.Base?.Parts != null) view.Columns.Add(new() { Header = name, Width = Looks.Grow(width), DisplayMemberBinding = new Binding(path) });
         List.View = view;
         ListLooks.FillLast(List, view);
@@ -53,7 +53,7 @@ internal sealed class MergeWindow : DialogWindow
         List.ItemContainerStyle = row;
         List.SelectionChanged += (_, _) => Tell(List.SelectedItem as MergeItem);
         var menu = new ContextMenu();
-        foreach (var (text, take) in new[] { ("_Take over", MergeTake.Theirs), (isDraft ? "_Leave out" : "_Keep ours", MergeTake.Nothing) })
+        foreach (var (text, take) in new[] { ("_Accept", MergeTake.Theirs), (isDraft ? "_Skip" : "_Keep project value", MergeTake.Nothing) })
         {
             var line = new MenuItem { Header = text };
             line.Click += (_, _) => { foreach (var i in List.SelectedItems.OfType<MergeItem>()) i.Take = take; };
@@ -78,8 +78,7 @@ internal sealed class MergeWindow : DialogWindow
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var b in new[] { Ok, RejectButton, CancelButton }) { (b.MinWidth, b.Margin) = (90, new(8, 0, 0, 0)); buttons.Children.Add(b); }
         CancelButton.IsCancel = true;
-        if (isDraft) Ok.Content = "_Take Over";
-        if (_isProposal) (Ends.Content, Ends.ToolTip) = ("Then _close the proposal", "When it stays open, the agent can go on with it, and more can be accepted later");
+        if (_isProposal) (Ends.Content, Ends.ToolTip) = ("_Close the proposal afterwards", "An open proposal can be continued by the agent and accepted in several steps");
         RejectButton.Visibility = _isProposal && forbidden == null ? Visibility.Visible : Visibility.Collapsed;
         RejectButton.Click += (_, _) => { IsRejected = true; DialogResult = false; };
         Ends.Visibility = isDraft && forbidden == null ? Visibility.Visible : Visibility.Collapsed;
@@ -127,13 +126,13 @@ internal sealed class MergeWindow : DialogWindow
     internal ListView List { get; } = new() { SelectionMode = SelectionMode.Extended };
     internal RadioButton All { get; } = new();
     internal RadioButton Conflicts { get; } = new();
-    internal RadioButton Outside { get; } = new() { ToolTip = "Things that do not belong to the lines, rooms or trades that the project was split for" };
+    internal RadioButton Outside { get; } = new() { ToolTip = "Objects outside of the lines, rooms and trades of the part" };
     /// <summary>Whether the draft is over when that is done.</summary>
-    internal CheckBox Ends { get; } = new() { Content = "Then _close the draft", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new(12, 0, 8, 0), ToolTip = "When it stays open, the work in it can go on, and more can be taken over later" };
+    internal CheckBox Ends { get; } = new() { Content = "_Close the draft afterwards", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new(12, 0, 8, 0), ToolTip = "An open draft can be continued and merged in several steps" };
     internal Button Ok { get; } = new PushButton { Content = "_Merge", IsDefault = true };
     internal Button CancelButton { get; } = new PushButton { Content = "Cancel" };
     /// <summary>Nothing of a proposal is wanted. The reason is asked for next.</summary>
-    internal Button RejectButton { get; } = new PushButton { Content = "_Reject…", ToolTip = "The project stays as it is, and the agent gets to read why" };
+    internal Button RejectButton { get; } = new PushButton { Content = "_Reject…", ToolTip = "The project is not changed. The reason is sent to the agent." };
     internal bool IsRejected { get; private set; }
 
     private bool IsShown(MergeItem i) => Conflicts.IsChecked == true ? i.IsConflict : Outside.IsChecked != true || i.IsInPart == false;
@@ -143,8 +142,8 @@ internal sealed class MergeWindow : DialogWindow
     {
         var n = Merge.Items.Count(i => i.Take != MergeTake.Nothing);
         var all = Merge.Items.Count;
-        _count.Text = all == 0 ? _isProposal ? "There is nothing different: all of it is in the project already." : "There is nothing to take over: both have the same."
-            : _forbidden ?? $"{n} of {all} will be {(_isProposal ? "accepted" : "taken over")}";
+        _count.Text = all == 0 ? "No differences to the project"
+            : _forbidden ?? $"{n} of {all} selected";
         // The button says how much that is.
         if (_isProposal) Ok.Content = all == 0 || Merge.Items.Any(i => i.Take == MergeTake.Ours) ? "_Accept" : n == all ? "_Accept All" : $"_Accept {n} of {all}";
         // Who wants nothing of a draft throws it away.

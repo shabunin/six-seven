@@ -57,7 +57,7 @@ Each one ends with green tests.
 ### Task 7. Drafts
 - [x] A draft begins with the project as it is now. It has a log of its own, and no file and no bus connection.
 - [x] The user can open a draft like a project, look at it and change it.
-- [x] **Take over** shows what is different, with what both have changed, and takes all of it or a part. It is one step for undo.
+- [x] **Merge** shows what is different, with what both have changed, and takes all of it or a part. It is one step for undo.
 - [x] After that the draft can go on from the new state, or it is thrown away.
 - [x] What an agent proposes is a draft too. It can be accepted, accepted in parts, or rejected with a reason that the agent gets to read.
 

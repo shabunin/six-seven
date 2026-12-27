@@ -131,7 +131,7 @@ It speaks the [Model Context Protocol](https://modelcontextprotocol.io) with `Si
 
 1. Open the project and choose **Invite an AI agent…** in the menu **Session**. If the project is in no session yet, one begins.
 2. Say how much the agent may do. There are [four levels](sessions.md#what-an-agent-may-do), from **Minimal**, where each change waits for your yes, to **Full**, where nobody is asked.
-3. Press **Copy the Line** and paste it into a terminal. It starts Claude Code, and the agent comes in by itself:
+3. Press **Copy Command** and paste it into a terminal. It starts Claude Code, and the agent comes in by itself:
 
    ```
    claude --mcp-config /path/to/sessions/agents/house/1.json
@@ -237,7 +237,7 @@ dimmer.objects[0].link(project.ensureAddress("1/0/1", "Kitchen, switch", "1.001"
 
 Passwords and keys do not go through the agent, at any level.
 
-- **A project with a password, in a session:** the window asks whether to let the agent in. With **Let It In** the password goes to the program of the agent, and the agent itself never sees it.
+- **A project with a password, in a session:** the window asks whether to let the agent in. With **Allow** the password goes to the program of the agent, and the agent itself never sees it.
 - **A project with a password, not open:** open it in the program first. Or put the password into the variable `KNX_PROJECT_PASSWORD` in the environment of the server.
 - **A secured interface:** only you can connect it, in the window. The agent then uses the connection of the session.
 

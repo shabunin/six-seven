@@ -38,8 +38,8 @@ public sealed class DamageTests : SeveralPeople
             var b = Come(store, "Boris");
             b.Wait(() => b.Client.Missing != null);
             Assert.Equal("Name 3", b.Device(0).Name);
-            Assert.StartsWith("What was done in the session house after ", b.Client.Missing);
-            Assert.EndsWith(" is missing, because its log is damaged. The damaged log is kept as " + At("disk/house.damaged".Replace('/', Path.DirectorySeparatorChar)) + ".", b.Client.Missing);
+            Assert.StartsWith("The log of session house is damaged. Changes after ", b.Client.Missing);
+            Assert.EndsWith(" are lost. Damaged log: " + At("disk/house.damaged".Replace('/', Path.DirectorySeparatorChar)) + ".", b.Client.Missing);
             Assert.Equal(before, File.ReadAllBytes(At("disk/house.damaged")));
             b.Device(1).Name = "From Boris";
             var c = Come(store, "Clara");
@@ -98,7 +98,7 @@ public sealed class DamageTests : SeveralPeople
         using var server = new SessionServer(store, "house");
         var b = Come(store, "Boris");
         b.Wait(() => b.Client.Missing != null);
-        Assert.EndsWith($" The project was saved after that, so {At("house.knxproj")} has more than the session.", b.Client.Missing);
+        Assert.EndsWith($" {At("house.knxproj")} was saved later and contains more changes than the session.", b.Client.Missing);
         Assert.Equal("Name 1", b.Device(0).Name);
         Assert.Null(b.Client.FilePath);
         Assert.True(b.File.IsChanged);
@@ -119,7 +119,7 @@ public sealed class DamageTests : SeveralPeople
         SessionDisk.Damage(store, 2);
         using var next = new SessionServer(store, "house");
         a.Wait(() => !a.Client.IsOpen);
-        Assert.Equal("The log of the session house was damaged, and the project here has more than the session now.", a.Heard[^1]);
+        Assert.Equal("The log of session house was damaged. The local project contains changes that are missing in the session.", a.Heard[^1]);
         Assert.Equal("Name 5", a.Device(0).Name);
         Assert.True(a.File.IsChanged);
     }

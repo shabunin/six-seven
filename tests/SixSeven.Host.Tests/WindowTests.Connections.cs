@@ -139,7 +139,7 @@ public sealed partial class WindowTests
         Until(() => _window.Session!.ForbiddenOnBus(BusDeed.Connect) != null);
         ShowInterfaces();
         Assert.Equal(["(No interfaces found)", "-", "(Listen only)", "-", "(Connection settings…)"], Offered);
-        Assert.Equal("You can only look in this session, and listen to the bus.", ListNow.Items.OfType<MenuItem>().Last().ToolTip);
+        Assert.Equal("Read-only access to this session: only listening to the bus is possible.", ListNow.Items.OfType<MenuItem>().Last().ToolTip);
     });
 
     // ------------------------------------------------------------ the settings

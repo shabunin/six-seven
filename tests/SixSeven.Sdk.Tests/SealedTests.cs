@@ -139,7 +139,7 @@ public sealed class SealedTests : SeveralPeople
         a.File.Password = First;
         a.Device(0).Description = "After it";
         b.Wait(() => !b.Client.IsOpen);
-        Assert.Equal("The project of the session house has got a password meanwhile. Come into the session again with it.", b.Heard[^1]);
+        Assert.Equal("The project of session house is now protected by a password. Attach again and enter it.", b.Heard[^1]);
         Assert.Empty(Files(First));
         Same(a, Attach("Boris", First));
     }
@@ -164,7 +164,7 @@ public sealed class SealedTests : SeveralPeople
         }
         // What was done before it is not there any more, and nobody else shall read it.
         b.Wait(() => !b.Client.IsOpen);
-        Assert.Equal("The session house does not have the steps any more that were done meanwhile.", b.Heard[^1]);
+        Assert.Equal("Session house no longer has the steps made in the meantime.", b.Heard[^1]);
         Same(a, Attach("Boris", "new"));
     }
 
@@ -175,7 +175,7 @@ public sealed class SealedTests : SeveralPeople
         var a = Begin(model: Project(Password));
         server.Dispose();
         a.Wait(() => a.Client.Away < DateTime.Now.AddSeconds(-2));
-        Assert.Contains("cannot be reached now", Assert.Throws<IOException>(() => a.File.Password = "new").Message, StringComparison.Ordinal);
+        Assert.Contains("is unavailable", Assert.Throws<IOException>(() => a.File.Password = "new").Message, StringComparison.Ordinal);
         Assert.Equal(Password, a.File.Password);
         using var next = Serve();
         Same(a, Attach("Boris", Password));
@@ -250,7 +250,7 @@ public sealed class SealedTests : SeveralPeople
         using var odd = new Odd(_store, password != null);
         // As a step of its own kind it would give the project another password.
         var data = (EntryKind)kind == EntryKind.Lock ? Message.Of(Say.Lock, w => { w.WriteOptional(SessionSeal.NewSalt()); w.WriteOptional("stolen"); }).Data : new Batch(Mark, []).ToBytes();
-        Assert.Contains("no step", await odd.Submit((EntryKind)kind, data) ?? "The session has taken it.");
+        Assert.Contains("does not accept a step", await odd.Submit((EntryKind)kind, data) ?? "The session has taken it.");
         // Nothing of it is kept, and the others go on as before.
         a.Device(0).Name = "After it";
         Assert.True(a.Client.Arrive());

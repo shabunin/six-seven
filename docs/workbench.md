@@ -405,7 +405,7 @@ Several people and AI agents can work in one project at the same time. The menu 
 
 ![A session with a person and an agent](pictures/session.png)
 
-- **The panel Session** has the people, the agents with their owners, the drafts and proposals, and all that was done. A step of anybody can be taken back there. It is in the menu **Session** as **Who is here, and what was done**, and the marks at the bottom of the window open it too.
+- **The panel Session** has the people, the agents with their owners, the drafts and proposals, and all that was done. A step of anybody can be taken back there. It is in the menu **Session** as **Members and history**, and the marks at the bottom of the window open it too.
 - **A mark in the colour of a person** stands at the thing that this person has chosen, in the project tree and in the tables.
 - **Notices** come up at the bottom of the window. They tell when somebody has changed the same as you, when your agent proposes a change or wants to work with real devices, or when the session cannot be reached. **F6** goes to them.
 - **A draft** is a copy of the project in a tab of its own, with a bar above that says so. What you want of it goes into the project as one step.

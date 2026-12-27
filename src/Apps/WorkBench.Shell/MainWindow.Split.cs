@@ -59,7 +59,7 @@ public sealed partial class ProjectView
             var words = merge.Do();
             var n = merge.Items.Count(i => i.Take != MergeTake.Nothing);
             foreach (var w in words) Log.Write("Merge", "INFO", w);
-            Word.Text = $"{n} {(n == 1 ? "change" : "changes")} taken over from {merge.Name}";
+            Word.Text = $"{n} {(n == 1 ? "change" : "changes")} merged from {merge.Name}";
             if (words.Count > 0) MessageBox.Show(Frame, string.Join("\n", words.Take(20)) + (words.Count > 20 ? $"\nand {words.Count - 20} more, in the messages" : ""), "Merge Split Project", MessageBoxButton.OK, MessageBoxImage.Information);
         }
     });

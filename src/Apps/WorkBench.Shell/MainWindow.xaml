@@ -169,9 +169,9 @@
     <Border x:Name="DraftBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource Theme.Note}" BorderBrush="{DynamicResource Theme.NoteEdge}" BorderThickness="0,0,0,1" Padding="10,4">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-          <e:PushButton x:Name="TakeDraftButton" Content="Take Over…" Click="TakeDraftClick" Margin="8,0,0,0" ToolTip="Shows what is different from the project, and takes over what you want" />
+          <e:PushButton x:Name="TakeDraftButton" Content="Merge…" Click="TakeDraftClick" Margin="8,0,0,0" ToolTip="Compare the draft with the project and merge the selected changes" />
           <e:PushButton x:Name="ReadyButton" Click="ReadyClick" Margin="8,0,0,0" />
-          <e:PushButton x:Name="ThrowDraftButton" Content="Throw Away…" Click="ThrowDraftClick" Margin="8,0,0,0" ToolTip="Ends the draft. The project stays as it is." />
+          <e:PushButton x:Name="ThrowDraftButton" Content="Discard…" Click="ThrowDraftClick" Margin="8,0,0,0" ToolTip="Delete the draft. The project is not changed." />
         </StackPanel>
         <TextBlock x:Name="DraftWords" Foreground="{DynamicResource Theme.NoteText}" TextWrapping="Wrap" VerticalAlignment="Center" />
       </DockPanel>
@@ -180,7 +180,7 @@
     <!-- Bottom Status Bar -->
     <StatusBar DockPanel.Dock="Bottom" Background="{DynamicResource Theme.Status}" BorderBrush="{DynamicResource Theme.StatusLine}" BorderThickness="0,1,0,0" MinHeight="24">
       <TextBlock x:Name="Status" Text="No project" Foreground="{DynamicResource Theme.TextSoft}" Style="{DynamicResource Theme.Caption}" Margin="4,0,16,0" />
-      <e:ToolButton x:Name="PeopleButton" Click="ShowSessionPanel" Visibility="Collapsed" Padding="6,1" Margin="0,0,10,0" ToolTip="Who is in the session, and what was done">
+      <e:ToolButton x:Name="PeopleButton" Click="ShowSessionPanel" Visibility="Collapsed" Padding="6,1" Margin="0,0,10,0" ToolTip="Members and history of the session">
         <StackPanel Orientation="Horizontal">
           <local:PeopleMarks x:Name="PeopleThere" VerticalAlignment="Center" />
           <TextBlock x:Name="People" Foreground="{DynamicResource Theme.AccentText}" Style="{DynamicResource Theme.Caption}" VerticalAlignment="Center" />

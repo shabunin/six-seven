@@ -67,7 +67,7 @@ public sealed class SameValueTests : SeveralPeople
         // The rest of the step stays.
         Assert.Equal(("Lamp", "Of Boris"), (b.Device(1).Name, a.Device(1).Description));
         var own = (isFirst ? a : b).File.History;
-        Assert.Equal(isFirst ? "Put own value back" : "Take value of Anna", own.Undoable[^1].Description);
+        Assert.Equal(isFirst ? "Restore own value" : "Use value of Anna", own.Undoable[^1].Description);
         // The step that it was taken from still counts as one that was not taken back.
         Assert.All(a.Client.Steps, s => Assert.Null(s.TakenBackBy));
         own.Undo();

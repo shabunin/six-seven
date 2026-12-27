@@ -40,7 +40,7 @@ internal sealed class FolkLine(string? name) : Observable
         {
             isMe ? "you" : "",
             person?.Ui switch { null => Who == null ? "" : "has left", "agent" => "AI agent", "script" => "script", "terminal" => "terminal", _ => "" },
-            person is { IsAgent: true } ? "" : person?.Right switch { Right.Look => "only looks", Right.Draft => "makes drafts", _ => "" },
+            person is { IsAgent: true } ? "" : person?.Right switch { Right.Look => "read-only", Right.Draft => "drafts only", _ => "" },
             person?.Away is { } away ? $"away since {away:t}" : "",
         }.Where(t => t.Length > 0));
         // The name of an agent is long already, so its level stands below it, before the place.
@@ -57,8 +57,8 @@ internal sealed class DraftLine : Observable
     private bool _isMine;
     internal Draft Draft { get; private set; }
     public string Name => Draft.About;
-    public string About => $"{(_isMine ? "yours" : $"of {Draft.By}")}, {(Draft.State != DraftState.Ready ? "at work" : Draft.IsOfAgent ? $"waits since {Time(Draft.Since)}" : $"ready since {Time(Draft.Since)}")}";
-    public string Whole => $"{Draft.About}\nBegun by {Draft.By}, {Draft.Started.ToString("g", CultureInfo.CurrentCulture)}{(Draft.Words.Length > 0 ? $"\n{Draft.Words}" : "")}";
+    public string About => $"{(_isMine ? "yours" : $"of {Draft.By}")}, {(Draft.State != DraftState.Ready ? "in progress" : Draft.IsOfAgent ? $"pending since {Time(Draft.Since)}" : $"ready since {Time(Draft.Since)}")}";
+    public string Whole => $"{Draft.About}\nCreated by {Draft.By}, {Draft.Started.ToString("g", CultureInfo.CurrentCulture)}{(Draft.Words.Length > 0 ? $"\n{Draft.Words}" : "")}";
     public IReadOnlyList<Person> Marks => [new(Draft.Person, Draft.By, "")];
 
     private static string Time(DateTime at) => at.ToString(at.Date == DateTime.Today ? "t" : "g", CultureInfo.CurrentCulture);
@@ -84,7 +84,7 @@ internal sealed class StepLine : Observable
     public string Time => Step.Time.ToString(Step.Time.Date == DateTime.Today ? "T" : "g", CultureInfo.CurrentCulture);
     public string By => Step.By;
     public IReadOnlyList<Person> Marks { get; }
-    public string What => $"{Step.Description}{(Step.IsWaiting ? " – on its way" : _by != null ? $" – taken back by {_by}" : "")}";
+    public string What => $"{Step.Description}{(Step.IsWaiting ? " – pending" : _by != null ? $" – reverted by {_by}" : "")}";
     public bool IsPale => _by != null || Step.IsWaiting;
     /// <summary>It is worked out when the line comes into sight.</summary>
     private IReadOnlyList<StepThing> Report => _report ??= Step.Report(out _more);
@@ -95,10 +95,10 @@ internal sealed class StepLine : Observable
     {
         get
         {
-            var all = new StringBuilder($"{Step.Description}\n{Step.By}, {Step.Time.ToString("G", CultureInfo.CurrentCulture)}{(Step.IsWaiting ? ", on its way" : _by != null ? $", taken back by {_by}" : "")}");
+            var all = new StringBuilder($"{Step.Description}\n{Step.By}, {Step.Time.ToString("G", CultureInfo.CurrentCulture)}{(Step.IsWaiting ? ", pending" : _by != null ? $", reverted by {_by}" : "")}");
             foreach (var t in Report)
             {
-                all.Append('\n').Append(t.Change switch { StepChange.New => $"New: {t.Name}", StepChange.Gone => $"Gone: {t.Name}", _ => t.Name });
+                all.Append('\n').Append(t.Change switch { StepChange.New => $"New: {t.Name}", StepChange.Gone => $"Deleted: {t.Name}", _ => t.Name });
                 foreach (var l in t.Lines) all.Append("\n    ").Append(l);
             }
             if (_more > 0) all.Append(CultureInfo.CurrentCulture, $"\nand {_more} more");
@@ -187,16 +187,16 @@ public sealed partial class SessionView : UserControl
         Together.Visibility = _session == null ? Visibility.Collapsed : Visibility.Visible;
         if (_session is not { } s) return;
         Title.Text = s.Draft is { } own ? $"Draft of {own.Session}: {own.About}" : $"Session {s.Name}";
-        var waiting = s.Waiting == 0 ? "" : s.Waiting == 1 ? ", 1 step waits" : $", {s.Waiting} steps wait";
-        State.Text = s.Away is { } away ? $"cannot be reached since {away:t}{waiting}" : s.Trouble is { } trouble ? $"{trouble}{waiting}" : s.Others.Count(p => p.Away == null) switch { 0 => "only you", 1 => "you and 1 other", var n => $"you and {n} others" };
-        if (s is { Away: null, Trouble: null, Right: not Right.Work }) State.Text += s.Right == Right.Look ? ". You can only look" : ". You work in drafts";
+        var waiting = s.Waiting == 0 ? "" : s.Waiting == 1 ? ", 1 step pending" : $", {s.Waiting} steps pending";
+        State.Text = s.Away is { } away ? $"unavailable since {away:t}{waiting}" : s.Trouble is { } trouble ? $"{trouble}{waiting}" : s.Others.Count(p => p.Away == null) switch { 0 => "only you", 1 => "you and 1 other", var n => $"you and {n} others" };
+        if (s is { Away: null, Trouble: null, Right: not Right.Work }) State.Text += s.Right == Right.Look ? ", read-only" : ", drafts only";
         State.Ink = s.Away != null || s.Trouble != null ? Palette.Error : Palette.TextSoft;
         EndButton.IsEnabled = s.Forbidden == null;
         InviteButton.IsEnabled = s.CanAllow;
         // An agent comes into the project itself, and works in a draft from there.
         InviteButton.Visibility = s.Draft == null ? Visibility.Visible : Visibility.Collapsed;
-        (EndButton.Content, EndButton.ToolTip) = s.Draft == null ? ("End…", "Ends the session for all. The project stays open with everyone.") : ("Throw Away…", "Ends the draft. The project stays as it is.");
-        DetachButton.ToolTip = s.Draft == null ? "Closes the project here. The session goes on, and you can attach to it again." : "Closes the draft here. It goes on, and you can open it again.";
+        (EndButton.Content, EndButton.ToolTip) = s.Draft == null ? ("End…", "End the session for all members. Each member keeps a copy of the project.") : ("Discard…", "Delete the draft. The project is not changed.");
+        DetachButton.ToolTip = s.Draft == null ? "Close the project in this window. The session continues." : "Close the draft in this window. It remains available in the session.";
         FitSteps(s);
         FitFolk(s);
         FitDrafts(s);
@@ -258,8 +258,8 @@ public sealed partial class SessionView : UserControl
         var count = all.Count(s => s.CanTakeBack);
         List<MenuLine> lines =
         [
-            new("_Go there", line.CanGo, () => Visit(line)), new("Show _only what they have done", line != Folk.SelectedItem, () => Folk.SelectedItem = line),
-            new(count == 1 ? "_Take back their 1 step" : $"_Take back all {count} steps of theirs", count > 0 && s.Forbidden == null, () => TakeBack?.Invoke(all)),
+            new("_Go to selection", line.CanGo, () => Visit(line)), new("Show _only these steps", line != Folk.SelectedItem, () => Folk.SelectedItem = line),
+            new(count == 1 ? "_Revert 1 step" : $"_Revert all {count} steps", count > 0 && s.Forbidden == null, () => TakeBack?.Invoke(all)),
         ];
         if (line.Person is { } person && person != s.Me)
         {
@@ -274,21 +274,21 @@ public sealed partial class SessionView : UserControl
     {
         if (agent.Owner == null)
         {
-            yield return new("Take it _over", s.CanAllow, () => Adopt?.Invoke(agent));
+            yield return new("Take _ownership", s.CanAllow, () => Adopt?.Invoke(agent));
             yield return MenuLine.Between;
         }
         foreach (var level in AgentLevel.Usual) yield return Line(level.Name, level);
         yield return MenuLine.Between;
-        foreach (var (right, name) in new[] { (Right.Look, "Project: only look"), (Right.Draft, "Project: make proposals"), (Right.Work, "Project: change and save it") }) yield return Line(name, agent.Level with { Project = right });
+        foreach (var (right, name) in new[] { (Right.Look, "Project: read-only"), (Right.Draft, "Project: proposals only"), (Right.Work, "Project: edit and save") }) yield return Line(name, agent.Level with { Project = right });
         yield return MenuLine.Between;
-        foreach (var (bus, name) in new[] { (BusRight.None, "Bus: nothing"), (BusRight.Ask, "Bus: read, and ask before each write"), (BusRight.Free, "Bus: read and write without a question") }) yield return Line(name, agent.Level with { Bus = bus });
-        yield return new("Loads devices _without a question", agent.Level.Bus == BusRight.Ask && s.WhyNotAllow(agent, agent.Level, !agent.LoadsFreely) == null, () => Allow?.Invoke(agent, agent.Level, !agent.LoadsFreely)) { IsOn = agent.LoadsFreely };
+        foreach (var (bus, name) in new[] { (BusRight.None, "Bus: no access"), (BusRight.Ask, "Bus: read, write with confirmation"), (BusRight.Free, "Bus: read and write without confirmation") }) yield return Line(name, agent.Level with { Bus = bus });
+        yield return new("_Download without confirmation", agent.Level.Bus == BusRight.Ask && s.WhyNotAllow(agent, agent.Level, !agent.LoadsFreely) == null, () => Allow?.Invoke(agent, agent.Level, !agent.LoadsFreely)) { IsOn = agent.LoadsFreely };
 
         MenuLine Line(string name, AgentLevel level) => new(name, level == agent.Level || s.WhyNotAllow(agent, level, agent.LoadsFreely) == null, () => { if (level != agent.Level) Allow?.Invoke(agent, level, agent.LoadsFreely); }) { IsOn = level == agent.Level };
     }
 
     /// <summary>What somebody may do, for a menu. One of them is on.</summary>
-    private static IEnumerable<MenuLine> Rights(Right now, bool can, Action<Right> set) => new[] { (Right.Work, "May _change the project"), (Right.Draft, "May make _drafts only"), (Right.Look, "May only _look") }
+    private static IEnumerable<MenuLine> Rights(Right now, bool can, Action<Right> set) => new[] { (Right.Work, "_Full access"), (Right.Draft, "_Drafts only"), (Right.Look, "Read-on_ly") }
         .Select(r => new MenuLine(r.Item2, can, () => { if (r.Item1 != now) set(r.Item1); }) { IsOn = r.Item1 == now });
 
     private sealed record MenuLine(string Header, bool Can, Action Do)
@@ -357,8 +357,8 @@ public sealed partial class SessionView : UserControl
         if ((LineAt<ListBoxItem, DraftLine>(e.OriginalSource)?.Draft ?? ChosenDraft) is not { } d) { e.Handled = true; return; }
         Fill(Drafts.ContextMenu,
         [
-            new("_Look at changes…", true, () => LookAt?.Invoke(d)), .. d.IsOfAgent ? [new MenuLine("_Accept all", _session?.IsAsked(d) == true, () => AcceptAll?.Invoke(d))] : Array.Empty<MenuLine>(), new("_Open", true, () => OpenDraft?.Invoke(d)),
-            MenuLine.Between, new(d.IsOfAgent ? "_Reject…" : "_Throw away…", MayThrowAway(d), () => ThrowAway?.Invoke(d)),
+            new("Re_view changes…", true, () => LookAt?.Invoke(d)), .. d.IsOfAgent ? [new MenuLine("_Accept all", _session?.IsAsked(d) == true, () => AcceptAll?.Invoke(d))] : Array.Empty<MenuLine>(), new("_Open", true, () => OpenDraft?.Invoke(d)),
+            MenuLine.Between, new(d.IsOfAgent ? "_Reject…" : "_Discard…", MayThrowAway(d), () => ThrowAway?.Invoke(d)),
         ]);
     }
 
@@ -444,13 +444,13 @@ public sealed partial class SessionView : UserControl
         TakeButton.IsEnabled = can > 0 && _session?.Forbidden == null;
         VisitButton.IsEnabled = chosen.Count == 1;
         About.Text = chosen.Count == 0 ? shown == _lines.Count ? Count(shown) : $"{shown} of {Count(_lines.Count)}"
-            : $"{(chosen.Count == 1 ? "" : $"{Count(chosen.Count)} chosen. ")}{(can == chosen.Count ? "" : chosen.Count > 1 ? $"{(can == 0 ? "None" : $"{can}")} of them can be taken back." : chosen[0].Step switch
+            : $"{(chosen.Count == 1 ? "" : $"{Count(chosen.Count)} selected")}{(can == chosen.Count ? "" : chosen.Count > 1 ? $", {(can == 0 ? "none" : $"{can}")} can be reverted" : chosen[0].Step switch
             {
-                { IsWaiting: true } => "It has not arrived in the session yet.",
-                { TakenBackBy: not null } => "It is taken back already.",
-                _ => "What it has changed is not known here any more.",
+                { IsWaiting: true } => "Not yet sent to the session",
+                { TakenBackBy: not null } => "Already reverted",
+                _ => "Details of the step are no longer available",
             })}";
-        None.Text = shown > 0 ? "" : _lines.Count == 0 ? "Nothing was done in the session yet." : "No step is like that.";
+        None.Text = shown > 0 ? "" : _lines.Count == 0 ? "No steps" : "No matching steps";
         static string Count(int n) => n == 1 ? "1 step" : $"{n} steps";
     }
 
@@ -474,8 +474,8 @@ public sealed partial class SessionView : UserControl
         var (first, who) = (all[0], all[0].By);
         Fill(Steps.ContextMenu,
         [
-            new("_Go to", all.Count == 1, () => Visit(first)), new("_Take back", _session?.Forbidden == null && all.Exists(l => l.Step.CanTakeBack), Take),
-            new($"Show _only what {who.Replace("_", "__", StringComparison.Ordinal)} has done", Chosen == null, () => Folk.SelectedItem = _folk.FirstOrDefault(f => f.Who == who)),
+            new("_Go to", all.Count == 1, () => Visit(first)), new("_Revert", _session?.Forbidden == null && all.Exists(l => l.Step.CanTakeBack), Take),
+            new($"Show _only steps of {who.Replace("_", "__", StringComparison.Ordinal)}", Chosen == null, () => Folk.SelectedItem = _folk.FirstOrDefault(f => f.Who == who)),
         ]);
     }
 
@@ -487,13 +487,13 @@ public sealed partial class SessionView : UserControl
     private void DetachClick(object sender, RoutedEventArgs e) => Detach?.Invoke();
     private void EndClick(object sender, RoutedEventArgs e) { if (_session?.Draft is { } d) ThrowAway?.Invoke(d); else End?.Invoke(); }
 
-    private const string AboutDrafts = "There are none. In a draft something can be tried while the project stays as it is. What agents propose is here too.";
+    private const string AboutDrafts = "None. A draft is a copy of the project for separate changes. Proposals of agents are listed here as well.";
 
     private void BodySized(object sender, SizeChangedEventArgs e)
     {
         // The people come first. Where there are only a few lines, the rest is told in a tip.
         var isLow = e.NewSize.Height < Looks.Grow(Looks.InCells ? 400 : 280);
-        (NoDrafts.Text, NoDrafts.ToolTip) = isLow ? ("There are none.", AboutDrafts) : (AboutDrafts, null);
+        (NoDrafts.Text, NoDrafts.ToolTip) = isLow ? ("None", AboutDrafts) : (AboutDrafts, null);
         var isNarrow = e.NewSize.Width < Looks.Grow(560);
         if (isNarrow == (Bar.Visibility == Visibility.Collapsed)) return;
         Bar.Visibility = isNarrow ? Visibility.Collapsed : Visibility.Visible;

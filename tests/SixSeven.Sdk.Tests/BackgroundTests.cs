@@ -173,7 +173,7 @@ public sealed class BackgroundTests : SeveralPeople
     [Fact]
     public void A_file_that_cannot_be_opened_gets_no_session()
     {
-        Assert.Contains("There is no file", Assert.Throws<FileNotFoundException>(() => _store.SessionFor(At("nothing.knxproj"), cancel: Cancel)).Message);
+        Assert.Contains("does not exist", Assert.Throws<FileNotFoundException>(() => _store.SessionFor(At("nothing.knxproj"), cancel: Cancel)).Message);
         File.WriteAllText(At("house.knxproj"), "This is no project.");
         Assert.ThrowsAny<IOException>(() => _store.SessionFor(At("house.knxproj"), cancel: Cancel));
         Assert.Empty(_store.All());
@@ -194,7 +194,7 @@ public sealed class BackgroundTests : SeveralPeople
         a.Wait(() => a.Client.People.Count == 2);
         Give(a, agent, AgentLevel.ProjectOnly);
         agent.All.Buildings.Add("House", Knx.Ets.Common.Types.Enumerations.BuildingPartType.Building);
-        Assert.Contains("no file there yet", Assert.ThrowsAny<IOException>(() => agent.Client.SaveThere()).Message);
+        Assert.Contains("has no file yet", Assert.ThrowsAny<IOException>(() => agent.Client.SaveThere()).Message);
         agent.Client.SaveThere(At("new.knxproj"));
         a.Wait(() => a.Client.FilePath == At("new.knxproj"));
         using (var made = KnxProject.Open(At("new.knxproj"))) Assert.Single(new Model(made).Project.DefaultInstallation.Buildings.Of<BuildingPart>());
@@ -229,8 +229,8 @@ public sealed class BackgroundTests : SeveralPeople
 
         // It says why it cannot.
         var other = Saved("other.knxproj");
-        using (_store.Offer(other, () => throw new IOException("Something is half done in the project.")))
-            Assert.Equal("other.knxproj is open in a window of the program, and no session could be made of it: Something is half done in the project.", Assert.Throws<IOException>(() => _store.SessionFor(other, cancel: Cancel)).Message);
+        using (_store.Offer(other, () => throw new IOException("A step is in progress in the project.")))
+            Assert.Equal("other.knxproj is open in a window of the program, but a session could not be started: A step is in progress in the project.", Assert.Throws<IOException>(() => _store.SessionFor(other, cancel: Cancel)).Message);
         // The window is closed.
         Assert.Equal("other", _store.SessionFor(other, cancel: Cancel));
     }

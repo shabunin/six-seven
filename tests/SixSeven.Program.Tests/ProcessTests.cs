@@ -202,7 +202,7 @@ public sealed class ProcessTests : SeveralPeople
             _store.Starter = name => SessionStarter.Start(_store, name);
             var time = Stopwatch.StartNew();
             var e = Assert.Throws<IOException>(() => Attach());
-            Assert.StartsWith("The session house does not start: ", e.Message);
+            Assert.StartsWith("Session house cannot be started: ", e.Message);
             Assert.Contains(Path.GetFileName(project), e.Message);
             Assert.True(time.Elapsed < TimeSpan.FromSeconds(15), $"It took {time.Elapsed}");
             // It is forgotten when the next one starts.

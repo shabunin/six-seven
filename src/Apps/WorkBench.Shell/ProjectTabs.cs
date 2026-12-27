@@ -311,7 +311,7 @@ public sealed partial class ProjectView
     {
         var items = strip.Select(p => (Page: p, Active: p.View == this && p == _work[_workIndex] && !_overviewOpen, Text: p.View.NameOf(p),
             Subtitle: p.View.PanelsOf(p),
-            File: p.View._model!.File.FilePlace ?? p.View._copySource ?? (p.View.OwnDraft is { } d ? $"Draft of {d.By} in the session {d.Session}: {d.About}" : null))).ToArray();
+            File: p.View._model!.File.FilePlace ?? p.View._copySource ?? (p.View.OwnDraft is { } d ? $"Draft of {d.By} in session {d.Session}: {d.About}" : null))).ToArray();
         if (items.SequenceEqual(_headers)) return;
         var hasOverview = _overviewOpen && items.Length > 0;
         // The same tabs stay, and only what is on them changes. The one under the mouse may be pressed just now, when an app or a

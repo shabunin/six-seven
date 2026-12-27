@@ -27,13 +27,13 @@ internal sealed partial class AgentAppView : UserControl
         Mark.People = [new(app.Person, app.By, "agent")];
         Words.Text = app switch
         {
-            { State: AgentAppState.Taken } => $"You have taken this over from {app.By}.{(app.Draft > 0 ? " It works in the proposal, and not in the project itself." : "")}",
-            { State: AgentAppState.Lent } => $"{app.By} asks you: {app.Words}",
-            { IsAsked: true } => $"{app.By} waits for your answer to the question at the bottom of the window.",
-            { State: AgentAppState.Opening } => $"{app.By} opens the app.",
-            { State: AgentAppState.Closing } => $"{app.By} is done here.",
+            { State: AgentAppState.Taken } => $"Taken over from {app.By}.{(app.Draft > 0 ? " Changes apply to the proposal, not to the project." : "")}",
+            { State: AgentAppState.Lent } => $"Request of {app.By}: {app.Words}",
+            { IsAsked: true } => $"{app.By} waits for permission, see the notice at the bottom of the window.",
+            { State: AgentAppState.Opening } => $"{app.By} is opening the app…",
+            { State: AgentAppState.Closing } => $"{app.By} has finished.",
             { State: AgentAppState.Working, Words.Length: > 0 } => $"{app.By} {app.Words}",
-            _ => $"{app.By} works here{(app.Draft > 0 ? ", in a proposal" : "")}.",
+            _ => $"In use by {app.By}{(app.Draft > 0 ? " (proposal)" : "")}",
         };
         DoneButton.Visibility = NotButton.Visibility = Seen(state == AgentAppState.Lent);
         TakeButton.Visibility = Seen(state is not (AgentAppState.Taken or AgentAppState.Closing));

@@ -195,7 +195,7 @@ public sealed partial class WindowTests
         // These only open a panel, and the panel has a line.
         var others = new Dictionary<string, string>
         {
-            ["Bus"] = "Diagnostics", ["Monitor"] = "Diagnostics", ["Find in project"] = "Project Search", ["Device from the catalog…"] = "Add device…", ["Columns"] = "Table Columns", ["Who is here, and what was done"] = "Session",
+            ["Bus"] = "Diagnostics", ["Monitor"] = "Diagnostics", ["Find in project"] = "Project Search", ["Device from the catalog…"] = "Add device…", ["Columns"] = "Table Columns", ["Members and history"] = "Session",
             ["Area…"] = "Add area…", ["Line…"] = "Add line…", ["Segment…"] = "Add segment…", ["Main group…"] = "Add main group…", ["Middle group…"] = "Add middle group…", ["Group addresses…"] = "Add group addresses…",
             ["Part of a building…"] = "Add part of a building…", ["Function…"] = "Add function…", ["Trade…"] = "Add trade…",
         };

@@ -5,11 +5,11 @@
   <DockPanel Margin="14,12">
     <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0" LastChildFill="False">
       <e:PushButton x:Name="CancelButton" DockPanel.Dock="Right" Content="Cancel" IsCancel="True" MinWidth="{e:Size 90}" Margin="8,0,0,0" />
-      <e:PushButton x:Name="CopyLine" DockPanel.Dock="Right" Content="_Copy the Line" IsDefault="True" Click="TakeLine" MinWidth="{e:Size 90}" Margin="8,0,0,0" />
-      <e:PushButton x:Name="CopySettings" DockPanel.Dock="Left" Content="Copy _Settings" Click="TakeSettings" MinWidth="{e:Size 90}" ToolTip="For another program that knows the Model Context Protocol: what goes into its settings, as JSON" />
+      <e:PushButton x:Name="CopyLine" DockPanel.Dock="Right" Content="_Copy Command" IsDefault="True" Click="TakeLine" MinWidth="{e:Size 90}" Margin="8,0,0,0" />
+      <e:PushButton x:Name="CopySettings" DockPanel.Dock="Left" Content="Copy _Settings" Click="TakeSettings" MinWidth="{e:Size 90}" ToolTip="Settings for other programs with the Model Context Protocol, as JSON" />
     </DockPanel>
     <StackPanel>
-      <TextBlock Text="How much it may do" FontWeight="SemiBold" />
+      <TextBlock Text="Access level" FontWeight="SemiBold" />
       <RadioButton x:Name="Minimal" GroupName="Level" Checked="Picked" Margin="0,6,0,0" VerticalContentAlignment="Top">
         <TextBlock TextWrapping="Wrap" Margin="4,0,0,0"><Run Text="Minimal" /><LineBreak /><Run x:Name="AboutMinimal" FontSize="{DynamicResource Theme.Caption.Size}" Foreground="{DynamicResource Theme.TextSoft}" /></TextBlock>
       </RadioButton>
@@ -22,16 +22,16 @@
       <RadioButton x:Name="Full" GroupName="Level" Checked="Picked" Margin="0,6,0,0" VerticalContentAlignment="Top">
         <TextBlock TextWrapping="Wrap" Margin="4,0,0,0"><Run Text="Full" /><LineBreak /><Run x:Name="AboutFull" FontSize="{DynamicResource Theme.Caption.Size}" Foreground="{DynamicResource Theme.TextSoft}" /></TextBlock>
       </RadioButton>
-      <TextBlock Text="Or set both apart from each other" FontWeight="SemiBold" Margin="0,16,0,6" />
+      <TextBlock Text="Custom access" FontWeight="SemiBold" Margin="0,16,0,6" />
       <Grid>
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
         <TextBlock Text="Project" VerticalAlignment="Center" Margin="0,0,10,6" />
-        <ComboBox x:Name="InProject" Grid.Column="1" Margin="0,0,0,6" SelectionChanged="SetApart" AutomationProperties.Name="What it may do in the project" />
+        <ComboBox x:Name="InProject" Grid.Column="1" Margin="0,0,0,6" SelectionChanged="SetApart" AutomationProperties.Name="Access to the project" />
         <TextBlock Text="Bus" Grid.Row="1" VerticalAlignment="Center" Margin="0,0,10,0" />
-        <ComboBox x:Name="OnBus" Grid.Row="1" Grid.Column="1" SelectionChanged="SetApart" AutomationProperties.Name="What it may do on the bus" />
+        <ComboBox x:Name="OnBus" Grid.Row="1" Grid.Column="1" SelectionChanged="SetApart" AutomationProperties.Name="Access to the bus" />
       </Grid>
-      <TextBlock TextWrapping="Wrap" Margin="0,16,0,0"><Run FontWeight="SemiBold" Text="Copy the Line" /><Run Text=" is for Claude Code, in a terminal. It comes in as soon as it starts." /></TextBlock>
+      <TextBlock TextWrapping="Wrap" Margin="0,16,0,0"><Run FontWeight="SemiBold" Text="Copy Command" /><Run Text=" is for Claude Code in a terminal. The agent joins the session when it starts." /></TextBlock>
       <TextBlock x:Name="About" TextWrapping="Wrap" Margin="0,8,0,0" Style="{DynamicResource Theme.Caption}" Foreground="{DynamicResource Theme.TextSoft}" />
     </StackPanel>
   </DockPanel>

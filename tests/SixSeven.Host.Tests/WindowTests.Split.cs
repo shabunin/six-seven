@@ -40,22 +40,22 @@ public sealed partial class WindowTests
         ((Device)master.Model.Find("P-0001-0_DI-2")!).Name = "Here";
         InWindow<MergeWindow>(() => master.Merge(split), w =>
         {
-            Assert.Contains("was split from “Sample”", Text);
+            Assert.Contains("split from “Sample”", Text);
             Assert.Equal(["Lamp there", "Both"], w.Merge.Items.Select(i => i.Name.Split(' ', 3)[2]));
             Assert.Equal("Both", ((MergeItem)w.List.SelectedItem).Name.Split(' ', 3)[2]);
             CaptureDemo(w, "merge");
             w.Conflicts.IsChecked = true;
             Settle();
             Assert.Single(w.List.Items);
-            Assert.Contains("2 of 2 will be taken over", Text);
+            Assert.Contains("2 of 2 selected", Text);
             ((MergeItem)w.List.SelectedItem).Take = MergeTake.Nothing;
             Settle();
-            Assert.Contains("1 of 2 will be taken over", Text);
+            Assert.Contains("1 of 2 selected", Text);
             Click(w.Ok);
         });
         Settle();
         Assert.Equal(["Lamp there", "Here"], new[] { 1, 2 }.Select(n => ((Device)master.Model.Find($"P-0001-0_DI-{n}")!).Name));
-        Assert.Contains("1 change taken over from Sample (1)", Text);
+        Assert.Contains("1 change merged from Sample (1)", Text);
         Menu("Edit", "_Undo");
         Settle();
         Assert.NotEqual("Lamp there", ((Device)master.Model.Find("P-0001-0_DI-1")!).Name);

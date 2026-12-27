@@ -66,7 +66,7 @@ public sealed partial class WindowTests
             Assert.Equal(["Everyone, ", "Anna, you"], Folk(view));
             Assert.Contains("Session sample", Text);
             Assert.Contains("only you", Text);
-            Assert.Contains("Nothing was done in the session yet.", Text);
+            Assert.Contains("No steps", Text);
             // Another tab of the same place shows it as well when it is asked for once more, and there is only one.
             Click(_window.PeopleButton);
             Assert.Single(_window.WorkPanels);
@@ -117,7 +117,7 @@ public sealed partial class WindowTests
         Assert.Equal(["Boris: Change name of device"], Shown(view));
         Type("x");
         Assert.Empty(Shown(view));
-        Assert.Contains("No step is like that.", Text);
+        Assert.Contains("No matching steps", Text);
         view.Query.Text = "";
         Settle();
 
@@ -130,10 +130,10 @@ public sealed partial class WindowTests
         Settle();
         Assert.Equal("Two channels", DeviceOf(m, 1).Name);
         Arrive(other, () => DeviceOf(theirs, 1).Name == "Two channels" && view.Steps.Items.Count == 3);
-        Assert.Equal(["Anna: Take back “Change name of device” of Boris", "Anna: Change name of device", "Boris: Change name of device – taken back by Anna"], Shown(view));
-        Assert.Contains("The step is taken back. Undo brings it back.", Text);
+        Assert.Equal(["Anna: Revert “Change name of device” of Boris", "Anna: Change name of device", "Boris: Change name of device – reverted by Anna"], Shown(view));
+        Assert.Contains("1 step reverted. Undo restores it.", Text);
         // It is chosen still, and there is nothing to do with it now.
-        Assert.Contains("It is taken back already.", Text);
+        Assert.Contains("Already reverted", Text);
         Assert.False(view.TakeButton.IsEnabled);
         Click(_window.UndoQuick);
         Arrive(other, () => DeviceOf(theirs, 1).Name == "Theirs");
@@ -177,17 +177,17 @@ public sealed partial class WindowTests
         Ask();
         // To ask for the menu chooses nobody.
         Assert.Equal(4, view.Steps.Items.Count);
-        Click("Take back all 3 steps of theirs");
+        Click("Revert all 3 steps");
         Settle();
         Assert.Equal(("Mine", "Two channels", "", "Kitchen"), (DeviceOf(m, 0).Name, DeviceOf(m, 1).Name, DeviceOf(m, 1).Description, GroupOf(m, 0).Name));
         Until(() => view.Steps.Items.Count == 5);
-        Assert.Equal("Anna: Take back 3 steps of Boris", Shown(view)[0]);
+        Assert.Equal("Anna: Revert 3 steps of Boris", Shown(view)[0]);
         Assert.All(Lines(view).Where(l => l.By == "Boris"), l => Assert.True(l.IsPale));
-        Assert.Contains("3 steps are taken back. Undo brings them back.", Text);
+        Assert.Contains("3 steps reverted. Undo restores them.", Text);
         // There is nothing left of theirs.
         Ask();
         var menu = view.Folk.ContextMenu!;
-        Assert.Equal(["_Go there: False", "Show _only what they have done: True", "_Take back all 0 steps of theirs: False"], menu.Items.Cast<MenuItem>().Select(i => $"{i.Header}: {i.IsEnabled}"));
+        Assert.Equal(["_Go to selection: False", "Show _only these steps: True", "_Revert all 0 steps: False"], menu.Items.Cast<MenuItem>().Select(i => $"{i.Header}: {i.IsEnabled}"));
         menu.IsOpen = false;
         Settle();
     });
@@ -227,7 +227,7 @@ public sealed partial class WindowTests
         Row RowFor(Device d) => _window.Table.Items.Cast<Row>().Single(r => r.Of.Id == d.Id);
         other.Look(DeviceOf(theirs, 1).Id, "1.1.2 Two channels");
         Until(() => RowFor(DeviceOf(m, 1)).IsVisited);
-        Assert.Equal("Boris is here", RowFor(DeviceOf(m, 1)).Visitors);
+        Assert.Equal("Boris", RowFor(DeviceOf(m, 1)).Visitors);
         Assert.Same(PeopleMarks.ColourOf(2), RowFor(DeviceOf(m, 1)).VisitColour);
         Assert.False(RowFor(DeviceOf(m, 0)).IsVisited);
         string Marked() => string.Join(", ", NodesOf(_window.Tree).Where(n => n.People.Count > 0).Select(n => n.Text));
@@ -285,19 +285,19 @@ public sealed partial class WindowTests
             NewGroup(draft, "Blind up and down");
             there.SetReady(true, "One blind, with up and down.");
             var mine = _window.Session!.BeginDraft("Other lamps in the hall");
-            for (var i = 0; i < 400 && (view.Drafts.Items.Count < 2 || !DraftsIn(view)[0].Contains("waits since", StringComparison.Ordinal)); i++) All();
+            for (var i = 0; i < 400 && (view.Drafts.Items.Count < 2 || !DraftsIn(view)[0].Contains("pending since", StringComparison.Ordinal)); i++) All();
             Click(RowOf(view, Lines(view)[2]));
             _window.Notices.CloseAll();
             _window.Session!.Allow(_window.Session.People.Single(p => p.Name == "Boris"), Right.Look);
             var asked = agent.Bus.Ask(BusDeed.Load, "Download application 1.1.2 Living room", [new(0x1102, false, "Living room", "the whole program with parameters and group addresses")], "Waiting for the programming button was never tried on real devices, only on virtual ones.");
             for (var i = 0; i < 400 && _window.Session.Questions.Count == 0; i++) All();
-            _window.Notices.Tell(new("The session sample is back, and everything has arrived there.") { Kind = NoticeKind.Good });
-            _window.Notices.Tell(new("Boris has set Name of Device 1.1.1 to “Hall light” at the same moment. Yours, “Hall”, stays.", new NoticeAction("Show", () => { }), new NoticeAction("Take Theirs", () => { })));
-            _window.Notices.Tell(new("The session does not take your changes now: There is no space left. They stay here, and are sent again until it does.", new NoticeAction("Save a Copy…", () => { })) { Kind = NoticeKind.Error, CanClose = false });
-            _window.Notices.Tell(new("Claude has deleted Device 1.1.3 Dimmer, which you had chosen.", new NoticeAction("Bring It Back", () => { })) { Kind = NoticeKind.Warning });
+            _window.Notices.Tell(new("Session sample reconnected. All changes sent.") { Kind = NoticeKind.Good });
+            _window.Notices.Tell(new("Boris changed Name of Device 1.1.1 to “Hall light” at the same time. Your value “Hall” was kept.", new NoticeAction("Show", () => { }), new NoticeAction("Use Theirs", () => { })));
+            _window.Notices.Tell(new("The session cannot save changes: There is no space left. Changes are kept and sent again.", new NoticeAction("Save a Copy…", () => { })) { Kind = NoticeKind.Error, CanClose = false });
+            _window.Notices.Tell(new("Selection deleted by Claude: Device 1.1.3 Dimmer.", new NoticeAction("Restore", () => { })) { Kind = NoticeKind.Warning });
             Settle(300);
-            Assert.StartsWith($"{Claude} wants to work with real devices", _window.Notices[0].Text);
-            Assert.Equal("terminal, only looks, 1.1.1 Hall light", Folk(view)[2]["Boris, ".Length..]);
+            Assert.StartsWith($"{Claude} requests permission to access devices", _window.Notices[0].Text);
+            Assert.Equal("terminal, read-only, 1.1.1 Hall light", Folk(view)[2]["Boris, ".Length..]);
             seen(_frame, "session");
             if (skin == "Workbench")
             {
@@ -306,7 +306,7 @@ public sealed partial class WindowTests
                 view.Folk.ContextMenu.IsOpen = false;
             }
             InWindow<InviteWindow>(() => _window.InviteAgent(), w => { Click(w.ProjectAndBus); Settle(300); seen(w, "invite"); Press(27); });
-            InWindow<QuestionWindow>(() => Answer("Look at It…"), w => { Type("Not now"); Settle(300); seen(w, "question"); Click(w.Later); });
+            InWindow<QuestionWindow>(() => Answer("Details…"), w => { Type("Not now"); Settle(300); seen(w, "question"); Click(w.Later); });
             // What is different in a draft, with a conflict.
             DeviceOf(m, 0).Name = "Hall";
             InWindow<MergeWindow>(() => _window.TakeOver(there.Draft!), w => { Assert.Contains(w.Merge.Items, i => i.IsConflict); seen(w, "takeover"); });
@@ -316,7 +316,7 @@ public sealed partial class WindowTests
             seen(_frame, "draft");
             // The way to another computer, which takes some time and has failed.
             InWindow<WaitWindow>(() => new WaitWindow(_frame, "Connecting to building…", new TaskCompletionSource().Task).ShowDialog(), w => { seen(w, "wait"); Press(27); });
-            using var place = new OtherPlace { Trouble = "building does not let you in without a password, and ssh cannot ask for one here. It needs a key: ssh-keygen makes one, and “ssh-copy-id building” takes it there." };
+            using var place = new OtherPlace { Trouble = "building requires a password. Sign-in with a key is required: create one with “ssh-keygen” and copy it with “ssh-copy-id building”." };
             _window.Sessions.Road = SessionStore.UsualRoad;
             Preferences.Current.Computers.AddRange(["building", "garage.local"]);
             AttachLines();
@@ -325,7 +325,7 @@ public sealed partial class WindowTests
             Settle();
             seen(_frame, "computers");
             Press(Enter);
-            Until(() => LinesOf(QuickNow).Contains("*Try again"));
+            Until(() => LinesOf(QuickNow).Contains("*Retry"));
             seen(_frame, "far");
             CloseQuick();
         }));
@@ -349,21 +349,21 @@ public sealed partial class WindowTests
         var view = SessionPanel();
         LoseSession();
         Until(() => _window.Notices.Count > 0);
-        Assert.Matches("^Warning: The session sample cannot be reached since .*\\. You can go on working\\. What you do arrives there by itself when it is back\\.$", Assert.Single(NoticesNow));
-        Assert.Contains("Session sample: cannot be reached", Text);
+        Assert.Matches("^Warning: Session sample unavailable since .*\\. Changes are kept and sent after reconnection\\.$", Assert.Single(NoticesNow));
+        Assert.Contains("Session sample: unavailable", Text);
         // The work goes on, and it is told how much of it waits.
         DeviceOf(m, 0).Name = "Meanwhile";
-        Until(() => Assert.Single(NoticesNow).EndsWith("when it is back: 1 step until now.", StringComparison.Ordinal));
-        Assert.Contains("Session sample: cannot be reached, 1 step waits", Text);
-        Assert.Contains("1 step waits", view.State.Text);
-        Assert.Equal(["Anna: Change name of device – on its way"], Shown(view));
+        Until(() => Assert.Single(NoticesNow).EndsWith("sent after reconnection (1 step pending).", StringComparison.Ordinal));
+        Assert.Contains("Session sample: unavailable, 1 step pending", Text);
+        Assert.Contains("1 step pending", view.State.Text);
+        Assert.Equal(["Anna: Change name of device – pending"], Shown(view));
         Click(RowOf(view, Lines(view)[0]));
-        Assert.Contains("It has not arrived in the session yet.", Text);
+        Assert.Contains("Not yet sent to the session", Text);
         // Nobody can take back what is on its way, but it can be undone.
         Assert.False(view.TakeButton.IsEnabled);
         FindSession();
         Arrive(other, () => DeviceOf(theirs, 0).Name == "Meanwhile");
-        Until(() => NoticesNow is ["Good: The session sample is back, and everything has arrived there."]);
+        Until(() => NoticesNow is ["Good: Session sample reconnected. All changes sent."]);
         Until(() => Shown(view) is ["Anna: Change name of device"]);
         Assert.Contains("you and 1 other", Text);
     }));
@@ -391,7 +391,7 @@ public sealed partial class WindowTests
         DeviceOf(m, 0).Name = "Meanwhile";
         Settle(200);
         Assert.Empty(NoticesNow);
-        Assert.Contains("1 step waits", Text);
+        Assert.Contains("1 step pending", Text);
         // The next time it is told again.
         FindSession();
         Until(() => _window.Session!.IsConnected && _window.Session.Waiting == 0, 1000);
@@ -409,7 +409,7 @@ public sealed partial class WindowTests
         {
             DeviceOf(m, 0).Name = "Kept here";
             Until(() => _window.Notices.Count > 0);
-            Assert.Equal("Error: The session does not take your changes now: The session could not write: There is no space left. They stay here, and are sent again until it does.", Assert.Single(NoticesNow));
+            Assert.Equal("Error: The session cannot save changes: There is no space left. Changes are kept and sent again.", Assert.Single(NoticesNow));
             // It stays as long as that is so.
             Assert.False(Assert.Single(_window.Notices).CanClose);
             Assert.Contains("Save a Copy…", Text);
@@ -499,9 +499,9 @@ public sealed partial class WindowTests
             Assert.Empty(NoticesNow);
             Assert.True(_frame.Open(path));
             Until(() => _window.Notices.Count > 0);
-            Assert.Equal("Warning: This project is also in the session workshop, with Boris. There it has changes that are not in the file. What you do here does not get there, and whoever saves last writes over the other.", Assert.Single(NoticesNow));
+            Assert.Equal("Warning: This project is also open in session workshop (Boris). The session has unsaved changes. Changes made here are not part of the session. The last save overwrites the other.", Assert.Single(NoticesNow));
             Assert.Equal("", Mine(0).Name);
-            Answer("Go There");
+            Answer("Attach");
             Settle();
             Assert.Equal("workshop", _window.Session?.Name);
             Assert.Equal("Hall light", Mine(0).Name);
@@ -521,11 +521,11 @@ public sealed partial class WindowTests
         Send(other, () => DeviceOf(theirs, 0).Name = "From Boris");
         DeviceOf(m, 0).Name = "From Anna";
         Until(() => _window.Notices.Count > 0);
-        Assert.Equal("News: Boris has set Name of Device 1.1.1 to “From Boris” at the same moment. Yours, “From Anna”, stays.", Assert.Single(NoticesNow));
+        Assert.Equal("News: Boris changed Name of Device 1.1.1 to “From Boris” at the same time. Your value “From Anna” was kept.", Assert.Single(NoticesNow));
         Answer("Show");
         Assert.Equal(DeviceOf(m, 0), (_window.Tree.SelectedItem as ProjectNode)?.Target);
         Assert.Single(NoticesNow);
-        Answer("Take Theirs");
+        Answer("Use Theirs");
         Settle();
         Assert.Empty(NoticesNow);
         Assert.Equal("From Boris", DeviceOf(m, 0).Name);
@@ -543,14 +543,14 @@ public sealed partial class WindowTests
         DeviceOf(theirs, 0).Name = "From Boris";
         Arrive(other, () => _window.Notices.Count > 0);
         Assert.Equal("From Boris", DeviceOf(m, 0).Name);
-        Assert.Equal("News: Boris has set Name of Device 1.1.1 to “From Boris” at the same moment. Yours, “From Anna”, is gone.", Assert.Single(NoticesNow));
+        Assert.Equal("News: Boris changed Name of Device 1.1.1 to “From Boris” at the same time. Your value “From Anna” was replaced.", Assert.Single(NoticesNow));
         // They change it once more, so there is nothing that could come back.
         DeviceOf(theirs, 0).Name = "And again";
         Until(() => DeviceOf(m, 0).Name == "And again");
-        Answer("Put Mine Back");
+        Answer("Use Mine");
         Settle();
         Assert.Equal("And again", DeviceOf(m, 0).Name);
-        Assert.Equal("Warning: Put own value back: nothing was done, for all of it was changed since.", Assert.Single(NoticesNow));
+        Assert.Equal("Warning: Restore own value: nothing was done, for all of it was changed since.", Assert.Single(NoticesNow));
     });
 
     [Fact]
@@ -561,9 +561,9 @@ public sealed partial class WindowTests
         var id = DeviceOf(m, 1).Id;
         other.File.History.Do("Delete", () => theirs.Remove([DeviceOf(theirs, 1).Element()]));
         Until(() => _window.Notices.Count > 0);
-        Assert.Equal("News: Boris has deleted Device 1.1.2 Two channels, which you had chosen.", Assert.Single(NoticesNow));
+        Assert.Equal("News: Selection deleted by Boris: Device 1.1.2 Two channels.", Assert.Single(NoticesNow));
         Assert.Null(m.File.Find(id));
-        Answer("Bring It Back");
+        Answer("Restore");
         Settle();
         Assert.NotNull(m.File.Find(id));
         Assert.Empty(NoticesNow);
@@ -583,7 +583,7 @@ public sealed partial class WindowTests
         var view = SessionPanel();
         other.End();
         Until(() => _window.Notices.Count > 0);
-        Assert.Equal("Warning: Boris has ended the session. The project stays open here, as a copy of your own.", Assert.Single(NoticesNow));
+        Assert.Equal("Warning: Boris has ended the session. The project stays open as a separate copy.", Assert.Single(NoticesNow));
         Assert.Contains("Save a Copy…", Text);
         Assert.Null(_window.Session);
         Assert.False(_window.PeopleButton.IsVisible);
@@ -627,10 +627,10 @@ public sealed partial class WindowTests
         Assert.False(IsWriting);
         Assert.Equal("By the door", DeviceOf(m, 0).Description);
         // Anna has not seen the value of Boris under her text, so both are told.
-        Assert.Equal(["News: Boris has set Description of Device 1.1.210 This row to “Of Boris” at the same moment. Yours, “By the door”, stays."], NoticesNow);
+        Assert.Equal(["News: Boris changed Description of Device 1.1.210 This row to “Of Boris” at the same time. Your value “By the door” was kept."], NoticesNow);
         Arrive(other, () => DeviceOf(theirs, 0).Description == "By the door");
-        Assert.Equal(["Anna has set Description of Device 1.1.210 This row to “By the door” at the same moment. Yours, “Of Boris”, is gone."], heard);
-        Answer("Take Theirs");
+        Assert.Equal(["Anna changed Description of Device 1.1.210 This row to “By the door” at the same time. Your value “Of Boris” was replaced."], heard);
+        Answer("Use Theirs");
         Settle();
         Assert.Equal("Of Boris", DeviceOf(m, 0).Description);
         Arrive(other, () => DeviceOf(theirs, 0).Description == "Of Boris");
@@ -684,7 +684,7 @@ public sealed partial class WindowTests
         Press(Enter);
         Settle();
         Assert.Equal("Again", DeviceOf(m, 1).Name);
-        Assert.Equal(["News: Boris has set Name of Device 1.1.2 to “Seven” at the same moment. Yours, “Again”, stays."], NoticesNow);
+        Assert.Equal(["News: Boris changed Name of Device 1.1.2 to “Seven” at the same time. Your value “Again” was kept."], NoticesNow);
     });
 
     /// <summary>Links are not one value: what both have done to them goes together.</summary>
@@ -742,8 +742,8 @@ public sealed partial class WindowTests
         Assert.True(_window.Attach("sample"));
         Until(() => _window.Notices.Count > 0);
         var told = Assert.Single(NoticesNow);
-        Assert.StartsWith("Error: What was done in the session sample after ", told);
-        Assert.Contains("is missing, because its log is damaged.", told);
+        Assert.StartsWith("Error: The log of session sample is damaged. Changes after ", told);
+        Assert.Contains(" are lost. Damaged log: ", told);
         Assert.Equal("First", DeviceOf(new(_window.Model!.File), 0).Name);
         // Once is enough.
         _window.Notices.CloseAll();
@@ -759,7 +759,7 @@ public sealed partial class WindowTests
         DeviceOf(m, 0).Name = "Meanwhile";
         Until(() => !_window.Session!.IsConnected);
         var asked = Answer(_ => false, () => Assert.False(_window.CloseProject()));
-        Assert.Equal("The session sample cannot be reached, and 1 step of yours has not arrived there. Save a copy of the project as it is here?", Assert.Single(asked));
+        Assert.Equal("Session sample is unavailable. 1 step not sent. Save a copy of the project?", Assert.Single(asked));
         Assert.Same(m.File, _window.Model!.File);
         // When it can be reached again nothing is asked.
         FindSession();

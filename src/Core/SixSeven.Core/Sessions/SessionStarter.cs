@@ -18,7 +18,7 @@ public static partial class SessionStarter
     /// <summary>Starts the process of a session, unless it runs, and waits until it can be reached.</summary>
     public static void Start(SessionStore store, string name)
     {
-        if (!SessionStore.CanBe(name)) throw new IOException($"{name} cannot be the name of a session: letters, digits, '-', '_' and '.' can.");
+        if (!SessionStore.CanBe(name)) throw new IOException($"{name} is not a valid session name. Allowed are letters, digits, '-', '_' and '.'.");
         if (store.IsRunning(name)) return;
         var (program, first) = Program;
         string[] arguments = [.. first, Option, name, "--in", store.Folder];
@@ -26,8 +26,8 @@ public static partial class SessionStarter
         if (OperatingSystem.IsWindows()) StartOnWindows(program, arguments); else StartOnUnix(program, arguments);
         for (var time = Stopwatch.StartNew(); !store.IsRunning(name); Thread.Sleep(30))
         {
-            if (store.Reported(name) is { } why) throw new IOException($"The session {name} does not start: {why}");
-            if (time.Elapsed > TimeSpan.FromSeconds(20)) throw new IOException($"The session {name} does not start.");
+            if (store.Reported(name) is { } why) throw new IOException($"Session {name} cannot be started: {why}");
+            if (time.Elapsed > TimeSpan.FromSeconds(20)) throw new IOException($"Session {name} cannot be started.");
         }
     }
 
@@ -45,7 +45,7 @@ public static partial class SessionStarter
     {
         get
         {
-            var program = Environment.ProcessPath ?? throw new IOException("It is not known where the program is.");
+            var program = Environment.ProcessPath ?? throw new IOException("The path of the program is unknown.");
             var kind = OperatingSystem.IsWindows() ? ".exe" : "";
             var file = Path.GetFileName(program);
             if (Is("dotnet")) return (program, [Beside(".dll")]);
@@ -54,14 +54,14 @@ public static partial class SessionStarter
 
             bool Is(string other) => string.Equals(file, other + kind, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
             static string Beside(string kind) => Path.Combine(Folder, Own + kind) is var path && File.Exists(path) ? path
-                : throw new IOException($"The program that keeps the session, {Own}{kind}, is not in {Folder}");
+                : throw new IOException($"{Own}{kind} was not found in {Folder}");
         }
     }
 
     private static void StartOnUnix(string program, string[] arguments)
     {
         var how = new ProcessStartInfo(program, arguments) { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = "/" };
-        using var p = Process.Start(how) ?? throw new IOException("The process of the session does not start.");
+        using var p = Process.Start(how) ?? throw new IOException("The process of the session cannot be started.");
         p.StandardInput.Close();
         p.StandardOutput.Close();
         p.StandardError.Close();
@@ -79,7 +79,7 @@ public static partial class SessionStarter
         // A terminal or an ssh server may end all that was started in it. Not all of them let one leave.
         if (!CreateProcessW(program, (line + '\0').ToCharArray(), 0, 0, false, Detached | NewGroup | LeaveJob, 0, null, about, out var made)
             && !CreateProcessW(program, (line + '\0').ToCharArray(), 0, 0, false, Detached | NewGroup, 0, null, about, out made))
-            throw new IOException($"The process of the session does not start: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
+            throw new IOException($"The process of the session cannot be started: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
         CloseHandle(made.Process);
         CloseHandle(made.Thread);
     }
