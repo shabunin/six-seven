@@ -47,7 +47,8 @@ public sealed class Shell : IEngineeringShell
         // Not before the window has its size: an app counts on being opened by hand.
         frame.Loaded += (_, _) => window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
         {
-            if (!options.Terminal && options.Apps.Count == 0) frame.LoadApps();
+            // The apps of others are made for a desktop. In a terminal one names those that are to be tried there.
+            if (options.Apps.Count == 0) frame.LoadApps(!options.Terminal);
             if (options.Project == null && options.Session == null && options.Bus == null && options.Apps.Count == 0 && !options.Terminal)
             {
                 frame.RestorePrevious();

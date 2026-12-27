@@ -261,12 +261,12 @@ public sealed partial class WindowTests
             Assert.Single(Below(w.Page!).OfType<ListView>().Single().Items);
             w.Close();
         });
-        MainWindow Next()
+        MainWindow Next(bool hasInstalled = true)
         {
             Leave(_frame);
             _frame = new MainWindow(new Settings(Path.Combine(_folder, "settings")), Path.Combine(_folder, "cache"));
             _frame.Show();
-            _frame.LoadApps();
+            _frame.LoadApps(hasInstalled);
             Settle();
             return _frame;
         }
@@ -274,6 +274,11 @@ public sealed partial class WindowTests
         Assert.Equal([app], Preferences.Current.Apps);
         Next();
         Assert.Equal(app, Assert.Single(_window.Runtime.Packages).Source);
+        // In a terminal there are only the apps that come with the program.
+        Next(false);
+        Assert.Empty(_window.Runtime.Packages);
+        Assert.Equal([app], Preferences.Current.Apps);
+        Next();
 
         // Taken off the list, it is not there the next time. The file itself stays.
         InWindow<SettingsWindow>(() => Click(_window.SettingsQuick), w =>

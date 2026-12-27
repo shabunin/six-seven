@@ -38,7 +38,7 @@ It does not work the other way round: ETS does not import a project that was sav
 
 A tile lights up for a moment when it gets a telegram. Buttons also work with the space bar.
 
-It is the same app in a terminal. There the program does not load the apps of its folder `apps` by itself, so the app has to be named: `SixSeven project.knxproj --app apps/VirtualDevices.etsapp --ui console`.
+It is the same app in a terminal: `SixSeven project.knxproj --ui console`.
 
 ### When the project changes
 
