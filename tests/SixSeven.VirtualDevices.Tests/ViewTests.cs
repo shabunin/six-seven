@@ -168,6 +168,39 @@ public sealed class ViewTests : Desk, IDisposable
         Assert.Equal("", Telegrams);
     });
 
+    /// <summary>The texts of a table that are not seen whole: their column is too narrow, or it goes over the edge.</summary>
+    private IEnumerable<string> Cut(string table)
+    {
+        var grid = Part<DataGrid>(table);
+        var view = Below(grid).OfType<DataGridRowsPresenter>().First();
+        foreach (var cell in Below(grid).OfType<DataGridCell>().Where(c => c.IsVisible))
+        {
+            var text = Below(cell).OfType<TextBlock>().First();
+            var wanted = new TextBlock { Text = text.Text, FontFamily = text.FontFamily, FontSize = text.FontSize };
+            wanted.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+            // A text that is cut off still tells its whole width, so its room counts.
+            var (from, room) = (text.TranslatePoint(new(0, 0), view).X, LayoutInformation.GetLayoutSlot(text).Width);
+            if (from < 0 || wanted.DesiredSize.Width > room + 1 || from + wanted.DesiredSize.Width > view.ActualWidth) yield return $"{cell.Column.Header} {text.Text}: {wanted.DesiredSize.Width:0.#} wide, with room for {room:0.#} from {from:0.#} of {view.ActualWidth:0.#}";
+        }
+    }
+
+    [Fact]
+    public void A_value_that_is_wider_than_the_ones_before_is_seen_whole() => With(() =>
+    {
+        Click(By<HoldButton>("Worktop light, up"));
+        Go(1);
+        Assert.Empty(Cut("Telegrams"));
+        HoldOn(By<HoldButton>("Worktop light, down"), 1);
+        Go(1);
+        Shot("wider");
+        Assert.Contains("Darker", Telegrams);
+        Assert.Empty(Cut("Telegrams"));
+        // A scroll bar takes some of the room as well.
+        for (var i = 0; i < 6; i++) { HoldOn(By<HoldButton>("Worktop light, down"), 1); Go(1); }
+        Shot("many");
+        Assert.Empty(Cut("Telegrams"));
+    });
+
     [Fact]
     public void A_key_that_is_held_is_a_long_press() => With(() =>
     {
