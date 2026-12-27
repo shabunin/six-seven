@@ -586,6 +586,7 @@ public sealed class LevelTests : SeveralPeople
             ("a text without an end", Say.NewDraft, w => w.Write(new byte[] { 255, 255, 255, 255, 255, 255 })),
             ("no interface", Say.BusOpen, w => w.Write("{")),
         };
+        var said = new List<string>();
         foreach (var (what, kind, write) in all)
         {
             using var odd = new Raw(_store, "Odd", "console", null);
@@ -593,9 +594,11 @@ public sealed class LevelTests : SeveralPeople
             odd.Send(Say.Submit, w => { w.Write(1); w.Write(0L); w.Write(-1); });
             odd.Send(kind, write);
             using var r = odd.Next(Say.No).Open();
-            Assert.StartsWith("Session house received unreadable data: ", r.ReadString());
+            said.Add(r.ReadString());
+            Assert.StartsWith("Session house received unreadable data: ", said[^1]);
             Assert.False(server.End.IsCompleted, what);
         }
+        Assert.Contains("Session house received unreadable data: Incomplete or invalid message.", said);
         a.Wait(() => a.Client.People.Count(p => p.Away == null) == 1);
         Assert.True(a.Client.Bus.Info.IsOn);
         a.Device(0).Name = "After it";

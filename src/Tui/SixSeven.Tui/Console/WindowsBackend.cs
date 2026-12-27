@@ -72,7 +72,7 @@ internal sealed unsafe partial class WindowsBackend : TerminalBackend
             || !SetConsoleMode(_out, output | DisableNewlineAutoReturn) && !SetConsoleMode(_out, output))
         {
             RestoreMode();
-            throw new PlatformNotSupportedException("this console does not know escape sequences: Windows 10 of 2016 or a later one is needed");
+            throw new PlatformNotSupportedException("The console does not support escape sequences. Windows 10 version 1607 or later is required.");
         }
     }
 

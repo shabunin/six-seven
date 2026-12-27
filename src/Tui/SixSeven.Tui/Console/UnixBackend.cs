@@ -75,7 +75,7 @@ internal sealed unsafe partial class UnixBackend : TerminalBackend
             }
             return;
         }
-        _sttyState ??= Stty("-g") ?? throw new InvalidOperationException(WhyNotInteractive() ?? "stty does not tell the modes of the terminal");
+        _sttyState ??= Stty("-g") ?? throw new InvalidOperationException(WhyNotInteractive() ?? "The modes of the terminal cannot be read (stty).");
         Stty("raw", "-echo");
     }
 

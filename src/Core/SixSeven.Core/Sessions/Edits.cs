@@ -125,7 +125,7 @@ public sealed record Batch(string Description, IReadOnlyList<Edit> Edits)
                 to.History.Add("", new FileEdit(e.File, was, KnxProject.IsOfProducts(e.File) ? null : e.Data));
                 continue;
             }
-            var document = to.Archive.Document(e.File) ?? throw new InvalidDataException($"There is no file {e.File}.");
+            var document = to.Archive.Document(e.File) ?? throw new InvalidDataException($"The file {e.File} is missing.");
             to.Watch(document);
             XElement At(ReadOnlySpan<int> path)
             {
