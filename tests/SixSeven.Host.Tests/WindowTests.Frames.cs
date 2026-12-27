@@ -188,7 +188,7 @@ public sealed partial class WindowTests
         Assert.DoesNotContain("12345678", string.Concat(line.Details.Select(d => d.Value)) + string.Concat(line.Cells) + Details.AsText);
         // A file is for programs, and has the telegram as it was.
         var file = Path.Combine(_folder, "key.xml");
-        _window.Save(file, [new(line.Heard)]);
+        BusRecord.Save(file, [line.Heard]);
         Assert.Contains("43D10012345678", File.ReadAllText(file));
     });
 

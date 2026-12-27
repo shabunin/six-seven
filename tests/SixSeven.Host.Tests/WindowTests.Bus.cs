@@ -174,8 +174,8 @@ public sealed partial class WindowTests
 
         // Files: as ETS has them, and as a table.
         var (xml, csv) = (Path.Combine(_folder, "a.xml"), Path.Combine(_folder, "a.csv"));
-        _window.Save(xml, Entries(_window.Bus.Last));
-        _window.Save(csv, Entries(_window.Bus.Last));
+        BusRecord.Save(xml, Entries(_window.Bus.Last));
+        ProjectView.SaveTable(csv, Telegrams.Lines);
         Assert.Contains(";1.1.1;Switch 2-fold;0/0/1;Pantry;Response;On;1;", File.ReadAllText(csv));
         Assert.Contains("RawData=\"2900", File.ReadAllText(xml));
         var record = _window.ShowTelegrams(xml);
@@ -194,8 +194,8 @@ public sealed partial class WindowTests
         at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
         Until(() => _window.Bus.Last.Count == 4);
         var (first, second) = (Path.Combine(_folder, "first.xml"), Path.Combine(_folder, "second.xml"));
-        _window.Save(first, Entries(_window.Bus.Last.Take(3)));
-        _window.Save(second, Entries([_window.Bus.Last[3]]));
+        BusRecord.Save(first, Entries(_window.Bus.Last.Take(3)));
+        BusRecord.Save(second, Entries([_window.Bus.Last[3]]));
         var root = _window.Model!.Root;
         root.DisplayMonitorFileAsync(first, true, false);
         root.DisplayMonitorFileAsync(second, true, false);
@@ -484,7 +484,7 @@ public sealed partial class WindowTests
 
         // A file with telegrams, in one window for all.
         var xml = Path.Combine(_folder, "app.xml");
-        _window.Save(xml, Entries(_window.Bus.Last));
+        BusRecord.Save(xml, Entries(_window.Bus.Last));
         root.DisplayMonitorFileAsync(xml, true, true).Wait();
         root.DisplayMonitorFileAsync(xml, true, true).Wait();
         Settle();

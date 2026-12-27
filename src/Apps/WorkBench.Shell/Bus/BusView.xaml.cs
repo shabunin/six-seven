@@ -105,8 +105,8 @@ public sealed partial class BusView : UserControl
     /// <summary>Does something with the bus, and shows what goes wrong with it.</summary>
     internal Action<Func<BusLink, Task>> Do { get; set; } = _ => { };
     internal Action? Opening { get; set; }
-    /// <summary>Asks for a file and writes telegrams into it. It gives false when the user did not want to.</summary>
-    internal Func<IReadOnlyList<RecordEntry>, bool>? Saving { get; set; }
+    /// <summary>Asks for a file and writes telegrams into it, or into a table the rows that show them. It gives false when the user did not want to.</summary>
+    internal Func<IReadOnlyList<RecordEntry>, IReadOnlyList<BusLine>, bool>? Saving { get; set; }
     /// <summary>Told when the user has chosen a telegram.</summary>
     internal Action? Picked { get; set; }
 
@@ -425,7 +425,7 @@ public sealed partial class BusView : UserControl
                 case MessageBoxResult.No: break;
                 default: return;
             }
-        if (Saving?.Invoke(all) == true && isAll) _recording.HasSaved(lines[^1]);
+        if (Saving?.Invoke(all, lines) == true && isAll) _recording.HasSaved(lines[^1]);
     }
 
     /// <summary>What a table on paper can hold and still be read.</summary>

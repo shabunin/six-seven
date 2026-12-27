@@ -79,7 +79,7 @@ public sealed partial class WindowTests
         Assert.Equal([LineMark.UnknownDestination], Telegrams.Lines[^1].Marks);
         // It is the same in a file, and in a window for this connection.
         var file = Path.Combine(_folder, "asked.xml");
-        _window.Save(file, _window.Monitors[MonitorMode.Groups].ForFile(Telegrams.Lines));
+        BusRecord.Save(file, _window.Monitors[MonitorMode.Groups].ForFile(Telegrams.Lines));
         var record = _window.ShowTelegrams(file);
         Settle();
         Assert.Equal(answers.Count, ((BusView)record.Content).Lines.Count(l => l.ToName == "(this connection)" && !l.Marks.Any()));
@@ -597,6 +597,39 @@ public sealed partial class WindowTests
         Telegrams.Filter.Text = "1.1.9";
         Settle();
         Assert.Equal((1, 4), (Telegrams.Lines.Count, first.Lines.Count));
+    });
+
+    /// <summary>A table has in the column Ack what the monitor shows there. It is not worked out anew from the few frames that are in the file.</summary>
+    [Fact]
+    public void A_table_has_the_acknowledgements_that_the_monitor_shows() => WithBus((bus, at) =>
+    {
+        _window.ShowDiagnostics(DiagnosticsView.BusMonitor);
+        Settle();
+        Click("Start");
+        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
+        var file = Path.Combine(_folder, "frames.csv");
+        string[] Saved()
+        {
+            File.Delete(file);
+            Portable.Windows.HiddenHost.Answer = _ => 6;
+            Portable.Windows.HiddenHost.Picker = _ => [file];
+            try { Click("Save…"); } finally { (Portable.Windows.HiddenHost.Answer, Portable.Windows.HiddenHost.Picker) = (null, null); }
+            return [.. File.ReadAllLines(file).Skip(1).Select(l => l.Split(';')[^1])];
+        }
+        // Nobody has acknowledged the second frame. What has followed it on the line is not in the file.
+        TellFrames(at, OnTheLine(0x1102, 1, 1), Acknowledged, OnTheLine(0x1102, 1, 0), OnTheLine(0x1102, 1, 1));
+        Until(() => Telegrams.Lines.Count == 3);
+        foreach (var l in Telegrams.Lines.Take(2)) Telegrams.Telegrams.SelectedItems.Add(l);
+        Assert.Equal(["Ack", "none"], Saved());
+
+        // The recording was cut off after the third one, so nobody knows what was answered to it.
+        var frames = _window.Monitors[MonitorMode.Bus];
+        frames.End(DateTime.Now, "Connection lost");
+        frames.Begin(DateTime.Now, "Lab", "Connected to Lab");
+        TellFrames(at, OnTheLine(0x1102, 1, 0));
+        Until(() => Telegrams.Lines.Count == 4);
+        Telegrams.Telegrams.UnselectAll();
+        Assert.Equal(["Ack", "none", "", ""], Saved());
     });
 
     /// <summary>Everyone in a session has the same interface. When one of them starts the Bus Monitor, the others see why nothing else works.</summary>

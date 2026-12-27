@@ -465,25 +465,27 @@ public sealed partial class ProjectView
 
     // ------------------------------------------------------------ telegrams in files
 
-    private bool SaveTelegrams(IReadOnlyList<RecordEntry> all)
+    /// <summary>Asks for a file and writes the telegrams into it, in the form of ETS or as a table.</summary>
+    /// <param name="lines">The same telegrams as the monitor shows them.</param>
+    private bool SaveTelegrams(IReadOnlyList<RecordEntry> all, IReadOnlyList<BusLine> lines)
     {
         var ask = new SaveFileDialog { Filter = "Telegrams (*.xml)|*.xml|Table (*.csv)|*.csv", FileName = $"telegrams {DateTime.Now:yyyy-MM-dd HH-mm}.xml" };
         if (ask.ShowDialog(Frame) != true) return false;
         var isDone = false;
-        Try(() => { Save(ask.FileName, all); isDone = true; });
+        Try(() =>
+        {
+            if (ask.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)) SaveTable(ask.FileName, lines); else BusRecord.Save(ask.FileName, all);
+            isDone = true;
+        });
         return isDone;
     }
 
-    /// <summary>As ETS can read them, or as a table with the names and the values of the project.</summary>
-    internal void Save(string path, IReadOnlyList<RecordEntry> all)
+    /// <summary>The rows of a monitor with what stands in them, so also with the names and the values of the project.</summary>
+    internal static void SaveTable(string path, IReadOnlyList<BusLine> lines)
     {
-        if (!path.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)) { BusRecord.Save(path, all); return; }
         static string Cell(string c) => c.AsSpan().IndexOfAny(";\"\r\n") >= 0 ? $"\"{c.Replace("\"", "\"\"", StringComparison.Ordinal)}\"" : c;
-        // An acknowledgement stands beside its frame here too.
-        var record = new Recording(MonitorMode.File, Names);
-        foreach (var h in all.Select(e => e.Heard).OfType<Heard>()) record.Add(h);
-        var hasAnswers = record.Lines.Any(l => l.Heard.Monitor != null);
-        File.WriteAllLines(path, record.Lines.Select(l => string.Join(';', (string[])[$"{l.Heard.Time:yyyy-MM-dd HH:mm:ss.fff}", .. l.Cells.Skip(1).Select(Cell), .. hasAnswers ? [l.Ack] : Array.Empty<string>()]))
+        var hasAnswers = lines.Any(l => l.Heard.Monitor != null);
+        File.WriteAllLines(path, lines.Select(l => string.Join(';', (string[])[$"{l.Heard.Time:yyyy-MM-dd HH:mm:ss.fff}", .. l.Cells.Skip(1).Select(Cell), .. hasAnswers ? [l.Ack] : Array.Empty<string>()]))
             .Prepend($"Time;From;Device;To;Name;What;Value;Bytes;By{(hasAnswers ? ";Ack" : "")}"), new System.Text.UTF8Encoding(true));
     }
 
