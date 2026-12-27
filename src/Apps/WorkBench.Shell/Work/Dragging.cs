@@ -153,8 +153,8 @@ internal static class Dragging
         if (target is DomObject t && items.Any(i => t.Element().AncestorsAndSelf().Contains(i.Element()))) return null;
         if (!isCopy && items.All(i => IsThere(i, target))) return null;
         var where = Where(target);
-        if (target is BuildingFunction f && groups.Count > 0) return new($"Put {Say(groups)} into {f.Name}", () => Workbench.Paste(items, target, false));
-        return new($"{(isCopy ? "Copy" : "Move")} {Say(items)} to {(target is Place { Part: Part.WithoutLine } ? "the devices without a line" : where)}", () => Workbench.Paste(items, target, !isCopy));
+        if (target is BuildingFunction f && groups.Count > 0) return new($"Add {Say(groups)} to {f.Name}", () => Workbench.Paste(items, target, false));
+        return new($"{(isCopy ? "Copy" : "Move")} {Say(items)} to {(target is Place { Part: Part.WithoutLine } ? "devices without a line" : where)}", () => Workbench.Paste(items, target, !isCopy));
     }
 
     /// <summary>Whether something can be dragged. Areas and main groups have no other place to go to.</summary>

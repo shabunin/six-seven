@@ -30,7 +30,7 @@ internal sealed class PasteOnto
     public (int Made, int Left) Make() => From.Edit("Paste onto devices", () =>
     {
         if (Parameters && To.FirstOrDefault(d => !IsSame(From, d)) is { } other)
-            throw new ValueException($"{other.IndividualAddressString} {ProjectTree.NameOf(other)} has another application program. Only links and texts can be pasted onto it.");
+            throw new ValueException($"{other.IndividualAddressString} {ProjectTree.NameOf(other)} has a different application program. Only links and texts can be pasted.");
         var (made, left) = (0, 0);
         foreach (var d in To)
         {

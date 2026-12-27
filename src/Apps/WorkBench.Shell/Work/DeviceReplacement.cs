@@ -89,7 +89,7 @@ internal sealed class DeviceReplacement : IDisposable
 
     private static IEnumerable<ReplacedObject> ObjectsOf(Device d, bool isActive = false)
     {
-        var program = d.Workspace().File.ProgramOf(d.Element()) ?? throw new ValueException($"The program of {ProjectTree.NameOf(d)} is not in the project.");
+        var program = d.Workspace().File.ProgramOf(d.Element()) ?? throw new ValueException($"The application program of {ProjectTree.NameOf(d)} is missing in the project.");
         return (isActive ? d.ActiveComObjectInstanceRefs.Of<ComObjectInstanceRef>() : ProgramUpdate.ObjectsOf(d)).Select(o =>
             new ReplacedObject(program.Short(o.ReferenceId()), o.Number, o.Name, o.ComObjectRef?.Text ?? "", o.FunctionTextOf(), o.ObjectSize, [.. o.Connectors.Of<Connector>().Select(c => c.GroupAddress).Where(g => g != null).Select(g => g.AddressString)]));
     }
@@ -127,7 +127,7 @@ internal sealed class DeviceReplacement : IDisposable
     {
         _map.Remove(present.Id);
         if (to == null) return;
-        if (!Fits(present, to)) throw new ValueException($"{to.Title} has {to.SizeText}, and {present.Title} has {present.SizeText}.");
+        if (!Fits(present, to)) throw new ValueException($"Size mismatch: {to.Title} has {to.SizeText}, {present.Title} has {present.SizeText}.");
         foreach (var other in _map.Where(m => m.Value.New == to.Id).Select(m => m.Key).ToList()) _map.Remove(other);
         _map[present.Id] = (to.Id, ReplacementMatch.Chosen);
     }
@@ -146,9 +146,9 @@ internal sealed class DeviceReplacement : IDisposable
     {
         Saved? all;
         try { all = JsonSerializer.Deserialize<Saved>(text); } catch (JsonException) { all = null; }
-        if (all is not { Objects: { } pairs, From: { } from, To: { } to }) throw new ValueException("There is no assignment in this file.");
+        if (all is not { Objects: { } pairs, From: { } from, To: { } to }) throw new ValueException("The file contains no assignment.");
         static string Kind(string? program) => program is { Length: > 0 } p && p.Contains("_A-", StringComparison.Ordinal) ? $"{p.Split('_')[0]} {ProgramUpdate.VersionOf(p).Number}" : "";
-        if (Kind(from) != Kind(ProgramOf(Devices[0])) || Kind(to) != Kind(ProgramOf(_source.Device))) throw new ValueException("This assignment is for other products.");
+        if (Kind(from) != Kind(ProgramOf(Devices[0])) || Kind(to) != Kind(ProgramOf(_source.Device))) throw new ValueException("The assignment belongs to other products.");
         var count = 0;
         foreach (var p in Present)
             if (pairs.TryGetValue(p.Id, out var id) && Available.FirstOrDefault(a => a.Id == id && Fits(p, a)) is { } a) { Assign(p, a); count++; }
@@ -197,8 +197,8 @@ internal sealed class DeviceReplacement : IDisposable
         var links = ProgramUpdate.ObjectsOf(d).Where(o => o.Connectors.Count > 0).Select(o => (Id: old.Short(o.ReferenceId()), Xml: new XElement(o.Element()))).ToList();
         var isSecure = d.DeviceSecurityMode;
         DeviceSettings.Copy(_model, xml, _source.Model.File, _source.Device.Element());
-        if (isSecure && !d.IsSecureEnabled) throw new ValueException($"{d.IndividualAddressString} uses Data Secure, and the new product cannot. Turn it off first.");
-        var program = file.ProgramOf(xml) ?? throw new ValueException("The new program is not in the project.");
+        if (isSecure && !d.IsSecureEnabled) throw new ValueException($"{d.IndividualAddressString} uses Data Secure, which the new product does not support. Turn off Data Secure first.");
+        var program = file.ProgramOf(xml) ?? throw new ValueException("The new application program is missing in the project.");
         var place = _model.Container(xml, "ComObjectInstanceRefs");
         foreach (var (id, was) in links)
         {

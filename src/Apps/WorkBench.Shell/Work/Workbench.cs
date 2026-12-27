@@ -70,7 +70,7 @@ internal static class Workbench
     public static string CurrentLineOf(BuildingPart part)
     {
         for (var b = part; b != null; b = b.ParentBuildingPart)
-            if (b.CurrentLine is { } line) return b == part ? line.ToString() : $"{line} (inherits from {b.Name})";
+            if (b.CurrentLine is { } line) return b == part ? line.ToString() : $"{line} (inherited from {b.Name})";
         return "";
     }
 
@@ -90,8 +90,8 @@ internal static class Workbench
     /// <summary>A number from 0 on that is not in use.</summary>
     public static ushort Free(string text, int most, DomObject of, IEnumerable<ushort> used)
     {
-        if (!ushort.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n > most) throw new ValueException($"The address is a number from 0 to {most}.");
-        return !used.Contains(n) ? n : throw new ValueException($"There is a {of.GetType().Name.ToLowerInvariant()} {n} already.");
+        if (!ushort.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n > most) throw new ValueException($"The address must be between 0 and {most}.");
+        return !used.Contains(n) ? n : throw new ValueException($"{of.GetType().Name} {n} already exists.");
     }
 
     // ------------------------------------------------------------ the IP network
@@ -100,14 +100,14 @@ internal static class Workbench
 
     /// <summary>An IP address with all four numbers; nothing for none.</summary>
     private static IPAddress ReadIp(string text) => text.Trim() is { Length: > 0 } t
-        ? t.Count(c => c == '.') == 3 && IPAddress.TryParse(t, out var a) && a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? a : throw new ValueException($"“{t}” is no IP address, such as 192.168.1.20.")
+        ? t.Count(c => c == '.') == 3 && IPAddress.TryParse(t, out var a) && a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? a : throw new ValueException($"“{t}” is not a valid IP address.")
         : IPAddress.None;
 
     public static KnxMulticastAddress? ReadMulticast(string text)
     {
         var a = ReadIp(text);
         if (a.Equals(IPAddress.None)) return null;
-        try { return new(a); } catch (ArgumentOutOfRangeException) { throw new ValueException($"The routing address is between {KnxMulticastAddress.MinValue} and {KnxMulticastAddress.MaxValue}."); }
+        try { return new(a); } catch (ArgumentOutOfRangeException) { throw new ValueException($"The routing address must be between {KnxMulticastAddress.MinValue} and {KnxMulticastAddress.MaxValue}."); }
     }
 
     /// <summary>Gives the routers another routing address. A key belongs to one address, so they get a new one with it.</summary>
@@ -124,11 +124,11 @@ internal static class Workbench
 
     public static void SetRoutingSecurity(Installation i, IpRoutingBackboneSecurity how)
     {
-        if (how == IpRoutingBackboneSecurity.On && IpSettings.KeyOf(i.Element()) == null) throw new ValueException("The project has no key for secure routing.");
+        if (how == IpRoutingBackboneSecurity.On && IpSettings.KeyOf(i.Element()) == null) throw new ValueException("The project has no backbone key for secure routing.");
         i.IpRoutingBackboneSecurity = how;
     }
 
-    public static ushort ReadTtl(string text) => byte.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n > 0 ? n : throw new ValueException("The reach is a number from 1 to 255: over how many routers of the network the telegrams go.");
+    public static ushort ReadTtl(string text) => byte.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n > 0 ? n : throw new ValueException("The routing reach (TTL) must be between 1 and 255.");
 
     /// <summary>Changes something of the IP settings of a device, and leaves the rest.</summary>
     public static void SetIp(Device d, IpConfigAssignments? how = null, string? address = null, string? mask = null, string? gateway = null)
@@ -148,13 +148,13 @@ internal static class Workbench
         foreach (var t in text.Split([',', ';', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries))
         {
             var last = d.Line is { } l && t.StartsWith(Before(l), StringComparison.Ordinal) ? t[Before(l).Length..] : t;
-            if (!byte.TryParse(last, NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n == 0) throw new ValueException($"“{t}” is no address of the line of the device.");
-            if (all.Contains(n)) throw new ValueException($"“{t}” is there twice.");
+            if (!byte.TryParse(last, NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n == 0) throw new ValueException($"“{t}” is not a valid address on the line of the device.");
+            if (all.Contains(n)) throw new ValueException($"“{t}” is entered twice.");
             if (d.Line?.AllDevicesInLine.Of<Device>().FirstOrDefault(o => o.Address == n) is { } other) throw new ValueException($"{other.IndividualAddressString} is in use: {ProjectTree.NameOf(other)}.");
             if (d.Line is { } line) CheckTunnels(line, n, d);
             all.Add(n);
         }
-        if (IpSettings.Tunnels(d.Workspace().File, d.Element()) is var most && all.Count > most) throw new ValueException(most == 0 ? "The device has no tunnels with addresses of their own." : $"The device has only {most} tunnels.");
+        if (IpSettings.Tunnels(d.Workspace().File, d.Element()) is var most && all.Count > most) throw new ValueException(most == 0 ? "The device has no tunnels with additional addresses." : $"The device has only {most} tunnels.");
         if (d.AdditionalAddresses.SequenceEqual(all)) return;
         d.Edit("Tunnel addresses", () =>
         {
@@ -169,7 +169,7 @@ internal static class Workbench
     private static void CheckTunnels(Line line, int last, Device? own)
     {
         if (line.AllDevicesInLine.Of<Device>().FirstOrDefault(o => o != own && o.AdditionalAddresses.Any(a => (a & 0xFF) == last)) is { } other)
-            throw new ValueException($"{Before(line)}{last} is in use for a tunnel of {ProjectTree.NameOf(other)}.");
+            throw new ValueException($"{Before(line)}{last} is in use by a tunnel of {ProjectTree.NameOf(other)}.");
     }
 
     /// <summary>Gives a device another address: 1.1.5, or only the last part of it. With another line it goes there.</summary>
@@ -177,11 +177,11 @@ internal static class Workbench
     {
         var parts = text.Trim().Split('.');
         var numbers = parts.Select(p => byte.TryParse(p, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : -1).ToArray();
-        if (numbers.Contains(-1) || numbers.Length is not (1 or 3) || numbers.Length == 3 && (numbers[0] > 15 || numbers[1] > 15)) throw new ValueException($"“{text.Trim()}” is no individual address. One looks like 1.1.5.");
+        if (numbers.Contains(-1) || numbers.Length is not (1 or 3) || numbers.Length == 3 && (numbers[0] > 15 || numbers[1] > 15)) throw new ValueException($"“{text.Trim()}” is not a valid individual address.");
         var line = d.Line;
         if (numbers.Length == 3 && (line == null || line.Parent.Address != numbers[0] || line.Address != numbers[1]))
-            line = LinesOf(d.Installation).FirstOrDefault(l => l.Parent.Address == numbers[0] && l.Address == numbers[1]) ?? throw new ValueException($"There is no line {numbers[0]}.{numbers[1]}.");
-        if (line == null) throw new ValueException("The device is on no line yet, so the whole address is needed, such as 1.1.5.");
+            line = LinesOf(d.Installation).FirstOrDefault(l => l.Parent.Address == numbers[0] && l.Address == numbers[1]) ?? throw new ValueException($"Line {numbers[0]}.{numbers[1]} does not exist.");
+        if (line == null) throw new ValueException("The device is not assigned to a line. Enter the complete address, for example 1.1.5.");
         var last = numbers[^1];
         if (line.AllDevicesInLine.Of<Device>().FirstOrDefault(o => o != d && o.Address == last) is { } other) throw new ValueException($"{other.IndividualAddressString} is in use: {ProjectTree.NameOf(other)}.");
         CheckTunnels(line, last, null);
@@ -211,7 +211,7 @@ internal static class Workbench
             [>= 0 and < 32 and var m, >= 0 and < 8 and var k, >= 0 and < 256 and var s] => m << 11 | k << 8 | s,
             _ => 0,
         };
-        return address > 0 ? (ushort)address : throw new ValueException($"“{text.Trim()}” is no group address. One looks like 1/2/3.");
+        return address > 0 ? (ushort)address : throw new ValueException($"“{text.Trim()}” is not a valid group address.");
     }
 
     /// <summary>The group range that an address belongs into, made if there is none.</summary>
@@ -260,7 +260,7 @@ internal static class Workbench
         foreach (var g in addresses)
         {
             var size = g.IsConnected || g.DatapointTypeObject != null ? g.ObjectSize : objects[0].ObjectSize;
-            if (objects.FirstOrDefault(o => o.ObjectSize != size) is { } o) throw new ValueException($"{g.AddressString} is for {NameOf(size!.Value)}, and {o.Number}: {o.Text} has {NameOf(o.ObjectSize)}.");
+            if (objects.FirstOrDefault(o => o.ObjectSize != size) is { } o) throw new ValueException($"Size mismatch: {g.AddressString} has {NameOf(size!.Value)}, {o.Number}: {o.Text} has {NameOf(o.ObjectSize)}.");
         }
         objects[0].Edit("Link", () =>
         {
@@ -283,14 +283,14 @@ internal static class Workbench
     public static void LinkInOrder(IReadOnlyList<ComObjectInstanceRef> objects, IReadOnlyList<GroupAddress> addresses)
     {
         if (objects.Count == 0 || objects.Count != addresses.Count)
-            throw new ValueException($"To link in order there must be as many group addresses as group objects. Now there are {addresses.Count} and {objects.Count}.");
+            throw new ValueException($"Linking in order requires equal numbers of group addresses and group objects (selected: {addresses.Count} and {objects.Count}).");
         LinkThese(addresses.Zip(objects, (g, o) => (g, (IReadOnlyList<ComObjectInstanceRef>)(IsLinked(o, g) ? [] : [o]))));
     }
 
     private static void LinkThese(IEnumerable<(GroupAddress Group, IReadOnlyList<ComObjectInstanceRef> Objects)> all)
     {
         var those = all.Where(p => p.Objects.Count > 0).ToList();
-        if (those.Count == 0) throw new ValueException("They are linked already.");
+        if (those.Count == 0) throw new ValueException("Already linked.");
         // Looked through first, so that it says which pair does not fit.
         foreach (var (g, objects) in those)
             if (AddressPlan.Check(g, objects).Error is { } error) throw new ValueException($"{g.AddressString} {g.Name} – {objects[0].Number}: {NameFor(objects[0])}: {error}");
@@ -357,7 +357,7 @@ internal static class Workbench
         var lines = LinesOf(InstallationOf(target, m)).ToList();
         if (Near<Area>(target) is { } area && lines.Find(l => l.Parent == area) is { } first) return first;
         // The backbone comes last.
-        return lines.OrderBy(l => l.Parent.Address == 0).ThenBy(l => l.Address == 0).FirstOrDefault() ?? throw new ValueException("The project has no line for the device yet.");
+        return lines.OrderBy(l => l.Parent.Address == 0).ThenBy(l => l.Address == 0).FirstOrDefault() ?? throw new ValueException("The project has no line for the device.");
     }
 
     /// <summary>The address that the next new device of a line gets, or null when all are in use. 0 is for the coupler of the line.</summary>
@@ -446,7 +446,7 @@ internal static class Workbench
     /// <returns>What is there now.</returns>
     public static IReadOnlyList<DomObject> Paste(IReadOnlyList<DomObject> all, object? target, bool isMove)
     {
-        if (!CanPaste(all, target)) throw new ValueException("That cannot be put there.");
+        if (!CanPaste(all, target)) throw new ValueException("The selection cannot be inserted here.");
         var m = all[0].Workspace();
         var groups = all.OfType<GroupAddress>().ToList();
         var objects = all.OfType<ComObjectInstanceRef>().ToList();

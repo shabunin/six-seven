@@ -522,7 +522,7 @@ public sealed partial class WindowTests : Desk, IDisposable
         Select("Buildings");
         // The button that adds buildings has the word too.
         Click(Below(_window.Tree).OfType<TextBlock>().First(b => b.Text == "Buildings"));
-        InWindow<FormWindow>(() => { Click(_window.AddList); Settle(300); Click("Part of a building…"); }, w =>
+        InWindow<FormWindow>(() => { Click(_window.AddList); Settle(300); Click("Building _part…"); }, w =>
         {
             w.Lines.Items.OfType<TextLine>().First(l => l.Label == "Name").Text = "Barn";
             w.Accept();

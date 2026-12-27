@@ -84,12 +84,12 @@ public sealed partial class ParameterView : UserControl
         if (_device == null)
         {
             _pages.Clear();
-            FormLine.Fit(_lines, device == null ? [] : [new NoteLine("none") { Label = "The program of this device is not in the project, so its parameters are not known." }]);
+            FormLine.Fit(_lines, device == null ? [] : [new NoteLine("none") { Label = "The application program is missing in the project. Parameters are not available." }]);
             return;
         }
         PageNode.Fit(_pages, _device.Pages());
         var all = _pages.SelectMany(p => p.All).ToList();
-        if (all.Count == 0) { FormLine.Fit(_lines, isElsewhere ? [] : [new NoteLine("none") { Label = "This device has no parameters." }]); return; }
+        if (all.Count == 0) { FormLine.Fit(_lines, isElsewhere ? [] : [new NoteLine("none") { Label = "No parameters" }]); return; }
         if (all.Find(p => p.IsSelected) is { } chosen) Fill(chosen);
         else (all.Find(p => p.Id == _last.GetValueOrDefault(_program) && p.Page.Items.Count > 0) ?? all.Find(p => p.Page.Items.Count > 0) ?? all[0]).IsSelected = true;
     }

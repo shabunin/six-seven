@@ -22,7 +22,7 @@ internal sealed class ExtendedCopyWindow : DialogWindow
     private static readonly (CopyAddress How, string Text)[] Addresses = [(CopyAddress.FillUp, "Fill Up (use first free)"), (CopyAddress.Append, "Append"), (CopyAddress.StartWith, "Start With"), (CopyAddress.Fixed, "Fixed"), (CopyAddress.Offset, "Offset")];
     private static readonly (CopyRenaming How, string Text)[] Renamings = [(CopyRenaming.None, "None"), (CopyRenaming.ReplaceText, "Replace Text"), (CopyRenaming.RegularExpression, "Regular Expression")];
     private static readonly (CopySeries How, string Text)[] Series = [(CopySeries.Letters, "A, B, C, …"), (CopySeries.Numbers, "1, 2, 3, …"), (CopySeries.NumbersWithPoint, "1., 2., 3., …")];
-    private const string NumberOfCopy = "{n} stands for the number of the copy. {n+10} and {n:00} are made from it.";
+    private const string NumberOfCopy = "{n}: number of the copy. Also possible: {n+10}, {n:00}";
 
     private readonly TextBlock _error = new() { Ink = Palette.Error, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 8, 0) };
     private readonly ContentControl _page = new() { Focusable = false };
@@ -209,7 +209,7 @@ internal sealed class ExtendedCopyWindow : DialogWindow
         if (level == CopyLevel.Associations)
         {
             page.Children.Add(Head("Address"));
-            var central = Tick("Keep Central", Copy.KeepsCentral, v => Copy.KeepsCentral = v, "Group addresses that are marked as central stay the same in the copies");
+            var central = Tick("Keep Central", Copy.KeepsCentral, v => Copy.KeepsCentral = v, "Links to central group addresses are kept in the copies");
             central.IsEnabled = isMade;
             page.Children.Add(central);
             return page;
@@ -224,12 +224,12 @@ internal sealed class ExtendedCopyWindow : DialogWindow
 
     private static string? ModeTip(CopyLevel level) => level switch
     {
-        CopyLevel.Associations => "Lose: the copies have no group addresses. Keep: they have those of the originals. Create: they get new ones.",
-        CopyLevel.MainGroups or CopyLevel.MiddleGroups => "Keep: the new group addresses go into the groups of the old ones. Create: into new groups.",
-        CopyLevel.BuildingParts => "Lose: the copies are in no room. Keep: they are in the rooms of the originals. Create: these rooms are copied too.",
-        CopyLevel.Trades => "Lose: the copies are in no trade. Keep: they are in the trades of the originals.",
-        CopyLevel.Segments => "Keep: the copies go into the segment that was chosen. Create: into a copy of the segment of the originals.",
-        CopyLevel.Devices => "Lose: without the devices. Create: with copies of the devices, on the same lines.",
+        CopyLevel.Associations => "Lose: no group addresses. Keep: group addresses of the originals. Create: new group addresses.",
+        CopyLevel.MainGroups or CopyLevel.MiddleGroups => "Keep: new group addresses in the existing groups. Create: new group addresses in new groups.",
+        CopyLevel.BuildingParts => "Lose: no rooms. Keep: rooms of the originals. Create: copies of the rooms.",
+        CopyLevel.Trades => "Lose: no trades. Keep: trades of the originals.",
+        CopyLevel.Segments => "Keep: selected segment. Create: copy of the original segment.",
+        CopyLevel.Devices => "Lose: no devices. Create: copies of the devices on the same lines.",
         _ => null,
     };
 
@@ -242,10 +242,10 @@ internal sealed class ExtendedCopyWindow : DialogWindow
         void Renew() => number.IsEnabled = rule.Address is CopyAddress.StartWith or CopyAddress.Fixed or CopyAddress.Offset;
         // Each group address is there only once, so there is no fixed one.
         var how = Choose([.. Addresses.Where(a => a.How != CopyAddress.Fixed || level != CopyLevel.SubGroups)], rule.Address, a => { rule.Address = a; Renew(); });
-        how.ToolTip = "Offset: that of the original and so many more. On the topmost level it counts once more for each copy. What is in use already is never taken: the lowest free one is, and the preview shows it in orange.";
+        how.ToolTip = "Offset: original address plus this number; on the topmost level the number is added again for each copy. Addresses in use are replaced by the lowest free address (orange in the preview).";
         Renew();
         to.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { how, number } });
-        if (ExtendedCopy.CanReuse(level)) to.Children.Add(Tick($"Reuse existing {Copy.NameOf(level).ToLowerInvariant()}", rule.Reuses, v => rule.Reuses = v, "A group that is there already gets the copies, and no new group is made"));
+        if (ExtendedCopy.CanReuse(level)) to.Children.Add(Tick($"Reuse existing {Copy.NameOf(level).ToLowerInvariant()}", rule.Reuses, v => rule.Reuses = v, "Add the copies to existing groups instead of new ones"));
     }
 
     private void AddNames(Panel to, CopyLevel level, CopyRule rule)
@@ -253,9 +253,9 @@ internal sealed class ExtendedCopyWindow : DialogWindow
         to.Children.Add(Head(level == CopyLevel.Devices ? "Renaming Name and Description" : "Renaming Name"));
         var (from, into) = (Write(rule.From, v => rule.From = v, NumberOfCopy), Write(rule.To, v => rule.To = v, NumberOfCopy));
         var text = Write(rule.Text, v => rule.Text = v, NumberOfCopy);
-        var start = Write(rule.Start, v => rule.Start = v, "Empty for the first one of the series");
+        var start = Write(rule.Start, v => rule.Start = v, "Leave empty for the first value of the series");
         var series = Choose(Series, rule.Series, v => rule.Series = v);
-        var over = Copy.StartsOverIn(level) is { } what ? Tick($"Start over in every {what}", rule.StartsOver, v => rule.StartsOver = v) : null;
+        var over = Copy.StartsOverIn(level) is { } what ? Tick($"Restart in every {what}", rule.StartsOver, v => rule.StartsOver = v) : null;
         var (isText, isAutomatic) = (new RadioButton { Content = "Text", GroupName = $"{level}", IsChecked = !rule.IsAutomatic, VerticalAlignment = VerticalAlignment.Center }, new RadioButton { Content = "Automatic", GroupName = $"{level}", IsChecked = rule.IsAutomatic, VerticalAlignment = VerticalAlignment.Center });
         void Renew()
         {
@@ -285,7 +285,7 @@ internal sealed class ExtendedCopyWindow : DialogWindow
     private bool Try(Action work)
     {
         _error.Text = "";
-        if (!Number.IsNumber) { _error.Text = $"There can be {Number.Least} to {Number.Most} copies."; return false; }
+        if (!Number.IsNumber) { _error.Text = $"The number of copies must be between {Number.Least} and {Number.Most}."; return false; }
         Mouse.OverrideCursor = Cursors.Wait;
         try { work(); return true; }
         catch (Exception e) when (ValueLine.IsRefusal(e)) { _error.Text = e.Message; return false; }

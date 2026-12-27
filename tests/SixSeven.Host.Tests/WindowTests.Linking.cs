@@ -64,7 +64,7 @@ public sealed partial class WindowTests
         // As many as there are objects, or it is not known which belongs to which.
         _window.SelectRows([one]);
         Settle();
-        Assert.Contains("Now there are 2 and 1", Answer(true, () => Click(_window.SidebarLinkBtn)));
+        Assert.Contains("(selected: 2 and 1)", Answer(true, () => Click(_window.SidebarLinkBtn)));
 
         // What was linked last, and what the rooms have.
         Assert.Equal(["0/0/2", "0/0/1"], RecentGroups.Of(_window.Model!).Select(g => g.AddressString));
@@ -96,7 +96,7 @@ public sealed partial class WindowTests
         Assert.Equal(["0/0/1"], LinksOf(one));
         Assert.Equal(["0/0/2"], LinksOf(two));
         Assert.Null(Dragging.For([kitchen, hall], two, [two], true, false));
-        Assert.Equal("They are linked already.", Assert.Throws<ValueException>(() => Dragging.For([kitchen], one, [one], false, false)!.Do()).Message);
+        Assert.Equal("Already linked.", Assert.Throws<ValueException>(() => Dragging.For([kitchen], one, [one], false, false)!.Do()).Message);
 
         // A device goes to a room, and where it is already nothing is offered.
         var device = Second;
@@ -112,7 +112,7 @@ public sealed partial class WindowTests
         Assert.Null(Dragging.For([site.Buildings.OfType<BuildingPart>().First()], room, [], false, false));
 
         // Without a line it is parked.
-        Assert.Equal("Move 1.1.2 Two channels to the devices without a line", Dragging.For([device], new Place(site, Part.WithoutLine), [], false, false)!.Hint);
+        Assert.Equal("Move 1.1.2 Two channels to devices without a line", Dragging.For([device], new Place(site, Part.WithoutLine), [], false, false)!.Hint);
     });
 
     [Fact]
@@ -167,7 +167,7 @@ public sealed partial class WindowTests
         {
             CaptureDemo(w, "filter-table");
             var d = (System.Windows.Documents.FlowDocument)w.View.Document!;
-            Assert.Contains("The coupler lets 0 group addresses through between line 1.1 and the other lines", new System.Windows.Documents.TextRange(d.ContentStart, d.ContentEnd).Text);
+            Assert.Contains("Routed between line 1.1 and the other lines: 0 group addresses.", new System.Windows.Documents.TextRange(d.ContentStart, d.ContentEnd).Text);
             w.Close();
         });
     });

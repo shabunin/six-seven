@@ -62,7 +62,7 @@ While the field is empty, the first lines are what can be done with the chosen t
 | Add device | line, segment, part of a building, trade | one |
 | Add area; line; segment | the topology; area; line | one |
 | Add main group; middle group; group addresses | all group addresses; main group; middle group, or a main group without middle groups | one |
-| Add part of a building; function; trade | all buildings, part of a building; part of a building; all trades, trade | one |
+| Add building part; function; trade | all buildings, part of a building; part of a building; all trades, trade | one |
 | Edit Parameters | device, its group objects | one device |
 | Link with… | group objects; group address | many; one |
 | Link in Order, Unlink | group objects | many |

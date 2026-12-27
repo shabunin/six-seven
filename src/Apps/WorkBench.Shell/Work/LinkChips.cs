@@ -98,7 +98,7 @@ internal sealed class LinkChips : Panel
     /// <summary>It has the ink of its row, so that it can be read when the row is chosen too.</summary>
     private Border MakeMore()
     {
-        var more = new Border { Background = Brushes.Transparent, Padding = new(4, 0, 4, 1), VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand, ToolTip = "Shows all of them", Child = new TextBlock { FontWeight = FontWeights.SemiBold } };
+        var more = new Border { Background = Brushes.Transparent, Padding = new(4, 0, 4, 1), VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand, ToolTip = "Show all", Child = new TextBlock { FontWeight = FontWeights.SemiBold } };
         more.SetResourceReference(Border.CornerRadiusProperty, Letters.Small);
         // What opens when the button goes down is closed again when it comes up. And one that comes up here after it has closed the list does not open it again.
         more.MouseLeftButtonDown += (_, e) => { (e.Handled, _isPressed) = (true, true); };
@@ -285,8 +285,8 @@ internal sealed class LinkChip : Chip
         var type = Tables.NameOf(Group.DatapointTypeObject);
         ToolTip = _onCross ? $"Unlink {Group.AddressString}" : string.Join('\n', new[]
         {
-            $"{Group.AddressString}  {Group.Name}", type, _isSending ? "The object sends to this address." : "",
-            _all.Chips.Count > 1 ? $"Drag it to another place. The first one is the one that the object sends to." : "",
+            $"{Group.AddressString}  {Group.Name}", type, _isSending ? "Sending address" : "",
+            _all.Chips.Count > 1 ? "Drag to reorder. The first address is the sending address." : "",
         }.Where(t => t.Length > 0));
         base.OnToolTipOpening(e);
     }
@@ -372,7 +372,7 @@ internal sealed class LinkChip : Chip
         }
         Add($"_Unlink {Group.AddressString}", "Del", true, () => _all.Unlink(this));
         menu.Items.Add(new Separator());
-        Add("_Send to this one", "", at > 0, () => _all.Move(this, 0));
+        Add("_Set as sending address", "", at > 0, () => _all.Move(this, 0));
         Add(_all.IsList ? "Move u_p" : "Move _left", _all.IsList ? "Ctrl+Up" : "Ctrl+Left", at > 0, () => _all.Move(this, at - 1));
         Add(_all.IsList ? "Move _down" : "Move _right", _all.IsList ? "Ctrl+Down" : "Ctrl+Right", at < last, () => _all.Move(this, at + 1));
         menu.Items.Add(new Separator());

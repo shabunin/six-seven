@@ -23,7 +23,7 @@
       <e:PushButton Content="Home" Command="NavigationCommands.BrowseHome" Margin="8,0,0,0" />
       <Label Content="_Search" Target="{Binding ElementName=Words}" Visibility="Collapsed" />
       <TextBlock x:Name="Count" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0" MinWidth="{e:Size 72}" />
-      <e:SearchBox x:Name="Words" Hint="Search" Margin="16,0,0,0" VerticalAlignment="Center" KeyDown="SearchKey" ToolTip="Finds the pages with all these words. Enter searches, and without words the contents come back." />
+      <e:SearchBox x:Name="Words" Hint="Search" Margin="16,0,0,0" VerticalAlignment="Center" KeyDown="SearchKey" ToolTip="Find pages with all words. Enter to search, empty to show the contents." />
     </DockPanel>
     <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition Width="{e:Size 280}" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>

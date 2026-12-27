@@ -199,7 +199,7 @@ In the table of group objects each linked address is a small box. The first one 
 
 - Point at a box and click its cross to unlink only this address. Del does the same for the box that has the focus.
 - Drag a box to the left or to the right to change the order. Esc cancels the drag. Dragged to the first place, an address becomes the one that the object sends to.
-- Right-click a box for **Unlink**, **Send to this one**, **Move left**, **Move right** and **Go to**. A double click goes to the address too.
+- Right-click a box for **Unlink**, **Set as sending address**, **Move left**, **Move right** and **Go to**. A double click goes to the address too.
 - If there is no room for all of them, the box **+2** shows how many are hidden. A click on it, or Alt+Down, lists all of them.
 - F2 still edits all addresses as text.
 
@@ -629,10 +629,10 @@ Other KNX tools have a log at the same place in the file. Some write their entri
 - **XML** keeps the groups of every address style. It is the form that other KNX tools exchange (`GroupAddress-Export`).
 - **CSV** is a table with semicolons: name, address, central, unfiltered, description, data type and security. A main group has the address `1/-/-`, a middle group `1/2/-`. A project with free addresses has no groups in the table.
 
-**File** → **Import group addresses…** reads both. A table may have commas, semicolons or tabs, and one or three columns for the names and for the addresses. Before anything happens, a window shows each address: new, to change, without a change, or left out with the reason.
+**File** → **Import group addresses…** reads both. A table may have commas, semicolons or tabs, and one or three columns for the names and for the addresses. Before anything happens, a window shows each address: new, changed, unchanged, or skipped with the reason.
 
 - Nothing is deleted. Addresses that are not in the file stay as they are.
-- **Also change addresses and groups that are there already** can be turned off. Then only new ones are added.
+- **Also change existing addresses and groups** can be turned off. Then only new ones are added.
 - An empty name, description or type in the file leaves what the project has. Links stay.
 - A data type that does not fit the size of linked objects is left out.
 - One Undo takes back the whole import.

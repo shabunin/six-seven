@@ -18,7 +18,7 @@ internal sealed class TracingLine(TraceEntry entry)
     public TraceEntry Entry { get; } = entry;
     public string Time => Entry.Time.ToString("G", CultureInfo.CurrentCulture);
     public string User => Entry.User;
-    public string Text => Entry.IsForeign ? "Entry of another program that only it can read" : Entry.Text;
+    public string Text => Entry.IsForeign ? "Entry in the private format of another program" : Entry.Text;
     public string Detail => Entry.Detail.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "   |   ", StringComparison.Ordinal);
     public string? Tip => Entry.Detail.Length > 0 ? Entry.Detail : null;
     public object Ink => Entry.IsForeign ? Palette.Faint : SystemColors.ControlTextBrushKey;
@@ -52,14 +52,14 @@ public sealed class TracingView : UserControl
         bar.Children.Add(Search);
         Level.ItemsSource = Levels.Select(l => l.Text).ToList();
         Level.MinWidth = 160;
-        Level.ToolTip = "The log is kept in the project. It tells what was done from now on, and it cannot be taken back with Undo.";
+        Level.ToolTip = "The log is saved in the project. It starts when it is turned on and is not affected by Undo.";
         Level.SelectionChanged += (_, _) => { if (!_isFilling && Level.SelectedIndex >= 0) _tracing.Level = Levels[Level.SelectedIndex].Level; };
         Search.TextChanged += (_, _) => { _words = Search.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries); (List.ItemsSource as ListCollectionView)?.Refresh(); Count(); };
         ExportButton.Click += (_, _) => Export();
         ClearButton.Click += (_, _) => Empty();
 
         var view = new GridView();
-        foreach (var (head, path, width) in new[] { ("Time", nameof(TracingLine.Time), 135.0), ("User", nameof(TracingLine.User), 100), ("What", nameof(TracingLine.Text), 300), ("Details", nameof(TracingLine.Detail), 520) })
+        foreach (var (head, path, width) in new[] { ("Time", nameof(TracingLine.Time), 135.0), ("User", nameof(TracingLine.User), 100), ("Operation", nameof(TracingLine.Text), 300), ("Details", nameof(TracingLine.Detail), 520) })
             {
             var column = new GridViewColumn { Header = head, DisplayMemberBinding = new Binding(path) };
             SizeExtension.Set(column, GridViewColumn.WidthProperty, width);
@@ -121,7 +121,7 @@ public sealed class TracingView : UserControl
     {
         var shown = List.Items.Count;
         _count.Text = _lines.Count == 0 ? "" : shown == _lines.Count ? $"{shown} entries" : $"{shown} of {_lines.Count} entries";
-        _none.Text = shown > 0 ? "" : _lines.Count > 0 ? "Nothing in the log is like that." : _tracing.Level == TraceLevel.None ? "The log is off. When it is on, the project notes who has changed what, and what was loaded into the devices." : "Nothing has happened yet.";
+        _none.Text = shown > 0 ? "" : _lines.Count > 0 ? "No matching entries" : _tracing.Level == TraceLevel.None ? "The log is off. When it is on, it records changes, users and downloads." : "No entries";
         (ExportButton.IsEnabled, ClearButton.IsEnabled) = (shown > 0, _lines.Count > 0);
     }
 
@@ -139,11 +139,11 @@ public sealed class TracingView : UserControl
         var ask = new SaveFileDialog { Filter = "Tables (*.csv)|*.csv", FileName = $"{string.Concat(_name.Split(Path.GetInvalidFileNameChars()))} log.csv" };
         if (ask.ShowDialog(Window.GetWindow(this)) != true) return;
         try { File.WriteAllText(ask.FileName, Table(), new UTF8Encoding(true)); _count.Text = "Exported"; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MessageBox.Show(Window.GetWindow(this)!, e.Message, "The log was not exported", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MessageBox.Show(Window.GetWindow(this)!, e.Message, "Log not exported", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     private void Empty()
     {
-        if (MessageBox.Show(Window.GetWindow(this)!, $"Delete all {_lines.Count} entries of the log? They cannot be brought back.", "Project Tracing", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK) _tracing.Clear();
+        if (MessageBox.Show(Window.GetWindow(this)!, $"All {_lines.Count} log entries will be deleted. This cannot be undone.", "Project Tracing", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK) _tracing.Clear();
     }
 }

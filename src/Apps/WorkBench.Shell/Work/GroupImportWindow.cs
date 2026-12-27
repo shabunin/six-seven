@@ -21,7 +21,7 @@ internal sealed class GroupImportWindow : DialogWindow
         var panel = new DockPanel { Margin = new Thickness(8) };
         void Put(UIElement e, Dock where) { DockPanel.SetDock(e, where); panel.Children.Add(e); }
 
-        Summary.Text = $"{import.Count(GroupChange.New)} new, {import.Count(GroupChange.Changed)} to change, {import.Count(GroupChange.Same)} without a change, {import.Count(GroupChange.Refused) + import.Problems.Count} left out. Nothing is deleted.";
+        Summary.Text = $"{import.Count(GroupChange.New)} new, {import.Count(GroupChange.Changed)} changed, {import.Count(GroupChange.Same)} unchanged, {import.Count(GroupChange.Refused) + import.Problems.Count} skipped. Nothing is deleted.";
         Put(Summary, Dock.Top);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
         _ok.Click += (_, _) => Accept();
@@ -34,7 +34,7 @@ internal sealed class GroupImportWindow : DialogWindow
             Put(new TextBox { Text = string.Join(Environment.NewLine, import.Problems), IsReadOnly = true, MaxHeight = 90, Margin = new Thickness(0, 6, 0, 0), VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, Dock.Bottom);
 
         var view = new GridView();
-        foreach (var (header, path, width) in new[] { ("Address", "Address", 80), ("Name in the file", "Name", 240), ("What", "State", 90), ("Details", "What", 350) })
+        foreach (var (header, path, width) in new[] { ("Address", "Address", 80), ("Name in the file", "Name", 240), ("Status", "State", 90), ("Details", "What", 350) })
             view.Columns.Add(new GridViewColumn { Header = header, Width = Looks.Grow(width), DisplayMemberBinding = new Binding(path) });
         List.View = view;
         // What needs a look comes first.
@@ -49,7 +49,7 @@ internal sealed class GroupImportWindow : DialogWindow
 
     public TextBlock Summary { get; } = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
     public ListView List { get; } = new();
-    public CheckBox Changes { get; } = new() { Content = "Also _change addresses and groups that are there already", Margin = new Thickness(0, 8, 0, 0) };
+    public CheckBox Changes { get; } = new() { Content = "Also _change existing addresses and groups", Margin = new Thickness(0, 8, 0, 0) };
     /// <summary>What was made or changed.</summary>
     public IReadOnlyList<DomObject> Made { get; private set; } = [];
 

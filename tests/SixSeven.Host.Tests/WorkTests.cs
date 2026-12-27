@@ -40,8 +40,8 @@ public sealed class WorkTests : IDisposable
         Assert.Equal("1.1.7", Device(0).IndividualAddressString);
         TakeBack();
         Assert.Contains("1.1.2 is in use: Two channels", Refused(() => Workbench.SetAddress(Device(0), "1.1.2")));
-        Assert.Contains("There is no line 1.2", Refused(() => Workbench.SetAddress(Device(0), "1.2.1")));
-        Assert.Contains("is no individual address", Refused(() => Workbench.SetAddress(Device(0), "1.1.300")));
+        Assert.Contains("Line 1.2 does not exist", Refused(() => Workbench.SetAddress(Device(0), "1.2.1")));
+        Assert.Contains("is not a valid individual address", Refused(() => Workbench.SetAddress(Device(0), "1.1.300")));
         All.Areas.At<Area>(0).Lines.Add("Bedroom", 1);
         var d = Device(0);
         Workbench.SetAddress(d, "1.2.1");
@@ -62,7 +62,7 @@ public sealed class WorkTests : IDisposable
     [InlineData("1/8/0")]
     [InlineData("a/b")]
     [InlineData("")]
-    public void What_is_no_group_address_is_refused(string text) => Assert.Contains("is no group address", Refused(() => Workbench.ReadGroupAddress(text)));
+    public void What_is_no_group_address_is_refused(string text) => Assert.Contains("is not a valid group address", Refused(() => Workbench.ReadGroupAddress(text)));
 
     [Fact]
     public void A_group_object_is_linked_by_writing_addresses()
@@ -86,7 +86,7 @@ public sealed class WorkTests : IDisposable
     {
         var g = All.GroupRanges.At<GroupRange>(0).GroupRanges.At<GroupRange>(0).GroupAddresses.Add("Level", 1).First();
         g.DatapointTypeObject = _model.Find("DPST-5-1")!;
-        Assert.Equal("0/0/3 is for 1 byte, and 1: Channel A has 1 bit.", Refused(() => Workbench.Link([Object(0, 0)], [g])));
+        Assert.Equal("Size mismatch: 0/0/3 has 1 byte, 1: Channel A has 1 bit.", Refused(() => Workbench.Link([Object(0, 0)], [g])));
     }
 
     [Fact]
@@ -199,7 +199,7 @@ public sealed class WorkTests : IDisposable
         foreach (var form in Forms.Adding)
         {
             if (form is not { } f) continue;
-            object target = f.Header switch { "_Function…" or "_Part of a building…" => Room("Kitchen"), "M_iddle group…" => All.GroupRanges.At<GroupRange>(1), _ => Device(0) };
+            object target = f.Header switch { "_Function…" or "Building _part…" => Room("Kitchen"), "M_iddle group…" => All.GroupRanges.At<GroupRange>(1), _ => Device(0) };
             var ask = f.Make(ProjectWorkspace.Of(_model), target)!;
             foreach (var l in ask.Lines.OfType<TextLine>().Where(l => l.Label == "Name")) l.Text = "Added";
             var made = Assert.Single(ask.Do());
@@ -214,7 +214,7 @@ public sealed class WorkTests : IDisposable
         var lines = Fields.Lines([Device(0), Device(1)]);
         Assert.DoesNotContain(lines, l => l.Label == "Address");
         var name = lines.OfType<TextLine>().Single(l => l.Label == "Name");
-        Assert.Equal(("", "Not the same for all"), (name.Text, name.Hint));
+        Assert.Equal(("", "Multiple values"), (name.Text, name.Hint));
         name.Text = "Both";
         Assert.Equal(("Both", "Both"), (Device(0).Name, Device(1).Name));
         TakeBack();
@@ -264,8 +264,8 @@ public sealed class WorkTests : IDisposable
         Assert.Equal(("Visualisation", 1), (Device(0).AdditionalAddressInfos[0].Name, Device(0).AdditionalAddresses.Count));
         Assert.Contains("1.1.2 is in use", Refused(() => Workbench.SetTunnels(Device(0), "1.1.2")), StringComparison.Ordinal);
         Assert.Contains("only 2 tunnels", Refused(() => Workbench.SetTunnels(Device(0), "20 21 22")), StringComparison.Ordinal);
-        Assert.Contains("no address of the line", Refused(() => Workbench.SetTunnels(Device(0), "1.2.20")), StringComparison.Ordinal);
-        Assert.Contains("1.1.22 is in use for a tunnel", Refused(() => Workbench.SetAddress(Device(1), "1.1.22")), StringComparison.Ordinal);
+        Assert.Contains("is not a valid address on the line of the device", Refused(() => Workbench.SetTunnels(Device(0), "1.2.20")), StringComparison.Ordinal);
+        Assert.Contains("1.1.22 is in use by a tunnel", Refused(() => Workbench.SetAddress(Device(1), "1.1.22")), StringComparison.Ordinal);
 
         var line = Device(0).Line;
         Assert.DoesNotContain(Fields.Lines([line]), l => l.Label == "Routing address");
@@ -279,7 +279,7 @@ public sealed class WorkTests : IDisposable
         Line("Routing address", line).Text = "";
         Assert.Null(line.Read("IPRoutingMulticastAddress"));
         // A key belongs to one routing address.
-        Assert.Contains("no key", Refused(() => Workbench.SetRoutingSecurity(All, IpRoutingBackboneSecurity.On)), StringComparison.Ordinal);
+        Assert.Contains("no backbone key", Refused(() => Workbench.SetRoutingSecurity(All, IpRoutingBackboneSecurity.On)), StringComparison.Ordinal);
         Assert.Null(All.Read("IPRoutingBackboneKey"));
         All.IpRoutingBackboneKey = new byte[16];
         Workbench.SetRouting(All, "239.1.2.3");

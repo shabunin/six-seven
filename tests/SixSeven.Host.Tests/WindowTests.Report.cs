@@ -43,12 +43,12 @@ public sealed partial class WindowTests
             Assert.Contains("Channel B", text);
             Assert.Contains("Changed parameters", text);
             // The first device has nothing changed, the second has two channels.
-            Assert.Contains("All are as the manufacturer has set them.", text);
+            Assert.Contains("All parameters have their default values.", text);
         });
         Report([m.Project.Installations[0].AllDevices.Of<Device>().Single(d => d.Name == "Two channels")], w =>
         {
             var text = TextOf((FlowDocument)w.View.Document);
-            Assert.DoesNotContain("All are as the manufacturer has set them.", text);
+            Assert.DoesNotContain("All parameters have their default values.", text);
             Assert.Contains("Channel B", text[text.IndexOf("Devices in detail", StringComparison.Ordinal)..]);
         });
     });

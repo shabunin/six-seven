@@ -241,7 +241,7 @@ public sealed partial class WindowTests
         Add("Group addresses", "Add main group…", "Blinds", "New main group “Blinds”", () => Names(Site.GroupRanges.Of<GroupRange>(), r => $"{r.RangeStart >> 11} {r.Name}"), "0 Light, 2 Central, 1 Blinds");
         Add("0  Light", "Add middle group…", "Dimming", "New middle group “Dimming”", () => Names(Site.GroupRanges.Of<GroupRange>().First().GroupRanges.Of<GroupRange>(), r => $"{r.RangeStart >> 8 & 7} {r.Name}"), "0 Switching, 1 Dimming");
         Add("0/0  Switching", "Add group addresses…", "3x Garden", "3 new group addresses “Garden”", () => Names(Site.AllGroupAddresses.Of<GroupAddress>().Where(g => g.Name.StartsWith("Garden", StringComparison.Ordinal)), g => $"{g.AddressString} {g.Name}"), "0/0/3 Garden, 0/0/4 Garden 1, 0/0/5 Garden 2");
-        Add("House", "Add part of a building…", "Cellar", "New floor “Cellar”", () => Names(AllParts, b => $"{b.Name} {b.Type}"), "House Building, Kitchen Room, Cellar Floor");
+        Add("House", "Add building part…", "Cellar", "New floor “Cellar”", () => Names(AllParts, b => $"{b.Name} {b.Type}"), "House Building, Kitchen Room, Cellar Floor");
         Add("Kitchen", "Add function…", "Ceiling light", "New function “Ceiling light”", () => Names(RoomOf("Kitchen").BuildingFunctions.Of<BuildingFunction>(), f => f.Name), "Ceiling light");
         Add("Trades", "Add trade…", "Electric", "New trade “Electric”", () => Names(Site.Trades.Of<Trade>(), t => t.Name), "Electric");
         Assert.Empty(m.File.History.Undoable);
@@ -328,7 +328,7 @@ public sealed partial class WindowTests
         Select("Group addresses");
         Press(32, true);
         Type("Add middle group");
-        Assert.Equal(("Add middle group…", "Choose the main group first"), (ChosenOf(QuickNow), QuickNow.Chosen!.Line!.Off));
+        Assert.Equal(("Add middle group…", "Select a main group first"), (ChosenOf(QuickNow), QuickNow.Chosen!.Line!.Off));
         CloseQuick();
         Select("1.1  ");
         StepTo("Add segment…");

@@ -77,7 +77,7 @@ public sealed class HelpFile
         Home ??= Topics.SelectMany(t => t.All).FirstOrDefault(t => t.Page != null)?.Page;
     }
 
-    private static InvalidDataException Wrong() => new("This is no help file, or it is damaged.");
+    private static InvalidDataException Wrong() => new("The help file is invalid or damaged.");
     private static int Int(byte[] b, long at) => BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(checked((int)at), 4));
     private static long Long(byte[] b, long at) => BinaryPrimitives.ReadInt64LittleEndian(b.AsSpan(checked((int)at), 8));
     private ReadOnlySpan<byte> Part(long at, long length) => _file.AsSpan(checked((int)at), checked((int)length));

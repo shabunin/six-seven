@@ -116,13 +116,13 @@ public partial class GroupsList : UserControl
         var chosen = List.SelectedItems.OfType<GroupLine>().Select(l => l.Target).ToHashSet();
         List.ItemsSource = lines;
         foreach (var l in lines.Where(l => chosen.Contains(l.Target))) List.SelectedItems.Add(l);
-        Empty.Text = lines.Count > 0 ? "" : query.Length > 0 ? "No group has this in its number or name." : _order switch
+        Empty.Text = lines.Count > 0 ? "" : query.Length > 0 ? "No matching group addresses" : _order switch
         {
-            Order.Recent => "Nothing was linked since the project was opened.",
-            Order.Buildings => "No room has a function with group addresses yet.",
-            _ => "The project has no group addresses yet.",
+            Order.Recent => "No group addresses linked since the project was opened",
+            Order.Buildings => "No functions with group addresses",
+            _ => "No group addresses",
         };
-        Hint.Text = lines.Count == 0 ? "" : "Drag groups onto group objects to link them. With Alt they are linked in order: the first with the first, the second with the second.";
+        Hint.Text = lines.Count == 0 ? "" : "Drag onto group objects to link. With Alt: link in order, first to first, second to second.";
 
         // Gives back whether there is anything of it to see.
         bool Add(DomObject o, int level)

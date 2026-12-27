@@ -215,7 +215,7 @@ Some settings of a device in an IP network belong to the project, not to its pro
 All routers of an installation share one key. When the project has it, a router with a tool key also gets the backbone key, the latency tolerance and the order to secure its routing.
 
 - They go over the connection that is secured with the tool key. Without a tool key nothing of this is written.
-- **Routing security** in the properties of the project tells when: **When all can** (every router in the project has its tool key), **On** or **Off**. With **On** a router without a tool key is refused, because it would hear none of the others.
+- **Routing security** in the properties of the project tells when: **Automatic** (when every router in the project has its tool key), **On** or **Off**. With **On** a router without a tool key is refused, because it would hear none of the others.
 - Nobody can read the key from a device. So it is written each time, and comparing shows only whether routing is secured.
 - If the device does not take the key, its routing is not secured, and you are told.
 - One key belongs to one routing address. Another address for the installation makes a new key. On a line with a routing address of its own routing stays open.
