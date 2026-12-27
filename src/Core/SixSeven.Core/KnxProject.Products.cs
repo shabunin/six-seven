@@ -164,6 +164,9 @@ public sealed partial class KnxProject
     /// <summary>Whether a file belongs to the products, or to KNX itself, and not to the project.</summary>
     internal static bool IsOfProducts(string file) => file.StartsWith("M-", StringComparison.OrdinalIgnoreCase) || file == "knx_master.xml";
 
+    /// <summary>Whether a file is the project itself, as P-0001/0.xml. Such a one changes by its parts, and never as a whole. What a user has added lies deeper.</summary>
+    internal static bool IsOfProject(string file) => file.StartsWith("P-", StringComparison.OrdinalIgnoreCase) && file.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) && file.AsSpan().Count('/') == 1;
+
     /// <summary>Brings a file of the products again, after somebody else may have brought it too. What is there stays.</summary>
     internal void Bring(string file, byte[] data)
     {

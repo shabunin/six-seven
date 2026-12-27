@@ -502,6 +502,15 @@ public sealed class LevelTests : SeveralPeople
 
     private static void Level(BinaryWriter w, AgentLevel l) => w.WriteLevel(l);
 
+    private const string Project = "P-0001/0.xml";
+    private static byte[] Step(params Edit[] edits) => new Batch("Something", edits).ToBytes();
+    /// <summary>What a program says that hands in some steps. It knows of none yet.</summary>
+    private static void Steps(BinaryWriter w, params byte[][] steps)
+    {
+        w.Write(1); w.Write(0L); w.Write(steps.Length);
+        foreach (var s in steps) { w.Write((byte)EntryKind.Step); w.WriteData(s); }
+    }
+
     /// <summary>The client in the program of the agent refuses most by itself. Here it is not asked.</summary>
     [Theory, MemberData(nameof(All))]
     public void Nobody_gets_around_the_session(Right project, BusRight right)
@@ -585,6 +594,14 @@ public sealed class LevelTests : SeveralPeople
             ("a text that is longer than the message", Say.NewDraft, w => w.Write((byte)200)),
             ("a text without an end", Say.NewDraft, w => w.Write(new byte[] { 255, 255, 255, 255, 255, 255 })),
             ("no interface", Say.BusOpen, w => w.Write("{")),
+            ("a step that is too short", Say.Submit, w => Steps(w, [5])),
+            ("a new element without anything in it", Say.Submit, w => Steps(w, Step(new Edit(EditKind.Insert, Project, [0])))),
+            ("an attribute without a name", Say.Submit, w => Steps(w, Step(new Edit(EditKind.Attribute, Project, [0], Value: "x")))),
+            ("a file that loses its outermost element", Say.Submit, w => Steps(w, Step(new Edit(EditKind.Remove, Project, [])))),
+            ("a file that loses all that is in it", Say.Submit, w => Steps(w, Step(new Edit(EditKind.Remove, Project, [0])))),
+            ("a file with nothing but a text", Say.Submit, w => Steps(w, Step(new Edit(EditKind.Text, Project, [], Value: "x")))),
+            ("an element beside the outermost one", Say.Submit, w => Steps(w, Step(new Edit(EditKind.Insert, Project, [], Value: "<a/>")))),
+            ("another file in the place of the project", Say.Submit, w => Steps(w, Step(new Edit(EditKind.File, Project, [], Data: [1, 2, 3])))),
         };
         foreach (var (what, kind, write) in all)
         {
@@ -600,7 +617,30 @@ public sealed class LevelTests : SeveralPeople
         Assert.True(a.Client.Bus.Info.IsOn);
         a.Device(0).Name = "After it";
         Assert.True(a.Client.Arrive());
+        // Whoever comes now does all steps that the session has.
+        Assert.Equal("After it", Attach().Device(0).Name);
         Assert.Single(_servers);
+    }
+
+    /// <summary>What a download has left in a device an agent may note, also when it only makes proposals. So the session looks into its steps then, and there can be anything in them.</summary>
+    [Theory]
+    // A length that is no number, more names than there can be, a change that is named and not there, and a new element without anything in it.
+    [InlineData("00 01000000 01 00 FFFFFFFFFF")]
+    [InlineData("00 00000000 01000000 01 FFFFFF7F")]
+    [InlineData("00 00000000 01000000 01 00000000 00000000 01000000 05000000 00000000")]
+    [InlineData("00 01000000 02 00 00 00 00 FFFFFFFF")]
+    public void A_step_that_cannot_be_ends_it_only_for_the_agent_that_says_it(string step)
+    {
+        var a = Anna();
+        using var agent = new Raw(_store, "Claude", "agent", a.Client.Invite(new(Right.Draft, BusRight.Free)));
+        Assert.Null(agent.Take(BusDeed.Load, Switch));
+        agent.Send(Say.Submit, w => { w.Write(1); w.Write(0L); w.Write(1); w.Write((byte)EntryKind.Step); w.WriteData(Convert.FromHexString(step.Replace(" ", "", StringComparison.Ordinal))); });
+        using var r = agent.Next(Say.No).Open();
+        Assert.StartsWith("Session house received unreadable data: ", r.ReadString());
+        Assert.False(Assert.Single(_servers).End.IsCompleted);
+        Assert.True(a.Client.Bus.Info.IsOn);
+        a.Device(0).Name = "After it";
+        Assert.True(a.Client.Arrive());
     }
 
     /// <summary>Whoever comes to a draft is looked for in its session first, and even that needs something to be read.</summary>
