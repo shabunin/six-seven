@@ -55,6 +55,8 @@ public sealed partial class ProjectView
             (view.Starting, view.Stopping, view.Choosing) = (() => StartMonitor(view.Mode), () => StopMonitor(view.Mode), button => ShowInterfaces(button, PlacementMode.Top));
             (view.Opening, view.Listening) = (OpenTelegrams, ListenOnly);
             view.Picked = () => ApplyProperties(_inspected);
+            // The menu can save it also when its panel is closed.
+            view.IsVisibleChanged += (_, _) => { if (view.IsVisible) _lastSeen = view.Mode; };
         };
         d.Link = () => Bus.Link;
         (d.ReadDevice, d.WatchProgramming, d.CheckDevice) = (DeviceWork, ProgrammingWork, CheckWork);
@@ -145,6 +147,11 @@ public sealed partial class ProjectView
         (_activePanel != null ? _activePanel.Diagnostics : BusPage.IsSelected ? Diagnosis : null) is { IsMonitor: true } d && d.Monitor.Selected is [{ Cut: null } line] ? line : null;
     /// <summary>The page of a monitor where the user is now, null elsewhere.</summary>
     private BusView? SeenMonitor => _activePanel != null ? _activePanel.Monitor : BusPage.IsSelected ? Diagnosis.Monitor : null;
+    /// <summary>The same, or else one in a panel beside it. Null when no monitor is in sight.</summary>
+    private BusView? OpenMonitor => SeenMonitor is { IsVisible: true } here ? here : _panels.FindLast(p => p.Monitor is { IsVisible: true })?.Monitor;
+    /// <summary>The monitor that is meant when none is in sight: the one that was seen last, or else the first that has telegrams.</summary>
+    private MonitorMode UnseenMonitor => new[] { _lastSeen, MonitorMode.Groups, MonitorMode.Bus, MonitorMode.Own }.FirstOrDefault(m => Monitors[m].Count > 0);
+    private MonitorMode _lastSeen;
 
     /// <summary>Everything about a telegram, one under the other, and the way to the statistics.</summary>
     private void ShowTelegram(BusLine line)
@@ -273,7 +280,7 @@ public sealed partial class ProjectView
             null,
             new("_Monitor", () => true, () => ShowBus(this, new()), "Ctrl+B") { Panel = "Diagnostics" },
             new("Load _keyring…", () => true, LoadKeyringFile),
-            new("_Save telegrams…", _ => Diagnosis.Monitor.Save()) { Lacks = _ => Monitors[Diagnosis.LastSeen].Count > 0 ? null : "No telegrams" },
+            new("_Save telegrams…", _ => (OpenMonitor ?? Diagnosis.MonitorFor(UnseenMonitor)).Save()) { Lacks = _ => (OpenMonitor?.Lines.Count ?? Monitors[UnseenMonitor].Count) > 0 ? null : "No telegrams" },
             new("_Open telegrams…", () => true, OpenTelegrams),
             null,
             _readValue,

@@ -411,7 +411,9 @@ public sealed partial class BusView : UserControl
     /// <summary>Writes the telegrams that are shown into a file, or only those that are chosen when the user wants that.</summary>
     internal void Save()
     {
-        var (lines, chosen) = (Lines, Selected.Where(l => l.Cut == null).ToList());
+        // The menu can save from a page that is out of sight. What was searched or chosen there does not count then.
+        IReadOnlyList<BusLine> lines = IsVisible ? Lines : [.. _recording.Lines.Where(l => l.Cut == null)];
+        var chosen = IsVisible ? Selected.Where(l => l.Cut == null).ToList() : [];
         if (lines.Count == 0) return;
         // One is chosen soon, and only to look at it.
         if (chosen.Count > 1 && chosen.Count < lines.Count)

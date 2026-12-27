@@ -24,7 +24,7 @@ SixSeven project.knxproj --bus 192.0.2.10:3681     another port
 | Is somebody at an address, and where is it | The page **Address Check**. The programming lamp of the device can flash |
 | Send telegrams again | **Replay…** in the monitor, for a file or for what was heard. It asks first |
 | Write a value | The address and the value in the line above the list, then **Write** |
-| Save telegrams | XML in the format of ETS (not checked in ETS itself) or a CSV table with names and values |
+| Save telegrams | **Save…** in the monitor, or **Save telegrams…** in the menu **Bus** for the monitor that is open. When none is open, it saves all of the one that was seen last, or else of the first that has telegrams. XML in the format of ETS (not checked in ETS itself) or a CSV table with names and values |
 
 ### Connections
 

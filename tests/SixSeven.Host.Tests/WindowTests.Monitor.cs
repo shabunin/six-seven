@@ -405,6 +405,24 @@ public sealed partial class WindowTests
         Until(() => Telegrams.Lines.Count == 4);
     });
 
+    /// <summary>On another page nobody sees what is chosen in the monitor. So the menu saves all of it, and does not ask.</summary>
+    [Fact]
+    public void The_menu_saves_all_of_a_monitor_that_is_not_seen() => WithBus((bus, at) =>
+    {
+        Connect();
+        HearSome(at);
+        foreach (var l in Telegrams.Lines.Take(2)) Telegrams.Telegrams.SelectedItems.Add(l);
+        GoToPage("Device Info");
+        Assert.Equal(["1.1.2", "1.1.9", "1.1.2"], SavedByMenu());
+        // Nor does anybody see there what it searches for.
+        GoToPage("Group Monitor");
+        Telegrams.Filter.Text = "1.1.9";
+        Settle();
+        Assert.Equal(["1.1.9"], SavedByMenu());
+        GoToPage("Device Info");
+        Assert.Equal(["1.1.2", "1.1.9", "1.1.2"], SavedByMenu());
+    }, isOpen: false);
+
     /// <summary>Nobody has to connect first: whoever starts a monitor wants to see the bus.</summary>
     [Fact]
     public void A_monitor_connects_by_itself() => WithBus((bus, at) =>
@@ -436,6 +454,43 @@ public sealed partial class WindowTests
         Until(() => _window.Bus.Info.State == BusState.Off);
         Assert.Equal("Stop Disconnected", Rows[^1]);
     }, isOpen: false);
+
+    /// <summary>What "Save telegrams…" in the menu writes into a file: the senders of all telegrams in it.</summary>
+    private string[] SavedByMenu()
+    {
+        var file = Path.Combine(_folder, "menu.xml");
+        File.Delete(file);
+        Portable.Windows.HiddenHost.Picker = _ => [file];
+        try { Menu("Bus", "_Save telegrams…"); } finally { Portable.Windows.HiddenHost.Picker = null; }
+        return [.. BusRecord.Load(file).Select(h => KnxAddress.Individual(h.Telegram.Source))];
+    }
+
+    /// <summary>The menu saves the monitor that the user sees, and of that only what its search lets through. The page that the window has without a project is not meant.</summary>
+    [Fact]
+    public void The_menu_saves_the_monitor_that_is_seen() => WithBus((bus, at) =>
+    {
+        HearSome(at);
+        Telegrams.Filter.Text = "1.1.9";
+        Settle();
+        Assert.Equal(["1.1.9"], SavedByMenu());
+        // It is still the one that is seen when the user works in the project beside it.
+        _window.FocusPanel(null);
+        Settle();
+        Assert.True(Telegrams.IsVisible);
+        Assert.Equal(["1.1.9"], SavedByMenu());
+        GoToPage("Bus Monitor");
+        Click(Telegrams.StartButton);
+        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
+        TellFrames(at, OnTheLine(0x1101, 1, 1));
+        Until(() => Telegrams.Lines.Count == 1);
+        Assert.Equal(["1.1.1"], SavedByMenu());
+        // When no monitor is open it is the one that was seen last, or else the first that has telegrams.
+        _window.RemovePanel(_window.WorkPanels.Single(p => p.Diagnostics != null));
+        Settle();
+        Assert.Equal(["1.1.1"], SavedByMenu());
+        _window.Monitors[MonitorMode.Bus].Clear();
+        Assert.Equal(["1.1.2", "1.1.9", "1.1.2"], SavedByMenu());
+    });
 
     /// <summary>A panel only shows what is recorded. Whoever closes it has not stopped anything.</summary>
     [Fact]
