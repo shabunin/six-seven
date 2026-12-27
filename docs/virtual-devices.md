@@ -49,6 +49,11 @@ A new device takes about ten seconds. The next download needs no button and load
 2. Connect and load the devices as above. With **Automatic programming mode** the programming button is pressed for you, and a whole line is loaded without anybody.
 3. Press the buttons.
 
+The marks of a download and the serial numbers are in the project, and they are the same for a virtual device and a real one. So if there are real devices too, work with a copy of the project here: **Open Working Copy…** on the start page.
+
+- In a project that was loaded before, **Download** finds nothing to do, because everything is marked as loaded. Use **Download All** for the virtual devices.
+- When the virtual devices were loaded with the original and it was saved, use **Download All** for the real ones too. Where the project has the serial number of a virtual device then, the program asks for the programming button.
+
 ### From ETS
 
 The app runs only in SixSeven: ETS starts only apps that have a licence of KNX Association, and this one has none. But its devices are on the network of the computer, so ETS loads them as well.

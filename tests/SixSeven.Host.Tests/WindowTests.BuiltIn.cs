@@ -643,7 +643,7 @@ public sealed partial class WindowTests
         Press(27);
 
         // These are in windows that do not come up here.
-        you.CheckWords("first", false, "New", "Open here");
+        you.CheckWords("first", false, "New", "Open here", "Open Working Copy…");
         you.CheckFiles();
     }, 600);
 
