@@ -428,6 +428,23 @@ public sealed partial class WindowTests
         Press(27);
     });
 
+    /// <summary>An app may have a device that nobody can touch. It hears of the button also when the user has begun the download.</summary>
+    [Fact]
+    public void Apps_hear_whose_programming_button_is_wanted() => WithBus((bus, at) =>
+    {
+        bus.Devices[0].IsProgramming = false;
+        var events = new List<string>();
+        _window.Model!.Project.OnOnlineOperationsEvent += (sender, e) => { Assert.Same(sender, e.Device); events.Add($"{e.GetType().Name} {e.OperationType} {e.Device.IndividualAddressString} {(e.BusConnectionInfo.Length > 0 ? "on a connection" : "")}"); };
+        Select("1.1.2");
+        Menu("Download", "Download _Individual Address");
+        Until(() => events.Count > 0);
+        Assert.Equal(["OnlineOperationProgModeEventArgs LoadDevice 1.1.2 on a connection"], events);
+        Assert.True(_window.Jobs.Lines[0].WaitsForButton);
+        _window.Jobs.Stop!(_window.Jobs.Lines[0]);
+        UntilOver(1);
+        Assert.Single(events);
+    });
+
     /// <summary>Apps load devices as the user does, and hear how it goes on.</summary>
     [Fact]
     public void Apps_load_devices() => WithBus((bus, at) =>
