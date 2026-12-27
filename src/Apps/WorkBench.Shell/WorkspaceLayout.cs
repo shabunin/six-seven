@@ -86,7 +86,7 @@ public sealed partial class ProjectView
 
     private static void ValidateLayout(SavedWorkspace? layout)
     {
-        static bool IsPanel(string kind) => kind == ProjectKind || Kinds.Contains(kind) || kind.StartsWith(AppPrefix, StringComparison.Ordinal);
+        static bool IsPanel(string? kind) => kind != null && (kind == ProjectKind || Kinds.Contains(kind) || kind.StartsWith(AppPrefix, StringComparison.Ordinal));
         static string[] KindsIn(PaneLayout? n) => n?.Kind switch
         {
             "Columns" or "Rows" => [.. KindsIn(n.First), .. KindsIn(n.Second)],

@@ -259,6 +259,14 @@ public sealed partial class WindowTests
         _window.LoadLayout();
         Assert.Equal("Invalid workspace.", _window.Word.Text);
         Assert.True(_window.Primary.IsVisible);
+        // Somebody has changed the file by hand.
+        foreach (var (root, floating, said) in new[] { ("""{"Kind":"Project"}""", "null", "Invalid workspace."), ("""{"Kind":"Tabs","Tabs":[{},{}]}""", "", "Invalid panel type.") })
+        {
+            File.WriteAllText(Path.Combine(_folder, "settings", "workspace.json"), $$"""{"Root":{{root}},"Floating":[{{floating}}]}""");
+            _window.LoadLayout();
+            Assert.Equal(said, _window.Word.Text);
+            Assert.True(_window.Primary.IsVisible);
+        }
     });
 
     [Fact]
