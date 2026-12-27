@@ -147,7 +147,11 @@ internal class Recording(MonitorMode mode, BusNames names)
     protected static RecordEntry EntryOf(BusLine line) => line.Cut is { } c ? new(null, new(line.Heard.Time, c.IsStart, c.Connection, c.IsBusMonitor)) : new(line.Heard);
 
     /// <summary>All up to this one are in a file now.</summary>
-    public void HasSaved(BusLine last) => _saved = Math.Max(_saved, last.Number);
+    public void HasSaved(BusLine last)
+    {
+        // Another window may have cleared it while the file was chosen. Then the numbers begin at 1 again, and what has them now is in no file.
+        if (_lines.Contains(last)) _saved = Math.Max(_saved, last.Number);
+    }
 }
 
 /// <summary>How much of its time the line was taken lately.</summary>

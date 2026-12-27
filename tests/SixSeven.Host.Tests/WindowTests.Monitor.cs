@@ -313,6 +313,44 @@ public sealed partial class WindowTests
         Assert.Equal(["Start Lab", "1.1.2", "1.1.9", "1.1.2", "Stop"], Saved(7));
     });
 
+    /// <summary>The recording goes on while the user looks for a place for the file. What is in the file is saved then, and only what has come since is asked about.</summary>
+    [Fact]
+    public void Telegrams_are_saved_when_more_come_while_the_file_is_chosen() => WithBus((bus, at) =>
+    {
+        HearSome(at);
+        var file = Path.Combine(_folder, "meanwhile.xml");
+        void Hear(int all) { at.Tell(Group(0x1102, 1, 0, 0x81)).Wait(); Until(() => Telegrams.Lines.Count == all); }
+        void SaveWhile(Action what)
+        {
+            File.Delete(file);
+            Portable.Windows.HiddenHost.Picker = _ => { what(); return [file]; };
+            try { Click("Save…"); } finally { Portable.Windows.HiddenHost.Picker = null; }
+        }
+        SaveWhile(() => Hear(4));
+        Assert.Equal(3, BusRecord.Load(file).Count);
+        Assert.Contains("1 telegram is not saved", Answer(false, () => Click("Clear")));
+
+        // In another window of the project it can be cleared meanwhile. Then the numbers begin at 1 again, and what has come since is in no file.
+        SaveWhile(() => { _window.Monitors[MonitorMode.Groups].Clear(); Hear(1); });
+        Assert.Contains("1 telegram is not saved", Answer(false, () => Click("Clear")));
+    });
+
+    /// <summary>A full monitor loses its first telegram with each new one. Those that were chosen before the question are in the file all the same.</summary>
+    [Fact]
+    public void Chosen_telegrams_are_saved_when_a_full_monitor_loses_them_meanwhile() => WithBus((bus, at) =>
+    {
+        var number = 100_000;
+        void Hear(int count) { while (count-- > 0) _window.Monitors[MonitorMode.Groups].Add(new Heard(++number, DateTime.Now, new Telegram { Source = 0x1102, Destination = 1, IsGroup = true, Content = [0, 0x81] })); }
+        Hear(BusMemory.Most);
+        Watch();
+        foreach (var l in Telegrams.Lines.Take(2)) Telegrams.Telegrams.SelectedItems.Add(l);
+        var file = Path.Combine(_folder, "first.xml");
+        Portable.Windows.HiddenHost.Answer = _ => { Hear(5); return 6; };
+        Portable.Windows.HiddenHost.Picker = _ => [file];
+        try { Click("Save…"); } finally { (Portable.Windows.HiddenHost.Answer, Portable.Windows.HiddenHost.Picker) = (null, null); }
+        Assert.Equal(2, BusRecord.Load(file).Count);
+    });
+
     /// <summary>Whoever has started the Bus Monitor wants to know something, and it is not thrown away without a word.</summary>
     [Fact]
     public void Closing_the_project_asks_about_frames_that_are_in_no_file() => WithBus((bus, at) =>
