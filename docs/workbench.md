@@ -132,7 +132,7 @@ Press **Ctrl+Space**, or the button **Quick**. One field goes anywhere and does 
 | Replace Device…, Update Application Program… | A product, or a version. See [below](#replace-a-device). |
 | Write Value… | The value, as the data type has it. |
 | Connect… | An interface, or its address in the network. |
-| Theme, Light or Dark, Accent Colour, Size of the Text | Go through the list to see them. Esc brings back what was there. |
+| Theme, Colour Mode, Accent Colour, Text Size | Go through the list to see them. Esc brings back what was there. |
 
 Some commands are only here. **Copy Address** puts the addresses of what is chosen on the clipboard as text, one below the other.
 
@@ -241,7 +241,7 @@ Days and weeks without a copy are not counted. So a project that was left alone 
 
 A copy is the project file as it was. A project with a password stays protected there. The folder of the archive can be changed in the settings, for example to a network drive.
 
-### Changes that are not saved
+### Unsaved changes
 
 While a project has changes that are not saved, a copy of it is kept every two minutes. The copies are in `recovery` in the local settings folder. The project file is not touched: only **Save** writes to it.
 
@@ -255,7 +255,7 @@ When somebody has changed the project file in the meantime, WorkBench does not s
 
 Text that you are still typing in a field or in a cell counts too. **Save**, every command of the menus and closing the project take it first. When it is not a possible value, the program says so and stays with it. When somebody else changes the project meanwhile, what you are typing stays.
 
-### The signature of ETS
+### ETS signature
 
 ETS signs the projects that it exports. The signature is not true any more when the project has changed, so a changed project is saved without it. We do not sign projects: that would need a part of ETS. ETS may refuse to import a file without a signature.
 
@@ -268,7 +268,7 @@ WorkBench asks before the first save that takes the signature away. To keep the 
 | Page | What is there |
 | --- | --- |
 | Presentation | What to open at the start, the order of the projects, the question before deleting, how linked addresses are shown, the usual columns |
-| Appearance | The theme, light or dark, the accent colour, the size of the text, the fonts, and apps that stay light, see [Themes](#themes) |
+| Appearance | The theme, light or dark, the accent colour, the size of the text, the fonts, and apps in light mode, see [Themes](#themes) |
 | Downloads | Find a device by its serial number before asking for the programming button |
 | Data Storage | The copy of changes that are not saved, the question about the signature of ETS, restore points, the archive and its folder, the folders of the catalog |
 | Passwords | The projects whose password is remembered, see [Passwords](#passwords) |
@@ -296,13 +296,13 @@ WorkBench asks before the first save that takes the signature away. To keep the 
 
 Every theme is light and dark, and every theme takes an accent colour of your choice.
 
-- **Light or dark** can also follow the system.
+- **Colour mode:** light, dark, or the one of the system.
 - **Accent colour:** the own colour of the theme stands first, then come eleven others, or your own as `#RRGGBB`. All that belongs to the accent goes with it: in Harbour these are the bar at the top, the heads of the panels, the scroll bars and more. Text on it is black or white, whichever is easier to read. Where the colour is used for text, it is made darker or brighter until it can be read.
 - **Harbour** was three themes before: Blue, Olive and Silver. Now it is blue by itself, and the accents Olive and Silver give the other two. Who had one of them has the same look now.
 - **Size:** small, normal or large. Rows, headings, icons and columns grow with it.
 - **Font** and **Font for code, telegrams and hex:** any font of the system. Letters that it lacks come from the usual fonts. Without a choice, the first of these that is installed is taken, for Windows, macOS and Linux: Segoe UI, Helvetica Neue, Open Sans, Noto Sans and others, and for code Cascadia Code, JetBrains Mono, Consolas, Menlo and others. The program brings no fonts.
 - **Digits** are equally wide in all tables. When a font has others for text and for tables, those for tables are taken.
-- **Apps that stay light:** an app gets the theme for its usual controls, but colours that it sets itself stay. If it cannot be read in dark, tick it here.
+- **Apps in light mode:** an app gets the theme for its usual controls, but colours that it sets itself stay. If it cannot be read in dark, tick it here.
 - **Buttons of the window:** each theme has its own, as far as the program draws the bar at the top itself. In Pearl, Crystal and Droplet they are three round ones on the left.
 - In a terminal only the colours count. Shapes, fonts and sizes stay as they are.
 
@@ -314,7 +314,7 @@ A broken `workbench.json` gives the usual look.
 
 ### Passwords
 
-When a project with a password is opened, **Remember it on this computer** keeps the password, and nobody asks for it the next time. It is off unless you choose it. The same choice is in **File** → **Password…**; the new password is remembered when the project is saved.
+When a project with a password is opened, **Remember the password on this computer** keeps it, and nobody asks for it the next time. It is off unless you choose it. The same choice is in **File** → **Password…**; the new password is remembered when the project is saved.
 
 The program does not write a password into a file of its own. The system keeps it for the user who is logged in, on this computer only:
 
@@ -519,7 +519,7 @@ The main window keeps its bounds and maximized state in `window.json`. Closing a
 
 Choose **Panels** → **Workspaces** → **Save workspace** to save just the current view and window bounds in `workspace.json`. **Restore workspace** applies it to the active view. Older single layouts still open. Use manual layouts for unsaved copies and drafts. The choice between **Split Panels Horizontally** and **Vertically** is not saved.
 
-These settings do not save project edits, passwords or bus connections. Save changes to the project file before closing. For what happens to them after a crash, see [Changes that are not saved](#changes-that-are-not-saved). On restart, connect to the bus and launch any device apps you need.
+These settings do not save project edits, passwords or bus connections. Save changes to the project file before closing. For what happens to them after a crash, see [Unsaved changes](#unsaved-changes). On restart, connect to the bus and launch any device apps you need.
 
 ## Engineering tabs
 

@@ -43,7 +43,7 @@ public sealed partial class WindowTests
         InWindow<FormWindow>(() => Menu("File", "_Password…"), w =>
         {
             Answer(w, "secret", "another", "other");
-            Assert.Contains("not the same", Text);
+            Assert.Contains("do not match", Text);
             Answer(w, "other", "another", "another");
             Assert.Contains("not the password", Text);
             Answer(w, "secret", "another", "another");

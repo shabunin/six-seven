@@ -378,10 +378,10 @@ public sealed partial class ProjectView
         Way Page(string name, string also) => Kept(new("setting:" + name, new(name, () => ShowSettings(name)) { Icon = Icons.Settings, Also = also }));
         Way Step(string name, string now, string also, Func<QuickStep> next) => new("setting:" + name, new(name) { Icon = Icons.Highlight, Details = now, Also = also, Next = () => { Used.Note("setting:" + name); return next(); } });
         yield return Step("Theme", skin.Name, "look skin appearance style", () => Look("Theme", [.. Skin.All.Select(s => (s.Id, s.Name, (string?)s.About))], v => p.Theme = v, () => p.Theme));
-        yield return Step("Light or Dark", NameOf(Taste.Shades, p.Shade), "shade night mode theme", () => Look("Light or Dark", [.. Taste.Shades.Select(s => (s.Value, s.Text, (string?)null))], v => p.Shade = v, () => p.Shade));
+        yield return Step("Colour Mode", NameOf(Taste.Shades, p.Shade), "light dark shade night theme color", () => Look("Colour Mode", [.. Taste.Shades.Select(s => (s.Value, s.Text, (string?)null))], v => p.Shade = v, () => p.Shade));
         yield return Step("Accent Colour", skin.Choices.FirstOrDefault(a => a.Color == (Theme.Read(p.Accent) ?? skin.OwnAccent)).Name ?? p.Accent, "color theme",
             () => Look("Accent Colour", [.. skin.Choices.Select(a => (a.Color == skin.OwnAccent ? "" : Theme.Write(a.Color), a.Name, a.Color == skin.OwnAccent ? "Default of this theme" : null))], v => p.Accent = v, () => p.Accent));
-        yield return Step("Size of the Text", NameOf(Taste.Sizes, p.TextSize), "font large small zoom", () => Look("Size of the Text", [.. Taste.Sizes.Select(s => (s.Value, s.Text, (string?)null))], v => p.TextSize = v, () => p.TextSize));
+        yield return Step("Text Size", NameOf(Taste.Sizes, p.TextSize), "font large small zoom", () => Look("Text Size", [.. Taste.Sizes.Select(s => (s.Value, s.Text, (string?)null))], v => p.TextSize = v, () => p.TextSize));
         yield return Page("Presentation", "start reopen overview order cards ask delete columns");
         yield return Page("Appearance", "theme dark accent font size apps light");
         yield return Page("Downloads", "serial number address");

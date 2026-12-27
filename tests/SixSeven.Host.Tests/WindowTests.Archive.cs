@@ -33,7 +33,7 @@ public sealed partial class WindowTests
         Assert.Equal(2, CopiesOf(() => CardMenu(_window.RecentFiles, "House", "Details…"), w =>
         {
             CaptureDemo(w, "project-details");
-            Assert.All(w.Copies.Items.Cast<CopyLine>(), c => Assert.Equal(("Before it was saved", "2"), (c.Kind, c.Devices)));
+            Assert.All(w.Copies.Items.Cast<CopyLine>(), c => Assert.Equal(("Restore point", "2"), (c.Kind, c.Devices)));
             w.Copies.SelectedIndex = 1;
             Settle();
             Click(w.OpenButton);
@@ -77,7 +77,7 @@ public sealed partial class WindowTests
         Assert.False(Directory.Exists(Path.Combine(_folder, "settings", "archive")));
         InWindow<FormWindow>(() => Menu("File", "_Back up to archive…"), _ => { Type("Ready for the customer"); Press(Enter); });
         Settle();
-        Assert.Contains("House is in the archive", Text);
+        Assert.Contains("House archived", Text);
 
         // It is there already, so the changed file goes there too when it is closed. What did not change does not.
         Second.Name = "Lights";
@@ -113,7 +113,7 @@ public sealed partial class WindowTests
         Settle();
         CopiesOf(() => Click(details), w =>
         {
-            Assert.Equal(["Archive", "Archive", "Before it was saved"], w.Copies.Items.Cast<CopyLine>().Select(c => c.Kind).Order());
+            Assert.Equal(["Archive", "Archive", "Restore point"], w.Copies.Items.Cast<CopyLine>().Select(c => c.Kind).Order());
             w.Copies.SelectedItem = w.Copies.Items.Cast<CopyLine>().Single(c => c.Comment.Length > 0);
             Settle();
             Assert.Contains("(Ready for the customer)", Answer(false, () => Click(w.DeleteButton)));
@@ -226,7 +226,7 @@ public sealed partial class WindowTests
             Settle();
             var folder = Directory.CreateDirectory(Path.Combine(_folder, "elsewhere")).FullName;
             Portable.Windows.HiddenHost.Picker = _ => [folder];
-            try { Click(Below(w.Page!).OfType<Button>().Single(b => Equals(b.Content, "Choose…"))); }
+            try { Click(Below(w.Page!).OfType<Button>().Single(b => Equals(b.Content, "Browse…"))); }
             finally { Portable.Windows.HiddenHost.Picker = null; }
             Settle();
             Assert.Equal(folder, Preferences.Current.ArchiveFolder);

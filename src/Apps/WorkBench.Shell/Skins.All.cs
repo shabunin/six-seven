@@ -9,7 +9,7 @@ internal sealed partial record Skin
     /// <summary>All themes, the usual one first.</summary>
     internal static readonly Skin[] All =
     [
-        new("", "Workbench", "Flat and quiet, with a bar in the colour of your choice")
+        new("", "Workbench", "Flat, title bar in the accent colour")
         {
             OwnAccent = Orange, HasBrightTop = true, FillsTicks = true, Form = new() { SheetCast = 5 },
             Paint = g => g.Plain("Cast", Shade(g.IsDark ? 0.16 : 0.035))
@@ -55,7 +55,7 @@ internal sealed partial record Skin
                 Bright(g, 0.14);
             }
         },
-        new("crystal", "Crystal", "Sheets of glass that float over a soft light")
+        new("crystal", "Crystal", "Translucent panels on a soft gradient")
         {
             OwnAccent = Of(0x126CE8), HasOwnButtons = true, HasStrongMark = true, FillsTicks = true, FillsButtons = true,
             Form = new(12, 6, 12, 12, 8, Scroll: 12, Arrow: 0, ScrollRadius: 4, ScrollGap: 2, Tick: 15, Slider: 9, Menu: 6, Badge: 8, Card: 14)
