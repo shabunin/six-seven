@@ -75,6 +75,8 @@ public class Library(Terminal terminal)
         try
         {
             terminal.Click("Hall");
+            // The notice is drawn before the click is heard, and a late click would take the keyboard away from it again.
+            terminal.Until(_ => terminal.Get(() => box.IsKeyboardFocused), "The keyboard in the box");
             terminal.Do(() => bar.Notices!.Tell(new("Anna has set the name too.", new NoticeAction("Take Theirs", () => said = "theirs"))));
             Assert.Contains("Take Theirs", terminal.Until("Anna has set").Single(r => r.Contains("Anna has set")));
             Assert.True(terminal.Get(() => bar.Reach()));
