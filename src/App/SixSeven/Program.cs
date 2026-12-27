@@ -63,11 +63,12 @@ public static class Program
                 default: Console.Error.WriteLine("Specify one project and one shell."); return 2;
             }
 
-        // What apps keep in the registry, where there is none, and the scripts of the user.
+        // What apps keep in the registry, where there is none, the scripts of the user, and what is loaded into virtual devices.
         if (_data != null)
         {
             AppContext.SetData("SixSeven.Registry", Path.Combine(_data, "registry.json"));
             AppContext.SetData("SixSeven.Scripts", Path.Combine(_data, "scripts"));
+            AppContext.SetData("SixSeven.VirtualDevices", Path.Combine(_data, "virtual-devices"));
         }
         if (serve != null && folder != null) return SessionProcess.Serve(folder, serve);
         var sessions = new SessionStore(_data == null ? SessionStore.DefaultFolder : System.IO.Path.Combine(_data, "sessions"));
