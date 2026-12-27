@@ -94,15 +94,16 @@ public sealed partial class ProjectView
     private bool _restoring;
     private string LayoutFile => Path.Combine(_settings.Folder, "workspace.json");
 
-    private string? ProjectLayout
+    private string? ProjectLayout => Known is { } known ? LayoutOf(_settings.Folder, known) : null;
+
+    /// <summary>The file with the views of a project.</summary>
+    /// <param name="settings">The folder with the settings.</param>
+    /// <param name="known">What the project is known by, see <see cref="Known"/>.</param>
+    internal static string LayoutOf(string settings, string known)
     {
-        get
-        {
-            if (Known is not { } key) return null;
-            if (OperatingSystem.IsWindows()) key = key.ToUpperInvariant();
-            var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key));
-            return Path.Combine(_settings.Folder, "workspaces", Convert.ToHexString(hash) + ".json");
-        }
+        if (OperatingSystem.IsWindows()) known = known.ToUpperInvariant();
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(known));
+        return Path.Combine(settings, "workspaces", Convert.ToHexString(hash) + ".json");
     }
 
     private void BeginPanels()

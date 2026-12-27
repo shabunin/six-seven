@@ -1,0 +1,21 @@
+[
+  {
+    "File": "Virtual devices.knxproj",
+    "Devices": 17,
+    "Workspace": {
+      "Views": [
+        {
+          "Root": {
+            "Kind": "Columns",
+            "Ratio": 0.4,
+            "First": { "Kind": "Project" },
+            "Second": { "Kind": "App/LOCAL-VirtualDevices" }
+          },
+          "Floating": [],
+          "View": { "Properties": false }
+        }
+      ],
+      "Active": 0
+    }
+  }
+]

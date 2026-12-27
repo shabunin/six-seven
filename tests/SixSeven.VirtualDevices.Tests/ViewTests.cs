@@ -504,6 +504,51 @@ public sealed class ViewTests : Desk, IDisposable
         Assert.False(_model.File.IsChanged);
     });
 
+    /// <summary>The project that comes with the program.</summary>
+    private static string BuiltIn => Path.Combine(AppContext.BaseDirectory, "built-in", "Virtual devices.knxproj");
+
+    [Fact]
+    public void The_built_in_project_works_at_once() => On(() =>
+    {
+        using var house = _model.File;
+        _model = new(KnxProject.Open(BuiltIn));
+        Open();
+        try
+        {
+            Assert.Equal(17, Rows.Count());
+            Assert.All(Rows, r => Assert.Equal(("Running", ""), (r.State, r.Difference)));
+            Assert.Empty(Notices);
+            Shot("built-in");
+            Assert.Equal("1.0.1 SA.tp (D7): Lamp Lamp = Off, Lamp Lamp 2 switch = Off; 1.0.2 KX.tp (D4): Button Lamp = Off, Button Dimmer = Off, Button Blind = Off; 1.0.3 BS.tp (D2): Blind Blind = 0 %; 1.0.4 DA.tp (D0): Lamp Dimmer = Off", Shown);
+            Click(By<HoldButton>("Lamp, up"));
+            Go(1);
+            Click(By<HoldButton>("Dimmer, up"));
+            Go(1);
+            HoldOn(By<HoldButton>("Blind, down"), 1);
+            Go(60);
+            Shot("built-in-on");
+            Assert.Equal(("On", "100 %", "100 %"), (One("Lamp", Look.Lamp).State, One("Dimmer", Look.Lamp).State, One("Blind", Look.Blind).State));
+            Assert.Equal("1.0.2 1/1/1 Lamp switch: On; 1.0.1 1/1/2 Lamp state: On; 1.0.2 1/2/1 Dimmer switch: On; 1.0.4 1/2/3 Dimmer state: 100 %; 1.0.2 1/3/1 Blind move: Down; 1.0.3 1/3/3 Blind state: 100 %", Telegrams);
+            // It is only looked at, so there is nothing to save.
+            Assert.False(_model.File.IsChanged);
+        }
+        finally { _view.Leave(); }
+    });
+
+    [Fact]
+    public void Nothing_of_ETS_and_of_a_person_is_in_the_built_in_project()
+    {
+        using var zip = System.IO.Compression.ZipFile.OpenRead(BuiltIn);
+        Assert.DoesNotContain(zip.Entries, e => e.FullName.EndsWith(".signature", StringComparison.OrdinalIgnoreCase));
+        foreach (var entry in zip.Entries)
+        {
+            using var reader = new StreamReader(entry.Open());
+            var text = reader.ReadToEnd();
+            // The program that has written it, its log with the names of users, and the interface that was used.
+            foreach (var mark in new[] { "CreatedBy=\"ETS", "<ProjectTrace", "UserName=", "<BusAccess" }) Assert.False(text.Contains(mark, StringComparison.OrdinalIgnoreCase), $"{entry.FullName} has {mark}");
+        }
+    }
+
     [Fact]
     public void What_nobody_can_read_in_a_project_counts_as_nothing() => On(() =>
     {

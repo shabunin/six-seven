@@ -215,6 +215,8 @@ Each of these is one step for Undo.
 
 With no project open, the start page shows **Local Projects**: a card for each recent project with its name, the number of devices, the time of its last change, its folder and its tags. The list can be ordered by last use, name or change, and shown as cards or as rows. Open a project from its card. Type in the search box to find cards by name, folder or tag. **New Project…**, **Open Project…** and **Open Working Copy…** are above the cards. A working copy starts in memory. Save asks for a destination and WorkBench refuses the original path while that copy is open.
 
+A fresh installation has one card there: **Virtual devices**, a project with [devices that need no hardware](virtual-devices.md). The file is a copy of your own, in the folder `projects` beside the local settings folder. Without a list of recent projects the program puts it there at the start. So it does not come back when you have taken the card off the list.
+
 Right-click a card or use its **More actions** button for **Open**, **Open a working copy**, **Details…**, **Export…**, **Show in folder**, **Copy path**, **Edit tags…** and **Remove from the list**. Export writes a copy of the file and leaves the project as it is. A card whose file is gone says **File not found**.
 
 The list keeps up to sixty file paths in `recent-projects.json` in the local settings folder. The first twelve are shown at once. Tags are kept by path in `project-tags.json`, also while the project is not in the list. **Clear List** removes the cards and leaves the projects on disk.

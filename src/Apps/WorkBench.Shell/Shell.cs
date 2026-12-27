@@ -40,6 +40,7 @@ public sealed class Shell : IEngineeringShell
             Log.Write("Program", "ERROR", e.Exception.ToString());
             MessageBox.Show(Log.Explain(e.Exception), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         };
+        BuiltInProjects.Put(runtime.Settings.Folder);
         var frame = (MainWindow)CreateWindow(runtime);
         var window = frame.Current;
         if (options.Person != null) window.Person = options.Person;

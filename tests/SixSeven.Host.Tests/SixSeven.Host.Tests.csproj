@@ -49,6 +49,7 @@
     <Using Include="WorkBench.Extended" />
     <Using Include="Xunit" />
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../src/Apps/VirtualDevices/projects/*" Link="built-in/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="../../src/Apps/WorkBench.Local/Package.targets" />
   <Import Project="../../src/Compat/WebView2/Core.props" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />

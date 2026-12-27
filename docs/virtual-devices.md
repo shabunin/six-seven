@@ -6,11 +6,17 @@
 
 ## Try it
 
+A fresh installation has the project **Virtual devices** on its start page. Open it, and the app is there too. Its 17 devices are loaded, so its lamps, its dimmer and its blind work at once. Press the buttons. A click is a short press. For a long press, hold the button for half a second.
+
+The project was made with ETS, with the products of KNX Virtual. What you open is a copy of your own in the folder `projects`, beside the settings of the program. An installation that has a list of projects already does not get it. The original is in the folder `projects` beside the program.
+
+### With a project of your own
+
 1. Open a project, and then **Apps** → **Virtual devices**. All devices of the project are on the line now, as they come out of their box: without an address and without a program. What is not loaded has a dashed frame.
 2. Connect to the interface **Virtual devices** with **Bus** → **Connect…**. The search finds it at `127.0.0.1:3671`.
 3. Select devices in the project, and then **Download** → **Download All**.
 4. The program waits for the programming button of a device now. The app says which device that is. Press **Press** there, or **Prog** in the list. With **Automatic programming mode** the button is pressed for you, and a whole line is loaded without anybody.
-5. Press the buttons. A click is a short press. For a long press, hold the button for half a second.
+5. Press the buttons.
 
 ### From ETS
 
@@ -22,7 +28,7 @@ The app runs only in SixSeven: ETS starts only apps that have a licence of KNX A
 
 ETS and the app need the same project, because a device has to know which product it is. When something has changed in ETS, download it from there. The devices take it, and the app says in what they differ from the file that is open here. For the new names and rooms, export the project again and open the new file. The devices keep what is loaded.
 
-It does not work the other way round: ETS does not import a project that was saved here.
+It does not work the other way round: ETS does not import a project that was saved here. That is also true for the one that comes with the program.
 
 ### The window
 
@@ -48,6 +54,8 @@ It is the same app in a terminal: `SixSeven project.knxproj --ui console`.
 - Another product in the place of a device is a new device.
 
 ### What is kept
+
+When the app is open and the project is closed, the app comes back with the project the next time, see [What comes back at the next start](workbench.md#what-comes-back-at-the-next-start).
 
 What is loaded stays when the app is closed. The next time the devices work at once. Each project has a folder for it, by its number, in `SixSeven/virtual-devices` where the system keeps settings, or in `virtual-devices` in the folder of `--data`. Values are not kept: after a start the lamps are off and the blinds are up.
 
@@ -152,6 +160,9 @@ The question for devices in programming mode does not say which device is meant.
 | `ProjectData.cs` | What the app has in the project: its settings, and that copy |
 | `Places.cs` | Finds a name and a room for each lamp |
 | `DevicesView.xaml`, `Tiles.cs`, `Drawings.cs` | The window |
+| `projects` | The project that comes with the program. `projects.json` tells how many devices it has, and with which panels it opens the first time |
+
+The program itself puts the project on the start page, see `BuiltInProjects.cs` in `src/Apps/WorkBench.Shell`.
 
 There are two threads. The devices have the one of their clock, and the window has the one of the project. `Simulation` stands between them: nothing that one of them changes is seen by the other. The window gets at most 25 pictures in a second, and the next one only when it has shown the one before.
 
@@ -166,6 +177,7 @@ There are two threads. The devices have the one of their clock, and the window h
 - A way to put the project into all devices at once, without a download.
 - When somebody else in a [session](sessions.md) loads a device, such as an agent, the app says only that a programming button is requested, and not which one. Then **Automatic programming mode** does nothing.
 - Some channels have the text of their group objects for a name, because our SDK does not tell the names of the channels in modules.
+- Rooms in the project that comes with the program. Its devices are only shown by device.
 
 It does some things otherwise than some devices:
 
@@ -178,7 +190,7 @@ It does some things otherwise than some devices:
 | | |
 |---|---|
 | `tests/SixSeven.Virtual.Tests` | The library. It turns the clock by hand and needs no patience. One class loads a device over the network with the loader of SixSeven, as in [loading.md](loading.md) |
-| `tests/SixSeven.VirtualDevices.Tests` | The app, with the project of a small house |
+| `tests/SixSeven.VirtualDevices.Tests` | The app, with the project of a small house and with the one that comes with the program |
 | `tests/SixSeven.Host.Tests`, `tests/SixSeven.Terminal.Tests` | The app within the program: in a window, where its devices are loaded from the menu, and in a terminal |
 
 On 27 December 2026 the 17 devices of a project with the products of KNX Virtual were loaded into the app, once by SixSeven and once by ETS 6.3. ETS compared them after that and found no differences. Buttons, lamps, blinds and a staircase light worked, and the group monitor of ETS saw what they said. The day before, ETS 6.3 had also done Download Application, a partial download after a changed parameter, Device Info, Restart Device and both ways to unload with 15 of them.
