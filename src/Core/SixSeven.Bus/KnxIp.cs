@@ -263,9 +263,20 @@ internal abstract class Wire : IDisposable
         {
             s.Dispose();
             cancel.ThrowIfCancellationRequested();
-            throw new BusException($"{to} cannot be reached: {(e is SocketException ? e.Message : "no response")}", e) { IsNoBus = true };
+            throw WhyNot(to, e);
         }
     }
+
+    /// <summary>
+    /// Why there is no connection. When the other side has taken it and closed it at once, Linux may tell so before the program knows that
+    /// it was made. Windows tells that later.
+    /// </summary>
+    internal static BusException WhyNot(IPEndPoint to, Exception e) => new(e switch
+    {
+        SocketException { SocketErrorCode: SocketError.ConnectionReset or SocketError.Shutdown } => $"{to} closed the connection: {e.Message}",
+        SocketException => $"{to} cannot be reached: {e.Message}",
+        _ => $"{to} cannot be reached: no response",
+    }, e) { IsNoBus = true };
 
     private sealed class Udp(IPEndPoint to) : Wire
     {
