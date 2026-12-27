@@ -414,6 +414,25 @@ public class SecureTests
         Assert.True(ring.TryUnwrap(Of(2, 21), out _));
     }
 
+    /// <summary>A session has a connection of its own to the same interface. After it the window goes on with the one that it had before.</summary>
+    [Fact]
+    public void What_is_sent_is_new_also_after_another_connection_with_the_same_address()
+    {
+        SecurityRing With()
+        {
+            var r = new SecurityRing();
+            r.SetGroupKey(1, Key(1));
+            Thread.Sleep(20);
+            return r;
+        }
+        var (device, window, session) = (With(), With(), With());
+        bool IsTaken(SecurityRing by) { Thread.Sleep(20); return device.TryUnwrap(by.WrapIfSecured(Telegram.ToGroup(Service.GroupValueWrite, 1, [1], true), 0x11FA), out _); }
+        Assert.True(IsTaken(window));
+        Assert.True(IsTaken(session));
+        Assert.True(IsTaken(window));
+        Assert.True(IsTaken(session));
+    }
+
     /// <summary>A project gives other keys than before. What has come from a keyring stays, and the last one counts when both have something for an address.</summary>
     [Fact]
     public void Keys_from_a_project_change_and_those_from_a_keyring_stay()

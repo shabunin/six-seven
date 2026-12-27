@@ -443,6 +443,8 @@ public sealed class SecurityRing
         var key = GroupKey(plain.Destination);
         if (key == null) return plain;
         var withSource = plain.Source == 0 ? new Telegram { Source = source, Destination = plain.Destination, IsGroup = true, Priority = plain.Priority, Hops = plain.Hops, Content = plain.Content, Who = plain.Who } : plain;
+        // Another connection may have sent with the same address since. All of them go by the clock.
+        AdvanceOwnSequence(Now);
         return DataSecure.Seal(key, withSource, NextSequence(), isTool: false, isConfidential: isConfidential);
     }
 
