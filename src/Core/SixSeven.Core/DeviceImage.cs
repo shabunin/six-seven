@@ -412,7 +412,7 @@ public sealed class DeviceImage
                     if (end > to.Data.Length) throw new DownloadException($"exceeds the size of {to.Id} at {at / 8}.");
                     to.IsParameter.AsSpan(at / 8, end - at / 8).Fill(true);
                 }
-                catch (Exception e) when (e is FormatException or OverflowException or DownloadException) { throw new DownloadException($"Parameter {Program.Short((string)p.Attribute("Id")!)} ({(string?)p.Attribute("Name")}), value “{value}”: {e.Message}"); }
+                catch (Exception e) when (e is FormatException or OverflowException or DownloadException) { throw About(p, value, e); }
             }
             foreach (var e in part.Elements().Where(e => e.Name.LocalName == "Parameters").Elements())
             {
@@ -423,8 +423,12 @@ public sealed class DeviceImage
                     if (memory != null) { if (IsTold(e)) puts.Add((order, () => Put(e, memory, 0, value, !isHidden, reference))); }
                     else if (e.Elements().FirstOrDefault(c => c.Name.LocalName == "Property") is { } property)
                     {
-                        if (!isHidden) Know(e, reference);
-                        Property(e, property, value, types.GetValueOrDefault((string?)e.Attribute("ParameterType") ?? ""), isHidden);
+                        try
+                        {
+                            if (!isHidden) Know(e, reference);
+                            Property(e, property, value, types.GetValueOrDefault((string?)e.Attribute("ParameterType") ?? ""), isHidden);
+                        }
+                        catch (Exception x) when (x is FormatException or OverflowException or DownloadException) { throw About(e, value, x); }
                     }
                 }
                 else if (e.Name.LocalName == "Union" && memory != null)
@@ -440,6 +444,9 @@ public sealed class DeviceImage
         }
         foreach (var (_, put) in puts.OrderBy(p => p.Order)) put();
     }
+
+    /// <summary>What is wrong with a parameter, with its name and its value.</summary>
+    private DownloadException About(XElement p, string value, Exception e) => new($"Parameter {Program.Short((string)p.Attribute("Id")!)} ({(string?)p.Attribute("Name")}), value “{value}”: {e.Message}");
 
     /// <summary>Writes a value, or only tells how many bits it would take.</summary>
     private int Write(ImagePart to, int at, XElement? type, string value, bool isWritten)
@@ -568,7 +575,7 @@ public sealed class DeviceImage
         {
             count = (int?)type?.Attribute("SizeInBit") ?? 0;
             var size = (count + 7) / 8 ?? 0;
-            if (type?.Name.LocalName is not ("TypeNumber" or "TypeRestriction") || size == 0) throw new DownloadException($"Parameter {name} is in a property. This is not supported yet for {type?.Name.LocalName}.");
+            if (type?.Name.LocalName is not ("TypeNumber" or "TypeRestriction") || size == 0) throw new DownloadException($"a parameter of type {type?.Name.LocalName} in a property is not supported yet.");
             var n = long.Parse(value, CultureInfo.InvariantCulture);
             data = [.. Enumerable.Range(0, size).Select(i => (byte)(n >> 8 * (size - 1 - i)))];
         }
