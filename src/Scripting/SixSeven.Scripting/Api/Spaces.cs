@@ -36,7 +36,7 @@ internal sealed class SpaceApi(Scope scope, BuildingPart dom) : ApiObject<Buildi
         set
         {
             var usage = string.IsNullOrEmpty(value) ? null : Scope.Master.SpaceUsages.Of<SpaceUsage>().FirstOrDefault(u => u.Text.Equals(value, StringComparison.OrdinalIgnoreCase))
-                ?? throw new ScriptMistake($"KNX has no usage \"{value}\".{Near.Suggest(value, Scope.Master.SpaceUsages.Of<SpaceUsage>().Select(u => u.Text))}");
+                ?? throw new ScriptMistake($"Unknown usage \"{value}\".{Near.Suggest(value, Scope.Master.SpaceUsages.Of<SpaceUsage>().Select(u => u.Text))}");
             Change("usage", Usage, usage?.Text, () => Dom.Usage = usage!);
         }
     }
@@ -100,7 +100,7 @@ internal sealed class FunctionApi(Scope scope, BuildingFunction dom) : ApiObject
     public override string ToString() => Dom.Name;
 
     internal static FunctionType TypeOf(Scope scope, string text) => scope.Master.AllFunctionTypes.Of<FunctionType>().Where(t => t.Text.Equals(text, StringComparison.OrdinalIgnoreCase)).MinBy(t => t.Status)
-        ?? throw new ScriptMistake(!scope.Master.AllFunctionTypes.Of<FunctionType>().Any() ? "This project is from an older ETS and knows no types of functions. Leave the type out." : $"KNX has no type of function \"{text}\".{Near.Suggest(text, scope.Master.AllFunctionTypes.Of<FunctionType>().Select(t => t.Text))} It has {Near.Some(scope.Master.AllFunctionTypes.Of<FunctionType>().Select(t => t.Text), 30)}.");
+        ?? throw new ScriptMistake(!scope.Master.AllFunctionTypes.Of<FunctionType>().Any() ? "Function types are not supported in this project (older ETS version). Omit the type." : $"Unknown function type \"{text}\".{Near.Suggest(text, scope.Master.AllFunctionTypes.Of<FunctionType>().Select(t => t.Text))} Available: {Near.Some(scope.Master.AllFunctionTypes.Of<FunctionType>().Select(t => t.Text), 30)}.");
 
     [Doc("The name.")]
     public string Name { get => Dom.Name; set => Change("name", Dom.Name, Named(value), () => Dom.Name = value); }

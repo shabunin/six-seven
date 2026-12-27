@@ -22,7 +22,7 @@ internal sealed class GroupApi(Scope scope, GroupRange dom) : ApiObject<GroupRan
         get => Dom.Address;
         set
         {
-            if (value is not { } n) throw new ScriptMistake("A group needs a number.");
+            if (value is not { } n) throw new ScriptMistake("A group number is required.");
             Change("number", Dom.Address, (ushort)n, () => { Dom.Address = checked((ushort)n); Scope.AddressesChanged(); });
         }
     }
@@ -54,14 +54,14 @@ internal sealed class GroupApi(Scope scope, GroupRange dom) : ApiObject<GroupRan
     [Doc("Adds a group address. The number is the last part of the address; null takes the first free one.")]
     public GroupAddressApi Add(int? number, string name, string? dpt = null)
     {
-        if (Dom.ParentRange == null && Scope.Dom.GroupAddressStyle == GroupAddressStyle.ThreeLevel) throw new ScriptMistake($"{Label} is a main group. Addresses are in middle groups: use addGroup() first, or project.ensureAddress(\"{Address}/0/1\", …).");
+        if (Dom.ParentRange == null && Scope.Dom.GroupAddressStyle == GroupAddressStyle.ThreeLevel) throw new ScriptMistake($"{Label} is a main group. Group addresses require a middle group: use addGroup() first, or project.ensureAddress(\"{Address}/0/1\", …).");
         var type = dpt == null ? null : Scope.TypeOf(dpt);
         Named(name);
         var free = Scope.Dom.GroupAddressStyle == GroupAddressStyle.Free;
-        var n = number ?? FreeNumber() ?? throw new ScriptMistake($"There is no free address in {Label}.");
+        var n = number ?? FreeNumber() ?? throw new ScriptMistake($"No free address in {Label}.");
         var all = free ? n : Dom.RangeStart / 256 * 256 + n;
-        if (n < 0 || all < Dom.RangeStart || all > Dom.RangeEnd) throw new ScriptMistake($"{n} is no address in {Label}: it goes from {Scope.Text(Dom.RangeStart)} to {Scope.Text(Dom.RangeEnd)}.");
-        if (Scope.Addresses.TryGetValue((ushort)all, out var taken)) throw new ScriptMistake($"The group address {Scope.Text(all)} exists already: \"{taken.Name}\". Use project.ensureAddress() to take it as it is.");
+        if (n < 0 || all < Dom.RangeStart || all > Dom.RangeEnd) throw new ScriptMistake($"{n} is outside of {Label} ({Scope.Text(Dom.RangeStart)} to {Scope.Text(Dom.RangeEnd)}).");
+        if (Scope.Addresses.TryGetValue((ushort)all, out var taken)) throw new ScriptMistake($"Group address {Scope.Text(all)} already exists: \"{taken.Name}\". Use project.ensureAddress() to get the existing one.");
         var made = Dom.GroupAddresses.AddAt(name, (ushort)all);
         if (type != null) made.DatapointTypeObject = type;
         Scope.Added(made);
@@ -79,8 +79,8 @@ internal sealed class GroupApi(Scope scope, GroupRange dom) : ApiObject<GroupRan
         if (number is { } n)
         {
             var most = parent == null ? GroupRange.MaxMainGroups : GroupRange.MaxMiddleGroupsInMainGroup;
-            if (scope.Dom.GroupAddressStyle != GroupAddressStyle.Free && (n < 0 || n >= most)) throw new ScriptMistake($"There is no {(parent == null ? "main" : "middle")} group {n}: they go from 0 to {most - 1}.");
-            if (to.Of<GroupRange>().FirstOrDefault(r => r.Address == n) is { } taken) throw new ScriptMistake($"{scope.Of(taken)!.Label} exists already. Use project.ensureGroup() to take it as it is.");
+            if (scope.Dom.GroupAddressStyle != GroupAddressStyle.Free && (n < 0 || n >= most)) throw new ScriptMistake($"The number of a {(parent == null ? "main" : "middle")} group must be between 0 and {most - 1}, not {n}.");
+            if (to.Of<GroupRange>().FirstOrDefault(r => r.Address == n) is { } taken) throw new ScriptMistake($"{scope.Of(taken)!.Label} already exists. Use project.ensureGroup() to get the existing one.");
         }
         var made = to.Add(name, 1, number == null ? AddressAllocations.FirstFree : AddressAllocations.StartWith, (ushort)(number ?? 0)).First();
         if (name.Length > 0 && made.Name != name) made.Name = name;
@@ -99,10 +99,10 @@ internal sealed class GroupApi(Scope scope, GroupRange dom) : ApiObject<GroupRan
     [Doc("Moves a middle group with its addresses to another main group. Without a number it gets the first free one. The links stay.")]
     public void MoveTo(GroupApi main, int? number = null)
     {
-        if (Dom.ParentRange == null) throw new ScriptMistake($"{Label} is a main group. Only middle groups can be moved; set its number to give it another place.");
-        if (main.Dom.ParentRange != null) throw new ScriptMistake($"{main.Label} is a middle group. Name a main group.");
+        if (Dom.ParentRange == null) throw new ScriptMistake($"{Label} is a main group. Only middle groups can be moved. Set its number instead.");
+        if (main.Dom.ParentRange != null) throw new ScriptMistake($"{main.Label} is a middle group. A main group is required.");
         if (main.Dom == Dom.ParentRange) { if (number != null) Number = number; return; }
-        if (number is { } n && main.Dom.GroupRanges.Of<GroupRange>().FirstOrDefault(g => g.Address == n) is { } taken) throw new ScriptMistake($"{Scope.Of(taken)!.Label} is there already.");
+        if (number is { } n && main.Dom.GroupRanges.Of<GroupRange>().FirstOrDefault(g => g.Address == n) is { } taken) throw new ScriptMistake($"{Scope.Of(taken)!.Label} already exists.");
         var label = Label;
         main.Dom.Move(Dom, number == null ? AddressAllocations.FirstFree : AddressAllocations.StartWith, (ushort)(number ?? 0));
         Scope.AddressesChanged();
@@ -128,9 +128,9 @@ internal sealed class GroupAddressApi(Scope scope, GroupAddress dom) : ApiObject
         get => Dom.AddressString;
         set
         {
-            var to = Scope.AddressOf(value) ?? throw new ScriptMistake($"\"{value}\" is no group address.");
+            var to = Scope.AddressOf(value) ?? throw new ScriptMistake($"\"{value}\" is not a valid group address.");
             if (to == Dom.Address) return;
-            if (Scope.Addresses.TryGetValue(to, out var taken)) throw new ScriptMistake($"The group address {Scope.Text(to)} is in use: \"{taken.Name}\".");
+            if (Scope.Addresses.TryGetValue(to, out var taken)) throw new ScriptMistake($"Group address {Scope.Text(to)} is in use: \"{taken.Name}\".");
             Change("address", Dom.AddressString, Scope.Text(to), () =>
             {
                 if (to >= Dom.Parent.RangeStart && to <= Dom.Parent.RangeEnd) Dom.Address = to;
@@ -157,7 +157,7 @@ internal sealed class GroupAddressApi(Scope scope, GroupAddress dom) : ApiObject
         {
             var type = string.IsNullOrEmpty(value) ? null : Scope.TypeOf(value);
             if (type != null && Dom.Connectors.Of<Connector>().FirstOrDefault()?.Parent is { } o && SizeOf(type) is var size && size != o.ObjectSize)
-                throw new ScriptMistake($"{Label} is linked to objects of {Scope.NameOf(o.ObjectSize)}, and {value} has {Scope.NameOf(size)}.");
+                throw new ScriptMistake($"Size mismatch: {Label} is linked to objects of {Scope.NameOf(o.ObjectSize)}, {value} has {Scope.NameOf(size)}.");
             Change("type", Dpt, Scope.NameOf(type), () => Dom.DatapointTypeObject = type!);
         }
     }

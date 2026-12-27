@@ -60,8 +60,8 @@ internal sealed class LineApi(Scope scope, Line dom) : ApiObject<Line>(scope, do
 
     internal static void CheckNumber(string what, int number, IEnumerable<int> used)
     {
-        if (number is < 0 or > 15) throw new ScriptMistake($"There is no {what} {number}: they go from 0 to 15.");
-        if (used.Contains(number)) throw new ScriptMistake($"The {what} {number} exists already.");
+        if (number is < 0 or > 15) throw new ScriptMistake($"The number of the {what} must be between 0 and 15, not {number}.");
+        if (used.Contains(number)) throw new ScriptMistake($"{Near.Capital(what)} {number} already exists.");
     }
 
     [Doc("The address: \"1.1\".")]
@@ -95,7 +95,7 @@ internal sealed class LineApi(Scope scope, Line dom) : ApiObject<Line>(scope, do
     internal static KnxMulticastAddress Multicast(string text)
     {
         try { return new(text); }
-        catch (Exception e) when (e is FormatException or ArgumentException) { throw new ScriptMistake($"\"{text}\" is no multicast address for KNX: they go from {KnxMulticastAddress.MinValue} to {KnxMulticastAddress.MaxValue}."); }
+        catch (Exception e) when (e is FormatException or ArgumentException) { throw new ScriptMistake($"\"{text}\" is not a valid multicast address ({KnxMulticastAddress.MinValue} to {KnxMulticastAddress.MaxValue})."); }
     }
     [Doc("Group addresses that the coupler of this line lets through, though nothing in the line is linked to them. Set the whole list to change it.")]
     public string[] ExtraAddresses
@@ -103,7 +103,7 @@ internal sealed class LineApi(Scope scope, Line dom) : ApiObject<Line>(scope, do
         get => [.. Dom.AdditionalGroupAddresses.Select(a => Scope.Text(a))];
         set
         {
-            var (old, now) = (Dom.AdditionalGroupAddresses.ToList(), value.Select(v => Scope.AddressOf(v) ?? throw new ScriptMistake($"\"{v}\" is no group address.")).Distinct().ToList());
+            var (old, now) = (Dom.AdditionalGroupAddresses.ToList(), value.Select(v => Scope.AddressOf(v) ?? throw new ScriptMistake($"\"{v}\" is not a valid group address.")).Distinct().ToList());
             Change("extra addresses", string.Join(", ", old.Select(a => Scope.Text(a))), string.Join(", ", now.Select(a => Scope.Text(a))), () =>
             {
                 Dom.AdditionalGroupAddresses.Delete(old.Except(now).ToList());
@@ -136,7 +136,7 @@ internal sealed class LineApi(Scope scope, Line dom) : ApiObject<Line>(scope, do
     [Doc("Adds a segment. Only projects of ETS 6 have them.")]
     public SegmentApi AddSegment(string name = "", string? medium = null)
     {
-        if (Dom.Segments.Count >= Dom.Segments.MaximumAllowedSegments) throw new ScriptMistake($"{Label} has {Dom.Segments.Count} segments already, and there can be no more.");
+        if (Dom.Segments.Count >= Dom.Segments.MaximumAllowedSegments) throw new ScriptMistake($"{Label} already has the maximum number of segments ({Dom.Segments.Count}).");
         try
         {
             var api = Scope.Of<SegmentApi>(Dom.Segments.Add([Named(name)], 1, 0, medium == null ? Dom.MediumType : Scope.MediumOf(medium)).First());

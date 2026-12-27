@@ -109,7 +109,7 @@ public sealed class CatalogTests : IDisposable
         // Each program reads the files that it needs.
         await b.Do("products", new { read = "." });
         var id = Ids(await b.Do("products", new { order_number = "SW2" })).First(i => i.StartsWith("M-00FB", StringComparison.Ordinal));
-        Assert.Contains("There is no product \"nothing\" in the catalog", await b.Fail("run_script", new { code = "project.addProduct('nothing')", mode = "apply" }));
+        Assert.Contains("Product \"nothing\" is missing in the catalog", await b.Fail("run_script", new { code = "project.addProduct('nothing')", mode = "apply" }));
         var said = await b.Apply($"project.addProduct('{id}'); project.line('1.1').addDevice('{id}', {{ number: 77, name: 'Lamp' }}).objects[0].link(project.ensureAddress('0/0/1', 'Kitchen', '1.001'))");
         Assert.Contains("add Product ", said);
         var file = anna.File;

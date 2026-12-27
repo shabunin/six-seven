@@ -11,7 +11,7 @@ namespace SixSeven.Host.Tests;
 /// <summary>The whole way: the program of an agent with its tools, the session, and the app in the window of the user.</summary>
 public sealed partial class WindowTests
 {
-    private const string NoBusHere = "no connection";
+    private const string NoBusHere = "No connection";
 
     /// <summary>The program of an agent, started with an invitation of Anna. It keeps all that is its own in the folder of the test.</summary>
     private void WithTools(AgentLevel level, Action<Agent> test, VirtualBus? bus = null) => WithAgents(() =>

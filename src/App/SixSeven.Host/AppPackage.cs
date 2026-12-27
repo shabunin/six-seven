@@ -40,9 +40,9 @@ public sealed class AppPackage
         // The names in a manifest are those of Windows: \ between folders, and small and capital letters mixed.
         _files = new(StringComparer.OrdinalIgnoreCase);
         foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)) _files.TryAdd(Path.GetRelativePath(folder, f).Replace('\\', '/'), f);
-        var manifest = File("AddInManifest.xml") ?? throw new InvalidDataException($"{source} is no app of ETS: it has no AddInManifest.xml.");
+        var manifest = File("AddInManifest.xml") ?? throw new InvalidDataException($"{source} is not a valid ETS app: AddInManifest.xml is missing.");
         _manifest = XDocument.Load(manifest).Root!;
-        AppId = (string?)_manifest.Attribute("AppId") ?? throw new InvalidDataException($"The manifest of {source} has no AppId.");
+        AppId = (string?)_manifest.Attribute("AppId") ?? throw new InvalidDataException($"AppId is missing in the manifest of {source}.");
         Programs = DevicePrograms(_manifest).ToFrozenSet(StringComparer.Ordinal);
     }
 
@@ -97,7 +97,7 @@ public sealed class AppPackage
                     var name = e.FullName.Replace('\\', '/');
                     if (name.EndsWith('/')) continue;
                     var to = Path.GetFullPath(Path.Combine(temporary, name));
-                    if (!to.StartsWith(root, StringComparison.Ordinal)) throw new InvalidDataException($"{path} wants to write outside of its folder: {name}");
+                    if (!to.StartsWith(root, StringComparison.Ordinal)) throw new InvalidDataException($"{path} contains an entry outside of its folder: {name}");
                     Directory.CreateDirectory(Path.GetDirectoryName(to)!);
                     // Some Windows ZIPs have DOS attributes in the Unix mode field. Extracting
                     // with those bits can make a new library unreadable even by its owner.

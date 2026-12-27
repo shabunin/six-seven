@@ -59,7 +59,7 @@ public sealed class SavedScripts(Project? project, ScriptLibrary? library)
         var (own, global) = (At(ScriptPlace.Project, name), At(ScriptPlace.Global, name));
         if (own == null) return global;
         return asker == ScriptPlace.Project || global is null or { IsSample: true } ? own
-            : throw new ScriptMistake($"There are two scripts \"{own.Name}\", one in the project and a global one. Say which one is meant: \"{InProject}{own.Name}\" or \"{InGlobal}{global.Name}\".");
+            : throw new ScriptMistake($"Script \"{own.Name}\" exists in the project and as a global script. Specify \"{InProject}{own.Name}\" or \"{InGlobal}{global.Name}\".");
     }
 
     /// <summary>Keeps a script under a name. In a project that is a step that can be undone.</summary>
@@ -75,7 +75,7 @@ public sealed class SavedScripts(Project? project, ScriptLibrary? library)
         name = ScriptLibrary.Checked(name);
         var there = At(place, name);
         var before = was == null ? there : Known(was);
-        if (there != null && (was == null ? !replace && there.Code != code : !there.Is(before!))) throw new ScriptMistake($"There is a script \"{there.Name}\" already in the project.");
+        if (there != null && (was == null ? !replace && there.Code != code : !there.Is(before!))) throw new ScriptMistake($"Script \"{there.Name}\" already exists in the project.");
         // Capital letters make no other script.
         if (was == null && before != null) name = before.Name;
         if (before?.Code == code && before.Name == name) return before;
@@ -96,7 +96,7 @@ public sealed class SavedScripts(Project? project, ScriptLibrary? library)
         var s = Known(script);
         to = to.Trim();
         return ScriptHeader.NameIn(s.Code) is not var (at, length) ? Save(s.Place, to, s.Code, false, s)
-            : to.Length == 0 ? throw new ScriptMistake("A script needs a name.") : Save(s.Place, ScriptLibrary.NameFor(to), $"{s.Code[..at]}{to}{s.Code[(at + length)..]}", false, s);
+            : to.Length == 0 ? throw new ScriptMistake("A name is required.") : Save(s.Place, ScriptLibrary.NameFor(to), $"{s.Code[..at]}{to}{s.Code[(at + length)..]}", false, s);
     }
 
     /// <summary>Tells when the scripts of the project may be others than before, whoever has changed them: also with undo, or somebody else in a session.</summary>
@@ -104,8 +104,8 @@ public sealed class SavedScripts(Project? project, ScriptLibrary? library)
     /// <returns>Ends it.</returns>
     public IDisposable Watch(Action changed) => Inside.WatchScripts(Its, changed);
 
-    private Project Its => project ?? throw new ScriptMistake("There is no project here that could keep scripts.");
-    private ScriptLibrary Library => library ?? throw new ScriptMistake("There is no place for global scripts here.");
+    private Project Its => project ?? throw new ScriptMistake("Project scripts require an open project.");
+    private ScriptLibrary Library => library ?? throw new ScriptMistake("Global scripts are not available.");
     /// <summary>A script as it is now.</summary>
-    private SavedScript Known(SavedScript s) => All().FirstOrDefault(o => o.Is(s)) ?? throw new ScriptMistake($"There is no script \"{s.Name}\" {(s.Place == ScriptPlace.Project ? "in the project " : "")}any more.");
+    private SavedScript Known(SavedScript s) => All().FirstOrDefault(o => o.Is(s)) ?? throw new ScriptMistake($"Script \"{s.Name}\" no longer exists{(s.Place == ScriptPlace.Project ? " in the project" : "")}.");
 }

@@ -7,6 +7,9 @@ internal static class Near
 {
     public static string Short(string text, int length) => text.Length <= length ? text : text[..(length - 1)] + "…";
 
+    /// <summary>The text as the beginning of a sentence.</summary>
+    public static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+
     /// <summary>" Did you mean name or names?", or nothing when nothing is like it.</summary>
     public static string Suggest(string name, IEnumerable<string> known)
     {
