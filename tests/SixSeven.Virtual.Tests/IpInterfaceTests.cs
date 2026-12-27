@@ -225,6 +225,17 @@ public sealed class IpInterfaceTests : IDisposable
     }
 
     [Fact]
+    public void A_guest_is_forgotten_also_when_there_is_no_way_to_it_any_more()
+    {
+        // It wants to be told at an address that no network has. So it is when a network is gone after somebody has come from there.
+        Come().Send(0x205, 8, 1, 0, 0, 0, 1, 0x0E, 0x57, 8, 1, 127, 0, 0, 1, 0x0E, 0x58, 4, 4, 2, 0);
+        for (var i = 0; i < 1000 && _door.Clients == 0; i++) { _bench.Clock.Go(); Thread.Sleep(5); }
+        Assert.Equal(1, _door.Clients);
+        _bench.Clock.Go(120);
+        Assert.Equal(0, _door.Clients);
+    }
+
+    [Fact]
     public void Broken_packets_do_no_harm()
     {
         var g = Come();

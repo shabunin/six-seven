@@ -192,8 +192,9 @@ public sealed class IpInterface : IDisposable
 
     private void ThrowOut(Client c)
     {
-        Send(c.Control, Packet.Disconnect, [c.Channel, 0, .. Here(c.Control)]);
         Forget(c);
+        // When its network is gone there is no way to it.
+        try { Send(c.Control, Packet.Disconnect, [c.Channel, 0, .. Here(c.Control)]); } catch (SocketException) { }
     }
 
     private void Forget(Client c)
