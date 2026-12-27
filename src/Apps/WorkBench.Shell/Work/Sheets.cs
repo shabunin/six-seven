@@ -153,8 +153,8 @@ internal static class Printing
         PrintQueue.CreateXpsDocumentWriter(q).Write(new ReportPages(document, name));
     }
 
-    /// <summary>All text of a document, with tabs between the cells of a table.</summary>
-    public static string TextOf(FlowDocument document) => new TextRange(document.ContentStart, document.ContentEnd).Text;
+    /// <summary>All text of a document, with tabs between the cells of a table. WPF ends its lines as Windows does, and other programs here may want them otherwise.</summary>
+    public static string TextOf(FlowDocument document) => new TextRange(document.ContentStart, document.ContentEnd).Text.ReplaceLineEndings();
 
     /// <summary>What can be done with a report, for the buttons beside it.</summary>
     /// <param name="tell">Is told why something could not be done, and nothing before the next one.</param>
