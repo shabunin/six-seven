@@ -454,7 +454,7 @@ While you work in the panel of an app, the app gets the keys first. In Scripts C
 
 In the quick menu, type the name of a panel. Enter goes to the panel when it is open, and opens it when it is not.
 
-Press **Ctrl+Alt+G** to place Group Addresses above Topology. Select a device below and drag an address from the upper table onto one of its objects. Undo reverses the link in both views. **Ctrl+Alt+D** adds Diagnostics above the two tables. Both layouts keep the selected device in view. **Show full project tree** brings the other sections back. **Project only** closes all extra panels and brings the panel **Project** back.
+Press **Ctrl+Alt+G** to place Group Addresses above Topology. Select a device below and drag an address from the upper table onto one of its objects. Undo reverses the link in both views. **Ctrl+Alt+D** adds Diagnostics above the two tables. Both layouts keep the selected device in view. **All Panels** → **All sections** in the heading of the panel **Project**, or Ctrl+F11, brings the other sections back. **Project only** closes all extra panels and brings the panel **Project** back.
 
 | Keys | Action |
 | --- | --- |
@@ -618,7 +618,7 @@ This is our own way. Split projects of other KNX tools were not tried: we had no
 
 The panel **Project Tracing** writes down what is done to a project: each edit, each Undo and Redo, and each operation on a device, with the time and the user. **Log** turns it on. With details it also tells the new values, such as parameters and links. It never tells passwords and keys, nor what is made of them: the key that a device was made with (FDSK) and the hashes of passwords.
 
-**Find** filters the entries, **Export…** writes them as a table, and **Clear…** empties the log. The log is in the project file itself and cannot be undone. In a shared session all write into the same one. What was done in the session itself is also in the panel [Session](sessions.md#the-panel-session), without turning anything on.
+The search box filters the entries, **Export…** writes them as a table, and **Clear…** empties the log. The log is in the project file itself and cannot be undone. In a shared session all write into the same one. What was done in the session itself is also in the panel [Session](sessions.md#the-panel-session), without turning anything on.
 
 Other KNX tools have a log at the same place in the file. Some write their entries so that nobody else can read them. We show such an entry with its time and user only, and do not try to read it. Our entries are plain text. A password for the log is missing.
 

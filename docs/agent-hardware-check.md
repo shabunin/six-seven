@@ -16,7 +16,7 @@ Open the project, choose **Invite an AI agent…** in the menu **Session**, and 
 | 8 | Change a link, `try`, then load it | The new address works |
 | 9 | `job` with `stop: "now"` in the middle of a download, then `try` again | The project knows that the device is not whole, and the next download repairs it |
 | 10 | Load two devices, and stop with `stop: "soon"` during the first | The first one is loaded to its end, the second is not begun |
-| 11 | Load two devices, and set the bus to **nothing** in the menu of the agent during the first | The same. The agent is told that it may not use the bus any more |
+| 11 | Load two devices, and choose **Bus: no access** in the menu of the agent during the first | The same. The agent is told that it may not use the bus any more |
 | 12 | Pull the bus cable in the middle of a download | It fails with a clear text, and the others are not begun |
 | 13 | Begin a download in the window, and one as an agent | The second is refused, and is told who works |
 | 14 | `unload`, then `all` | The device works again |
