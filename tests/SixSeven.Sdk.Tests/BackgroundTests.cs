@@ -9,13 +9,20 @@ namespace SixSeven.Sdk.Tests;
 public sealed class BackgroundTests : SeveralPeople
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
-    private static readonly TimeSpan Soon = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan Soon = TimeSpan.FromSeconds(10), Short = TimeSpan.FromMilliseconds(300);
 
     public BackgroundTests()
     {
         ServeWhenNeeded();
-        // On a busy computer it takes a moment to come in.
-        _store.MostAlone = TimeSpan.FromMilliseconds(300);
+        _store.MostAlone = Short;
+    }
+
+    /// <summary>Somebody comes to a session that nobody is in. On a busy computer that takes a moment, and the session must not end before.</summary>
+    private Someone First(Func<Someone> come)
+    {
+        _store.MostAlone = Soon;
+        try { return come(); }
+        finally { _store.MostAlone = Short; }
     }
 
     private string Saved(string name = "house.knxproj", string? password = null)
@@ -85,7 +92,7 @@ public sealed class BackgroundTests : SeveralPeople
     public async Task What_is_not_saved_waits_for_a_person()
     {
         var path = Saved();
-        var a = Enter("Anna", session: _store.SessionFor(path, cancel: Cancel));
+        var a = First(() => Enter("Anna", session: _store.SessionFor(path, cancel: Cancel)));
         var agent = Invited(a, AgentLevel.ProjectOnly);
         agent.Device(0).Name = "Not saved";
         Same(a, agent);
@@ -97,8 +104,8 @@ public sealed class BackgroundTests : SeveralPeople
         Assert.Equal((false, true, path), _store.Left() is [var left] ? (left.IsRunning, left.IsChanged, left.Path) : default);
 
         // Whoever comes to the file comes to what is not saved yet.
-        Assert.Equal("house", _store.SessionFor(path, cancel: Cancel));
-        a = Enter("Anna");
+        a = First(() => Enter("Anna", session: _store.SessionFor(path, cancel: Cancel)));
+        Assert.Equal("house", a.Client.Name);
         Assert.Empty(_store.Left());
         Assert.Equal("Not saved", a.Device(0).Name);
         a.Client.Save(path);
@@ -110,9 +117,9 @@ public sealed class BackgroundTests : SeveralPeople
     [Fact]
     public async Task A_proposal_waits_for_a_person()
     {
-        var agent = Enter("Claude", "agent", session: _store.SessionFor(Saved(), cancel: Cancel));
+        var agent = First(() => Enter("Claude", "agent", session: _store.SessionFor(Saved(), cancel: Cancel)));
         var draft = agent.Client.BeginDraft("Blinds");
-        var d = Into(agent, draft);
+        var d = First(() => Into(agent, draft));
         d.Device(0).Name = "Blinds";
         d.Client.SetReady(true, "Done");
         d.Client.Dispose();
@@ -121,7 +128,7 @@ public sealed class BackgroundTests : SeveralPeople
         await Gone();
         Assert.Equal((false, false, 1), _store.Left() is [var left] ? (left.IsRunning, left.IsChanged, left.Waiting) : default);
 
-        var a = Enter("Anna");
+        var a = First(() => Enter("Anna"));
         a.Wait(() => a.Client.Drafts is [{ IsProposal: true }]);
         Assert.True(a.Client.IsAsked(a.Client.Drafts[0]));
         a.Client.ThrowAway(a.Client.Drafts[0], "Not now.");
@@ -151,6 +158,8 @@ public sealed class BackgroundTests : SeveralPeople
         Assert.False(Assert.Throws<PasswordException>(() => _store.SessionFor(path, cancel: Cancel)).IsWrong);
         Assert.True(Assert.Throws<PasswordException>(() => _store.SessionFor(path, "cellar", Cancel)).IsWrong);
         Assert.Empty(_store.All());
+        // It would end again before somebody comes in with the password.
+        _store.MostAlone = Soon;
         var name = _store.SessionFor(path, "attic", Cancel);
         Assert.Throws<PasswordException>(() => Enter("Claude", "agent", session: name));
         var agent = Enter("Claude", "agent", password: "attic", session: name);
@@ -180,7 +189,7 @@ public sealed class BackgroundTests : SeveralPeople
         using (var sample = Sample.Open().File) master = sample.Archive.Read("knx_master.xml")!;
         var name = _store.SessionForNew("New house", master, "ThreeLevel", "MT-5", "MT-0", Cancel);
         Assert.Equal(("new-house", "New house", null, true, true), _store.Find(name) is { } i ? (i.Name, i.Project, i.Path, i.IsChanged, i.IsBackground) : default);
-        var a = Enter("Anna", session: name);
+        var a = First(() => Enter("Anna", session: name));
         var agent = Enter("Claude", "agent", a.Client.Invite(AgentLevel.Minimal), session: name);
         Assert.Throws<NotAllowedException>(() => agent.Client.SaveThere(At("new.knxproj")));
         a.Wait(() => a.Client.People.Count == 2);
