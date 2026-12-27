@@ -56,7 +56,7 @@ public sealed class LoadingTests : IDisposable
     {
         await using var a = await StartWithKey();
         Assert.Contains("Serial number: 00FA:01020304", await a.Do("ask_devices", For("1.1.2", "info")));
-        Assert.Equal("1.1.2: It starts again.", await Load(a, "1.1.2", "restart"));
+        Assert.Equal("1.1.2: Device restarted.", await Load(a, "1.1.2", "restart"));
         Assert.Equal(1, _two.Restarts);
     }
 
