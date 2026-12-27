@@ -72,7 +72,7 @@ namespace Knx.Ets.Sdk
         {
             static uint Number(IPAddress a) => BitConverter.ToUInt32([.. a.GetAddressBytes().Reverse()]);
             if (multicastAddress.GetAddressBytes().Length != 4 || Number(multicastAddress) < Number(MinValue) || Number(multicastAddress) > Number(MaxValue))
-                throw new ArgumentOutOfRangeException(nameof(multicastAddress), $"The address has to be between {MinValue} and {MaxValue}.");
+                throw new ArgumentOutOfRangeException(nameof(multicastAddress), $"The address must be between {MinValue} and {MaxValue}.");
             MulticastAddress = multicastAddress;
         }
         public override string ToString() => MulticastAddress.ToString();
@@ -155,7 +155,7 @@ namespace Knx.Ets.Sdk.UnifiedCatalog
         internal CatalogItem? Own { get; init; }
         internal SixSeven.Core.CatalogEntry? Entry { get; init; }
         // To open a product database takes a moment, and most want no more than what the entry has.
-        private CatalogItem Of => Own ?? (field ??= ParentManufacturer.Root.Host!.Products(Entry!.File).Find(Entry.Id) as CatalogItem ?? throw new InvalidOperationException($"{Entry.File} does not have {Entry.Id} any more."));
+        private CatalogItem Of => Own ?? (field ??= ParentManufacturer.Root.Host!.Products(Entry!.File).Find(Entry.Id) as CatalogItem ?? throw new InvalidOperationException($"{Entry.Id} is no longer in {Entry.File}."));
         public UnifiedManufacturer ParentManufacturer { get; internal init; } = null!;
         private Product.Product? Product => Of.Product;
         private Hardware? Hardware => Product?.Parent;

@@ -18,14 +18,14 @@ namespace Knx.Ets.Sdk.LoadControls
             ResourceAddressSpace.UserMemory => LdCtrlMemAddrSpace.User,
             ResourceAddressSpace.LCSlaveMemory => LdCtrlMemAddrSpace.LCSlave,
             ResourceAddressSpace.LCFilterMemory => LdCtrlMemAddrSpace.LCFilter,
-            _ => throw new ArgumentOutOfRangeException(nameof(of), of, "This is no memory that a step could name."),
+            _ => throw new ArgumentOutOfRangeException(nameof(of), of, $"Address space {of} is not supported by load controls."),
         };
     }
 
     public partial class LoadControls
     {
         private readonly List<LoadControl> _all = [];
-        private List<LoadControl> Changeable => IsReadOnly ? throw new NotSupportedException("These steps cannot be changed.") : _all;
+        private List<LoadControl> Changeable => IsReadOnly ? throw new NotSupportedException("The load controls are read-only.") : _all;
 
         public int Count => _all.Count;
         public bool IsReadOnly { get; private init; }
