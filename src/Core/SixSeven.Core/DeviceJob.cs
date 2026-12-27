@@ -78,12 +78,14 @@ public sealed class DeviceJob
         if (task is DeviceTask.Address or DeviceTask.AddressBySerial or DeviceTask.Overwrite or DeviceTask.Unload or DeviceTask.UnloadAll) return;
         // The IP settings go with the parameters. When those bring other group objects, the mark of the groups is off too.
         var (parameters, groups) = (!Is("ParametersLoaded") || !Is("MediumConfigLoaded") && IpSettings.IsFor(file, device), !Is("CommunicationPartLoaded"));
-        HasNothingToDo = task == DeviceTask.Partial && HasProgram && !parameters && !groups;
+        // Nobody knows what a device has that nobody has loaded at this address. So it is not up to date, and gets both parts.
+        var isKnown = Is("IndividualAddressLoaded");
+        HasNothingToDo = task == DeviceTask.Partial && HasProgram && !parameters && !groups && isKnown;
         var kind = task switch
         {
             DeviceTask.Parameters => DownloadKind.Parameters,
             DeviceTask.Groups => DownloadKind.Groups,
-            DeviceTask.Partial when HasProgram => parameters == groups ? DownloadKind.ParametersAndGroups : parameters ? DownloadKind.Parameters : DownloadKind.Groups,
+            DeviceTask.Partial when HasProgram => parameters == groups || !isKnown ? DownloadKind.ParametersAndGroups : parameters ? DownloadKind.Parameters : DownloadKind.Groups,
             _ => DownloadKind.Full,
         };
         _plan = DownloadPlan.Of(file, device, kind);

@@ -276,6 +276,33 @@ public sealed class LoadTests : IDisposable
         Assert.Equal("Parameters loaded", await Do(DeviceTask.Parameters));
     }
 
+    /// <summary>Somebody gives a loaded device another address in the project. Nothing else has changed, but nobody knows who is at that address, so the device is not up to date.</summary>
+    [Fact]
+    public async Task A_device_with_a_new_address_is_not_up_to_date()
+    {
+        await Do(DeviceTask.Program);
+        var two = Two;
+        _file.History.Do("Address", () => { two.SetAttributeValue("Address", "3"); KnxProject.Changed(two, "IndividualAddressLoaded"); });
+        async Task<string> Partial()
+        {
+            var job = new DeviceJob(_file, two, DeviceTask.Partial);
+            try { return await job.Run(_link, cancel: Cancel); } finally { job.Note(); }
+        }
+        // Nobody is there yet.
+        Assert.Contains("1.1.3 does not respond", (await Assert.ThrowsAnyAsync<BusException>(() => Partial())).Message, StringComparison.Ordinal);
+        Assert.Null(two.Attribute("IndividualAddressLoaded"));
+
+        // Another program has given it the address. It gets what may be different there, and is known at its place again.
+        Assert.True(await _link.GiveAddress(0x1103, Serial, Cancel));
+        Assert.Equal("Parameters and group addresses loaded", await Partial());
+        Assert.Equal("true", (string?)two.Attribute("IndividualAddressLoaded"));
+        Assert.Equal("Nothing has changed since the last download", await Partial());
+
+        // It gets both parts also when only one of them has changed besides the address.
+        _file.History.Do("Address", () => { KnxProject.Changed(two, "IndividualAddressLoaded"); KnxProject.Changed(two, "ParametersLoaded"); });
+        Assert.Equal("Parameters and group addresses loaded", await Partial());
+    }
+
     [Fact]
     public async Task All_is_loaded_where_a_part_is_not_enough()
     {

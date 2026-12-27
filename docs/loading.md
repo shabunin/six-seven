@@ -10,7 +10,7 @@ Connect to the bus ([bus.md](bus.md)), select a device, a line, a room or severa
 |---|---|
 | Download (Ctrl+D) | What the device needs. One that never got its address gets it, and then everything. The others get what has changed |
 | Download All (Ctrl+Shift+L) | Finds the device by its serial number and gives it an address if needed. If the number is not in the project, asks to press the programming button. Then downloads everything |
-| Download Partial (Ctrl+Shift+D) | Only what was changed after the last download: the parameters, the group addresses, or both. When nothing was changed, nothing is sent to the device |
+| Download Partial (Ctrl+Shift+D) | Only what was changed after the last download: the parameters, the group addresses, or both. When nothing was changed, nothing is sent to the device. It gives no address, **Download** does that. When the address is new in the project, the device must have it already, and gets both parts |
 | Download Individual Address (Ctrl+Shift+I) | The address by the programming button. When the project knows the serial number, **Use Serial Number** in the sidebar goes on without the button. **Settings** → **Downloads** makes this the usual way |
 | Individual Address by Serial Number | The address without the button, if the number is in the project |
 | Overwrite Individual Address… (Ctrl+Shift+Alt+I) | The address without the button, if the present one is known |
