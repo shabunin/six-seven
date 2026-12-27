@@ -28,14 +28,6 @@ public sealed class BackgroundTests : SeveralPeople
 
     private static string NameIn(string path) { using var file = KnxProject.Open(path); return new Model(file).Project.DefaultInstallation.AllDevices.Of<Device>().First().Name; }
 
-    /// <summary>The process of a session goes by itself when nobody is in it.</summary>
-    private async Task Gone(string name = "house")
-    {
-        SessionServer last;
-        lock (_servers) last = _servers.Last(s => s.Name == name);
-        await last.End.WaitAsync(Soon, Cancel);
-    }
-
     [Fact]
     public async Task A_file_gets_a_session_in_the_background()
     {
