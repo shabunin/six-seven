@@ -508,17 +508,24 @@ public sealed class ViewTests : Desk, IDisposable
     private static string BuiltIn => Path.Combine(AppContext.BaseDirectory, "built-in", "Virtual devices.knxproj");
 
     [Fact]
-    public void The_built_in_project_works_at_once() => On(() =>
+    public void The_devices_of_the_built_in_project_are_new_and_work_when_they_are_loaded() => On(() =>
     {
         using var house = _model.File;
         _model = new(KnxProject.Open(BuiltIn));
-        Open();
         try
         {
+            Open();
             Assert.Equal(17, Rows.Count());
-            Assert.All(Rows, r => Assert.Equal(("Running", ""), (r.State, r.Difference)));
+            Assert.All(Rows, r => Assert.Equal(("No address", ""), (r.State, r.Difference)));
             Assert.Empty(Notices);
             Shot("built-in");
+            Assert.Equal("1.0.1 SA.tp (D7): Lamp Lamp = Not loaded, Lamp Lamp 2 switch = Not loaded; 1.0.2 KX.tp (D4): Button Lamp = Not loaded, Button Dimmer = Not loaded, Button Blind = Not loaded; 1.0.3 BS.tp (D2): Blind Blind = Not loaded; 1.0.4 DA.tp (D0): Lamp Dimmer = Not loaded", Shown);
+            int[] all = [.. Rows.Select(r => r.Id)];
+            _view.Leave();
+
+            Load(all);
+            Open();
+            Assert.All(Rows, r => Assert.Equal(("Running", ""), (r.State, r.Difference)));
             Assert.Equal("1.0.1 SA.tp (D7): Lamp Lamp = Off, Lamp Lamp 2 switch = Off; 1.0.2 KX.tp (D4): Button Lamp = Off, Button Dimmer = Off, Button Blind = Off; 1.0.3 BS.tp (D2): Blind Blind = 0 %; 1.0.4 DA.tp (D0): Lamp Dimmer = Off", Shown);
             Click(By<HoldButton>("Lamp, up"));
             Go(1);
@@ -544,8 +551,8 @@ public sealed class ViewTests : Desk, IDisposable
         {
             using var reader = new StreamReader(entry.Open());
             var text = reader.ReadToEnd();
-            // The program that has written it, its log with the names of users, and the interface that was used.
-            foreach (var mark in new[] { "CreatedBy=\"ETS", "<ProjectTrace", "UserName=", "<BusAccess" }) Assert.False(text.Contains(mark, StringComparison.OrdinalIgnoreCase), $"{entry.FullName} has {mark}");
+            // The program that has written it, its log with the names of users, the interface that was used, and what was loaded into the devices.
+            foreach (var mark in new[] { "CreatedBy=\"ETS", "<ProjectTrace", "UserName=", "<BusAccess", "Loaded=\"true", "LastDownload=", "LOCAL-VirtualDevices" }) Assert.False(text.Contains(mark, StringComparison.OrdinalIgnoreCase), $"{entry.FullName} has {mark}");
         }
     }
 

@@ -6,17 +6,20 @@
 
 ## Try it
 
-A fresh installation has the project **Virtual devices** on its start page. Open it, and the app is there too. Its 17 devices are loaded, so its lamps, its dimmer and its blind work at once. Press the buttons. A click is a short press. For a long press, hold the button for half a second.
+A fresh installation has the project **Virtual devices** on its start page. Open it, and the app is there too. The parameters and links are in the project, but its 17 devices are as they come out of their box: without an address and without a program. So you do everything yourself, as with real ones:
+
+1. Click **Bus offline** at the top, and select the interface **Virtual devices** at `127.0.0.1:3671`.
+2. Select the devices 1.0.1 and 1.0.2, and click **Download**.
+3. The program waits for the programming button of a device now. The app says which device that is. Press **Press** there, or **Prog** in the list.
+4. Press the button **Lamp** of 1.0.2. The lamp of 1.0.1 goes on. A click is a short press. For a long press, hold the button for half a second.
 
 The project was made with ETS, with the products of KNX Virtual. What you open is a copy of your own in the folder `projects`, beside the settings of the program. An installation that has a list of projects already does not get it. The original is in the folder `projects` beside the program.
 
 ### With a project of your own
 
-1. Open a project, and then **Apps** → **Virtual devices**. All devices of the project are on the line now, as they come out of their box: without an address and without a program. What is not loaded has a dashed frame.
-2. Connect to the interface **Virtual devices** with **Bus** → **Connect…**. The search finds it at `127.0.0.1:3671`.
-3. Select devices in the project, and then **Download** → **Download All**.
-4. The program waits for the programming button of a device now. The app says which device that is. Press **Press** there, or **Prog** in the list. With **Automatic programming mode** the button is pressed for you, and a whole line is loaded without anybody.
-5. Press the buttons.
+1. Open a project, and then **Panels** → **Apps** → **Virtual devices**. All devices of the project are on the line now, and none is loaded yet. What is not loaded has a dashed frame.
+2. Connect and load the devices as above. With **Automatic programming mode** the programming button is pressed for you, and a whole line is loaded without anybody.
+3. Press the buttons.
 
 ### From ETS
 

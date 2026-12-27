@@ -51,7 +51,7 @@ public sealed partial class WindowTests
         var page = Assert.Single(_window.WorkPanels).App!;
         Assert.False(page.IsWaiting || page.HasFailed, string.Join("\n", Logged));
         Assert.True(page.IsShown && _window.Primary.IsVisible);
-        Until(() => TextIn(page.UI!).Contains("Running", StringComparison.Ordinal));
+        Until(() => TextIn(page.UI!).Contains("No address", StringComparison.Ordinal));
         CaptureDemo(_frame, "built-in-open");
         // Looking at it changes nothing.
         Assert.False(_window.Model.File.IsChanged);

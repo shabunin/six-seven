@@ -144,7 +144,8 @@ internal sealed class Bench : IOnTheLine
         Connect(to);
         for (byte p = 1; p <= 4; p++)
         {
-            var data = d.Info.Parts[p].Data;
+            // A product without parameters has nothing for them in the project.
+            var data = d.Info.Parts.TryGetValue(p, out var part) ? part.Data : [0];
             Load(p, [1], to);
             Load(p, [3, 0x0B, 0, 0, .. Two(data.Length), 1, 0], to);
             var place = Place(p, to);
