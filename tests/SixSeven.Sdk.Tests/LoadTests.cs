@@ -276,6 +276,33 @@ public sealed class LoadTests : IDisposable
         Assert.Equal("Parameters loaded", await Do(DeviceTask.Parameters));
     }
 
+    /// <summary>Somebody gives a loaded device another address in the project. Nothing else has changed, but nobody knows who is at that address, so the device is not up to date.</summary>
+    [Fact]
+    public async Task A_device_with_a_new_address_is_not_up_to_date()
+    {
+        await Do(DeviceTask.Program);
+        var two = Two;
+        _file.History.Do("Address", () => { two.SetAttributeValue("Address", "3"); KnxProject.Changed(two, "IndividualAddressLoaded"); });
+        async Task<string> Partial()
+        {
+            var job = new DeviceJob(_file, two, DeviceTask.Partial);
+            try { return await job.Run(_link, cancel: Cancel); } finally { job.Note(); }
+        }
+        // Nobody is there yet.
+        Assert.Contains("1.1.3 does not respond", (await Assert.ThrowsAnyAsync<BusException>(() => Partial())).Message, StringComparison.Ordinal);
+        Assert.Null(two.Attribute("IndividualAddressLoaded"));
+
+        // Another program has given it the address. It gets what may be different there, and is known at its place again.
+        Assert.True(await _link.GiveAddress(0x1103, Serial, Cancel));
+        Assert.Equal("Parameters and group addresses loaded", await Partial());
+        Assert.Equal("true", (string?)two.Attribute("IndividualAddressLoaded"));
+        Assert.Equal("Nothing has changed since the last download", await Partial());
+
+        // It gets both parts also when only one of them has changed besides the address.
+        _file.History.Do("Address", () => { KnxProject.Changed(two, "IndividualAddressLoaded"); KnxProject.Changed(two, "ParametersLoaded"); });
+        Assert.Equal("Parameters and group addresses loaded", await Partial());
+    }
+
     [Fact]
     public async Task All_is_loaded_where_a_part_is_not_enough()
     {
@@ -420,11 +447,11 @@ public sealed class LoadTests : IDisposable
         Assert.Equal(("----", null), (Flags, SerialOf(Two)));
     }
 
-    /// <summary>Some lose their address only by their serial number, and others do not know that way.</summary>
-    [Theory, InlineData(true), InlineData(false)]
-    public async Task The_address_is_taken_in_the_way_that_the_device_knows(bool bySerial)
+    /// <summary>Some lose their address only by their serial number, and others do not know that way. Of these some need a moment, and some are not in programming mode any more afterwards, so that nobody answers for the new address.</summary>
+    [Theory, InlineData(true, false, 0), InlineData(false, false, 0), InlineData(false, true, 0), InlineData(false, true, 1000)]
+    public async Task The_address_is_taken_in_the_way_that_the_device_knows(bool bySerial, bool isOnce, int time)
     {
-        (_device.KeepsAnAddress, _device.IgnoresItsSerial) = (bySerial, !bySerial);
+        (_device.KeepsAnAddress, _device.IgnoresItsSerial, _device.IsProgrammedOnce, _device.ProgrammingTime) = (bySerial, !bySerial, isOnce, time);
         await Do(DeviceTask.Program);
         Assert.Equal("Application and individual address unloaded", await Do(DeviceTask.UnloadAll));
         Assert.Equal(("----", 0xFFFF, false), (Flags, _device.Address, _device.IsProgramming));
@@ -451,12 +478,12 @@ public sealed class LoadTests : IDisposable
             _file.Data.Descendants(_file.Ns + "Installation").First().SetAttributeValue("BCUKey", key);
             try { return await Do(task); } catch (BusException e) { return e.Message; }
         }
-        Assert.Equal("1.1.2 is protected with an access key that is not in the project.", await Load(null));
-        Assert.Equal("1.1.2 refused the access key of the project.", await Load("1"));
+        Assert.Equal("1.1.2 is protected with a BCU key that is not in the project.", await Load(null));
+        Assert.Equal("1.1.2 refused the BCU key of the project.", await Load("1"));
         Assert.Empty(_bus.Changes);
         Assert.Equal("Loaded", await Load($"{0x11223344}"));
         Assert.Equal("No differences", await Load($"{0x11223344}", DeviceTask.Compare));
-        Assert.Equal("1.1.2 is protected with an access key that is not in the project.", await Load(null, DeviceTask.Compare));
+        Assert.Equal("1.1.2 is protected with a BCU key that is not in the project.", await Load(null, DeviceTask.Compare));
         // Some let everybody read, and that is enough to compare them.
         _bus.Devices[0] = new VirtualDevice(0x1102) { Key = 0x11223344, LastLevel = lastLevel, IsReadable = true }.Empty(Serial);
         Assert.Equal("Loaded", await Load($"{0x11223344}"));

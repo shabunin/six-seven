@@ -134,7 +134,7 @@ public sealed partial class ValueFormat
                 catch (FormatException) { throw new ValueException("Raw data must be encoded as base64."); }
                 if (bytes.Length > _maxBytes) throw new ValueException($"Raw data exceeds {_maxBytes} bytes.");
                 return Convert.ToBase64String(bytes);
-            case ValueKind.None or ValueKind.Picture or ValueKind.Unknown: throw new ValueException("This parameter has no value.");
+            case ValueKind.None or ValueKind.Picture or ValueKind.Unknown: throw new ValueException("The value of this parameter cannot be set.");
         }
         return value;
     }

@@ -188,14 +188,19 @@ public sealed partial class SessionView : UserControl
         if (_session is not { } s) return;
         Title.Text = s.Draft is { } own ? $"Draft of {own.Session}: {own.About}" : $"Session {s.Name}";
         var waiting = s.Waiting == 0 ? "" : s.Waiting == 1 ? ", 1 step pending" : $", {s.Waiting} steps pending";
-        State.Text = s.Away is { } away ? $"unavailable since {away:t}{waiting}" : s.Trouble is { } trouble ? $"{trouble}{waiting}" : s.Others.Count(p => p.Away == null) switch { 0 => "only you", 1 => "you and 1 other", var n => $"you and {n} others" };
+        State.Text = s.Away is { } away ? $"unavailable since {away:t}{waiting}" : s.Trouble is { } trouble ? $"{(waiting.Length > 0 ? trouble.TrimEnd('.') : trouble)}{waiting}" : s.Others.Count(p => p.Away == null) switch { 0 => "only you", 1 => "you and 1 other", var n => $"you and {n} others" };
         if (s is { Away: null, Trouble: null, Right: not Right.Work }) State.Text += s.Right == Right.Look ? ", read-only" : ", drafts only";
         State.Ink = s.Away != null || s.Trouble != null ? Palette.Error : Palette.TextSoft;
         EndButton.IsEnabled = s.Forbidden == null;
         InviteButton.IsEnabled = s.CanAllow;
         // An agent comes into the project itself, and works in a draft from there.
         InviteButton.Visibility = s.Draft == null ? Visibility.Visible : Visibility.Collapsed;
-        (EndButton.Content, EndButton.ToolTip) = s.Draft == null ? ("End…", "End the session for all members. Each member keeps a copy of the project.") : ("Discard…", "Delete the draft. The project is not changed.");
+        (EndButton.Content, EndButton.ToolTip) = s.Draft switch
+        {
+            null => ("End…", "End the session for all members. Each member keeps a copy of the project."),
+            { IsOfAgent: true } => ("Reject…", "Delete the proposal. The project is not changed."),
+            _ => ("Discard…", "Delete the draft. The project is not changed."),
+        };
         DetachButton.ToolTip = s.Draft == null ? "Close the project in this window. The session continues." : "Close the draft in this window. It remains available in the session.";
         FitSteps(s);
         FitFolk(s);
@@ -256,10 +261,11 @@ public sealed partial class SessionView : UserControl
         // Those that are gone already go along, for one of the others may bring them back.
         var all = _lines.Where(l => l.By == who).Select(l => l.Step).ToList();
         var count = all.Count(s => s.CanTakeBack);
+        var name = who.Replace("_", "__", StringComparison.Ordinal);
         List<MenuLine> lines =
         [
-            new("_Go to selection", line.CanGo, () => Visit(line)), new("Show _only these steps", line != Folk.SelectedItem, () => Folk.SelectedItem = line),
-            new(count == 1 ? "_Revert 1 step" : $"_Revert all {count} steps", count > 0 && s.Forbidden == null, () => TakeBack?.Invoke(all)),
+            new("_Go to selection", line.CanGo, () => Visit(line)), new($"Show _only steps of {name}", line != Folk.SelectedItem, () => Folk.SelectedItem = line),
+            new($"_Revert {(count == 1 ? "1 step" : $"all {count} steps")} of {name}", count > 0 && s.Forbidden == null, () => TakeBack?.Invoke(all)),
         ];
         if (line.Person is { } person && person != s.Me)
         {

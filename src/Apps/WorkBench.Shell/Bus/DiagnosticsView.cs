@@ -80,7 +80,8 @@ public sealed class DiagnosticsView : DockPanel
 
     private static MonitorMode? ModeOf(string page) => page switch { GroupMonitor => MonitorMode.Groups, BusMonitor => MonitorMode.Bus, Activity => MonitorMode.Own, _ => null };
 
-    private BusView MonitorFor(MonitorMode mode)
+    /// <summary>The page of a monitor, also when another one is seen.</summary>
+    internal BusView MonitorFor(MonitorMode mode)
     {
         if (_monitors.TryGetValue(mode, out var view)) return view;
         Equip(view = _monitors[mode] = new(Monitors[mode], Monitors));

@@ -10,7 +10,7 @@ Connect to the bus ([bus.md](bus.md)), select a device, a line, a room or severa
 |---|---|
 | Download (Ctrl+D) | What the device needs. One that never got its address gets it, and then everything. The others get what has changed |
 | Download All (Ctrl+Shift+L) | Finds the device by its serial number and gives it an address if needed. If the number is not in the project, asks to press the programming button. Then downloads everything |
-| Download Partial (Ctrl+Shift+D) | Only what was changed after the last download: the parameters, the group addresses, or both. When nothing was changed, nothing is sent to the device |
+| Download Partial (Ctrl+Shift+D) | Only what was changed after the last download: the parameters, the group addresses, or both. When nothing was changed, nothing is sent to the device. It gives no address, **Download** does that. When the address is new in the project, the device must have it already, and gets both parts |
 | Download Individual Address (Ctrl+Shift+I) | The address by the programming button. When the project knows the serial number, **Use Serial Number** in the sidebar goes on without the button. **Settings** → **Downloads** makes this the usual way |
 | Individual Address by Serial Number | The address without the button, if the number is in the project |
 | Overwrite Individual Address… (Ctrl+Shift+Alt+I) | The address without the button, if the present one is known |
@@ -36,11 +36,13 @@ An AI agent can load devices too, when [its level](sessions.md#what-an-agent-may
 | Errors | They were not found, or could not be read. A device that is on the bus and does not answer is told apart from one that is not there |
 | Success | They have what the project has |
 
+A device that was not compared because you have stopped it is in none of these.
+
 Under the list are the differences of the chosen device: the object or the parameter, the value in the project and the value in the device. The list can be printed.
 
 A device of System B also tells of each part whether it is loaded. A part that is not does not work, even if all of its memory is right: a download may have stopped just before its end. So that is a difference too, and the rest of this part is not compared then.
 
-**Program State** shows where the marks in the project are wrong: `+Par` for a part that the device has and the project does not know of, `-Grp` for a part that is loaded by the mark only. **Update Programming State** puts these marks right. This writes nothing to the device, and cannot be undone, like all marks of what is loaded. If a device was loaded or changed in the project since then, its result is too old, and it has to be compared again.
+**Program State** shows where the marks in the project are wrong: `+Par` for a part that the device has and the project does not know of, `-Grp` for a part that is loaded by the mark only. **Update Programming State** puts these marks right. This writes nothing to the device, and cannot be undone, like all marks of what is loaded. The keys and the senders of a secured device are not compared, so its group addresses can lose their mark there, but not get it. If a device was loaded or changed in the project since then, its result is too old, and it has to be compared again.
 
 ### What protects from mistakes
 
@@ -54,8 +56,9 @@ A device of System B also tells of each part whether it is loaded. A part that i
 - Download marks cannot be undone: they tell what is in the device, not in the project.
 - The device keeps what it was loaded with when you undo or redo a step. If it was loaded since that step, the marks go off for all that the step has changed in it, and **Download Partial** downloads it again. A download that broke off counts too, and so does one of somebody else in the session.
 - A serial number belongs to one device of the project. When a device is taken off and gets the address of another place, the place where it was before forgets the number. So a download there asks for the button of the next device, and does not take this one away from its new place. ETS does the same.
-- If two devices of the project have the same address, the question before the download says so. Without a serial number in the project, nothing tells which of the two answers there. Loading one of them takes the marks off the other. An agent does not load such a device.
+- If two devices of the project have the same address, the question before a download or an unload says so. Without a serial number in the project, nothing tells which of the two answers there. Loading one of them takes the marks off the other. An agent does not load such a device.
 - The parameters tell which group objects a device has. When other parameters bring other ones, the mark of the group addresses goes off too, and **Download Partial** downloads both. Otherwise it leaves the group addresses alone.
+- A device that is secured with KNX Data Secure takes secured telegrams only from the devices in its list of senders. When another device is linked with one of its secured group addresses, unlinked, removed or given another address, the mark of its group addresses goes off, and **Download Partial** writes the list again. The same happens when the group address gets another key. Undo puts the mark back, unless the device was loaded in the meantime.
 - A new number for an area, a line or a group of addresses changes all addresses below it. The marks go off in all devices that have one of them, so they are loaded again. The same happens when a group address goes into another group.
 
 ## Which devices
@@ -229,7 +232,7 @@ Learned from the images of ETS and the answers of devices:
 
 - If parameters lie on top of each other, the one with the higher reference number wins (`_R-12` is stronger than `_R-3`).
 - What happens to hidden parameters depends on the program: `DownloadInvisibleParameters` and `MinEtsVersion`. Either they get their usual values, or what the manufacturer put there stays.
-- A parameter without a `ParameterRef` is not written. What the manufacturer put there stays, or what the device has when the program tells nothing.
+- A parameter in the memory is only written when a `ParameterRef` refers to it, or when it has `LegacyPatchAlways`. Otherwise what the manufacturer put there stays, or what the device has when the program tells nothing. We write a parameter in a property also when nothing refers to it.
 - An object without a group address loses its communication flag.
 - In System 7, ETS does not touch the device's own address and all that lies after the last entry of the tables.
 - `TypeRawData` has its length before the data, 4 bytes. In a property it has none.

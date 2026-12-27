@@ -106,7 +106,7 @@ public sealed partial class ProjectView
         else if (s.Drafts.Count > 0)
         {
             items.Add(new Separator());
-            foreach (var d in s.Drafts) Put($"Review “{d.About}” of {d.By}{(d.State != DraftState.Ready ? "" : s.IsAsked(d) && d.IsOfAgent ? " (pending)" : " (ready)")}…".Replace("_", "__", StringComparison.Ordinal), true, () => TakeOver(d));
+            foreach (var d in s.Drafts) Put($"Review “{d.About}” of {d.By}{(d.State != DraftState.Ready ? "" : d.IsOfAgent ? " (pending)" : " (ready)")}…".Replace("_", "__", StringComparison.Ordinal), true, () => TakeOver(d));
         }
         items.Add(new Separator());
         foreach (var p in s.People)
@@ -301,8 +301,6 @@ public sealed partial class ProjectView
         if (_session is not { } s) return;
         var (isOver, draft) = (!s.IsOpen, s.Draft);
         Forget(s);
-        // What was heard in the session stays there.
-        Monitors.Forget();
         s.Leave(TimeSpan.Zero);
         Word.Text = draft != null ? isOver ? $"Draft “{draft.About}” discarded" : $"Draft “{draft.About}” closed. It remains available in the panel Session of the project." : $"Detached from session {s.Name}. The session continues.";
         if (draft == null) LeftSession = s.Name;
@@ -348,7 +346,7 @@ public sealed partial class ProjectView
         if (path == null) return;
         // The view that is there now may be closed by then, and another one shows the project.
         try { all.Offered = Sessions.Offer(path, () => Dispatcher.InvokeAsync(() => all.Views[0].BeginForAgent()).Task); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException) { Log.Write("Session", "WARN", $"Agents have no background access to {path}: {e.Message}"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException) { Log.Write("Session", "WARN", $"The open project {path} is not available to agents: {e.Message}"); }
     }
 
     /// <summary>An agent wants to work on the file that is open here.</summary>

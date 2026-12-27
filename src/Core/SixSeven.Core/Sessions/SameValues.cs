@@ -42,7 +42,7 @@ public sealed class SameValues
 
     /// <summary>There is nothing to tell of values that nobody may see.</summary>
     private static bool IsShown(SameValue v) => v.Own != v.Other;
-    private static string Quoted(string value) => value.Length == 0 ? "empty" : $"“{value}”";
+    private static string Quoted(string value) => value.Length == 0 ? "(empty)" : $"“{value}”";
 
     /// <param name="done">What has set those that count now.</param>
     /// <returns>Null when it is nothing that anybody would want to know.</returns>

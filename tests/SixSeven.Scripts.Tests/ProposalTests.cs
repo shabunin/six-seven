@@ -78,7 +78,7 @@ public sealed class ProposalTests : IDisposable
         await using var a = await Start();
         await Propose(a, Rename);
         Anna.HasTaken(await Waits(Blinds), "1 of 2 changes. Not taken: Device 1.1.1.", false);
-        await a.Hear($"News: Your proposal “{Blinds}” ({Proposal}): Anna has accepted it in part, it stays open: 1 of 2 changes. Not taken: Device 1.1.1.");
+        await a.Hear($"News: Your proposal “{Blinds}” ({Proposal}): Anna has accepted it and left it open: 1 of 2 changes. Not taken: Device 1.1.1.");
         await Propose(a, "project.device('1.1.1').name = 'Lamp'", "The lamp in another way");
         await Waits($"{Blinds}; The lamp in another way");
     }

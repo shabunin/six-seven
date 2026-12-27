@@ -148,7 +148,8 @@ public sealed partial class SessionClient : IDisposable
         for (var n = r.ReadInt32(); n > 0; n--)
         {
             _first.Add(new(r.ReadData()!));
-            Apply(_first[^1]);
+            try { Apply(_first[^1]); }
+            catch (Exception e) when (IsUnfit(e)) { throw new InvalidDataException($"Session {name} cannot be opened: {e.Message}", e); }
         }
         if (r.ReadBoolean()) (Draft, _before) = (r.ReadDraft().On(Computer), project); else _first = [];
         Mark(isChanged, path);
@@ -638,6 +639,9 @@ public sealed partial class SessionClient : IDisposable
         }
     }
 
+    /// <summary>Whether a step cannot be done in this copy. The session does not know whether one fits to the project, and cannot look into a sealed one. What cannot be read is an IOException.</summary>
+    private static bool IsUnfit(Exception e) => e is IOException or InvalidDataException or FormatException or OverflowException or ArgumentException or InvalidOperationException or XmlException;
+
     /// <summary>The others have done something. What waits here is turned back for a moment, and done once more on top of that.</summary>
     private void TakeIn(List<Entry> all)
     {
@@ -648,11 +652,14 @@ public sealed partial class SessionClient : IDisposable
         try
         {
             if (_waiting.Count > 0) _feed!.Unseen(() => { for (var i = _waiting.Count - 1; i >= 0; i--) _waiting[i].Move.Back(); });
-            foreach (var e in all) { _feed!.Unseen(() => Apply(e)); news.Add(_steps[^1]); }
-            DoAgain();
+            // What was done here comes back also when a step of the others cannot be taken in. It stays in the copy that is left.
+            try { foreach (var e in all) { _feed!.Unseen(() => Apply(e)); news.Add(_steps[^1]); } }
+            finally { DoAgain(); }
         }
-        catch (Exception e) when (e is InvalidDataException or ArgumentException or InvalidOperationException or XmlException)
+        catch (Exception e) when (IsUnfit(e))
         {
+            // The steps before that one may have left nothing of what was done here. That is told as always.
+            foreach (var one in met.ToList()) Met?.Invoke(one);
             Lose($"The local project no longer matches the session: {e.Message}");
             return;
         }

@@ -171,6 +171,19 @@ public sealed partial class WindowTests
         CaptureDemo(_frame, "monitor-details-frames");
     });
 
+    /// <summary>A file of another program may have what was handed to its interface. The properties call it what its first byte says, as the details below the table do. Nobody has confirmed it.</summary>
+    [Theory]
+    [InlineData(Telegram.Request, "L_Data.req", null)]
+    [InlineData(Telegram.Indication, "L_Data.ind", null)]
+    [InlineData(Telegram.Confirmation, "L_Data.con", "Yes")]
+    public void The_message_code_of_a_telegram_is_that_of_its_frame(byte code, string name, string? confirmed)
+    {
+        Assert.True(Telegram.TryRead(new Telegram { Source = 0x1102, Destination = 1, IsGroup = true, Content = [0, 0x81] }.ToFrame(code), out var t));
+        var line = new BusLine(new(1, new(2026, 1, 2, 3, 4, 5), t!), new());
+        string? Of(string what) => line.Details.FirstOrDefault(d => d.Name == what).Value;
+        Assert.Equal((name, confirmed), (Of("Message code"), Of("Confirmed")));
+    }
+
     /// <summary>The key of a device goes over the line for everybody to read. It does not have to stand on the screen too.</summary>
     [Fact]
     public void The_bytes_of_a_key_are_points() => WithBus((bus, at) =>
@@ -188,7 +201,7 @@ public sealed partial class WindowTests
         Assert.DoesNotContain("12345678", string.Concat(line.Details.Select(d => d.Value)) + string.Concat(line.Cells) + Details.AsText);
         // A file is for programs, and has the telegram as it was.
         var file = Path.Combine(_folder, "key.xml");
-        _window.Save(file, [new(line.Heard)]);
+        BusRecord.Save(file, [line.Heard]);
         Assert.Contains("43D10012345678", File.ReadAllText(file));
     });
 

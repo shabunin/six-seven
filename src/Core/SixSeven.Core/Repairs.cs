@@ -256,7 +256,7 @@ internal sealed class Repairs(KnxProject file, Meeting own, bool isUndo)
                 used[free] = 1;
                 Give(g, "Address", free);
                 moved.Add(g);
-                own.TellNumber(g, free == was ? $"{NameOf(g)} keeps its address. The other address is in use." : $"{before} is now {NameOf(g)}. Its address {(isInside ? "is already in use" : "is outside of its group range")}.");
+                own.TellNumber(g, free == was ? $"{NameOf(g)} keeps its address. The other address is in use." : $"{before} is now {NameOf(g)}. The previous address is {(isInside ? "already in use" : "outside of the group range")}.");
             }
         }
         Moved(moved);
@@ -277,7 +277,7 @@ internal sealed class Repairs(KnxProject file, Meeting own, bool isUndo)
         Give(e, name, free.Value);
         if (name == "Number") return;
         foreach (var d in e.Descendants(file.Ns + "DeviceInstance").ToList()) KnxProject.Changed(d, Addressed);
-        own.TellNumber(e, free == was ? $"{NameOf(e)} keeps its number. The other number is in use." : $"{before} is now {NameOf(e)}. Its number is already in use.");
+        own.TellNumber(e, free == was ? $"{NameOf(e)} keeps its number. The other number is in use." : $"{before} is now {NameOf(e)}. The previous number is already in use.");
     }
 
     /// <summary>A device and each of its tunnels have an address of their own in the line.</summary>
@@ -299,12 +299,12 @@ internal sealed class Repairs(KnxProject file, Meeting own, bool isUndo)
                 {
                     if (free == null) e.Remove(); else e.SetAttributeValue("Address", whole & ~0xFF | free);
                     KnxProject.Changed(device, "MediumConfigLoaded");
-                    own.Tell(free == null ? $"A tunnel of {before} was removed. No free address." : $"A tunnel of {before} has a new address. Its address is already in use.");
+                    own.Tell(free == null ? $"A tunnel of {before} was removed. No free address." : $"A tunnel of {before} has a new address. The previous address is already in use.");
                     continue;
                 }
                 if (free is { } given) Give(e, "Address", given); else e.SetAttributeValue("Address", null);
                 KnxProject.Changed(e, Addressed);
-                own.TellNumber(e, free == null ? $"{before} has no address. No free address in its line." : free == (was & 0xFF) ? $"{NameOf(e)} keeps its address. The other address is in use." : $"{before} is now {NameOf(e)}. Its address is already in use.");
+                own.TellNumber(e, free == null ? $"{before} has no address. No free address in its line." : free == (was & 0xFF) ? $"{NameOf(e)} keeps its address. The other address is in use." : $"{before} is now {NameOf(e)}. The previous address is already in use.");
             }
         }
     }

@@ -22,7 +22,7 @@ public sealed class GroupLine(DomObject target, int level, string text, bool has
     public ImageSource Icon => target is BuildingPart b ? EtsIcons.Of(b.Type) : Group != null ? Icons.Groups : target is BuildingFunction ? Icons.Highlight : Icons.Open;
     /// <summary>How many group objects an address has.</summary>
     public string Mark => Group is { Connectors.Count: > 0 and var n } ? $"{n}" : "";
-    public string Tip => Group is { } g ? $"{g.AddressString}  {g.Name}\n{(Tables.NameOf(g.DatapointTypeObject) is { Length: > 0 } type ? type : "No data type")}, {g.Connectors.Count} group objects" : text;
+    public string Tip => Group is { } g ? $"{g.AddressString}  {g.Name}\n{(Tables.NameOf(g.DatapointTypeObject) is { Length: > 0 } type ? type : "No data type")}, {Workbench.Some(g.Connectors.Count, "group object")}" : text;
     public override string ToString() => text;
 }
 

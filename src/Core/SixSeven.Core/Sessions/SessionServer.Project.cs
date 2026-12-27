@@ -18,14 +18,14 @@ public sealed partial class SessionServer
     /// </summary>
     private void Open(Guest g, BinaryReader r)
     {
-        var (path, password) = (Path.GetFullPath(r.ReadString()), r.ReadOptional());
-        BeginAlone(g, () => KnxProject.Open(path, password));
+        var (path, password) = (r.ReadString(), r.ReadOptional());
+        BeginAlone(g, () => KnxProject.Open(Path.GetFullPath(path), password));
     }
 
     /// <summary>An agent wants a new project. It has no file before somebody saves it.</summary>
     private void Make(Guest g, BinaryReader r)
     {
-        var (name, style, backbone, line, master) = (r.ReadString(), r.ReadString(), r.ReadString(), r.ReadOptional(), r.ReadData()!);
+        var (name, style, backbone, line, master) = (r.ReadString(), r.ReadString(), r.ReadString(), r.ReadOptional(), r.ReadSome());
         BeginAlone(g, () => KnxProject.Create(name, master, style, backbone, line));
     }
 
@@ -78,7 +78,7 @@ public sealed partial class SessionServer
         // For an agent the session writes the file.
         if (number > book.Safe || p.IsAgent || p.Right != Right.Work || _own != null) return;
         // Who saves knows all that was in the steps, so nothing of it is lost with them.
-        book.Take(r.ReadData()!, number, book.Note with { Project = project, Path = path, IsChanged = false, Highest = highest }, _store.MostKept, Keep);
+        book.Take(r.ReadSome(), number, book.Note with { Project = project, Path = path, IsChanged = false, Highest = highest }, _store.MostKept, Keep);
         ToAll(Message.Of(Say.Saved, w => { w.Write(p.Name); w.Write(path); w.Write(number); }), g);
     }
 
@@ -102,7 +102,7 @@ public sealed partial class SessionServer
             string? before = null;
             if (number >= book.Note.Saved)
             {
-                var data = r.ReadData()!;
+                var data = r.ReadSome();
                 if (keepsBefore && File.Exists(path)) File.Copy(path, before = KnxArchive.NameBefore(path));
                 // Nobody finds half of a project there.
                 var part = path + ".new";
@@ -130,7 +130,7 @@ public sealed partial class SessionServer
         if (known != book.Count) { Late(g, turn, book); return; }
         // No agent has to do with passwords.
         if (p.IsAgent || p.Right != Right.Work || _own != null) return;
-        var (salt, highest, project, secret) = (r.ReadOptional(), r.ReadString(), r.ReadData()!, r.ReadData()!);
+        var (salt, highest, project, secret) = (r.ReadOptional(), r.ReadString(), r.ReadSome(), r.ReadSome());
         // All that was before has to be told now, for it is not there any more afterwards.
         RandomAccess.FlushToDisk(book.Written.File);
         book.Keep(book.Count);

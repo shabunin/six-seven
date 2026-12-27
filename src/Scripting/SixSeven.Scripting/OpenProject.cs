@@ -415,6 +415,7 @@ public sealed partial class OpenProject : IDisposable
     /// <summary>Why a project cannot be saved as this file. Null when nothing is known that speaks against it.</summary>
     public static string? WhyNotSaveAs(string path, bool isReplacing) =>
         !isReplacing && File.Exists(path) ? $"There is a file {System.IO.Path.GetFileName(path)} already."
+        : Directory.Exists(path) ? $"{path} is a folder."
         : System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path)) is { } folder && !Directory.Exists(folder) ? $"There is no folder {folder}." : null;
 
     /// <summary>Saves the project; in a session for all.</summary>

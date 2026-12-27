@@ -55,6 +55,8 @@ public sealed partial class ProjectView
             (view.Starting, view.Stopping, view.Choosing) = (() => StartMonitor(view.Mode), () => StopMonitor(view.Mode), button => ShowInterfaces(button, PlacementMode.Top));
             (view.Opening, view.Listening) = (OpenTelegrams, ListenOnly);
             view.Picked = () => ApplyProperties(_inspected);
+            // The menu can save it also when its panel is closed.
+            view.IsVisibleChanged += (_, _) => { if (view.IsVisible) _lastSeen = view.Mode; };
         };
         d.Link = () => Bus.Link;
         (d.ReadDevice, d.WatchProgramming, d.CheckDevice) = (DeviceWork, ProgrammingWork, CheckWork);
@@ -145,6 +147,11 @@ public sealed partial class ProjectView
         (_activePanel != null ? _activePanel.Diagnostics : BusPage.IsSelected ? Diagnosis : null) is { IsMonitor: true } d && d.Monitor.Selected is [{ Cut: null } line] ? line : null;
     /// <summary>The page of a monitor where the user is now, null elsewhere.</summary>
     private BusView? SeenMonitor => _activePanel != null ? _activePanel.Monitor : BusPage.IsSelected ? Diagnosis.Monitor : null;
+    /// <summary>The same, or else one in a panel beside it. Null when no monitor is in sight.</summary>
+    private BusView? OpenMonitor => SeenMonitor is { IsVisible: true } here ? here : _panels.FindLast(p => p.Monitor is { IsVisible: true })?.Monitor;
+    /// <summary>The monitor that is meant when none is in sight: the one that was seen last, or else the first that has telegrams.</summary>
+    private MonitorMode UnseenMonitor => new[] { _lastSeen, MonitorMode.Groups, MonitorMode.Bus, MonitorMode.Own }.FirstOrDefault(m => Monitors[m].Count > 0);
+    private MonitorMode _lastSeen;
 
     /// <summary>Everything about a telegram, one under the other, and the way to the statistics.</summary>
     private void ShowTelegram(BusLine line)
@@ -251,7 +258,7 @@ public sealed partial class ProjectView
         if (was.ListensOnly != now.ListensOnly && IsFirst) Log.Write("Bus", "INFO", now.ListensOnly ? "Listen only on." : "Listen only off.");
         if (was.State == now.State || !IsFirst) return;
         if (now.IsOn) Log.Write("Bus", "INFO", now.IsBusMonitor ? $"Connected to {now.Way?.Name} (bus monitor mode)." : $"Connected to {now.Way?.Name} as {KnxAddress.Individual(now.Address)}.");
-        else if (now is { State: BusState.Lost, Error: { } why } && was.IsOn) Log.Write("Bus", "ERROR", $"Connection to {now.Way?.Name} lost: {why}");
+        else if (now is { State: BusState.Lost, Error: { } why } && was.IsOn) Log.Write("Bus", "ERROR", why);
     }
 
     // ------------------------------------------------------------ the menu
@@ -273,7 +280,7 @@ public sealed partial class ProjectView
             null,
             new("_Monitor", () => true, () => ShowBus(this, new()), "Ctrl+B") { Panel = "Diagnostics" },
             new("Load _keyring…", () => true, LoadKeyringFile),
-            new("_Save telegrams…", _ => Diagnosis.Monitor.Save()) { Lacks = _ => Monitors[Diagnosis.LastSeen].Count > 0 ? null : "No telegrams" },
+            new("_Save telegrams…", _ => (OpenMonitor ?? Diagnosis.MonitorFor(UnseenMonitor)).Save()) { Lacks = _ => (OpenMonitor?.Lines.Count ?? Monitors[UnseenMonitor].Count) > 0 ? null : "No telegrams" },
             new("_Open telegrams…", () => true, OpenTelegrams),
             null,
             _readValue,
@@ -353,7 +360,7 @@ public sealed partial class ProjectView
         })).ShowDialog();
         if (ring == null) return;
         Bus.Security.Add(ring);
-        Log.Write("Bus", "INFO", $"Loaded keyring {Path.GetFileName(ask.FileName)}: {ring.GroupAddresses.Count} group keys, {ring.Devices.Count} devices.");
+        Log.Write("Bus", "INFO", $"Loaded keyring {Path.GetFileName(ask.FileName)}: {Workbench.Some(ring.GroupAddresses.Count, "group key")}, {Workbench.Some(ring.Devices.Count, "device")}.");
     }
 
     /// <summary>Connects to the interface at an address. The one that is known there has a name, and maybe a password.</summary>
@@ -458,25 +465,27 @@ public sealed partial class ProjectView
 
     // ------------------------------------------------------------ telegrams in files
 
-    private bool SaveTelegrams(IReadOnlyList<RecordEntry> all)
+    /// <summary>Asks for a file and writes the telegrams into it, in the form of ETS or as a table.</summary>
+    /// <param name="lines">The same telegrams as the monitor shows them.</param>
+    private bool SaveTelegrams(IReadOnlyList<RecordEntry> all, IReadOnlyList<BusLine> lines)
     {
         var ask = new SaveFileDialog { Filter = "Telegrams (*.xml)|*.xml|Table (*.csv)|*.csv", FileName = $"telegrams {DateTime.Now:yyyy-MM-dd HH-mm}.xml" };
         if (ask.ShowDialog(Frame) != true) return false;
         var isDone = false;
-        Try(() => { Save(ask.FileName, all); isDone = true; });
+        Try(() =>
+        {
+            if (ask.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)) SaveTable(ask.FileName, lines); else BusRecord.Save(ask.FileName, all);
+            isDone = true;
+        });
         return isDone;
     }
 
-    /// <summary>As ETS can read them, or as a table with the names and the values of the project.</summary>
-    internal void Save(string path, IReadOnlyList<RecordEntry> all)
+    /// <summary>The rows of a monitor with what stands in them, so also with the names and the values of the project.</summary>
+    internal static void SaveTable(string path, IReadOnlyList<BusLine> lines)
     {
-        if (!path.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)) { BusRecord.Save(path, all); return; }
         static string Cell(string c) => c.AsSpan().IndexOfAny(";\"\r\n") >= 0 ? $"\"{c.Replace("\"", "\"\"", StringComparison.Ordinal)}\"" : c;
-        // An acknowledgement stands beside its frame here too.
-        var record = new Recording(MonitorMode.File, Names);
-        foreach (var h in all.Select(e => e.Heard).OfType<Heard>()) record.Add(h);
-        var hasAnswers = record.Lines.Any(l => l.Heard.Monitor != null);
-        File.WriteAllLines(path, record.Lines.Select(l => string.Join(';', (string[])[$"{l.Heard.Time:yyyy-MM-dd HH:mm:ss.fff}", .. l.Cells.Skip(1).Select(Cell), .. hasAnswers ? [l.Ack] : Array.Empty<string>()]))
+        var hasAnswers = lines.Any(l => l.Heard.Monitor != null);
+        File.WriteAllLines(path, lines.Select(l => string.Join(';', (string[])[$"{l.Heard.Time:yyyy-MM-dd HH:mm:ss.fff}", .. l.Cells.Skip(1).Select(Cell), .. hasAnswers ? [l.Ack] : Array.Empty<string>()]))
             .Prepend($"Time;From;Device;To;Name;What;Value;Bytes;By{(hasAnswers ? ";Ack" : "")}"), new System.Text.UTF8Encoding(true));
     }
 

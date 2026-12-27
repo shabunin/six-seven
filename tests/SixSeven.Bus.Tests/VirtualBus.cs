@@ -466,6 +466,8 @@ internal sealed class VirtualInterface : IDisposable
     public int Refuse { get; set; }
     /// <summary>How many of the next questions about the connection it answers with an error, and how many it got.</summary>
     public int RefuseStates { get; set; }
+    /// <summary>What it says then: it no longer knows the connection, or has a trouble of its own.</summary>
+    public byte StateError { get; set; } = 0x21;
     public int StatesAsked { get; private set; }
     public bool IsClosed { get; private set; }
     /// <summary>What it makes of a confirmation. Some interfaces fill in the rest of a telegram anew.</summary>
@@ -599,7 +601,7 @@ internal sealed class VirtualInterface : IDisposable
                 "Virtual"u8.CopyTo(about.AsSpan(24));
                 await back(Packet.Make(IpService.DescriptionResponse, about, [8, 2, 2, 1, 3, 1, 4, 1]));
                 break;
-            case IpService.StateRequest: StatesAsked++; await back(Packet.Make(IpService.StateResponse, [b[0], (byte)(RefuseStates-- > 0 ? 0x26 : 0)])); break;
+            case IpService.StateRequest: StatesAsked++; await back(Packet.Make(IpService.StateResponse, [b[0], RefuseStates-- > 0 ? StateError : (byte)0])); break;
             case IpService.DisconnectRequest: IsClosed = true; await back(Packet.Make(IpService.DisconnectResponse, [b[0], 0])); break;
             case IpService.TunnellingRequest:
                 if (Lose > 0) { Lose--; Repeated++; break; }

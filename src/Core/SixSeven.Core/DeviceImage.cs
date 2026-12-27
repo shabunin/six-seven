@@ -329,8 +329,8 @@ public sealed class DeviceImage
     private void PutTables()
     {
         if (Place("AddressTable") is not { } addresses || Place("AssociationTable") is not { } links || Place("ComObjectTable") is not { } objects) throw new DownloadException("The application program does not define the location of its tables.");
-        if (Addresses.Count > Math.Min(addresses.Most, 254)) throw new DownloadException($"Too many group addresses: {Addresses.Count}, maximum {addresses.Most}.");
-        if (Associations.Count > Math.Min(links.Most, 255)) throw new DownloadException($"Too many links to group addresses: {Associations.Count}, maximum {links.Most}.");
+        if (Addresses.Count > Math.Min(addresses.Most, 254)) throw new DownloadException($"Too many group addresses: {Addresses.Count}, maximum {Math.Min(addresses.Most, 254)}.");
+        if (Associations.Count > Math.Min(links.Most, 255)) throw new DownloadException($"Too many links to group addresses: {Associations.Count}, maximum {Math.Min(links.Most, 255)}.");
         // The individual address is counted too; it comes behind the number, and stays as it is.
         addresses.Part.Put(addresses.At, [(byte)(Addresses.Count + 1)]);
         addresses.Part.Leave(addresses.At + 1, 2);
@@ -412,7 +412,7 @@ public sealed class DeviceImage
                     if (end > to.Data.Length) throw new DownloadException($"exceeds the size of {to.Id} at {at / 8}.");
                     to.IsParameter.AsSpan(at / 8, end - at / 8).Fill(true);
                 }
-                catch (Exception e) when (e is FormatException or OverflowException or DownloadException) { throw new DownloadException($"Parameter {Program.Short((string)p.Attribute("Id")!)} ({(string?)p.Attribute("Name")}), value “{value}”: {e.Message}"); }
+                catch (Exception e) when (e is FormatException or OverflowException or DownloadException) { throw About(p, value, e); }
             }
             foreach (var e in part.Elements().Where(e => e.Name.LocalName == "Parameters").Elements())
             {
@@ -423,8 +423,12 @@ public sealed class DeviceImage
                     if (memory != null) { if (IsTold(e)) puts.Add((order, () => Put(e, memory, 0, value, !isHidden, reference))); }
                     else if (e.Elements().FirstOrDefault(c => c.Name.LocalName == "Property") is { } property)
                     {
-                        if (!isHidden) Know(e, reference);
-                        Property(e, property, value, types.GetValueOrDefault((string?)e.Attribute("ParameterType") ?? ""), isHidden);
+                        try
+                        {
+                            if (!isHidden) Know(e, reference);
+                            Property(e, property, value, types.GetValueOrDefault((string?)e.Attribute("ParameterType") ?? ""), isHidden);
+                        }
+                        catch (Exception x) when (x is FormatException or OverflowException or DownloadException) { throw About(e, value, x); }
                     }
                 }
                 else if (e.Name.LocalName == "Union" && memory != null)
@@ -440,6 +444,9 @@ public sealed class DeviceImage
         }
         foreach (var (_, put) in puts.OrderBy(p => p.Order)) put();
     }
+
+    /// <summary>What is wrong with a parameter, with its name and its value.</summary>
+    private DownloadException About(XElement p, string value, Exception e) => new($"Parameter {Program.Short((string)p.Attribute("Id")!)} ({(string?)p.Attribute("Name")}), value “{value}”: {e.Message}");
 
     /// <summary>Writes a value, or only tells how many bits it would take.</summary>
     private int Write(ImagePart to, int at, XElement? type, string value, bool isWritten)
@@ -531,12 +538,12 @@ public sealed class DeviceImage
     }
 
     private static byte[] Binary(XElement type, string value) =>
-        Convert.FromBase64String((string?)type.Elements().FirstOrDefault(e => (string?)e.Attribute("Value") == value)?.Attribute("BinaryValue") ?? throw new DownloadException("no binary value."));
+        Convert.FromBase64String((string?)type.Elements().FirstOrDefault(e => (string?)e.Attribute("Value") == value)?.Attribute("BinaryValue") ?? throw new DownloadException("the application program has no binary value for it."));
 
     /// <summary>The number with two bytes that datapoint type 9 has: the smallest exponent that will do.</summary>
     private static ulong Float16(double v)
     {
-        if (!(v is >= -671088.64 and <= 670760.96)) throw new DownloadException("outside of the range of the parameter.");
+        if (!(v is >= -671088.64 and <= 670760.96)) throw new DownloadException("outside of the range from -671088.64 to 670760.96.");
         var e = 0;
         var m = Math.Round(v * 100, MidpointRounding.AwayFromZero);
         while (m is > 2047 or < -2048) m = Math.Round(v * 100 / (1 << ++e), MidpointRounding.AwayFromZero);
@@ -568,7 +575,7 @@ public sealed class DeviceImage
         {
             count = (int?)type?.Attribute("SizeInBit") ?? 0;
             var size = (count + 7) / 8 ?? 0;
-            if (type?.Name.LocalName is not ("TypeNumber" or "TypeRestriction") || size == 0) throw new DownloadException($"Parameter {name} is in a property. This is not supported yet for {type?.Name.LocalName}.");
+            if (type?.Name.LocalName is not ("TypeNumber" or "TypeRestriction") || size == 0) throw new DownloadException($"a parameter of type {type?.Name.LocalName} in a property is not supported yet.");
             var n = long.Parse(value, CultureInfo.InvariantCulture);
             data = [.. Enumerable.Range(0, size).Select(i => (byte)(n >> 8 * (size - 1 - i)))];
         }

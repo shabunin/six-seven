@@ -106,7 +106,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         var (now, next, again) = (Form.Secret("Current password"), Form.Secret("New password", "Leave empty to remove the password"), Form.Secret("Confirm new password"));
         return new("Project Password", "Change",
         [
-            Form.Note("The project file is encrypted with this password. A lost password cannot be recovered."),
+            Form.Note("The project file is encrypted with this password when it is saved. A lost password cannot be recovered."),
             .. file.Password != null ? new FormLine[] { now } : [], next, again, .. remember != null ? new FormLine[] { remember } : [],
         ], () =>
         {
@@ -172,8 +172,12 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
             EndJobs();
             EndKeeping();
             ArchiveClosed(path);
+            // This view may stay with its connection.
+            Monitors.EndProject();
             _together.Notices.Clear();
             _together.InterfaceTold = null;
+            // The next project may be of another house.
+            _together.Keys.Clear();
         }
         bool Confirm()
         {
@@ -317,8 +321,8 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         Frame.RefreshHeader();
         FitOffer();
         var installations = _model?.Project.Installations.Of<Installation>().ToArray();
-        Status.Text = installations == null ? "No project" : string.Create(CultureInfo.CurrentCulture,
-            $"{installations.Sum(i => i.AllDevices.Count)} devices, {installations.Sum(i => i.AllGroupAddresses.Count)} group addresses");
+        Status.Text = installations == null ? "No project"
+            : $"{Workbench.Some(installations.Sum(i => i.AllDevices.Count), "device")}, {Workbench.Some(installations.Sum(i => i.AllGroupAddresses.Count), "group address", "group addresses")}";
     }
 
     // ------------------------------------------------------------ what is selected
@@ -593,7 +597,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
     {
         var file = GroupFile.Of(Workbench.InstallationOf(Target, _model!));
         file.Save(path, _model!.Project.GroupAddressStyle);
-        Word.Text = $"{file.Groups.Count} group addresses written to {Path.GetFileName(path)}";
+        Word.Text = $"{Workbench.Some(file.Groups.Count, "group address", "group addresses")} written to {Path.GetFileName(path)}";
     }
 
     private void ImportGroups(object sender, RoutedEventArgs e)
@@ -609,7 +613,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         var window = new GroupImportWindow(Frame, Path.GetFileName(path), new(GroupFile.Read(path), Workbench.InstallationOf(Target, _model!)));
         if (window.ShowDialog() != true) return;
         ShowMade(window.Made);
-        Word.Text = $"{window.Made.Count} group addresses imported from {Path.GetFileName(path)}";
+        Word.Text = $"{Workbench.Some(window.Made.Count, "group address", "group addresses")} imported from {Path.GetFileName(path)}";
     });
     private void Exit(object sender, RoutedEventArgs e) => Frame.CloseAll();
     private void Undo(object sender, RoutedEventArgs e) { if (Locked == null && _model?.File.History is { Undoable.Count: > 0 } h) h.Undo(); }

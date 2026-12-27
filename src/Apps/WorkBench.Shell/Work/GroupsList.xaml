@@ -7,8 +7,8 @@
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="4,0,0,0">
         <e:ToolButton x:Name="RecentButton" Icon="{x:Static e:Icons.History}" Joins="Right" Padding="5,3" Click="ShowRecent" ToolTip="Recently linked group addresses" />
-        <e:ToolButton x:Name="AddressesButton" Icon="{x:Static e:Icons.Groups}" Padding="5,3" Click="ShowAddresses" ToolTip="Sort by address" />
-        <e:ToolButton x:Name="BuildingsButton" Icon="{x:Static e:Icons.Home}" Joins="Left" Padding="5,3" Click="ShowBuildings" ToolTip="Sort by rooms and functions" />
+        <e:ToolButton x:Name="AddressesButton" Icon="{x:Static e:Icons.Groups}" Padding="5,3" Click="ShowAddresses" ToolTip="All group addresses" />
+        <e:ToolButton x:Name="BuildingsButton" Icon="{x:Static e:Icons.Home}" Joins="Left" Padding="5,3" Click="ShowBuildings" ToolTip="Group addresses by room and function" />
       </StackPanel>
       <e:SearchBox x:Name="Filter" Hint="Search groups" TextChanged="Search" ToolTip="Search group addresses by number or name" />
     </DockPanel>

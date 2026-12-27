@@ -413,11 +413,17 @@ internal static class Binary
 
     public static void WriteDraft(this BinaryWriter w, Draft d) => w.Write(JsonSerializer.Serialize(d));
     public static Draft ReadDraft(this BinaryReader r) => r.ReadJson<Draft>();
-    public static T ReadJson<T>(this BinaryReader r) where T : class
+    public static T ReadJson<T>(this BinaryReader r) where T : class => JsonOf<T>(r.ReadString());
+    public static T JsonOf<T>(string? text) where T : class
     {
-        try { return JsonSerializer.Deserialize<T>(r.ReadString()) ?? throw new UnreadableException(); }
+        try { return text != null && JsonSerializer.Deserialize<T>(text, Whole) is { } all ? all : throw new UnreadableException(); }
         catch (JsonException e) { throw new UnreadableException(e); }
     }
+    /// <summary>Nothing may be missing where something has to be. Otherwise that is only found when it is used, and then it looks like a mistake in here.</summary>
+    private static readonly JsonSerializerOptions Whole = new() { RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true };
+
+    /// <summary>Data that have to be there.</summary>
+    public static byte[] ReadSome(this BinaryReader r) => r.ReadData() ?? throw new UnreadableException();
 
     public static SessionInfo ReadInfo(this BinaryReader r)
     {

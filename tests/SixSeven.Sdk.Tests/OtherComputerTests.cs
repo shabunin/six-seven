@@ -324,7 +324,9 @@ public sealed class OtherComputerTests : SeveralPeople
     [Theory]
     [InlineData("Host key verification failed.", "The host key of there is unknown")]
     [InlineData("@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.", "The host key of there has changed")]
-    [InlineData("anna@there: Permission denied (publickey,password).", "there requires a password")]
+    [InlineData("anna@there: Permission denied (publickey,password).", "there did not accept the sign-in")]
+    // This one takes no password at all.
+    [InlineData("anna@there: Permission denied (publickey).", "there did not accept the sign-in")]
     [InlineData("ssh: connect to host there port 22: Connection refused\n", "there refuses ssh connections")]
     // So it is told on Windows.
     [InlineData("banner exchange: Connection to UNKNOWN port -1: Connection refused\r\n", "there refuses ssh connections")]

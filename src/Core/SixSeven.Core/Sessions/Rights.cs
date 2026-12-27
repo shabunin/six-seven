@@ -61,6 +61,8 @@ public readonly record struct AgentLevel(Right Project, BusRight Bus)
         (Right.Work, BusRight.Free) => "Full",
         (Right.Draft, BusRight.Ask) => "Proposals and bus",
         (Right.Draft, BusRight.Free) => "Proposals and full bus",
+        (Right.Look, BusRight.Ask) => "Read-only and bus",
+        (Right.Look, BusRight.Free) => "Read-only and full bus",
         _ => "Read-only",
     };
 

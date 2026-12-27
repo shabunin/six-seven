@@ -62,19 +62,25 @@ public sealed record SecurityPlan(
         return all;
     }
 
+    /// <summary>Whether a device that was loaded by the other plan would get the same keys and the same senders by this one.</summary>
+    internal bool IsLike(SecurityPlan other) => Senders.SequenceEqual(other.Senders) && GroupKeys.Count == other.GroupKeys.Count
+        && GroupKeys.All(g => other.GroupKeys.TryGetValue(g.Key, out var key) && key.AsSpan().SequenceEqual(g.Value));
+
+    /// <summary>Whether the project has a key for a device.</summary>
+    internal static bool IsSecured(KnxProject file, XElement device) => TryKey((string?)device.Element(file.Ns + "Security")?.Attribute("ToolKey")) != null;
+
     /// <summary>Builds the security plan for a device from the project XML.</summary>
-    public static SecurityPlan Of(KnxProject file, XElement device)
+    public static SecurityPlan Of(KnxProject file, XElement device) => Of(file, [device])[device];
+
+    /// <summary>The same for several devices, with one look at the others.</summary>
+    public static Dictionary<XElement, SecurityPlan> Of(KnxProject file, IReadOnlyCollection<XElement> devices)
     {
         var ns = file.Ns;
         static int? Number(XElement? e) => (int?)e?.Attribute("Address");
-        var address = Number(device.Ancestors(ns + "Area").FirstOrDefault()) is { } a
+        ushort? AddressOf(XElement device) => Number(device.Ancestors(ns + "Area").FirstOrDefault()) is { } a
             && Number(device.Ancestors(ns + "Line").FirstOrDefault()) is { } l
             && Number(device) is { } d
-            ? (ushort)(a << 12 | l << 8 | d) : (ushort)0;
-
-        var sec = device.Element(ns + "Security");
-        var toolKey = TryKey((string?)sec?.Attribute("ToolKey"));
-        var fdsk = (string?)device.Attribute("SerialNumber") is { Length: > 0 } sn ? FdskOf(file, sn) : null;
+            ? (ushort)(a << 12 | l << 8 | d) : null;
 
         // Map GroupAddress Id -> (Address, Key) for secured group addresses.
         var groupById = new Dictionary<string, (ushort Address, byte[] Key)>(StringComparer.Ordinal);
@@ -84,46 +90,32 @@ public sealed record SecurityPlan(
                 && TryKey((string?)ga.Attribute("Key")) is { } key)
                 groupById[id] = (num, key);
 
-        var groupKeys = new Dictionary<ushort, byte[]>();
-        var securedGroupIds = new HashSet<string>(StringComparer.Ordinal);
-
         static IEnumerable<string> LinksOf(XElement co) => (string?)co.Attribute("Links") is { } links
             ? links.Split(' ', StringSplitOptions.RemoveEmptyEntries)
             : co.Elements().Where(c => c.Name.LocalName == "Connectors").Elements()
                 .Where(c => c.Name.LocalName is "Send" or "Receive")
                 .Select(c => (string?)c.Attribute("GroupAddressRefId")).OfType<string>();
 
-        string? ResolveId(string refId) => groupById.ContainsKey(refId) ? refId : (string?)file.Find(refId)?.Attribute("Id");
+        // Many devices are linked with the same ones, and it takes time to look for each.
+        var ids = new Dictionary<string, string?>(StringComparer.Ordinal);
+        string? ResolveId(string refId) => groupById.ContainsKey(refId) ? refId : ids.TryGetValue(refId, out var id) ? id : ids[refId] = (string?)file.Find(refId)?.Attribute("Id");
 
-        foreach (var co in device.Element(ns + "ComObjectInstanceRefs")?.Elements(ns + "ComObjectInstanceRef") ?? [])
-        {
-            foreach (var rawRef in LinksOf(co))
-            {
-                if (ResolveId(rawRef) is not { Length: > 0 } refId || !groupById.TryGetValue(refId, out var info)) continue;
-                securedGroupIds.Add(refId);
-                groupKeys[info.Address] = info.Key;
-            }
-        }
+        // The secured group addresses that a device is linked with.
+        HashSet<string> GroupsOf(XElement device) => [.. (device.Element(ns + "ComObjectInstanceRefs")?.Elements(ns + "ComObjectInstanceRef") ?? []).SelectMany(LinksOf).Select(ResolveId).OfType<string>().Where(groupById.ContainsKey)];
 
-        // Peer individual addresses that share at least one secured group address with this device.
-        var senders = new SortedSet<ushort>();
-        if (securedGroupIds.Count > 0)
-        {
+        // Who has them too. Without any there is nothing to look for.
+        var groups = devices.ToDictionary(d => d, d => groupById.Count == 0 ? [] : GroupsOf(d));
+        var members = groups.Values.SelectMany(g => g).Distinct().ToDictionary(id => id, _ => new List<(XElement Device, ushort Address)>(), StringComparer.Ordinal);
+        if (members.Count > 0)
             foreach (var other in file.Data.Descendants(ns + "DeviceInstance"))
-            {
-                if (other == device) continue;
-                var oa = Number(other.Ancestors(ns + "Area").FirstOrDefault());
-                var ol = Number(other.Ancestors(ns + "Line").FirstOrDefault());
-                var od = Number(other);
-                if (oa == null || ol == null || od == null) continue;
-                var otherAddr = (ushort)(oa.Value << 12 | ol.Value << 8 | od.Value);
-                var links = other.Element(ns + "ComObjectInstanceRefs")?.Elements(ns + "ComObjectInstanceRef").SelectMany(LinksOf) ?? [];
-                if (links.Any(r => ResolveId(r) is { } id && securedGroupIds.Contains(id)))
-                    senders.Add(otherAddr);
-            }
-        }
+                if (AddressOf(other) is { } address)
+                    foreach (var id in groups.GetValueOrDefault(other) ?? GroupsOf(other)) if (members.TryGetValue(id, out var of)) of.Add((other, address));
 
-        return new(address, toolKey, fdsk, groupKeys, [.. senders]);
+        var certificates = FdsksOf(file);
+        return devices.ToDictionary(d => d, device => new SecurityPlan(AddressOf(device) ?? 0, TryKey((string?)device.Element(ns + "Security")?.Attribute("ToolKey")),
+            (string?)device.Attribute("SerialNumber") is { Length: > 0 } serial ? certificates.GetValueOrDefault(serial) : null,
+            groups[device].Select(id => groupById[id]).DistinctBy(g => g.Address).ToDictionary(g => g.Address, g => g.Key),
+            [.. groups[device].SelectMany(id => members[id]).Where(m => m.Device != device).Select(m => m.Address).Distinct().Order()]));
     }
 
     private static byte[]? TryKey(string? base64)
@@ -248,7 +240,7 @@ public static class SecurityCommissioning
             var state = isFunction && await device.FunctionState(Security, 1, PidLoadControl, [], cancel) is ( < 0x80, [var told, ..])
                 ? told : (await device.PropertyOf(Security, 1, PidLoadControl, cancel: cancel))[0];
             if (state == wanted) return;
-            if (state == 3 || Environment.TickCount64 > until) throw new BusException($"{KnxAddress.Individual(device.Address)}: load state of the security object is “{state}” instead of “{wanted}”.");
+            if (state == 3 || Environment.TickCount64 > until) throw new BusException($"{KnxAddress.Individual(device.Address)}: load state of the security object is “{Loader.NameOf(state)}” instead of “{Loader.NameOf(wanted)}”.");
             await Task.Delay(200, cancel);
         }
     }

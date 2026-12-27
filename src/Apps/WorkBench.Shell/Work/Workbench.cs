@@ -154,7 +154,7 @@ internal static class Workbench
             if (d.Line is { } line) CheckTunnels(line, n, d);
             all.Add(n);
         }
-        if (IpSettings.Tunnels(d.Workspace().File, d.Element()) is var most && all.Count > most) throw new ValueException(most == 0 ? "The device has no tunnels with additional addresses." : $"The device has only {most} tunnels.");
+        if (IpSettings.Tunnels(d.Workspace().File, d.Element()) is var most && all.Count > most) throw new ValueException(most == 0 ? "The device has no tunnels with additional addresses." : $"The device has only {Some(most, "tunnel")}.");
         if (d.AdditionalAddresses.SequenceEqual(all)) return;
         d.Edit("Tunnel addresses", () =>
         {
@@ -301,6 +301,9 @@ internal static class Workbench
     {
         if (objects.Count > 0) objects[0].Edit("Unlink", () => { foreach (var o in objects) o.Unlink(addresses ?? [.. o.Connectors.Of<Connector>().Select(c => c.GroupAddress)]); });
     }
+
+    /// <summary>So many of something, in words: 1 device, 2 devices.</summary>
+    public static string Some(int n, string one, string? many = null) => $"{n} {(n == 1 ? one : many ?? one + "s")}";
 
     /// <summary>A name for a group address of an object.</summary>
     public static string NameFor(ComObjectInstanceRef o) => string.Join(", ", new[] { o.Text, o.FunctionText }.Where(t => t.Length > 0));
