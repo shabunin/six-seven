@@ -79,6 +79,36 @@ public class Windows
     });
 
     [Fact]
+    public void AWindowThatGoesWithTheMouseDoesNotStayBehind() => Program.Do(() =>
+    {
+        using var r = new Robot(new Window { Content = new Border { Background = Brushes.White }, Width = 300, Height = 200, Left = 50, Top = 60 });
+        var w = r.Window;
+        var p = Portable.Windows.Window.Find(new WindowInteropHelper(w).Handle)!;
+        Point grip = default;
+        w.MouseDown += (_, e) => { grip = e.GetPosition(w); w.CaptureMouse(); };
+        w.MouseMove += (_, e) =>
+        {
+            if (!w.IsMouseCaptured) return;
+            var by = e.GetPosition(w) - grip;
+            (w.Left, w.Top) = (w.Left + by.X, w.Top + by.Y);
+        };
+        w.MouseUp += (_, _) => w.ReleaseMouseCapture();
+        Portable.Windows.Mouse.Move(p, 90, 110);
+        Portable.Windows.Mouse.Press(p, 0, true, 90, 110);
+        Robot.Wait();
+        // All steps are equally long, so each finds the mouse at the same place of the window.
+        for (var i = 1; i <= 4; i++)
+        {
+            Portable.Windows.Mouse.Move(p, 90 + 30 * i, 110 + 20 * i);
+            Robot.Wait();
+            Assert.Equal((50 + 30 * i, 60 + 20 * i), (p.Bounds.Left, p.Bounds.Top));
+        }
+        Portable.Windows.Mouse.Press(p, 0, false, 210, 190);
+        Robot.Wait();
+        Assert.Equal((170, 140), (p.Bounds.Left, p.Bounds.Top));
+    });
+
+    [Fact]
     public void OneWindowAtATimeIsActive() => Program.Do(() =>
     {
         using var a = new Robot(new TextBox());
@@ -161,6 +191,35 @@ public class Windows
         source.Dispatcher.Invoke(() => Robot.All<Button>(source.RootVisual).First().RaiseEvent(new(ButtonBase.ClickEvent)), DispatcherPriority.ContextIdle);
         for (var i = 0; i < 200 && !work.IsCompleted; i++) { Robot.Wait(); Thread.Sleep(10); }
         Assert.Equal((true, 6, true), (work.IsCompletedSuccessfully, answer, isClean));
+    });
+
+    /// <summary>
+    /// A window may belong to a window of another thread. It goes with its owner, and it goes on its own thread: there it
+    /// hears of it, so that it is closed, and what waits for that goes on.
+    /// </summary>
+    [Fact]
+    public void AWindowOfAnotherThreadGoesWithItsOwner() => Program.Do(() =>
+    {
+        var r = new Robot(new Border());
+        var owner = new WindowInteropHelper(r.Window).Handle;
+        using var shown = new ManualResetEventSlim();
+        var closedOn = 0;
+        var thread = new Thread(() =>
+        {
+            var owned = new System.Windows.Window { Content = new Border(), Width = 200, Height = 100 };
+            new WindowInteropHelper(owned).Owner = owner;
+            owned.Closed += (_, _) => { closedOn = Environment.CurrentManagedThreadId; Dispatcher.CurrentDispatcher.InvokeShutdown(); };
+            owned.Show();
+            shown.Set();
+            Dispatcher.Run();
+        }) { IsBackground = true };
+        if (OperatingSystem.IsWindows()) thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        for (var i = 0; i < 500 && !shown.IsSet; i++) { Robot.Wait(); Thread.Sleep(10); }
+        Assert.True(shown.IsSet);
+        r.Dispose();
+        for (var i = 0; i < 500 && thread.IsAlive; i++) { Robot.Wait(); Thread.Sleep(10); }
+        Assert.Equal((false, thread.ManagedThreadId), (thread.IsAlive, closedOn));
     });
 
     [Fact]

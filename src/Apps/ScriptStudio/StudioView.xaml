@@ -90,29 +90,29 @@
       <DockPanel>
         <StackPanel x:Name="OtherCommands" DockPanel.Dock="Right" Orientation="Horizontal">
           <TextBlock Text="Bus" VerticalAlignment="Center" Margin="6,0,6,0" Foreground="{e:Theme TextSoft}" />
-          <ComboBox x:Name="BusMode" SelectionChanged="ShowBus" SelectedIndex="0" VerticalAlignment="Center" MinWidth="{e:Size 76}" Margin="0,1,8,1" ToolTip="What scripts may do with the bus">
-            <ComboBoxItem Content="Off" /><ComboBoxItem Content="Read" ToolTip="Scripts may listen to the bus and ask devices" /><ComboBoxItem Content="Write" ToolTip="Scripts may also send values and restart devices, but never in a try" />
+          <ComboBox x:Name="BusMode" SelectionChanged="ShowBus" SelectedIndex="0" VerticalAlignment="Center" MinWidth="{e:Size 76}" Margin="0,1,8,1" ToolTip="Bus access of scripts">
+            <ComboBoxItem Content="Off" /><ComboBoxItem Content="Read" ToolTip="Receive telegrams and read devices" /><ComboBoxItem Content="Write" ToolTip="Read, send values and restart devices. Try only reads." />
           </ComboBox>
-          <e:ToolButton x:Name="Agent" Click="ShowAgent" Icon="{x:Static e:Icons.Agent}" Content="AI agent" ToolTip="Let an AI agent write and run scripts in this project" />
-          <e:ToolButton x:Name="SideButton" Icon="{x:Static e:Icons.SideRight}" ToolTip="Parameters, reference and debugger: show or hide" Click="SwitchSide" />
+          <e:ToolButton x:Name="Agent" Click="ShowAgent" Icon="{x:Static e:Icons.Agent}" Content="AI agent" ToolTip="Connect an AI agent to this project" />
+          <e:ToolButton x:Name="SideButton" Icon="{x:Static e:Icons.SideRight}" ToolTip="Show or hide parameters, reference and debugger" Click="SwitchSide" />
         </StackPanel>
         <StackPanel x:Name="MainCommands" Orientation="Horizontal">
-          <e:ToolButton x:Name="LibraryButton" Margin="0,0,6,0" Icon="{x:Static e:Icons.SideLeft}" ToolTip="Library: show or hide (Ctrl+O finds a script)" Click="SwitchLibrary" />
+          <e:ToolButton x:Name="LibraryButton" Margin="0,0,6,0" Icon="{x:Static e:Icons.SideLeft}" ToolTip="Show or hide the library. Find a script: Ctrl+O" Click="SwitchLibrary" />
           <StackPanel x:Name="RunCommands" Orientation="Horizontal">
-            <e:ToolButton x:Name="TryButton" FontWeight="SemiBold" Icon="{x:Static e:Icons.Play}" Content="_Try" ToolTip="Shows what the script would do, and changes nothing (F5)" Click="Try" />
-            <e:ToolButton x:Name="ApplyButton" Icon="{x:Static e:Icons.Check}" Content="_Apply" ToolTip="Does it, as one step that can be undone (Ctrl+F5)" Click="Apply" />
+            <e:ToolButton x:Name="TryButton" FontWeight="SemiBold" Icon="{x:Static e:Icons.Play}" Content="_Try" ToolTip="Run without changing the project (F5)" Click="Try" />
+            <e:ToolButton x:Name="ApplyButton" Icon="{x:Static e:Icons.Check}" Content="_Apply" ToolTip="Run and apply the changes as one undo step (Ctrl+F5)" Click="Apply" />
           </StackPanel>
           <StackPanel x:Name="StepCommands" Orientation="Horizontal" Visibility="Collapsed">
-            <e:ToolButton FontWeight="SemiBold" Icon="{x:Static e:Icons.Play}" Content="_Continue" ToolTip="Goes on to the next breakpoint (F5)" Click="Continue" />
-            <e:ToolButton x:Name="OverButton" Icon="{x:Static e:Icons.StepOver}" Content="Step" ToolTip="To the next line (F10)" Click="StepOver" />
-            <e:ToolButton x:Name="IntoButton" Icon="{x:Static e:Icons.StepInto}" Content="Into" ToolTip="Into the function that is called here (F11)" Click="StepInto" />
-            <e:ToolButton x:Name="OutButton" Icon="{x:Static e:Icons.StepOut}" Content="Out" ToolTip="Out of this function (Shift+F11)" Click="StepOut" />
+            <e:ToolButton FontWeight="SemiBold" Icon="{x:Static e:Icons.Play}" Content="_Continue" ToolTip="Continue to the next breakpoint (F5)" Click="Continue" />
+            <e:ToolButton x:Name="OverButton" Icon="{x:Static e:Icons.StepOver}" Content="Step" ToolTip="Step over (F10)" Click="StepOver" />
+            <e:ToolButton x:Name="IntoButton" Icon="{x:Static e:Icons.StepInto}" Content="Into" ToolTip="Step into (F11)" Click="StepInto" />
+            <e:ToolButton x:Name="OutButton" Icon="{x:Static e:Icons.StepOut}" Content="Out" ToolTip="Step out (Shift+F11)" Click="StepOut" />
           </StackPanel>
-          <e:ToolButton x:Name="StopButton" Icon="{x:Static e:Icons.Stop}" Content="Stop" IsEnabled="False" ToolTip="Stops the script and takes its changes back (Shift+F5)" Click="Stop" />
+          <e:ToolButton x:Name="StopButton" Icon="{x:Static e:Icons.Stop}" Content="Stop" IsEnabled="False" ToolTip="Stop the script and undo its changes (Shift+F5)" Click="Stop" />
           <StackPanel x:Name="FileCommands" Orientation="Horizontal">
-            <e:ToolButton x:Name="NewButton" Margin="8,0,0,0" Icon="{x:Static e:Icons.Add}" Content="New" ToolTip="A new script (Ctrl+N)" Click="New" />
-            <e:ToolButton x:Name="SaveButton" Icon="{x:Static e:Icons.Save}" Content="Save" ToolTip="Saves the script into the library (Ctrl+S), or all of them (Ctrl+Shift+S)" Click="Save" />
-            <e:ToolButton x:Name="UndoButton" Icon="{x:Static e:Icons.Undo}" Content="Undo in project" ToolTip="Takes back what the last script has done" Click="UndoLast" IsEnabled="False" />
+            <e:ToolButton x:Name="NewButton" Margin="8,0,0,0" Icon="{x:Static e:Icons.Add}" Content="New" ToolTip="New script (Ctrl+N)" Click="New" />
+            <e:ToolButton x:Name="SaveButton" Icon="{x:Static e:Icons.Save}" Content="Save" ToolTip="Save to the library (Ctrl+S). Save all: Ctrl+Shift+S" Click="Save" />
+            <e:ToolButton x:Name="UndoButton" Icon="{x:Static e:Icons.Undo}" Content="Undo in project" ToolTip="Undo the changes of the last script" Click="UndoLast" IsEnabled="False" />
           </StackPanel>
         </StackPanel>
       </DockPanel>
@@ -210,19 +210,19 @@
         <Popup x:Name="AgentPopup" StaysOpen="False" Placement="Bottom" PlacementTarget="{Binding ElementName=Agent}" AllowsTransparency="True">
           <e:Flyout Padding="14,12" Width="{e:Size 440}">
             <StackPanel>
-              <TextBlock Text="An AI agent in this project" Style="{e:Theme Heading}" Foreground="{e:Theme Text}" />
-              <TextBlock Foreground="{e:Theme Dim}" TextWrapping="Wrap" Margin="0,4,0,10" Text="An agent such as Claude can look at the project and write and run scripts in it. It comes into the session of the project, and one begins when there is none. You see all that it does there." />
-              <TextBlock Foreground="{e:Theme Text}" TextWrapping="Wrap" Margin="0,0,0,4"><Run FontWeight="SemiBold" Text="1  " /><Run Text="Tell the agent about this program, only once. For Claude Code, in a terminal:" /></TextBlock>
+              <TextBlock Text="Connect an AI agent" Style="{e:Theme Heading}" Foreground="{e:Theme Text}" />
+              <TextBlock Foreground="{e:Theme Dim}" TextWrapping="Wrap" Margin="0,4,0,10" Text="An agent such as Claude reads the project and writes and runs scripts. It joins the session of the project. If there is none, a session is started. The session shows all actions of the agent." />
+              <TextBlock Foreground="{e:Theme Text}" TextWrapping="Wrap" Margin="0,0,0,4"><Run FontWeight="SemiBold" Text="1  " /><Run Text="Register the program once. Claude Code, in a terminal:" /></TextBlock>
               <DockPanel>
                 <e:PushButton x:Name="CopyCommand" DockPanel.Dock="Right" Content="Copy" VerticalAlignment="Top" Margin="6,0,0,0" Click="CopyAgent" />
                 <TextBox x:Name="AgentCommand" Padding="4,2" FontFamily="{e:Theme CodeFont}" FontSize="{e:Theme Caption.Size}" IsReadOnly="True" TextWrapping="Wrap" Height="64" VerticalContentAlignment="Top" />
               </DockPanel>
-              <TextBlock Foreground="{e:Theme Text}" TextWrapping="Wrap" Margin="0,8,0,4" Text="For other programs that know the Model Context Protocol, in their settings:" />
+              <TextBlock Foreground="{e:Theme Text}" TextWrapping="Wrap" Margin="0,8,0,4" Text="Other programs with Model Context Protocol (MCP), in their settings:" />
               <DockPanel>
                 <e:PushButton x:Name="CopySettings" DockPanel.Dock="Right" Content="Copy" VerticalAlignment="Top" Margin="6,0,0,0" Click="CopyAgent" />
                 <TextBox x:Name="AgentSettings" Padding="4,2" FontFamily="{e:Theme CodeFont}" FontSize="{e:Theme Caption.Size}" IsReadOnly="True" TextWrapping="Wrap" Height="92" VerticalContentAlignment="Top" />
               </DockPanel>
-              <TextBlock Foreground="{e:Theme Text}" TextWrapping="Wrap" Margin="0,10,0,0"><Run FontWeight="SemiBold" Text="2  " /><Run Text="Ask for something: “Look at the KNX project that is open. Which group addresses are linked to nothing?”" /></TextBlock>
+              <TextBlock Foreground="{e:Theme Text}" TextWrapping="Wrap" Margin="0,10,0,0"><Run FontWeight="SemiBold" Text="2  " /><Run Text="Example: “Look at the open KNX project. Which group addresses are not linked?”" /></TextBlock>
               <TextBlock x:Name="AgentBus" Foreground="{e:Theme Dim}" TextWrapping="Wrap" Margin="0,10,0,0" />
             </StackPanel>
           </e:Flyout>
@@ -231,9 +231,9 @@
           <e:Flyout Padding="12,10" Width="{e:Size 340}">
             <StackPanel>
               <TextBlock x:Name="BreakTitle" FontWeight="SemiBold" Foreground="{e:Theme Text}" Margin="0,0,0,8" />
-              <TextBlock Text="Stop only when this is true" Foreground="{e:Theme Text}" />
+              <TextBlock Text="Condition" Foreground="{e:Theme Text}" />
               <e:HintBox x:Name="BreakWhen" FontFamily="{e:Theme CodeFont}" Hint="n === 2" Margin="0,3,0,8" KeyDown="BreakKey" />
-              <TextBlock Text="Do not stop, but write this into the console" Foreground="{e:Theme Text}" />
+              <TextBlock Text="Log message, without stopping" Foreground="{e:Theme Text}" />
               <e:HintBox x:Name="BreakTells" FontFamily="{e:Theme CodeFont}" Hint="title" Margin="0,3,0,10" KeyDown="BreakKey" />
               <e:PushButton Content="Done" IsDefault="True" HorizontalAlignment="Right" Click="BreakDone" />
             </StackPanel>
@@ -255,7 +255,7 @@
             </DockPanel>
           </e:Band>
           <Grid>
-            <TextBlock x:Name="Nothing" Foreground="{e:Theme Dim}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="16" Text="Press Try to see what the script would do. Nothing is changed by that." />
+            <TextBlock x:Name="Nothing" Foreground="{e:Theme Dim}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="16" Text="No results. Try runs the script without changing the project." />
             <ListBox x:Name="ChangeList" Style="{StaticResource Rows}">
               <ListBox.ItemTemplate>
                 <DataTemplate>
@@ -281,7 +281,7 @@
                   <TextBlock DockPanel.Dock="Left" Text="›" Foreground="{e:Theme AccentText}" FontWeight="Bold" FontFamily="{e:Theme CodeFont}" FontSize="{e:Theme CodeText.Size}" Width="16" />
                   <Grid>
                     <edit:TextEditor x:Name="ConsoleInput" AutomationProperties.Name="Console input" FontFamily="{e:Theme CodeFont}" FontSize="{e:Theme CodeText.Size}" BorderThickness="0" MinHeight="19" MaxHeight="110" WordWrap="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" />
-                    <TextBlock x:Name="ConsoleHint" Foreground="{e:Theme Dim}" IsHitTestVisible="False" Margin="4,1,0,0" Text="Try something:  project.devices.length" />
+                    <TextBlock x:Name="ConsoleHint" Foreground="{e:Theme Dim}" IsHitTestVisible="False" Margin="4,1,0,0" Text="Example:  project.devices.length" />
                   </Grid>
                 </DockPanel>
               </Border>
@@ -374,13 +374,13 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <TextBlock x:Name="NoInputs" Foreground="{e:Theme Dim}" TextWrapping="Wrap" Text="This script asks for nothing. A line like this in the comment at its beginning makes a field here:" />
+              <TextBlock x:Name="NoInputs" Foreground="{e:Theme Dim}" TextWrapping="Wrap" Text="No parameters. Declare a parameter in the header comment of the script:" />
               <TextBlock x:Name="InputExample" Foreground="{e:Theme Call}" FontFamily="{e:Theme CodeFont}" FontSize="{e:Theme Caption.Size}" TextWrapping="Wrap" Margin="0,6,0,0" Text="@param {number} floors=2 - How many floors" />
             </StackPanel>
           </ScrollViewer>
           <ScrollViewer x:Name="DebugPart" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
             <StackPanel Margin="10,10,8,12">
-              <TextBlock x:Name="DebugHint" Foreground="{e:Theme Dim}" TextWrapping="Wrap" Margin="4,0,4,10" Text="A click beside the number of a line makes the script stop there. F10 goes line by line from the beginning." />
+              <TextBlock x:Name="DebugHint" Foreground="{e:Theme Dim}" TextWrapping="Wrap" Margin="4,0,4,10" Text="Click beside a line number to set a breakpoint. F10 runs the script line by line." />
               <TextBlock Text="Variables" Style="{StaticResource Caption}" Margin="4,0,0,4" />
               <TreeView x:Name="VariableTree" Style="{StaticResource ValueTree}" />
               <TextBlock Text="Watch" Style="{StaticResource Caption}" Margin="4,14,0,4" />

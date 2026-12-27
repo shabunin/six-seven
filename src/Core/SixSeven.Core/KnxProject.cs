@@ -16,17 +16,17 @@ public sealed partial class KnxProject : IDisposable
     {
         Archive = archive;
         var zero = archive.Names.FirstOrDefault(n => n.StartsWith("P-", StringComparison.OrdinalIgnoreCase) && n.EndsWith("/0.xml", StringComparison.OrdinalIgnoreCase));
-        if (zero == null) throw archive.Names.Any(KnxArchive.IsProtected) ? new PasswordException(false) : new InvalidDataException("There is no project in this file.");
+        if (zero == null) throw archive.Names.Any(KnxArchive.IsProtected) ? new PasswordException(false) : new InvalidDataException("The file contains no project.");
         var folder = zero[..^"0.xml".Length];
         var data = archive.Document(zero)!;
         var info = archive.Document(folder + "project.xml") ?? throw new InvalidDataException("The file project.xml is missing.");
         Ns = data.Root!.Name.Namespace;
-        Data = data.Root.Element(Ns + "Project") ?? throw new InvalidDataException("There is no project in 0.xml.");
-        Information = info.Root!.Element(info.Root.Name.Namespace + "Project")?.Element(info.Root.Name.Namespace + "ProjectInformation") ?? throw new InvalidDataException("There is no information in project.xml.");
+        Data = data.Root.Element(Ns + "Project") ?? throw new InvalidDataException("The file 0.xml contains no project.");
+        Information = info.Root!.Element(info.Root.Name.Namespace + "Project")?.Element(info.Root.Name.Namespace + "ProjectInformation") ?? throw new InvalidDataException("The file project.xml contains no project information.");
         (_data, _information) = (data, info);
         foreach (var d in new[] { data, info }) Watch(d);
         _ = new Meeting(this);
-        CouplerWatch.Of(this);
+        TableWatch.Of(this);
         IpSettings.Watch(this);
         Marks = new(this);
         Tracing = new(this);
@@ -381,6 +381,15 @@ public sealed partial class KnxProject : IDisposable
     {
         if (FindProduct(id) is not { Name.LocalName: "ApplicationProgram" } e) return null;
         lock (_programs) return _programs.TryGetValue(e, out var p) ? p : _programs[e] = new ProgramPart(e, TextsOf(e.Document!));
+    }
+
+    /// <summary>What a program is called of which a device tells only the numbers. Null when the project does not have it.</summary>
+    /// <remarks>Only the beginning of its file is read, and this may be asked from any thread.</remarks>
+    public string? NameOfProgram(int manufacturer, int number, int version)
+    {
+        var maker = $"M-{manufacturer:X4}";
+        var file = Archive.Names.FirstOrDefault(n => n.StartsWith($"{maker}/{maker}_A-{number:X4}-{version:X2}-", StringComparison.OrdinalIgnoreCase) && n.EndsWith(".xml", StringComparison.OrdinalIgnoreCase));
+        return file == null ? null : Archive.Attributes(file, "ApplicationProgram")?.GetValueOrDefault("Name");
     }
 
     /// <summary>The application program that a device has.</summary>

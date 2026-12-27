@@ -192,6 +192,60 @@ public class ModelTests
         Assert.Equal("2/1: 2/1/1", Of(second));
     }
 
+    /// <summary>
+    /// In a project of the free style a range may be anywhere, as long as it lies over no other one. A copy gets the
+    /// first room that is wide enough, and what is in it stays where it is in it. So no address is there twice.
+    /// </summary>
+    [Fact]
+    public void A_free_range_goes_to_where_there_is_room()
+    {
+        _model.File.Information.SetAttributeValue("GroupAddressStyle", "Free");
+        static string Of(GroupRange r) => $"{r.RangeStart}-{r.RangeEnd}: {string.Join(" ", r.AllGroupAddressesInRange.Of<GroupAddress>().Select(a => a.Address))}";
+        GroupRange Top(string name) => House.GroupRanges.Of<GroupRange>().Single(r => r.Name == name);
+        var (light, central) = (Top("Light"), Top("Central"));
+        // Light has the addresses up to 2047, and Central begins with 4096: the first room is between them.
+        var copy = House.GroupRanges.Copy([light], 1).Single();
+        Assert.Equal("2048-4094: 2048 2049", Of(copy));
+        Assert.Equal("2048-2302: 2048 2049", Of(copy.GroupRanges.Of<GroupRange>().Single()));
+        var addresses = House.AllGroupAddresses.Of<GroupAddress>().Select(a => a.Address).ToList();
+        Assert.Equal(addresses.Count, addresses.Distinct().Count());
+        // One that moves gets room where it goes to, behind what is there.
+        var all = central.GroupRanges.Of<GroupRange>().Single();
+        Assert.Equal("4352-4607: 4353", Of(all));
+        light.Move(all, AddressAllocations.FirstFree);
+        Assert.Equal("256-511: 257", Of(all));
+        // Where there is no room, nothing happens.
+        var ranges = House.GroupRanges.Count;
+        Assert.Throws<ValidationResultException>(() => all.GroupRanges.Copy([light], 1));
+        Assert.Equal((ranges, 0), (House.GroupRanges.Count, all.GroupRanges.Count));
+    }
+
+    /// <summary>
+    /// A free range may hold addresses beside its ranges. They are in the way of a range that comes, as the other
+    /// ranges are: it gets its room behind them.
+    /// </summary>
+    [Fact]
+    public void A_free_range_goes_by_the_addresses_that_lie_beside_the_ranges()
+    {
+        _model.File.Information.SetAttributeValue("GroupAddressStyle", "Free");
+        static string Of(GroupRange r) => $"{r.RangeStart}-{r.RangeEnd}: {string.Join(" ", r.AllGroupAddressesInRange.Of<GroupAddress>().Select(a => a.Address))}";
+        GroupRange Top(string name) => House.GroupRanges.Of<GroupRange>().Single(r => r.Name == name);
+        var (light, central) = (Top("Light"), Top("Central"));
+        var switching = light.GroupRanges.Of<GroupRange>().Single();
+        // Switching has the addresses up to 255. Light gets three of its own right behind it.
+        Assert.Equal([256, 257, 258], light.GroupAddresses.Add("Beside", 3, AddressAllocations.StartWith, 256).Select(a => (int)a.Address));
+        var copy = light.GroupRanges.Copy([switching], 1).Single();
+        Assert.Equal("259-513: 259 260", Of(copy));
+        // One that moves here goes behind them all, and the last room is before the end.
+        var all = central.GroupRanges.Of<GroupRange>().Single();
+        light.Move(all, AddressAllocations.FirstFree);
+        Assert.Equal("514-769: 515", Of(all));
+        Assert.Equal([2047], light.GroupAddresses.Add("Last", 1, AddressAllocations.LastFree).Select(a => (int)a.Address));
+        Assert.Equal("1792-2046: 1792 1793", Of(light.GroupRanges.Copy([switching], 1, AddressAllocations.LastFree).Single()));
+        var addresses = House.AllGroupAddresses.Of<GroupAddress>().Select(a => a.Address).ToList();
+        Assert.Equal(addresses.Count, addresses.Distinct().Count());
+    }
+
     [Fact]
     public void An_address_belongs_to_its_range_and_is_used_once()
     {
@@ -276,6 +330,45 @@ public class ModelTests
         first.Xml.Add(new XElement(_model.Ns + "AdditionalAddresses", new XElement(_model.Ns + "Address", new XAttribute("Address", 1))));
         line.Link([device]);
         Assert.Equal("1.1.3", device.IndividualAddressString);
+    }
+
+    /// <summary>A device and each of its tunnels have an address of their own in the line. So the tunnels of a copy cannot have those of its source.</summary>
+    [Fact]
+    public void The_tunnels_of_a_copy_get_addresses_of_their_own()
+    {
+        Second.AdditionalAddresses.Add([100, 101]);
+        var copies = House.AllDevices.Copy([Second], 2).ToList();
+        // The devices come first, so that no tunnel takes what a device wants. Then each tunnel gets the first address that is free.
+        Assert.Equal(["1.1.3", "1.1.4"], copies.Select(c => c.IndividualAddressString));
+        Assert.Equal(["5 6", "7 8"], copies.Select(c => string.Join(" ", c.AdditionalAddresses)));
+        Assert.Equal("100 101", string.Join(" ", Second.AdditionalAddresses));
+        // In another line nothing is in their way, and they stay what they were.
+        var garden = House.CurrentLine.Area.Lines.Add("Garden", 1).Single();
+        var there = House.AllDevices.Copy([Second], garden, 1).Single();
+        Assert.Equal(("1.2.1", "100 101"), (there.IndividualAddressString, string.Join(" ", there.AdditionalAddresses)));
+    }
+
+    /// <summary>The tunnels of a device go to another line with it. There they keep their addresses where these are free, as the device does.</summary>
+    [Fact]
+    public void The_tunnels_of_a_moved_device_get_addresses_that_are_free()
+    {
+        var device = Second;
+        device.AdditionalAddresses.Add([3, 4]);
+        var garden = House.CurrentLine.Area.Lines.Add("Garden", 1).Single();
+        string Told() => $"{device.IndividualAddressString}: {string.Join(" ", device.AdditionalAddresses)}";
+        // Nothing is in their way there.
+        garden.Link([device]);
+        Assert.Equal("1.2.2: 3 4", Told());
+        // Here two others have the addresses of the device and of its first tunnel meanwhile.
+        Assert.Equal(["1.1.2", "1.1.3"], House.AllDevices.Copy([First], 2).Select(c => c.IndividualAddressString));
+        First.Line.Link([device]);
+        // The device does not take what its second tunnel has. The first tunnel gets the next address that is free.
+        Assert.Equal("1.1.5: 6 4", Told());
+        var all = First.Line.AllDevicesInLine.Of<Device>().SelectMany(d => d.AdditionalAddresses.Select(a => (int)a).Append(d.Address ?? 0)).ToList();
+        Assert.Equal(all.Count, all.Distinct().Count());
+        // Back in the other line all three are free, and nothing changes.
+        garden.Link([device]);
+        Assert.Equal("1.2.5: 6 4", Told());
     }
 
     [Fact]

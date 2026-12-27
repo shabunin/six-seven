@@ -26,7 +26,7 @@ internal sealed class DeviceSource : IDisposable
         {
             using var other = product.File.Length > 0 ? KnxArchive.Open(product.File) : null;
             m.File.Import(other ?? model.File.Archive, product.Id);
-            var item = m.Find(product.Id) as Knx.Ets.Sdk.Product.CatalogItem ?? throw new ValueException($"{product.Name} is not in its file any more.");
+            var item = m.Find(product.Id) as Knx.Ets.Sdk.Product.CatalogItem ?? throw new ValueException($"{product.Name} is no longer in its product file.");
             return new(m, m.Project.DefaultInstallation.AllDevices.Add(item, 1, AddressAllocations.FirstFree).First(), true);
         }
         catch { m.File.Dispose(); throw; }
@@ -38,7 +38,7 @@ internal sealed class DeviceSource : IDisposable
         var m = new ProjectWorkspace(KnxProject.Open(file));
         if (m.Project.DefaultInstallation.AllDevices.Of<Device>().FirstOrDefault() is { } device) return new(m, device, true);
         m.File.Dispose();
-        throw new ValueException("There is no device in this file.");
+        throw new ValueException("The file contains no device.");
     }
 
     /// <summary>A project with nothing in it, which speaks the language of another one and has its master data.</summary>

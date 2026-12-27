@@ -21,7 +21,7 @@ internal sealed class ReportWindow : DialogWindow
     public ReportWindow(Window? owner, ProjectWorkspace model, IReadOnlyList<Device> selected)
     {
         (_model, _selected) = (model, selected);
-        (Title, Owner, Width, Height, WindowStartupLocation, ShowInTaskbar) = ("Print the project", owner, Looks.Grow(980), Looks.Grow(760), WindowStartupLocation.CenterOwner, false);
+        (Title, Owner, Width, Height, WindowStartupLocation, ShowInTaskbar) = ("Print Project", owner, Looks.Grow(980), Looks.Grow(760), WindowStartupLocation.CenterOwner, false);
 
         var chapters = new StackPanel { MinWidth = 190, Margin = new Thickness(0, 0, 10, 0) };
         void Box(string text, Chapters chapter, bool on, double indent = 0)
@@ -37,7 +37,7 @@ internal sealed class ReportWindow : DialogWindow
         Box("Group _addresses", Chapters.Addresses, true);
         Box("Group _objects of devices", Chapters.Objects, selected.Count > 0);
         Box("Pa_rameters of devices", Chapters.Parameters, selected.Count > 0);
-        Box("Also the _unchanged ones", Chapters.AllParameters, false, 16);
+        Box("Include _unchanged parameters", Chapters.AllParameters, false, 16);
         _only = new CheckBox { Content = selected.Count == 1 ? "Details of the _selected device only" : $"Details of the {selected.Count} _selected devices only", IsChecked = selected.Count > 0, Margin = new Thickness(0, 12, 0, 3), Visibility = selected.Count > 0 ? Visibility.Visible : Visibility.Collapsed };
         _only.Click += (_, _) => Renew();
         chapters.Children.Add(_only);

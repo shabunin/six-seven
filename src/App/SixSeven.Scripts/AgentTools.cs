@@ -223,7 +223,7 @@ internal sealed partial class AgentTools(Settings settings, Projects projects)
     [McpServerTool(Name = "saved_scripts", Title = "Saved scripts", ReadOnly = false, Destructive = true, OpenWorld = false)]
     [Description("The scripts that the user and you keep. Without name: the list. With name: the code of one. With name and code: saves it. Its header tells what it does, see script_api.")]
     public Task<CallToolResult> SavedScripts([Description("A short name, as \"room-lights\". With \"project:\" before it, the script is kept in the project, for all who work on it.")] string? name = null, string? code = null,
-        [Description("Writes over one of the user's. Only when they have agreed.")] bool replace = false, [Description(OfProject)] string? project = null, CancellationToken cancel = default) => Answer(async () =>
+        [Description("Writes over one of the user's. Only when they have agreed, and you may change the project without a question.")] bool replace = false, [Description(OfProject)] string? project = null, CancellationToken cancel = default) => Answer(async () =>
     {
         var (place, bare) = string.IsNullOrWhiteSpace(name) ? (null, "") : Scripting.SavedScripts.Read(name);
         // For the global ones no project has to be opened.
@@ -235,12 +235,31 @@ internal sealed partial class AgentTools(Settings settings, Projects projects)
         bare = ScriptLibrary.Checked(bare);
         if (ScriptRunner.Check(code) is { } error) throw new ScriptMistake($"It is not saved, as it cannot be read: {error}\n{error.Excerpt}".TrimEnd());
         var there = await In(all => all.At(place ?? ScriptPlace.Global, bare));
+        if (place != ScriptPlace.Project && there != null && there.Code != code) await CheckMayWriteOver(there, p, project, cancel);
         if (!replace && there is { IsSample: false } && there.Code != code) throw new ScriptMistake($"There is a script \"{there.Key}\" already. Take another name, or set replace when the user has agreed.");
         var at = p;
         if (place != ScriptPlace.Project) there = projects.Library.Save(bare, code, replace);
         else if (there?.Code != code) (at, there) = await projects.Change(p!, $"Script {bare}", d => d.Scripts(all => all.Save(ScriptPlace.Project, bare, code, true), cancel), cancel);
         return $"Saved as \"{there!.Key}\".{(there.Header.Name == null ? " It has no @name in its header, so the user sees only this name." : "")}{(place == ScriptPlace.Project ? InProposal(at!) : "")}";
     });
+
+    /// <summary>
+    /// Says no when this agent may not put another script where one of the library is. The library is no part of a project, so
+    /// no proposal can hold a change of it. Who may only propose adds scripts there, and leaves those that are there as they are.
+    /// </summary>
+    /// <param name="p">The project that the agent is in, when that is known already.</param>
+    private async Task CheckMayWriteOver(SavedScript there, OpenProject? p, string? project, CancellationToken cancel)
+    {
+        var no = $"There is a script \"{there.Key}\" already. You may only write over one where you may change the project without a question";
+        // What an agent may do is said in the session of a project. So it has to be in one for this, as for a change of the project.
+        try { p ??= await projects.GetToLook(project, cancel); }
+        catch (ScriptMistake e) { throw new ScriptMistake($"{no}. {e.Message} Or take another name."); }
+        // When a session is over, nobody says there any more what may be done.
+        if (p.WhyOver is { } over) throw new ScriptMistake($"{no}. {over}");
+        if (p.May.Project == Right.Work) return;
+        var inProject = p.May.Project == Right.Draft ? $", or keep it in the project as \"{Scripting.SavedScripts.InProject}{there.Name}\", where it is a proposal" : "";
+        throw new ScriptMistake($"{no}, and your level is “{p.May.Name}”. Take another name{inProject}.{MoreRights(p)}");
+    }
 
     // ------------------------------------------------------------ jobs
 

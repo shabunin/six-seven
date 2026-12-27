@@ -57,6 +57,9 @@ public sealed class LevelTests : SeveralPeople
     public void The_levels_have_names()
     {
         Assert.Equal(["Minimal", "Project", "Project and bus", "Full"], AgentLevel.Usual.Select(l => l.Name));
+        // The list of the members shows the name and no more. One that may use the bus is not called like one that may not.
+        Assert.Equal(["Read-only", "Read-only and bus", "Read-only and full bus"], Enum.GetValues<BusRight>().Select(b => new AgentLevel(Right.Look, b).Name));
+        Assert.Equal(9, Enum.GetValues<Right>().SelectMany(p => Enum.GetValues<BusRight>().Select(b => new AgentLevel(p, b).Name)).Distinct().Count());
         Assert.Equal([(Right.Draft, BusRight.None), (Right.Work, BusRight.None), (Right.Work, BusRight.Ask), (Right.Work, BusRight.Free)], AgentLevel.Usual.Select(l => (l.Project, l.Bus)));
         Assert.Equal(new AgentLevel(Right.Draft, BusRight.Ask), new AgentLevel(Right.Work, BusRight.Ask).AtMost(new(Right.Draft, BusRight.Free)));
         Assert.False(new AgentLevel(Right.Draft, BusRight.Ask).IsWithin(AgentLevel.ProjectOnly));
@@ -502,6 +505,17 @@ public sealed class LevelTests : SeveralPeople
 
     private static void Level(BinaryWriter w, AgentLevel l) => w.WriteLevel(l);
 
+    private const string Project = "P-0001/0.xml";
+    /// <summary>No line has so many parts.</summary>
+    private static readonly Edit Nowhere = new(EditKind.Attribute, Project, [0, 0, 0, 0, 77], "Name", "x");
+    private static byte[] Step(params Edit[] edits) => new Batch("Something", edits).ToBytes();
+    /// <summary>What a program says that hands in some steps. It knows of none yet.</summary>
+    private static void Steps(BinaryWriter w, params byte[][] steps)
+    {
+        w.Write(1); w.Write(0L); w.Write(steps.Length);
+        foreach (var s in steps) { w.Write((byte)EntryKind.Step); w.WriteData(s); }
+    }
+
     /// <summary>The client in the program of the agent refuses most by itself. Here it is not asked.</summary>
     [Theory, MemberData(nameof(All))]
     public void Nobody_gets_around_the_session(Right project, BusRight right)
@@ -567,6 +581,243 @@ public sealed class LevelTests : SeveralPeople
         a.Wait(() => a.Client.People.Count == 2);
         Assert.Equal((new AgentLevel(project, right), "Anna", false), (Now().Level, Now().Owner, Now().LoadsFreely));
         Assert.Equal((before, null, true), (a.Contents, a.File.Password, a.Client.IsOpen));
+    }
+
+    /// <summary>What cannot be read is a mistake of the one who has said it. For the others the session goes on, and so does the connection to the bus.</summary>
+    [Fact]
+    public void What_nobody_can_read_ends_it_only_for_the_one_who_says_it()
+    {
+        var server = Serve();
+        var a = Begin();
+        a.Client.Bus.Open(Lab);
+        a.Wait(() => a.Client.Bus.Info.IsOn);
+        var all = new (string What, Say Kind, Action<BinaryWriter> Write)[]
+        {
+            ("nothing", Say.Submit, _ => { }),
+            ("more steps than there can be", Say.Submit, w => { w.Write(1); w.Write(0L); w.Write(int.MaxValue); }),
+            ("a step that is longer than the message", Say.Submit, w => { w.Write(1); w.Write(0L); w.Write(1); w.Write((byte)EntryKind.Step); w.Write(int.MaxValue); }),
+            ("a text that is longer than the message", Say.NewDraft, w => w.Write((byte)200)),
+            ("a text without an end", Say.NewDraft, w => w.Write(new byte[] { 255, 255, 255, 255, 255, 255 })),
+            ("no interface", Say.BusOpen, w => w.Write("{")),
+            ("an interface without an address", Say.BusOpen, w => w.Write("""{"Kind":0,"Name":"Lab","Host":null}""")),
+            ("an interface without a name", Say.BusOpen, w => w.Write("""{"Kind":0,"Host":"lab"}""")),
+            ("a project without anything in it", Say.Save, w => { w.Write(0L); w.Write("house.knxproj"); w.Write("House"); w.Write(""); w.WriteData(null); }),
+            ("a password without a project", Say.Lock, w => { w.Write(1); w.Write(0L); w.WriteOptional(null); w.Write(""); w.WriteData(null); w.WriteData(null); }),
+            ("a step that is too short", Say.Submit, w => Steps(w, [5])),
+            ("a new element without anything in it", Say.Submit, w => Steps(w, Step(new Edit(EditKind.Insert, Project, [0])))),
+            ("an attribute without a name", Say.Submit, w => Steps(w, Step(new Edit(EditKind.Attribute, Project, [0], Value: "x")))),
+            ("a file that loses its outermost element", Say.Submit, w => Steps(w, Step(new Edit(EditKind.Remove, Project, [])))),
+            ("a file that loses all that is in it", Say.Submit, w => Steps(w, Step(new Edit(EditKind.Remove, Project, [0])))),
+            ("a file with nothing but a text", Say.Submit, w => Steps(w, Step(new Edit(EditKind.Text, Project, [], Value: "x")))),
+            ("an element beside the outermost one", Say.Submit, w => Steps(w, Step(new Edit(EditKind.Insert, Project, [], Value: "<a/>")))),
+            ("another file in the place of the project", Say.Submit, w => Steps(w, Step(new Edit(EditKind.File, Project, [], Data: [1, 2, 3])))),
+        };
+        foreach (var (what, kind, write) in all)
+        {
+            using var odd = new Raw(_store, "Odd", "console", null);
+            // Fewer than none are none.
+            odd.Send(Say.Submit, w => { w.Write(1); w.Write(0L); w.Write(-1); });
+            odd.Send(kind, write);
+            using var r = odd.Next(Say.No).Open();
+            Assert.StartsWith("Session house received unreadable data: ", r.ReadString());
+            Assert.False(server.End.IsCompleted, what);
+        }
+        a.Wait(() => a.Client.People.Count(p => p.Away == null) == 1);
+        Assert.True(a.Client.Bus.Info.IsOn);
+        a.Device(0).Name = "After it";
+        Assert.True(a.Client.Arrive());
+        // Whoever comes now does all steps that the session has.
+        Assert.Equal("After it", Attach().Device(0).Name);
+        Assert.Single(_servers);
+    }
+
+    /// <summary>There is no project yet, and the first one brings nothing that the session can open. The next one can begin in it all the same.</summary>
+    [Theory]
+    [InlineData("a project without anything in it")]
+    [InlineData("a new project of nothing")]
+    [InlineData("a file that cannot have such a name")]
+    public void Nor_does_it_end_a_session_that_waits_for_its_project(string what)
+    {
+        var server = Serve();
+        using (var line = _store.Connect("house", Cancel)!)
+        {
+            line.Send(what switch
+            {
+                "a project without anything in it" => Message.Of(Say.Begin, w =>
+                {
+                    w.Write(Message.Version); w.Write("Boris"); w.Write("window"); w.WriteOptional(null);
+                    w.Write("House"); w.WriteOptional(null); w.Write(false); w.Write(""); w.WriteOptional(null); w.WriteData(null); w.Write(false);
+                }),
+                "a new project of nothing" => Message.Of(Say.Make, w => { w.Write(Message.Version); w.Write("House"); w.Write("ThreeLevel"); w.Write("TP"); w.WriteOptional(null); w.WriteData(null); }),
+                _ => Message.Of(Say.Open, w => { w.Write(Message.Version); w.Write("\0"); w.WriteOptional(null); }),
+            });
+            Assert.Equal(Say.No, line.Answer(Soon)?.Kind);
+        }
+        Assert.False(server.End.IsCompleted);
+        Assert.True(Begin().Client.IsOpen);
+    }
+
+    /// <summary>A window says what has become of an app that an agent wants. When nobody can read that, the agent hears it too, and does not wait for ever.</summary>
+    [Theory, InlineData(null), InlineData("{}")]
+    public void An_agent_hears_that_an_answer_cannot_be_read(string? answer)
+    {
+        Serve();
+        var a = Begin();
+        a.Client.AppHost = _ => Task.FromResult(answer);
+        using var agent = new Raw(_store, "Claude", "agent", a.Client.Invite(AgentLevel.Full));
+        agent.Send(Say.App, w => { w.Write(1); w.Write(new AppOrder(AppDeed.Open) { App = "DALI" }.ToText()); });
+        a.Wait(() => !a.Client.IsOpen);
+        using var r = agent.Next(Say.Result).Open();
+        Assert.Equal((1, "The window returned an unreadable answer."), (r.ReadInt32(), r.ReadOptional()));
+    }
+
+    /// <summary>An app that an agent works in has a place in the session too, but it is none of those who are asked.</summary>
+    [Fact]
+    public void An_app_decides_nothing()
+    {
+        var a = Anna();
+        string? pass = null;
+        a.Client.AppHost = o =>
+        {
+            pass ??= o.Pass;
+            return Task.FromResult<string?>(o.Deed == AppDeed.Find ? System.Text.Json.JsonSerializer.Serialize(new AppFound("DALI", "DALI gateway")) : new AppAnswer("It is open.").ToText());
+        };
+        using var other = new Raw(_store, "Codex", "agent", a.Client.Invite(new(Right.Look, BusRight.Ask)));
+        Assert.Equal("asked", other.Ask(BusDeed.Load, new BusPart(Dimmer, false, "", "")));
+        var (question, draft) = (Asked(a).Id, a.Client.BeginDraft("Blinds").Number);
+        using var agent = new Raw(_store, "Claude", "agent", a.Client.Invite(AgentLevel.Full));
+        agent.Send(Say.App, w => { w.Write(1); w.Write(new AppOrder(AppDeed.Open) { App = "DALI" }.ToText()); });
+        a.Wait(() => pass != null);
+        using var app = new Raw(_store, "DALI", "agent", pass);
+        const string Not = "An app cannot decide this. A person does that in the window.";
+        Assert.Equal(Not, app.Want(Say.Answer, w => { w.Write(question); w.Write(true); w.Write(false); w.WriteOptional(null); w.Write(""); }));
+        Assert.Equal(Not, app.Want(Say.Hold, w => { w.Write(draft); w.Write(true); }));
+        Assert.Equal(Not, app.Want(Say.Decide, w => { w.Write(draft); w.Write((byte)DraftState.Taken); w.Write(""); }));
+        Assert.All(_servers, s => Assert.False(s.End.IsCompleted));
+        Assert.Single(a.Client.Questions);
+    }
+
+    /// <summary>What a download has left in a device an agent may note, also when it only makes proposals. So the session looks into its steps then, and there can be anything in them.</summary>
+    [Theory]
+    // A length that is no number, more names than there can be, a change that is named and not there, and a new element without anything in it.
+    [InlineData("00 01000000 01 00 FFFFFFFFFF")]
+    [InlineData("00 00000000 01000000 01 FFFFFF7F")]
+    [InlineData("00 00000000 01000000 01 00000000 00000000 01000000 05000000 00000000")]
+    [InlineData("00 01000000 02 00 00 00 00 FFFFFFFF")]
+    public void A_step_that_cannot_be_ends_it_only_for_the_agent_that_says_it(string step)
+    {
+        var a = Anna();
+        using var agent = new Raw(_store, "Claude", "agent", a.Client.Invite(new(Right.Draft, BusRight.Free)));
+        Assert.Null(agent.Take(BusDeed.Load, Switch));
+        agent.Send(Say.Submit, w => { w.Write(1); w.Write(0L); w.Write(1); w.Write((byte)EntryKind.Step); w.WriteData(Convert.FromHexString(step.Replace(" ", "", StringComparison.Ordinal))); });
+        using var r = agent.Next(Say.No).Open();
+        Assert.StartsWith("Session house received unreadable data: ", r.ReadString());
+        Assert.False(Assert.Single(_servers).End.IsCompleted);
+        Assert.True(a.Client.Bus.Info.IsOn);
+        a.Device(0).Name = "After it";
+        Assert.True(a.Client.Arrive());
+    }
+
+    /// <summary>Whoever comes to a draft is looked for in its session first, and even that needs something to be read.</summary>
+    [Fact]
+    public void Nor_does_it_end_a_draft_for_the_others()
+    {
+        var a = Anna();
+        var draft = a.Client.BeginDraft("Blinds");
+        using var line = _store.Connect(draft.Name, Cancel)!;
+        line.Send(new(Say.Attach, []));
+        var answer = line.Answer(Soon);
+        Assert.True(_store.IsRunning(draft.Name));
+        Assert.Equal(Say.No, answer?.Kind);
+        Assert.StartsWith($"Session {draft.Name} received unreadable data: ", answer!.Open().ReadString());
+    }
+
+    /// <summary>
+    /// The session does not know the project, and cannot look into a password. So the others may get something that cannot be done in
+    /// their copy. They leave the session in good order then: nothing of such a step is in the copy. What was done there and had not
+    /// arrived yet still is, as the window says.
+    /// </summary>
+    [Theory]
+    [InlineData("something is changed that is not there")]
+    [InlineData("only the first half of it can be done")]
+    [InlineData("a password that ends too early")]
+    [InlineData("a password with a salt that is none")]
+    public void Who_cannot_take_in_a_step_leaves_in_good_order(string what)
+    {
+        Serve();
+        var a = Begin();
+        a.Client.IsSlow = true;
+        a.Device(0).Name = "Mine";
+        var before = a.Contents;
+        using var odd = new Raw(_store, "Odd", "console", null);
+        void Lock(params byte[] secret) => odd.Send(Say.Lock, w => { w.Write(1); w.Write(0L); w.WriteOptional(null); w.Write(""); w.WriteData([1]); w.WriteData(secret); });
+        switch (what)
+        {
+            case "something is changed that is not there": odd.Send(Say.Submit, w => Steps(w, Step(Nowhere))); break;
+            // The line goes with all its devices. What others have brought of the products stays, for nobody has kept what was there before.
+            case "only the first half of it can be done":
+                const string Products = "M-00FA/Hardware.xml";
+                odd.Send(Say.Submit, w => Steps(w, Step(new Edit(EditKind.Remove, Project, [0, 0, 0, 0, 0, 0]), new Edit(EditKind.File, Products, [], Data: a.File.Archive.Read(Products)), Nowhere)));
+                break;
+            case "a password that ends too early": Lock(1); break;
+            default: Lock(1, 1, (byte)'x', 1, 1, (byte)'p'); break;
+        }
+        a.Wait(() => !a.Client.IsOpen);
+        Assert.StartsWith("The local project no longer matches the session: ", a.Heard[^1]);
+        Assert.Equal(1, a.Client.Lost);
+        Assert.Equal(before, a.Contents);
+    }
+
+    /// <summary>Whoever comes in does all that was done before. A step that cannot be done there keeps them out too, and they hear why.</summary>
+    [Fact]
+    public void Who_comes_after_such_a_step_hears_why_it_cannot_be()
+    {
+        Serve();
+        var a = Begin();
+        using var odd = new Raw(_store, "Odd", "console", null);
+        odd.Send(Say.Submit, w => Steps(w, Step(Nowhere)));
+        a.Wait(() => !a.Client.IsOpen);
+        const string Why = "The element is missing in P-0001/0.xml.";
+        Assert.Equal($"The local project no longer matches the session: {Why}", a.Heard[^1]);
+        Assert.Equal($"Session house cannot be opened: {Why}", Assert.Throws<InvalidDataException>(() => Attach()).Message);
+    }
+
+    /// <summary>What was deleted here is deleted in the copy that is left too. It would stay if the other one still counted for somebody who had just changed it.</summary>
+    [Fact]
+    public void Half_of_a_step_leaves_no_trace()
+    {
+        Serve();
+        var a = Begin();
+        a.Client.IsSlow = true;
+        var way = new Stack<int>();
+        for (var n = a.Device(0).Xml; n.Parent != null; n = n.Parent) way.Push(n.ElementsBeforeSelf().Count());
+        a.Delete(a.Device(0));
+        var before = a.Contents;
+        using var odd = new Raw(_store, "Odd", "console", null);
+        odd.Send(Say.Submit, w => Steps(w, Step(new Edit(EditKind.Attribute, Project, [.. way], "Description", "Of Odd"), Nowhere)));
+        a.Wait(() => !a.Client.IsOpen);
+        Assert.Equal(1, a.Client.Lost);
+        Assert.Equal(before, a.Contents);
+    }
+
+    /// <summary>The first step takes away what was changed here, and the next one cannot be done. What has become of the own change is told as always.</summary>
+    [Fact]
+    public void Who_leaves_hears_what_has_come_to_nothing()
+    {
+        Serve();
+        var a = Begin();
+        a.Client.IsSlow = true;
+        a.Device(0).Name = "Mine";
+        // Nothing is taken in while a step is open. So both of them are there when it is over, and not one after the other.
+        var open = a.File.History.Begin("Open");
+        using var odd = new Raw(_store, "Odd", "console", null);
+        odd.Send(Say.Submit, w => Steps(w, Step(new Edit(EditKind.Remove, Project, [0, 0, 0, 0, 0, 0])), Step(Nowhere)));
+        odd.Next(Say.Done);
+        Thread.Sleep(200);
+        a.File.History.Discard(open);
+        a.Wait(() => !a.Client.IsOpen);
+        Assert.StartsWith("gone Change name of device: ", a.Heard[^2]);
+        Assert.StartsWith("The local project no longer matches the session: ", a.Heard[^1]);
     }
 
     /// <summary>Some agents say that they are something else, or come from an older time.</summary>

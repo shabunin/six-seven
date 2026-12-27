@@ -65,6 +65,8 @@ internal sealed partial class StagedApp : IShellCallbacks
     /// <summary>So long it is waited when only words change, when telegrams go on and on, and while the app says that it is at work.</summary>
     private static readonly TimeSpan MostWords = TimeSpan.FromSeconds(8), MostSending = TimeSpan.FromSeconds(15), MostWork = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan MostClosing = TimeSpan.FromSeconds(8);
+    /// <summary>So long it is waited for the session. When it cannot be reached, the app works with what it has.</summary>
+    private static readonly TimeSpan MostCatchingUp = TimeSpan.FromSeconds(2);
     /// <summary>So much is told of what has happened besides.</summary>
     private const int MostNews = 5, MostWordsOfNews = 300;
 
@@ -180,6 +182,9 @@ internal sealed partial class StagedApp : IShellCallbacks
     /// <returns>Whether that was so.</returns>
     public Task<bool> Renew(CancellationToken cancel) => Do(async stop =>
     {
+        // The order of the agent can be here before that. What was done in the session first counts first. While something is half done here,
+        // nothing of the others comes in.
+        if (_client.File.History.Current == null) try { await Task.WhenAny(_client.CatchingUp(), Task.Delay(MostCatchingUp, stop)); } catch (IOException) { }
         if (!_hasOthers) return false;
         _hasOthers = false;
         var back = _client.Steps.Where(s => s.Person == _client.Number && s.TakenBackBy != null).Select(s => s.Number).ToHashSet();
@@ -315,7 +320,7 @@ internal sealed partial class StagedApp : IShellCallbacks
             subscribe(running);
             running.StatusChanged += text => _status = PanelReader.Clean(text);
         }));
-        if (page.App == null) throw new ValueException(PanelReader.TextOf(page.Content) is { Length: > 0 } why ? why : "The app does not work here yet.");
+        if (page.App == null) throw new ValueException(PanelReader.TextOf(page.Content) is { Length: > 0 } why ? why : "The app failed to load.");
         if (_start.Device.Length > 0) page.ShowUI(() => page.App.GetUI([app.Workspace.Find(_start.Device) as Device ?? throw new ValueException("The device is not in the project any more.")]));
         else page.App.Select(_selected = [.. _selected.Where(o => o.IsInProject())]);
         if (page.HasFailed) { _window.UpdateLayout(); throw new ValueException(PanelReader.TextOf(page.Content)); }
@@ -438,19 +443,9 @@ internal sealed partial class StagedApp : IShellCallbacks
         return ItsThread.On(thing.Element, () => Whole(thing, read)) ?? throw new ValueException($"The window with {id} does not answer.");
     }
 
-    private string Whole(PanelThing thing, Match read)
-    {
-        if (thing.Element is ComboBox box) return $"{thing.Line}\n{Choices(box)}";
-        if (thing is { Kind: "list", Element: ItemsControl list }) return Lines(PanelReader.Rows(list, int.TryParse(read.Groups["from"].Value, out var from) ? Math.Max(from, 1) : 1, _ids));
-        return Lines(PanelReader.Whole(thing.Element, _ids));
-        static string Lines(IReadOnlyList<PanelThing> all) => string.Join('\n', all.Where(t => t is { Row: null, IsLabel: false } || t.IsLine).Select(t => t.Line));
-    }
-
-    private static string Choices(ComboBox box)
-    {
-        var words = box.Items.Cast<object>().Select(i => PanelReader.WordsOrSign(Readable.WordsOf(box, i))).ToList();
-        return words.TrueForAll(w => w.Length == 0) || !PanelReader.SaysWhatIsSeen(box) ? "Its choices can be read when it is open." : string.Join('\n', words.Select(w => $"- {w}"));
-    }
+    private string Whole(PanelThing thing, Match read) => thing is { Kind: "list", Element: ItemsControl list }
+        ? string.Join('\n', PanelReader.Lines(PanelReader.Rows(list, int.TryParse(read.Groups["from"].Value, out var from) ? Math.Max(from, 1) : 1, _ids)))
+        : PanelReader.Alone(thing, _ids);
 
     // ------------------------------------------------------------ what else has happened
 

@@ -65,7 +65,7 @@ internal sealed class ProgramUpdate(ProjectWorkspace model)
     public IReadOnlyList<ProgramReport> Do(IReadOnlyList<Device> devices, CatalogEntry to) => model.Edit("Update application program", () =>
     {
         if (to.File.Length > 0) { using var from = KnxArchive.Open(to.File); model.File.Import(from, to.Id); }
-        var item = model.File.FindProduct(to.Id) ?? throw new ValueException($"The product {to.Name} is not in the file any more.");
+        var item = model.File.FindProduct(to.Id) ?? throw new ValueException($"The product {to.Name} is no longer in the file.");
         var (product, program) = ((string)item.Attribute("ProductRefId")!, (string?)item.Attribute("Hardware2ProgramRefId") ?? throw new ValueException($"{to.Name} has no application program."));
         return (IReadOnlyList<ProgramReport>)[.. devices.Select(d => Do(d, product, program))];
     });
@@ -78,7 +78,7 @@ internal sealed class ProgramUpdate(ProjectWorkspace model)
     private ProgramReport Do(Device d, string product, string hardware2Program)
     {
         var (file, ns, xml) = (model.File, model.Ns, d.Element());
-        var old = file.ProgramOf(xml) ?? throw new ValueException($"The program of {d.IndividualAddressString} is not in the project.");
+        var old = file.ProgramOf(xml) ?? throw new ValueException($"The application program of {d.IndividualAddressString} is missing in the project.");
         var before = new DeviceConfiguration(file, xml, old);
         var (values, shown) = (before.Values(), before.Shown());
         var objects = ObjectsOf(d).Where(o => o.IsActive || o.Element().Parent != null).Select(o => new Had(new XElement(o.Element()), old.Short(o.ReferenceId()), o.Number, o.Name,
@@ -88,15 +88,15 @@ internal sealed class ProgramUpdate(ProjectWorkspace model)
 
         xml.SetAttributeValue("ProductRefId", product);
         xml.SetAttributeValue("Hardware2ProgramRefId", hardware2Program);
-        var program = file.ProgramOf(xml) ?? throw new ValueException("The new program is not in the project.");
-        if (program.Id == old.Id) throw new ValueException($"{d.IndividualAddressString} has this program already.");
-        if (isSecure && !d.IsSecureEnabled) throw new ValueException($"{d.IndividualAddressString} uses Data Secure, and the new program cannot. Turn it off first.");
+        var program = file.ProgramOf(xml) ?? throw new ValueException("The new application program is missing in the project.");
+        if (program.Id == old.Id) throw new ValueException($"{d.IndividualAddressString} already has this application program.");
+        if (isSecure && !d.IsSecureEnabled) throw new ValueException($"{d.IndividualAddressString} uses Data Secure, which the new program does not support. Turn off Data Secure first.");
         // What follows from the parameters is made again. What an app keeps with the device stays, and so do its keys.
         foreach (var part in new[] { "ParameterInstanceRefs", "ComObjectInstanceRefs", "ModuleInstances", "GroupObjectTree" }) xml.Element(ns + part)?.Remove();
         Channels(xml, old, program);
 
         var (lost, added) = (new List<string>(), new List<string>());
-        if ((string?)program.Xml.Attribute("MaskVersion") is var now && now != mask) lost.Add($"The new program is for a device of another kind: {now?[3..]}, not {mask?[3..]}. See that it fits before you load it.");
+        if ((string?)program.Xml.Attribute("MaskVersion") is var now && now != mask) lost.Add($"Different mask version: {now?[3..]} instead of {mask?[3..]}. Check the compatibility before the download.");
         var (kept, others) = Parameters(d, old, program, values, shown, lost);
         var configuration = new DeviceConfiguration(file, xml, program);
         var (after, present) = (configuration.Shown(), configuration.Values());
@@ -153,9 +153,9 @@ internal sealed class ProgramUpdate(ProjectWorkspace model)
             // Hidden values are only worth a word when the user has changed them; and then they are kept silently.
             var isOwn = isSeen && !old.IsSame(reference, value, old.Dynamic.Default(reference));
             string Said() => $"{old.TextOf(reference) ?? Name(old, reference)}: {old.Format(reference).Show(value)}";
-            if (Find(reference) is not { } to) { if (isOwn) lost.Add($"Parameter {Said()} – the new program does not have it"); continue; }
+            if (Find(reference) is not { } to) { if (isOwn) lost.Add($"Parameter {Said()} – not available in the new program"); continue; }
             known.Add(to);
-            if (Fit(old, reference, value, program, to) is not { } fits) { if (isSeen) lost.Add($"Parameter {Said()} – the new program does not allow this value"); continue; }
+            if (Fit(old, reference, value, program, to) is not { } fits) { if (isSeen) lost.Add($"Parameter {Said()} – value not allowed in the new program"); continue; }
             if (from.TryAdd(to, (reference, value))) wanted[to] = fits;
         }
 
@@ -180,9 +180,9 @@ internal sealed class ProgramUpdate(ProjectWorkspace model)
         {
             var (reference, was) = from[to];
             var isDefault = old.IsSame(reference, was, old.Dynamic.Default(reference));
-            if (!seen.ParameterSet.Contains(to)) { if (!isDefault) lost.Add($"Parameter {old.TextOf(reference) ?? Name(old, reference)}: {old.Format(reference).Show(was)} – the new program does not show it with these settings"); }
+            if (!seen.ParameterSet.Contains(to)) { if (!isDefault) lost.Add($"Parameter {old.TextOf(reference) ?? Name(old, reference)}: {old.Format(reference).Show(was)} – hidden in the new program with these settings"); }
             else if (program.IsSame(to, program.Dynamic.Value(to, last), value)) kept++;
-            else lost.Add($"Parameter {program.TextOf(to) ?? Name(program, to)}: {old.Format(reference).Show(was)} – the new program sets {program.Format(to).Show(program.Dynamic.Value(to, last))}");
+            else lost.Add($"Parameter {program.TextOf(to) ?? Name(program, to)}: {old.Format(reference).Show(was)} – set to {program.Format(to).Show(program.Dynamic.Value(to, last))} by the new program");
         }
         return (kept, known);
     }
@@ -235,7 +235,7 @@ internal sealed class ProgramUpdate(ProjectWorkspace model)
         {
             if (!found.TryGetValue(h, out var o))
             {
-                if (h.Groups.Count > 0) lost.Add($"Object {h.Number} {h.Text} {h.Function}".TrimEnd() + $" – no such object now, its links are gone: {string.Join(", ", h.Groups)}");
+                if (h.Groups.Count > 0) lost.Add($"Object {h.Number} {h.Text} {h.Function}".TrimEnd() + $" – not available, links removed: {string.Join(", ", h.Groups)}");
                 continue;
             }
             links += h.Groups.Count;

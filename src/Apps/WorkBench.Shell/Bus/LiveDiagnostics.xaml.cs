@@ -40,7 +40,7 @@ internal sealed class LiveRow(GroupAddress group, DomObject? type) : Observable
     }
 }
 
-public partial class LiveDiagnostics : UserControl
+public partial class LiveDiagnostics : UserControl, IWorkingPage
 {
     internal Action? Connect;
     internal Action<DomObject>? Visit;
@@ -57,6 +57,10 @@ public partial class LiveDiagnostics : UserControl
     private IBusStation? _bus;
     private BusLink? _link;
     private CancellationTokenSource? _operation;
+    public bool IsBusy => _operation != null;
+    Action? IWorkingPage.WorkChanged { get => _workChanged; set => _workChanged = value; }
+    private Action? _workChanged;
+    private bool _wasBusy;
     private LiveRow? CurrentRow => Groups.SelectedItem as LiveRow;
     private bool _visible, _dirty;
     private DateTime _since;
@@ -102,7 +106,7 @@ public partial class LiveDiagnostics : UserControl
             ShowValue?.Invoke(row.Number, "");
         }
         Talkers.ItemsSource = null;
-        Status.Text = "Passive watch. Read requests and writes are sent only when you ask.";
+        Status.Text = "Monitoring only. Read requests and writes are sent on demand.";
         _dirty = true;
         Render();
         Buttons();
@@ -162,6 +166,9 @@ public partial class LiveDiagnostics : UserControl
         WriteButton.IsEnabled = ReadButton.IsEnabled && row?.HasFormat == true;
         WriteButton.ToolTip = row?.HasFormat == true ? "Confirm this write to the selected group." :
             "Choose a group with a compatible datapoint type and value format.";
+        if (_wasBusy == IsBusy) return;
+        _wasBusy = IsBusy;
+        _workChanged?.Invoke();
     }
 
     private void Filter(GroupAddress? group)

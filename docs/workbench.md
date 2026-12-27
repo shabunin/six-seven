@@ -126,13 +126,13 @@ Press **Ctrl+Space**, or the button **Quick**. One field goes anywhere and does 
 | Command | What you type |
 | --- | --- |
 | Add device… | A product. The keys at the bottom tell the address that the device gets. `3x` before the text adds three. |
-| Add areas, lines, groups, group addresses, rooms, functions, trades | A name, with `3x` for three of them. A group address can have its number before the name. **With all questions…** opens the window with all fields. |
+| Add areas, lines, groups, group addresses, rooms, functions, trades | A name, with `3x` for three of them. A group address can have its number before the name. **All options…** opens the window with all fields. |
 | Link with… | A group address, or the name of a new one. Those that fit by their names and by their size come first. From a group address it asks for the group objects. |
 | Put into Room…, Move to… | A place. A room can also be a new one. |
 | Replace Device…, Update Application Program… | A product, or a version. See [below](#replace-a-device). |
 | Write Value… | The value, as the data type has it. |
 | Connect… | An interface, or its address in the network. |
-| Theme, Light or Dark, Accent Colour, Size of the Text | Go through the list to see them. Esc brings back what was there. |
+| Theme, Colour Mode, Accent Colour, Text Size | Go through the list to see them. Esc brings back what was there. |
 
 Some commands are only here. **Copy Address** puts the addresses of what is chosen on the clipboard as text, one below the other.
 
@@ -199,7 +199,7 @@ In the table of group objects each linked address is a small box. The first one 
 
 - Point at a box and click its cross to unlink only this address. Del does the same for the box that has the focus.
 - Drag a box to the left or to the right to change the order. Esc cancels the drag. Dragged to the first place, an address becomes the one that the object sends to.
-- Right-click a box for **Unlink**, **Send to this one**, **Move left**, **Move right** and **Go to**. A double click goes to the address too.
+- Right-click a box for **Unlink**, **Set as sending address**, **Move left**, **Move right** and **Go to**. A double click goes to the address too.
 - If there is no room for all of them, the box **+2** shows how many are hidden. A click on it, or Alt+Down, lists all of them.
 - F2 still edits all addresses as text.
 
@@ -209,7 +209,7 @@ Each of these is one step for Undo.
 
 - **Groups** lists the addresses by their numbers, by the functions of the rooms, or those that were linked last. Drag from here onto the table of any device. A double click or Enter goes to the address.
 - **Todo Items** is a list of what is still to be done. It is kept in the project file.
-- **Pending Operations** shows the downloads that wait or run, and what is over. **Cancel All** stops them. When a download waits for the programming button and the project knows the serial number, **Use Serial Number** goes on without the button. This part opens by itself when a download begins. It changes to **History** when all is over, so you see how it ended. **Dock Panel** opens the same list as a panel with a table.
+- **Pending Operations** shows what is done with devices: downloads, resets and device infos. **Active** has what waits or runs, and **Cancel All** stops it. The cross of a card stops only this one, and the others go on. Drag a card that waits to another place to change the order in which things are done. **Move to Top**, **Move Up**, **Move Down** and **Move to Bottom** in its context menu do the same. When a download waits for the programming button and the project knows the serial number, **Use Serial Number** goes on without the button. This part opens by itself when something begins. It changes to **History** when all is over, so you see how it ended. The arrow of a card shows more: through which interface it went, when it began and ended, and what a device has told of itself. The button at the right of a device info opens a report of it, to print, copy or save. **Dock Panel** opens the same list as a panel with a table. The list is kept until the project is closed.
 
 ## Work with a KNX project
 
@@ -241,7 +241,7 @@ Days and weeks without a copy are not counted. So a project that was left alone 
 
 A copy is the project file as it was. A project with a password stays protected there. The folder of the archive can be changed in the settings, for example to a network drive.
 
-### Changes that are not saved
+### Unsaved changes
 
 While a project has changes that are not saved, a copy of it is kept every two minutes. The copies are in `recovery` in the local settings folder. The project file is not touched: only **Save** writes to it.
 
@@ -255,7 +255,7 @@ When somebody has changed the project file in the meantime, WorkBench does not s
 
 Text that you are still typing in a field or in a cell counts too. **Save**, every command of the menus and closing the project take it first. When it is not a possible value, the program says so and stays with it. When somebody else changes the project meanwhile, what you are typing stays.
 
-### The signature of ETS
+### ETS signature
 
 ETS signs the projects that it exports. The signature is not true any more when the project has changed, so a changed project is saved without it. We do not sign projects: that would need a part of ETS. ETS may refuse to import a file without a signature.
 
@@ -268,7 +268,7 @@ WorkBench asks before the first save that takes the signature away. To keep the 
 | Page | What is there |
 | --- | --- |
 | Presentation | What to open at the start, the order of the projects, the question before deleting, how linked addresses are shown, the usual columns |
-| Appearance | The theme, light or dark, the accent colour, the size of the text, the fonts, and apps that stay light, see [Themes](#themes) |
+| Appearance | The theme, light or dark, the accent colour, the size of the text, the fonts, and apps in light mode, see [Themes](#themes) |
 | Downloads | Find a device by its serial number before asking for the programming button |
 | Data Storage | The copy of changes that are not saved, the question about the signature of ETS, restore points, the archive and its folder, the folders of the catalog |
 | Passwords | The projects whose password is remembered, see [Passwords](#passwords) |
@@ -296,13 +296,13 @@ WorkBench asks before the first save that takes the signature away. To keep the 
 
 Every theme is light and dark, and every theme takes an accent colour of your choice.
 
-- **Light or dark** can also follow the system.
+- **Colour mode:** light, dark, or the one of the system.
 - **Accent colour:** the own colour of the theme stands first, then come eleven others, or your own as `#RRGGBB`. All that belongs to the accent goes with it: in Harbour these are the bar at the top, the heads of the panels, the scroll bars and more. Text on it is black or white, whichever is easier to read. Where the colour is used for text, it is made darker or brighter until it can be read.
 - **Harbour** was three themes before: Blue, Olive and Silver. Now it is blue by itself, and the accents Olive and Silver give the other two. Who had one of them has the same look now.
 - **Size:** small, normal or large. Rows, headings, icons and columns grow with it.
 - **Font** and **Font for code, telegrams and hex:** any font of the system. Letters that it lacks come from the usual fonts. Without a choice, the first of these that is installed is taken, for Windows, macOS and Linux: Segoe UI, Helvetica Neue, Open Sans, Noto Sans and others, and for code Cascadia Code, JetBrains Mono, Consolas, Menlo and others. The program brings no fonts.
 - **Digits** are equally wide in all tables. When a font has others for text and for tables, those for tables are taken.
-- **Apps that stay light:** an app gets the theme for its usual controls, but colours that it sets itself stay. If it cannot be read in dark, tick it here.
+- **Apps in light mode:** an app gets the theme for its usual controls, but colours that it sets itself stay. If it cannot be read in dark, tick it here.
 - **Buttons of the window:** each theme has its own, as far as the program draws the bar at the top itself. In Pearl, Crystal and Droplet they are three round ones on the left.
 - In a terminal only the colours count. Shapes, fonts and sizes stay as they are.
 
@@ -314,7 +314,7 @@ A broken `workbench.json` gives the usual look.
 
 ### Passwords
 
-When a project with a password is opened, **Remember it on this computer** keeps the password, and nobody asks for it the next time. It is off unless you choose it. The same choice is in **File** → **Password…**; the new password is remembered when the project is saved.
+When a project with a password is opened, **Remember the password on this computer** keeps it, and nobody asks for it the next time. It is off unless you choose it. The same choice is in **File** → **Password…**; the new password is remembered when the project is saved.
 
 The program does not write a password into a file of its own. The system keeps it for the user who is logged in, on this computer only:
 
@@ -326,7 +326,7 @@ The program does not write a password into a file of its own. The system keeps i
 
 When the place is locked or does not answer, the program asks for the password and says why. It stays remembered. Over `ssh` Windows does not give out passwords at all.
 
-Whoever can use your account can open these projects. **Settings** → **Passwords** lists them. **Forget** takes a password away and does not change the project. A copy of a project is opened with the password of the original if it fits. The passwords of the bus and of keyrings are not remembered.
+Whoever can use your account can open these projects. **Settings** → **Passwords** lists them. **Forget** takes a password away and does not change the project. A copy of a project is opened with the password of the original if it fits. Passwords of interfaces to the bus are kept in the same place, and are taken away in the window [Connections](bus.md#connections). Those of keyrings are not remembered.
 
 Tried on Windows, and on Linux with the keyring of GNOME. The code for macOS has not been run yet.
 
@@ -366,8 +366,8 @@ The other commands of the menu **Download** do not require this review. They are
 | Download Application | Ctrl+Shift+Alt+D |
 | Download Parameters | |
 | Download Group Addresses | |
-| Unload Application… | Ctrl+U |
-| Unload Address and Application… | |
+| Unload Application… | |
+| Unload Application and Address… | Ctrl+U |
 | Master Reset… | |
 | Restart Device | Ctrl+R |
 | Compare Device | |
@@ -393,7 +393,7 @@ Tabs are moved as in a browser.
 - Esc cancels the drag.
 - Right-click a tab for the same as commands, and for **Close the others**.
 
-If the project has only this one view, the project itself moves: with its apps, its panels and what is being loaded. If it has more views, the project is then open in two windows at once. Both show the same data, share Undo and the bus connection, and see each change. Apps of devices run in each window for themselves. Any other app stays in the window where it was started. The program asks about unsaved changes when the last window with the project closes.
+If the project has only this one view, the project itself moves: with its apps, its panels and what is being loaded. If it has more views, the project is then open in two windows at once. Both show the same data, share Undo, the bus connection and **Pending Operations**, and see each change. Apps of devices run in each window for themselves. Any other app stays in the window where it was started. The program asks about unsaved changes when the last window with the project closes.
 
 Closing a window closes its tabs. The program ends with its last window. **File** → **Exit** closes all windows. The next start opens them again: each at its place, with its tabs.
 
@@ -405,7 +405,7 @@ Several people and AI agents can work in one project at the same time. The menu 
 
 ![A session with a person and an agent](pictures/session.png)
 
-- **The panel Session** has the people, the agents with their owners, the drafts and proposals, and all that was done. A step of anybody can be taken back there. It is in the menu **Session** as **Who is here, and what was done**, and the marks at the bottom of the window open it too.
+- **The panel Session** has the people, the agents with their owners, the drafts and proposals, and all that was done. A step of anybody can be taken back there. It is in the menu **Session** as **Members and history**, and the marks at the bottom of the window open it too.
 - **A mark in the colour of a person** stands at the thing that this person has chosen, in the project tree and in the tables.
 - **Notices** come up at the bottom of the window. They tell when somebody has changed the same as you, when your agent proposes a change or wants to work with real devices, or when the session cannot be reached. **F6** goes to them.
 - **A draft** is a copy of the project in a tab of its own, with a bar above that says so. What you want of it goes into the project as one step.
@@ -454,7 +454,7 @@ While you work in the panel of an app, the app gets the keys first. In Scripts C
 
 In the quick menu, type the name of a panel. Enter goes to the panel when it is open, and opens it when it is not.
 
-Press **Ctrl+Alt+G** to place Group Addresses above Topology. Select a device below and drag an address from the upper table onto one of its objects. Undo reverses the link in both views. **Ctrl+Alt+D** adds Diagnostics above the two tables. Both layouts keep the selected device in view. **Show full project tree** brings the other sections back. **Project only** closes all extra panels and brings the panel **Project** back.
+Press **Ctrl+Alt+G** to place Group Addresses above Topology. Select a device below and drag an address from the upper table onto one of its objects. Undo reverses the link in both views. **Ctrl+Alt+D** adds Diagnostics above the two tables. Both layouts keep the selected device in view. **All Panels** → **All sections** in the heading of the panel **Project**, or Ctrl+F11, brings the other sections back. **Project only** closes all extra panels and brings the panel **Project** back.
 
 | Keys | Action |
 | --- | --- |
@@ -483,6 +483,7 @@ Press **Ctrl+Alt+G** to place Group Addresses above Topology. Select a device be
 | Ctrl+F7, Ctrl+F8 or Ctrl+F12, Ctrl+F10 | Show Buildings, Topology or Group Addresses in the panel in use, or else in the tree. |
 | Ctrl+F11 | Show all sections there. |
 | Ctrl+Shift+F7, Ctrl+Shift+F5 | Open **Pending Operations** or **Workspaces** in the sidebar. |
+| Ctrl+Up, Ctrl+Down, Del | In **Pending Operations**: move what waits to the front or to the back of the queue, or take it out. |
 | Ctrl+Alt+G, Ctrl+Alt+D | Arrange the two ready layouts. |
 | Ctrl+Shift+W | Close all panels but **Project**. |
 | Ctrl+Shift+F12 | Put new panels beside the others. |
@@ -518,7 +519,7 @@ The main window keeps its bounds and maximized state in `window.json`. Closing a
 
 Choose **Panels** → **Workspaces** → **Save workspace** to save just the current view and window bounds in `workspace.json`. **Restore workspace** applies it to the active view. Older single layouts still open. Use manual layouts for unsaved copies and drafts. The choice between **Split Panels Horizontally** and **Vertically** is not saved.
 
-These settings do not save project edits, passwords or bus connections. Save changes to the project file before closing. For what happens to them after a crash, see [Changes that are not saved](#changes-that-are-not-saved). On restart, connect to the bus and launch any device apps you need.
+These settings do not save project edits, passwords or bus connections. Save changes to the project file before closing. For what happens to them after a crash, see [Unsaved changes](#unsaved-changes). On restart, connect to the bus and launch any device apps you need.
 
 ## Engineering tabs
 
@@ -537,7 +538,7 @@ The row of tabs above the table holds only what belongs to the chosen thing. The
 | Trades or a trade | Devices, Trades |
 | A device | Group Objects, Parameters |
 
-Right-click the head of a table to choose its columns, or use **View** → **Table Columns**. Each table has its own choice. Some columns are hidden at first, such as the serial number or the last download of a device. **Usual columns** brings back the first choice.
+Right-click the head of a table to choose its columns, or use **View** → **Table Columns**. Each table has its own choice. Some columns are hidden at first, such as the serial number or the last download of a device. **Default columns** brings back the first choice.
 
 The **Download** column of devices has a chip for each part that is loaded: address (ADR), application program (PRG), parameters (PAR), group addresses (GRP) and medium configuration (CFG). Green means loaded, grey means not loaded. A click on the head of the column sorts by how much is loaded.
 
@@ -602,7 +603,7 @@ The second project also keeps the state that both had in common. So the merge kn
 
 - What only one side has changed is taken over without a question.
 - When both have changed the same detail, the window shows a conflict with both values, in red. In the chosen part the split project wins unless you decide otherwise, and outside of it this project.
-- Something new on both sides stays two things, also when both files gave it the same identifier. When its address is in use here, it gets the next free one, and a message says so. A new group address with a taken address can also be put together with the one that is here.
+- Something new on both sides stays two things, also when both files gave it the same identifier. When its address is in use here, it gets the next free one, and a message says so. The tunnels of a device have addresses in its line too, and each of them is looked at in the same way. A new group address with a taken address can also be put together with the one that is here.
 - The same new group address on both sides, with the same number and name, is one thing.
 - A device whose program was changed on one side and whose settings were changed on the other is taken as a whole or not at all.
 - The marks of what is loaded come from the side that loaded the device last. If the result is not what this side loaded, the device asks for a download again.
@@ -615,9 +616,9 @@ This is our own way. Split projects of other KNX tools were not tried: we had no
 
 ### The log of a project
 
-The panel **Project Tracing** writes down what is done to a project: each edit, each Undo and Redo, and each operation on a device, with the time and the user. **Log** turns it on. With details it also tells the new values, such as parameters and links. It never tells passwords and keys.
+The panel **Project Tracing** writes down what is done to a project: each edit, each Undo and Redo, and each operation on a device, with the time and the user. **Log** turns it on. With details it also tells the new values, such as parameters and links. It never tells passwords and keys, nor what is made of them: the key that a device was made with (FDSK) and the hashes of passwords.
 
-**Find** filters the entries, **Export…** writes them as a table, and **Clear…** empties the log. The log is in the project file itself and cannot be undone. In a shared session all write into the same one. What was done in the session itself is also in the panel [Session](sessions.md#the-panel-session), without turning anything on.
+The search box filters the entries, **Export…** writes them as a table, and **Clear…** empties the log. The log is in the project file itself and cannot be undone. In a shared session all write into the same one. What was done in the session itself is also in the panel [Session](sessions.md#the-panel-session), without turning anything on.
 
 Other KNX tools have a log at the same place in the file. Some write their entries so that nobody else can read them. We show such an entry with its time and user only, and do not try to read it. Our entries are plain text. A password for the log is missing.
 
@@ -628,10 +629,10 @@ Other KNX tools have a log at the same place in the file. Some write their entri
 - **XML** keeps the groups of every address style. It is the form that other KNX tools exchange (`GroupAddress-Export`).
 - **CSV** is a table with semicolons: name, address, central, unfiltered, description, data type and security. A main group has the address `1/-/-`, a middle group `1/2/-`. A project with free addresses has no groups in the table.
 
-**File** → **Import group addresses…** reads both. A table may have commas, semicolons or tabs, and one or three columns for the names and for the addresses. Before anything happens, a window shows each address: new, to change, without a change, or left out with the reason.
+**File** → **Import group addresses…** reads both. A table may have commas, semicolons or tabs, and one or three columns for the names and for the addresses. Before anything happens, a window shows each address: new, changed, unchanged, or skipped with the reason.
 
 - Nothing is deleted. Addresses that are not in the file stay as they are.
-- **Also change addresses and groups that are there already** can be turned off. Then only new ones are added.
+- **Also change existing addresses and groups** can be turned off. Then only new ones are added.
 - An empty name, description or type in the file leaves what the project has. Links stay.
 - A data type that does not fit the size of linked objects is left out.
 - One Undo takes back the whole import.
@@ -640,34 +641,55 @@ The forms were made from open descriptions and are tested with our own files. Th
 
 ### Line scan and commissioning
 
-Connect to the intended interface and enter a line such as `1.1` or a range within it such as `1.1.1 - 1.1.20`. **Scan line** reads descriptors and skips the local interface. A completed scan shows replies, project devices that did not respond and addresses outside the project. A silent device may still exist. Addresses outside the completed range remain unchecked. A new scan replaces the previous results.
+Connect to the intended interface. Choose a line of the project, or write one such as `1.1`, a part of it such as `1.1.1 - 1.1.20`, or an area such as `1`. **Scan** asks at each address except that of the interface itself. A device is in the table as soon as it has answered. At the end each of them is asked for its manufacturer, its serial number and its program. **Stop** keeps what was found.
 
-Select one or more rows and use **Read device info** for serial numbers, manufacturer, firmware and application data when available. Read errors appear below the table. **Export report** saves all rows as tab-separated text. A report can contain project names and serial numbers. **Review selected** opens the separate device check described above. A scan writes nothing to the devices.
+- A tick is a device that has answered. A cross is a device of the project that has not, and this is only known after the whole range is done. A silent device may still exist. Addresses outside the range remain unchecked.
+- **Bus check** compares with the project. The serial number tells for sure whether it is the same device. When the project does not know it, only the mask version can be compared.
+- **Hops** is 6 for a device in the line of the interface, and one less for each coupler between them.
+- Some couplers and interfaces acknowledge every address, also where there is no device. Then each address has to be waited for, eight at the same time, and a line takes about a minute.
+
+Without a project the page shows the addresses and the mask versions.
+
+The results stay until the next scan, also when the connection is closed. When you change the project, they are compared with it as it is now. Another interface begins with an empty list.
+
+Select one or more rows and use **Read device info** for more, such as the order number and the firmware. Read errors appear below the table. **Print…** and **Export report…** (tab-separated text) can contain project names and serial numbers. **Review selected** opens the separate device check described above. A scan writes nothing to the devices.
 
 ### Diagnostics and group values
 
-**Diagnostics** on the toolbar and the button for the bus in the header (Ctrl+B) lead to one panel with a list of pages on the left. It opens where new panels open, and can be moved, put beside others or into a window of its own. What came in before it was opened is there too. A saved workspace remembers its page. To connect to the bus opens no panel, except for the bus monitor mode. **Listen only** at the bottom keeps the program from sending anything, see [bus.md](bus.md#reading-and-writing).
+**Diagnostics** on the toolbar (Ctrl+B) leads to one panel with a list of pages on the left. The button for the bus in the header is for the [connection](bus.md#connections). It opens where new panels open, and can be moved, put beside others or into a window of its own. What came in before it was opened is there too. A saved workspace remembers its page. To connect to the bus opens no panel. **Listen only** at the bottom keeps the program from sending anything, see [bus.md](bus.md#reading-and-writing).
 
 | Page | What it does |
 | --- | --- |
-| Group Monitor (Ctrl+Shift+M) | Shows the telegrams with group values. **Group Functions** reads and writes one address, also after a delay or again and again |
-| Bus Monitor (Ctrl+M) | Shows all that the connection passes on. To see each frame with its acknowledgement, connect again in the bus monitor mode |
-| Bus Activity | Shows the state of the interface, how much it sent and received, and what this program itself says on the bus |
+| Group Monitor (Ctrl+Shift+M) | Records all telegrams that the interface passes on, and all that the program sends. **Group Functions** reads and writes one address, also after a delay or again and again |
+| Bus Monitor (Ctrl+M) | Records every frame as it is on the line, with the acknowledgements. It needs the interface for itself |
+| Bus Activity | Shows the state of the interface, how much it sent and received, and records what this program itself says on the bus |
 | Group Values | Shows the last values and the watchlist |
-| Device Info | Reads a device by its address |
-| Programming Mode | Watches for devices in programming mode, in the whole installation or in the line of the interface |
+| Device Info | Asks a device what it is, by its address and also with its group addresses. What it tells gets an entry of its own below, to read, print, copy or save. It is kept until the project is closed |
+| Programming Mode | Watches for devices in programming mode until you stop it: in the whole installation, only in the line of the interface, or no further than a line of the project. **Hops** is 6 for a device in the line of the interface, and one less for each coupler between them |
 | Address Check | Asks whether there is a device at an address. Its programming lamp can flash or be switched, so that you can find it in the house |
 | Line Scan | See above |
 
-The monitor pages have these tools:
+The three monitors are separate, and each has a list of its own. A small triangle in the list of pages marks those that record now. A round arrow marks a page that is still at work.
 
-- **Start** and **Stop** let the list run or hold it still. What came in the meantime is shown at the next start.
+- The **Group Monitor** and **Bus Activity** record as long as there is a connection. After **Stop** nothing more is recorded until **Start**.
+- The **Bus Monitor** records when you start it. **Start** connects again in the bus monitor mode of the interface. Nothing can be sent or read in that time, and the Group Monitor stands still. **Stop** gives the interface back. While something works with the interface, such as a download, the Bus Monitor does not start. Some interfaces have no bus monitor, and routers never have one.
+- Without a connection **Start** connects through the interface that was used last. The button at the bottom has the same list of interfaces as the button for the bus in the header.
+- Rows in grey tell when a recording has begun and ended, and why.
+- In the Bus Monitor the column **Ack** has what the devices have answered on the line: Ack, Nack, Busy, or none. A frame that nobody has acknowledged gets a colour. **Bus load** at the bottom is the part of the last 10 seconds in which the line was taken.
+- The column **Info** has the value of a telegram to a group address. With a telegram to a device it is what it is about: the property or the place in the memory, and the data. Keys are not shown. A telegram that was secured is shown open when the project or a keyring has the key for it. When it brings keys to a device, it stays closed. In a [session](sessions.md) all of them stay closed.
+- **Details** shows the selected telegram below the table: its fields as a tree, from the cEMI frame or the frame of the line down to the application layer, and its bytes beside them. A click on a field marks its bytes. A click on a byte finds its field, and there the arrow keys go from field to field. What is open stays open for the next telegram. Keys are hidden here too. A right click copies the field, the bytes or all of it. The details are there by themselves when the panel is high enough. After you have used the button, your choice is kept.
+- **Follow** in the menu of a telegram opens a window with all telegrams that belong to it. With a telegram of a connection these are the telegrams of both devices from T_Connect to T_Disconnect. An arrow shows the direction, and **Seq** is the sequence number. At the bottom stands who has closed the connection, and how long it was open. With a group telegram these are all telegrams to its group address. Connectionless telegrams of two devices, and broadcasts, can be followed too. The window goes on with the recording, and keeps its telegrams when the monitor is cleared. It is also there for the telegrams of a file.
+- All windows of a project show the same recordings. They go on when you close the panel. In a [session](sessions.md) everyone has recordings of their own, but the interface is the same for all: when one of them starts the Bus Monitor, it is there for the others too.
+
+The pages of the monitors have these tools:
+
 - The search box keeps the telegrams that have all of its words. A right click on the head of the table chooses the columns.
-- **Save…** and **Open…** write and read files with telegrams. An opened file gets a page of its own, and the bus goes on beside it.
+- **Save…** and **Open…** write and read files with telegrams, in the form of ETS. Each frame is there as the interface has passed it on, with one exception: a secured telegram that was opened with a key is there in plain, as in the table. A frame of the Bus Monitor stays as it was on the line. A CSV table has what the monitor shows: there the values of opened telegrams are in plain, also those of the Bus Monitor. When several telegrams are chosen, it asks whether to save only these. The file also has the places where the recording began and ended. An opened file gets a window of its own, and the bus goes on beside it.
+- **Clear** asks first when there are telegrams in no file. When you close the project, what the monitors have recorded is deleted. The program asks before that too, but only for the Bus Monitor, as the others record all the time. **Options…** turns both questions off.
 - **Print…** prints the chosen telegrams, or all that are shown.
 - **Statistics…** counts what is shown: who sends most, how often each address comes, which telegrams were repeated, and what the project has but nobody has heard of.
 - **Replay…** sends the group telegrams again with the same time between them. It asks first.
-- **Options…** sets the time, the colours of telegrams (errors, repeated, not confirmed, unknown source or destination, secure) and a folder. When a folder is set, all that is heard is written into a file there while it comes.
+- **Options…** sets the time, the colours of telegrams (errors, refused, not confirmed, repeated, unknown source or destination, secure) and a folder. When a folder is set, all that is heard is written into a file there while it comes, in the same form.
 
 The **Last Value** column and **Group Values** show the latest observed group value. Choose **Watch live** in Group Editor to add an address to the watchlist. Watching adds no polling traffic. Changing the connection clears observations. A command on a group does not prove that the output changed.
 

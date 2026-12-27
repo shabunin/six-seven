@@ -20,6 +20,30 @@ public sealed class ProgramPart
         _calculations = [.. program.Descendants().Where(e => e.Name.LocalName == "ParameterCalculation")];
         _validations = [.. program.Descendants().Where(e => e.Name.LocalName == "ParameterValidation")];
         Scripts = new ProgramScripts(program, Format, r => (string?)Dynamic.Reference(r)?.Attribute("Name") ?? (string?)Dynamic.Parameter(r)?.Attribute("Name") ?? "");
+        TextEncodingName = (string?)program.Elements().Where(e => e.Name.LocalName == "Static").Elements().FirstOrDefault(e => e.Name.LocalName == "Options")?.Attribute("TextParameterEncoding") ?? "";
+        TextEncoding = EncodingOf(TextEncodingName);
+    }
+
+    /// <summary>How the program says that its texts are written into the device. Empty when it does not say.</summary>
+    public string TextEncodingName { get; }
+
+    /// <summary>
+    /// How the texts of the parameters become bytes. It is asked in one place, so that a text is as long for who sets it
+    /// as for the device, and is read from the memory as it was written. Null when the program names a way that is not known here.
+    /// </summary>
+    public System.Text.Encoding? TextEncoding { get; }
+
+    private static System.Text.Encoding? EncodingOf(string name)
+    {
+        switch (name.ToLowerInvariant())
+        {
+            case "" or "utf-8": return System.Text.Encoding.UTF8;
+            // A device takes the bytes above 127 as they come.
+            case "iso-8859-1" or "latin1" or "us-ascii": return System.Text.Encoding.Latin1;
+        }
+        try { return System.Text.Encoding.GetEncoding(name); }
+        // .NET itself knows few names. The others are in a table that nobody has turned on for the whole program.
+        catch (ArgumentException) { return System.Text.CodePagesEncodingProvider.Instance.GetEncoding(name); }
     }
 
     public XElement Xml { get; }
@@ -49,7 +73,7 @@ public sealed class ProgramPart
     public ValueFormat Format(string reference)
     {
         var type = (string?)Dynamic.Parameter(reference)?.Attribute("ParameterType") ?? "";
-        return _formats.TryGetValue(type, out var f) ? f : _formats[type] = new ValueFormat(_types.GetValueOrDefault(type), Texts);
+        return _formats.TryGetValue(type, out var f) ? f : _formats[type] = new ValueFormat(_types.GetValueOrDefault(type), Texts, TextEncoding);
     }
 
     /// <summary>Whether two values of a parameter are the same, however the numbers are written.</summary>
@@ -138,9 +162,9 @@ public sealed class DeviceConfiguration(KnxProject file, XElement device, Progra
         foreach (var (id, text) in wanted)
         {
             var reference = program.Full(id);
-            if (!Dynamic.Knows(reference)) throw new ValueException($"The program has no parameter {id}.");
+            if (!Dynamic.Knows(reference)) throw new ValueException($"The application program has no parameter {id}.");
             if (!isFree) shown ??= before = Evaluate(values);
-            if (!isFree && (!shown!.ParameterSet.Contains(reference) || program.Access(reference) != "ReadWrite")) throw new ValueException($"The parameter {Name(reference)} cannot be changed now.");
+            if (!isFree && (!shown!.ParameterSet.Contains(reference) || program.Access(reference) != "ReadWrite")) throw new ValueException($"Parameter {Name(reference)} is not available or read-only.");
             var value = program.Format(reference).Check(text);
             if (program.IsSame(reference, Dynamic.Value(reference, values), value)) continue;
             shown ??= before = Evaluate(values);
@@ -210,7 +234,7 @@ public sealed class DeviceConfiguration(KnxProject file, XElement device, Progra
             if (queue.Count == 0) return (now, after);
             calculated.Clear();
         }
-        throw new ValueException("The program of the device sets its parameters in a circle.");
+        throw new ValueException("The application program assigns its parameters in a loop.");
     }
 
     /// <summary>What the calculations make of a parameter that has changed.</summary>
@@ -241,7 +265,7 @@ public sealed class DeviceConfiguration(KnxProject file, XElement device, Progra
         {
             var parts = v.Descendants().Where(e => e.Name.LocalName == "ParameterRefRef").Select(e => (string?)e.Attribute("RefId") ?? "").ToList();
             if (!parts.Contains(definition) || !parts.All(p => shown.ParameterSet.Contains(Beside(reference, p)))) continue;
-            if (!program.Scripts.IsValid(v, r => Dynamic.Value(Beside(reference, r), values))) throw new ValueException($"The value of {Name(reference)} does not go with the others: {string.Join(", ", parts.Where(p => p != definition).Select(Name))}.");
+            if (!program.Scripts.IsValid(v, r => Dynamic.Value(Beside(reference, r), values))) throw new ValueException($"The value of {Name(reference)} is not compatible with: {string.Join(", ", parts.Where(p => p != definition).Select(Name))}.");
         }
     }
 
@@ -330,7 +354,7 @@ public sealed class DeviceConfiguration(KnxProject file, XElement device, Progra
             if (!known.Add(m.Name)) continue;
             var arguments = new XElement(file.Ns + "Arguments");
             foreach (var id in m.Call.Elements().Where(a => a.Name.LocalName is "NumericArg" or "TextArg").Select(a => (string)a.Attribute("RefId")!))
-                arguments.Add(new XElement(file.Ns + "Argument", new XAttribute("RefId", program.Short(id)), new XAttribute("Value", shown.Arguments.GetValueOrDefault(m.In(id)) ?? throw new ValueException("The program has no room for one more module."))));
+                arguments.Add(new XElement(file.Ns + "Argument", new XAttribute("RefId", program.Short(id)), new XAttribute("Value", shown.Arguments.GetValueOrDefault(m.In(id)) ?? throw new ValueException("The maximum number of modules of the application program is reached."))));
             file.Container(device, "ModuleInstances").Add(new XElement(file.Ns + "ModuleInstance", new XAttribute("Id", program.Short(m.Name)), new XAttribute("RefId", program.Short((string)m.Call.Attribute("Id")!)), new XAttribute("RepeatIndex", program.RepeatIndex(m)), arguments));
         }
     }

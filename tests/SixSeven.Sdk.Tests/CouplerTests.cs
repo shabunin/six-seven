@@ -177,7 +177,7 @@ public sealed partial class CouplerTests
     {
         var isOld = !isNew;
         using var house = new House((ushort)mask, isNew, isOld ? "DefaultProcedure" : "MergedProcedure", isOld ? Segment : "", isOld ? Parameter(1, 8, 0xA5, InMemory(14)) : "");
-        Assert.StartsWith("Loading a coupler was never tried on real devices", UntriedLoading.Of(house.Job(0x1100, DeviceTask.Program), null)[0], StringComparison.Ordinal);
+        Assert.StartsWith("Loading of couplers was tested with virtual devices only", UntriedLoading.Of(house.Job(0x1100, DeviceTask.Program), null)[0], StringComparison.Ordinal);
         await house.Load();
         house.CheckTraffic(areHighFree: mask != 0x2920);
         // What was in the tables of an earlier project is gone, and nothing else has come.
@@ -244,11 +244,11 @@ public sealed partial class CouplerTests
         // An address more in the table stays when only the parameters are loaded.
         coupler.Table[0x100] = 1;
         coupler.Device.Properties[setting].Data[0] = 0x7F;
-        Assert.Equal("The parameters are loaded", await house.Job(0x1100, DeviceTask.Parameters).Run(house.Link, cancel: Cancel));
+        Assert.Equal("Parameters loaded", await house.Job(0x1100, DeviceTask.Parameters).Run(house.Link, cancel: Cancel));
         Assert.True(coupler.IsInTable(0x800));
         Assert.NotEqual(0x7F, coupler.Device.Properties[setting].Data[0]);
         coupler.Device.Properties[setting].Data[0] = 0x7F;
-        Assert.Equal("The group addresses are loaded", await house.Job(0x1100, DeviceTask.Groups).Run(house.Link, cancel: Cancel));
+        Assert.Equal("Group addresses loaded", await house.Job(0x1100, DeviceTask.Groups).Run(house.Link, cancel: Cancel));
         Assert.False(coupler.IsInTable(0x800));
         Assert.Equal(0x7F, coupler.Device.Properties[setting].Data[0]);
         // One that is not loaded gets everything.
@@ -295,7 +295,7 @@ public sealed partial class CouplerTests
             Assert.Equal([0, 0, 0, 0], memory[278..282]);
         }
         Assert.Equal(0, house.Couplers[0x1100].Clears);
-        Assert.Equal("The parameters are loaded", await house.Job(0x1100, DeviceTask.Parameters).Run(house.Link, cancel: Cancel));
+        Assert.Equal("Parameters loaded", await house.Job(0x1100, DeviceTask.Parameters).Run(house.Link, cancel: Cancel));
     }
 
     [Fact]

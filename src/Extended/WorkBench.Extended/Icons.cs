@@ -125,7 +125,10 @@ public static class Icons
     public static ImageSource Close { get; } = Icon("M4,4 L12,12 M12,4 L4,12", ink: Soft);
     public static ImageSource ChevronRight { get; } = Icon("M5.5,2.5 L11,8 L5.5,13.5", ink: Soft);
     public static ImageSource ChevronDown { get; } = Icon("M2.5,5.5 L8,11 L13.5,5.5", ink: Soft);
+    public static ImageSource ChevronDownLight { get; } = Icon("M2.5,5.5 L8,11 L13.5,5.5", ink: Brushes.White);
     public static ImageSource More { get; } = Icon("M2,8 A1,1 0 1 1 4,8 A1,1 0 1 1 2,8 Z M7,8 A1,1 0 1 1 9,8 A1,1 0 1 1 7,8 Z M12,8 A1,1 0 1 1 14,8 A1,1 0 1 1 12,8 Z", ink: Soft);
+    /// <summary>What it stands on can be dragged to another place.</summary>
+    public static ImageSource Grip { get; } = Icon("M5,3.5 A1,1 0 1 1 7,3.5 A1,1 0 1 1 5,3.5 Z M9,3.5 A1,1 0 1 1 11,3.5 A1,1 0 1 1 9,3.5 Z M5,8 A1,1 0 1 1 7,8 A1,1 0 1 1 5,8 Z M9,8 A1,1 0 1 1 11,8 A1,1 0 1 1 9,8 Z M5,12.5 A1,1 0 1 1 7,12.5 A1,1 0 1 1 5,12.5 Z M9,12.5 A1,1 0 1 1 11,12.5 A1,1 0 1 1 9,12.5 Z", ink: Soft);
     public static ImageSource Project { get; } = Icon("M2,14 V3 H10 V14 M10,7 H14 V14 M1,14 H15", "M5,6 H7 M5,9 H7 M5,12 H7");
     public static ImageSource Save { get; } = Icon("M2,2 H11 L14,5 V14 H2 Z M5,14 V9 H11 V14", "M5,2 V6 H10 V2");
     public static ImageSource Search { get; } = Icon("M11,11 L14.5,14.5", "M12,7 A5,5 0 1 1 2,7 A5,5 0 1 1 12,7", color: Blue);
@@ -184,6 +187,7 @@ public static class Icons
     /// <summary>What stands at a side of a page is shown or hidden.</summary>
     public static ImageSource SideLeft { get; } = Icon("M1.5,2.5 H14.5 V13.5 H1.5 Z", "M6,2.5 V13.5");
     public static ImageSource SideRight { get; } = Icon("M1.5,2.5 H14.5 V13.5 H1.5 Z", "M10,2.5 V13.5");
+    public static ImageSource SideBelow { get; } = Icon("M1.5,2.5 H14.5 V13.5 H1.5 Z", "M1.5,9 H14.5");
     /// <summary>Goes through a script: over a line, into what it calls, and out of it.</summary>
     public static ImageSource StepOver { get; } = Icon("M7,12.5 H9", "M2,9 A6,5.5 0 0 1 13,7 M13.5,3 V7.5 H9");
     public static ImageSource StepInto { get; } = Icon("M5,13.5 H11", "M8,2 V10 M4.8,7 L8,10.2 L11.2,7");
@@ -194,13 +198,13 @@ public static class Icons
         [Brand] = "◇", [Overview] = "⌂", [MenuLight] = "≡", [BusLight] = "↔", [CommandLight] = ">_",
         [Back] = "←", [Forward] = "→", [Add] = "+", [AddLight] = "+", [Delete] = "×", [Download] = "↓",
         [Undo] = "↶", [Redo] = "↷", [Settings] = "⚙", [SettingsLight] = "⚙", [Comments] = "✉", [Info] = "i",
-        [Warning] = "!", [People] = "☺", [Person] = "☺", [History] = "↺", [Help] = "?", [Highlight] = "★", [Filter] = "⧩", [Collapse] = "›", [Expand] = "‹", [ChevronRight] = "›", [ChevronDown] = "⌄", [More] = "…", [Close] = "×",
+        [Warning] = "!", [People] = "☺", [Person] = "☺", [History] = "↺", [Help] = "?", [Highlight] = "★", [Filter] = "⧩", [Collapse] = "›", [Expand] = "‹", [ChevronRight] = "›", [ChevronDown] = "⌄", [ChevronDownLight] = "⌄", [More] = "…", [Grip] = "⋮", [Close] = "×",
         [Project] = "▤", [Save] = "↓", [Search] = "⌕", [ZoomIn] = "+", [ZoomOut] = "−", [Check] = "✓",
         [Bus] = "↔", [Panels] = "▦", [Command] = ">_", [Parameters] = "≡", [Objects] = "⇄",
         [Properties] = "▤", [Groups] = "⊞", [Jobs] = "▷", [Catalog] = "▥", [Monitor] = "∿",
         [Messages] = "✉", [Topology] = "╦", [Device] = "▣", [Area] = "╠", [Line] = "─",
         [Folder] = "□", [Home] = "⌂", [Room] = "▯", [Address] = "→", [Function] = "ƒ", [Shield] = "▼", [Floor] = "≡", [Apartment] = "▥",
-        [Corridor] = "║", [Stairs] = "◢", [Cabinet] = "▤", [Archive] = "▣", [Play] = "▷", [Stop] = "■", [Open] = "□", [Print] = "▤", [Replay] = "↻", [Chart] = "▥", [Refresh] = "↻", [Cards] = "▦", [Rows] = "≡", [Copy] = "▣", [Detach] = "↗", [Script] = "<>", [Globe] = "○", [Agent] = "✦", [SideLeft] = "◧", [SideRight] = "◨", [StepOver] = "↷", [StepInto] = "↓", [StepOut] = "↑", [Todo] = "✓", [Link] = "∞"
+        [Corridor] = "║", [Stairs] = "◢", [Cabinet] = "▤", [Archive] = "▣", [Play] = "▷", [Stop] = "■", [Open] = "□", [Print] = "▤", [Replay] = "↻", [Chart] = "▥", [Refresh] = "↻", [Cards] = "▦", [Rows] = "≡", [Copy] = "▣", [Detach] = "↗", [Script] = "<>", [Globe] = "○", [Agent] = "✦", [SideLeft] = "◧", [SideRight] = "◨", [SideBelow] = "▄", [StepOver] = "↷", [StepInto] = "↓", [StepOut] = "↑", [Todo] = "✓", [Link] = "∞"
     };
 
     /// <summary>The same as a letter, for a terminal.</summary>

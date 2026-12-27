@@ -169,7 +169,7 @@ public sealed partial class WindowTests
         Launch();
         Assert.Single(_frame.Tabs);
         Assert.Equal("Office", _window.Model!.File.Name);
-        Assert.Contains("Could not restore 1", _window.Word.Text);
+        Assert.Contains("1 project could not be restored", _window.Word.Text);
         _frame.Close();
     });
 

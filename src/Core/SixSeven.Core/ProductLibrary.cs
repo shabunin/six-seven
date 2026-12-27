@@ -93,7 +93,7 @@ public sealed class ProductLibrary
         var copies = new List<string>();
         foreach (var f in files)
         {
-            if (!_kinds.Contains(Path.GetExtension(f).ToLowerInvariant())) { Warned?.Invoke($"{f}: only files of ETS 4 and newer can be read."); return false; }
+            if (!_kinds.Contains(Path.GetExtension(f).ToLowerInvariant())) { Warned?.Invoke($"{f}: only files of ETS 4 or later are supported."); return false; }
             var data = File.ReadAllBytes(f);
             using var alone = Alone();
             // Another file may have had the same name.
@@ -184,7 +184,7 @@ public sealed class ProductLibrary
         lock (_lock)
         {
             var known = files.Keys.Select(f => (File: f, Known: _notes.Files.GetValueOrDefault(f))).ToList();
-            return new LibraryNews(files.Count, known.Sum(k => k.Known?.Entries.Count ?? 0), [.. known.Where(k => k.Known is not { Entries.Count: > 0 }).Select(k => (k.File, k.Known?.Error ?? "There are no products in it."))]);
+            return new LibraryNews(files.Count, known.Sum(k => k.Known?.Entries.Count ?? 0), [.. known.Where(k => k.Known is not { Entries.Count: > 0 }).Select(k => (k.File, k.Known?.Error ?? "The file contains no products."))]);
         }
     }, cancel);
 
@@ -233,7 +233,7 @@ public sealed class ProductLibrary
             _changes.Clear();
         }
         // It is kept here, and written with the next change.
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Warned?.Invoke($"The catalog cannot be written: {e.Message}"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Warned?.Invoke($"The catalog cannot be saved: {e.Message}"); }
     }
 
     /// <summary>While this is held no other program writes here. It ends with the program that holds it, however that ends.</summary>

@@ -9,7 +9,7 @@ public sealed class FinderTests
     private static readonly (string Name, string Menu)[] Commands =
     [
         ("Add device", "Add"), ("Add group address", "Add"), ("Save project", "File"), ("Save project as…", "File"), ("Open project…", "File"), ("Group monitor", "Diagnostics"), ("Bus monitor", "Diagnostics"),
-        ("Group Addresses", "Panels"), ("Topology", "Panels"), ("Catalog", "Panels"), ("Undo", "Edit"), ("Settings…", "Tools"), ("Theme", "Settings"), ("Download", "Commissioning"), ("Device Info…", "Commissioning"), ("Replace device…", "Edit")
+        ("Group Addresses", "Panels"), ("Topology", "Panels"), ("Catalog", "Panels"), ("Undo", "Edit"), ("Settings…", "Tools"), ("Theme", "Settings"), ("Download", "Commissioning"), ("Device Info", "Commissioning"), ("Replace device…", "Edit")
     ];
 
     private readonly List<string> _names = [];
@@ -68,7 +68,7 @@ public sealed class FinderTests
     [InlineData("елка blind", "group 1/0/9 Ёлка blind")]
     [InlineData("κουζινα blind", "group 1/0/10 Κουζίνα blind")]
     // The wrong keyboard.
-    [InlineData("вумшсу штащ", "command Device Info…")]
+    [InlineData("вумшсу штащ", "command Device Info")]
     [InlineData("re[yz", "group 0/0/8 Кухня ceiling")]
     [InlineData("ηαλλ", "group 0/0/3 Hall ceiling")]
     // Letters that are left out, wrong, or swapped.

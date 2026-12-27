@@ -122,10 +122,11 @@ public sealed partial class WindowTests
         Click(panel.ScanButton);
         Until(() => panel.Rows.Length == 3, 3000);
         Assert.Equal(["Mask matched", "No response", "Outside project"], panel.Rows.Select(r => r.Result));
+        Until(() => !panel.IsBusy, 3000);
         panel.Devices.SelectedIndex = 0;
         Settle();
         Click(panel.Inspect);
-        Until(() => panel.Rows[0].Info != null, 3000);
+        Until(() => !panel.IsBusy && panel.Status.Text.StartsWith("Read 1 of 1", StringComparison.Ordinal), 3000);
         Assert.Contains("00FA:01020304", panel.Report());
         Assert.Contains("1.1.7", panel.Report());
         Assert.Empty(bus.Changes);
@@ -139,11 +140,143 @@ public sealed partial class WindowTests
         Assert.Single(panel.Devices.Items.Cast<CommissionRow>());
         panel.Devices.SelectedIndex = 0;
         Assert.False(panel.Download.IsEnabled);
-        _window.Bus.Close();
-        Until(() => panel.Rows.Length == 2 && !panel.ScanButton.IsEnabled);
-        Assert.All(panel.Rows, r => Assert.Equal("Not checked", r.Result));
         Assert.All(bus.Devices, d => Assert.Equal(0, d.Restarts));
     });
+
+    /// <summary>To scan a line takes its time, and with what was found the work only begins: devices are looked at, get other addresses, or are added.</summary>
+    [Fact]
+    public void What_a_scan_has_found_stays() => WithBus((bus, at) =>
+    {
+        var (panel, second) = (Engineering("Line Scan").Scan!, Second);
+        string Found() => string.Join(", ", panel.Rows.Select(r => $"{r.Address} {r.Result}"));
+        panel.Range.Text = "1.1.1 - 1.1.12";
+        Click(panel.ScanButton);
+        Until(() => panel.Rows.Length == 3 && !panel.IsBusy, 3000);
+        Assert.Equal("1.1.1 Mask matched, 1.1.2 No response, 1.1.7 Outside project", Found());
+
+        // A change of the project is seen at once: it is compared with the project as it is now.
+        second.Address = 7;
+        Settle();
+        Assert.Equal("1.1.1 Mask matched, 1.1.7 Mask matched", Found());
+        second.Address = 99;
+        Settle();
+        Assert.Equal("1.1.1 Mask matched, 1.1.7 Outside project, 1.1.99 Not checked", Found());
+
+        // It does not stop a scan either.
+        bus.Devices.Add(new VirtualDevice(0x1109) { IsMute = true });
+        Click(panel.ScanButton);
+        Until(() => panel.Responded.Text == "2", 3000);
+        second.Address = 2;
+        Settle();
+        Assert.True(panel.IsBusy);
+        Until(() => !panel.IsBusy, 6000);
+        const string all = "1.1.1 Mask matched, 1.1.2 No response, 1.1.7 Outside project, 1.1.9 Outside project";
+        Assert.Equal(all, Found());
+
+        // The connection is closed, or lost for a moment, and it is still the same bus afterwards.
+        var way = _window.Bus.Info.Way!;
+        _window.Bus.Close();
+        Until(() => !panel.ScanButton.IsEnabled);
+        Assert.Equal(all, Found());
+        _window.Bus.Open(way);
+        Until(() => panel.ScanButton.IsEnabled);
+        Assert.Equal(all, Found());
+
+        // Another interface may be in another house.
+        using var other = new VirtualInterface(House());
+        _window.Bus.Open(new(BusKind.Tunnel, "Other") { Host = "127.0.0.1", Port = other.Port });
+        Until(() => Found() == "1.1.1 Not checked, 1.1.2 Not checked");
+        Assert.Equal("Other", _window.Bus.Info.Way!.Name);
+        _window.Bus.Close();
+        Settle();
+    });
+
+    /// <summary>A scan that breaks off says why, and what it has found until then stays.</summary>
+    [Fact]
+    public void A_scan_ends_with_its_connection() => WithBus((bus, at) =>
+    {
+        var panel = Engineering("Line Scan").Scan!;
+        bus.Devices.Add(new VirtualDevice(0x1109) { IsMute = true });
+        panel.Range.Text = "1.1.1 - 1.1.12";
+        Click(panel.ScanButton);
+        Until(() => panel.Responded.Text == "2", 3000);
+        _window.Bus.Close();
+        Until(() => !panel.IsBusy, 3000);
+        Assert.Equal(["1.1.1 Mask matched", "1.1.2 Not checked", "1.1.7 Outside project"], panel.Rows.Select(r => $"{r.Address} {r.Result}"));
+        Assert.Contains("connection", panel.Status.Text);
+        Assert.False(panel.ScanButton.IsEnabled);
+    });
+
+    /// <summary>A line takes the better part of a minute, and nobody has to wait for its end to see who is there.</summary>
+    [Fact]
+    public void A_scan_shows_each_device_at_once_and_asks_what_it_is() => WithBus((bus, _) =>
+    {
+        bus.Devices[0].Set(3, 13, 21, 5, 0, 0xFA, 0, 1, 0x10);
+        // It hears and does not answer, so the scan waits for it for a while.
+        bus.Devices.Add(new VirtualDevice(0x1109) { IsMute = true });
+        var panel = Engineering("Line Scan").Scan!;
+        // The lines of the project are there to choose, and something else can be written.
+        Assert.Equal(["1.1 Living"], panel.Range.Items.OfType<LineChoice>().Select(l => l.Title));
+        Assert.Equal("1.1", panel.Range.Text);
+        panel.Range.Text = "1.1.1 - 1.1.12";
+        Click(panel.ScanButton);
+        Until(() => panel.Rows.Any(r => r.Address == "1.1.7"), 3000);
+        Assert.True(panel.IsBusy);
+        Assert.Equal(["✓ 1.1.1 Mask matched 6", " 1.1.2 Not checked ", "✓ 1.1.7 Outside project 6"], Found(panel));
+        Assert.Equal(("2", "—", "1"), (panel.Responded.Text, panel.Missing.Text, panel.Extra.Text));
+        Assert.All(panel.Rows, r => Assert.Null(r.Info));
+
+        // Whoever stops it keeps what was found, and nobody is said to be missing.
+        Click(panel.ScanButton);
+        Until(() => !panel.IsBusy);
+        Assert.Equal(["✓ 1.1.1 Mask matched 6", " 1.1.2 Not checked ", "✓ 1.1.7 Outside project 6"], Found(panel));
+        Assert.Equal("Stopped, range not completed", panel.Status.Text);
+
+        // At the end it is known who is missing, and each has told what it is.
+        bus.Devices.RemoveAt(2);
+        panel.Range.Text = "1.1";
+        Settle();
+        panel.Range.Focus();
+        Press(Enter);
+        Until(() => panel.Rows.Any(r => r.Info != null) && !panel.IsBusy, 6000);
+        Assert.Equal(["✓ 1.1.1 Mask matched 6", "× 1.1.2 No response ", "✓ 1.1.7 Outside project 6"], Found(panel));
+        Assert.Equal("1.1    /    255 addresses checked    /    2 responded", panel.Status.Text);
+        Assert.Equal(("Test maker (00FA)", "00FA:01020304", "Switch 2-fold (M-00FA, 0001 V1.0)"), (panel.Rows[0].Manufacturer, panel.Rows[0].Serial, panel.Rows[0].Application));
+        CaptureDemo(_frame, "line-scan");
+        InWindow<SheetsWindow>(() => Click(panel.PrintButton), w => { Settle(); CaptureDemo(w, "line-scan-print"); });
+
+        // The table stays as the user has put it, and so does what is chosen.
+        panel.Devices.SelectedIndex = 1;
+        _window.Model!.Project.DefaultInstallation.AllDevices.Of<Device>().Single(d => d.Address == 1).SerialNumber = [0, 0xFA, 1, 2, 3, 4];
+        Settle();
+        Assert.Equal(["✓ 1.1.1 Serial matched 6", "× 1.1.2 No response ", "✓ 1.1.7 Outside project 6"], Found(panel));
+        Assert.Equal("1.1.2", ((CommissionRow)panel.Devices.SelectedItem).Address);
+        Assert.Empty(bus.Changes);
+
+        static IEnumerable<string> Found(CommissioningCenter p) => p.Rows.Select(r => $"{r.Sign} {r.Address} {r.Result} {r.Hops}");
+    });
+
+    /// <summary>To look who is there needs no project.</summary>
+    [Fact]
+    public void Devices_are_found_without_a_project() => WithBus((_, _) =>
+    {
+        Connect();
+        _window.ShowDiagnostics(DiagnosticsView.Scan);
+        Settle();
+        var panel = _window.Diagnosis.Scanner!;
+        Assert.Equal("1.1", panel.Range.Text);
+        panel.Range.Text = "1.1.1 - 1.1.8";
+        Click(panel.ScanButton);
+        Until(() => panel.Rows.Length == 2 && !panel.IsBusy, 3000);
+        Assert.Equal(["1.1.1 Responded 07B0", "1.1.7 Responded 07B0"], panel.Rows.Select(r => $"{r.Address} {r.Result} {r.Mask}"));
+        // What else a device has is told by the data of KNX in a project.
+        panel.Devices.SelectedIndex = 0;
+        Settle();
+        Assert.False(panel.Inspect.IsEnabled || panel.Go.IsEnabled || panel.Download.IsEnabled);
+        _window.Bus.Close();
+        Until(() => !panel.ScanButton.IsEnabled);
+        Assert.Equal(2, panel.Rows.Length);
+    }, isOpen: false);
 
     [Fact]
     public void Engineering_rejects_cross_line_scans_and_never_treats_unscanned_devices_as_missing() => WithBus((bus, _) =>
@@ -158,9 +291,6 @@ public sealed partial class WindowTests
         Until(() => panel.Rows[0].Checked);
         Assert.Equal("Not checked", panel.Rows[1].Result);
         Assert.Equal("0", panel.Missing.Text);
-        Second.Name = "Edited";
-        Settle();
-        Assert.False(panel.Rows[0].Checked);
     });
 
     [Fact]
@@ -225,7 +355,7 @@ public sealed partial class WindowTests
         Assert.True(panel.Download.IsEnabled);
         bus.Devices.RemoveAt(0);
         Click(panel.Inspect);
-        Until(() => panel.ScanButton.Content.ToString() == "Scan line", 3000);
+        Until(() => !panel.IsBusy, 6000);
         Assert.Equal("Info read failed", panel.Rows[0].Result);
         Assert.False(panel.Download.IsEnabled);
         Assert.Empty(_window.Jobs.Lines);

@@ -109,6 +109,8 @@ SixSeven.Scripts show project:rooms house.knxproj             the code of one
 
 `project:` is only needed when there is a global script with the same name.
 
+`--to` does not write over a file that is there, unless you add `--replace`, and it does not take the name of a folder. This is looked at before the script runs, so nothing has gone to the bus then.
+
 In a session the changes of a script are a [proposal](sessions.md#proposals), as those of an agent. They go into the project itself when somebody has invited the script with a level that allows it: `--invitation` takes the code that **Copy Settings** gives for an agent.
 
 The exit code is 0 when all is well, 1 when something has failed, 2 for a wrong command line, and 3 when `--check` has found something to change. The password of a project is read from the variable `KNX_PROJECT_PASSWORD`. `--help` lists the rest.
@@ -129,14 +131,14 @@ It speaks the [Model Context Protocol](https://modelcontextprotocol.io) with `Si
 
 1. Open the project and choose **Invite an AI agent…** in the menu **Session**. If the project is in no session yet, one begins.
 2. Say how much the agent may do. There are [four levels](sessions.md#what-an-agent-may-do), from **Minimal**, where each change waits for your yes, to **Full**, where nobody is asked.
-3. Press **Copy the Line** and paste it into a terminal. It starts Claude Code, and the agent comes in by itself:
+3. Press **Copy Command** and paste it into a terminal. It starts Claude Code, and the agent comes in by itself:
 
    ```
    claude --mcp-config /path/to/sessions/agents/house/1.json
    ```
 
    The line is for one agent and this session. Claude Code keeps nothing of it. For another program, **Copy Settings** copies what it has to know.
-4. Ask for something: "Which group addresses are linked to nothing?"
+4. Ask for something: "Which group addresses are not linked?"
 
 It is your agent now, and that is in its name: "Claude Code (Anna)". Everybody sees it like that, in the list of people, at each step and at each question. You can go on working while it does. Select something and say "this one": the agent can read what you have selected in the window.
 
@@ -170,7 +172,7 @@ With `--session house` it can only go into that session. A session on [another c
 | `run_script` | Runs a script. `try` shows each change and makes none. `apply` makes them, as one step. `propose` puts them into a proposal. With numbers of lines it shows the variables there |
 | `undo` | Takes back the last step of the agent, or withdraws its proposal. Steps of others stay |
 | `save_project` | Writes the file of the project, for all in the session. The first time a copy of what was there is kept. It never writes over another file |
-| `saved_scripts` | The library, which is the same as in the editor. A name that begins with `project:` is that of a script in the project. To save one there is a change of the project, so at the level **Minimal** it is a proposal |
+| `saved_scripts` | The library, which is the same as in the editor. A name that begins with `project:` is that of a script in the project. To save one there is a change of the project, so at the level **Minimal** it is a proposal. The library itself is no part of a project: an agent adds scripts to it at any level, and writes over one that is there only from the level **Project** on |
 | `products` | Searches the catalog, and reads product files (`.knxprod`) from the folder |
 | `create_project` | Makes a project in a session of its own. It gets a file with `save_project`. The master data of KNX come from a product file, so one has to be there first |
 | `connection` | How the connection to the bus stands, which interfaces there are, connect, disconnect |
@@ -235,7 +237,7 @@ dimmer.objects[0].link(project.ensureAddress("1/0/1", "Kitchen, switch", "1.001"
 
 Passwords and keys do not go through the agent, at any level.
 
-- **A project with a password, in a session:** the window asks whether to let the agent in. With **Let It In** the password goes to the program of the agent, and the agent itself never sees it.
+- **A project with a password, in a session:** the window asks whether to let the agent in. With **Allow** the password goes to the program of the agent, and the agent itself never sees it.
 - **A project with a password, not open:** open it in the program first. Or put the password into the variable `KNX_PROJECT_PASSWORD` in the environment of the server.
 - **A secured interface:** only you can connect it, in the window. The agent then uses the connection of the session.
 

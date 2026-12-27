@@ -104,8 +104,8 @@ public sealed class GroupFileTests : IDisposable
         const string text = "Group name;Address;Description;DatapointType\nCooking;0/0/1;;DPT-5\nHall;0/0/2;;\nNew one;0/0/9;;1.001\nAgain;0/0/9;;\nBad;0/0/999;;\n";
         var import = Import(text);
         Assert.Equal([GroupChange.Changed, GroupChange.Same, GroupChange.New, GroupChange.Refused], import.Groups.Select(g => g.Change));
-        Assert.Contains("Name, now “Kitchen”", import.Groups[0].What);
-        Assert.Contains("does not fit the linked objects", import.Groups[0].What);
+        Assert.Contains("Name (current: “Kitchen”)", import.Groups[0].What);
+        Assert.Contains("does not match the size of the linked objects", import.Groups[0].What);
         Assert.Contains("Line 6", Assert.Single(import.Problems));
         var links = Group("0/0/1").Connectors.Count;
         Assert.True(links > 0);
@@ -125,11 +125,11 @@ public sealed class GroupFileTests : IDisposable
     }
 
     [Theory]
-    [InlineData("a.xml", "<Other/>", "no export of group addresses")]
-    [InlineData("a.xml", "<GroupAddress-Export>", "no valid XML")]
+    [InlineData("a.xml", "<Other/>", "not a group address export")]
+    [InlineData("a.xml", "<GroupAddress-Export>", "not valid XML")]
     [InlineData("a.csv", "one;two\nthree;four", "no column with group addresses")]
-    [InlineData("a.csv", "", "no group addresses in this file")]
-    [InlineData("a.csv", "\"open;0/0/1", "text in quotes")]
+    [InlineData("a.csv", "", "contains no group addresses")]
+    [InlineData("a.csv", "\"open;0/0/1", "Closing quotation mark missing")]
     public void Other_files_are_refused(string name, string text, string why) => Assert.Contains(why, Assert.Throws<InvalidDataException>(() => Import(text, name)).Message);
 
     [Fact]

@@ -28,27 +28,44 @@ public sealed record BusWay(BusKind Kind, string Name)
     public int MaxApdu { get; init; } = 15;
     /// <summary>Where it is plugged in.</summary>
     public string Path { get; init; } = "";
+    /// <summary>What a USB interface calls itself. By this it is found again at another port, whatever name the user has given to the connection.</summary>
+    public string Product { get; init; } = "";
     /// <summary>When true, connects in passive raw TP1 bus monitor mode (USB or IP tunnel).</summary>
     public bool IsBusMonitor { get; init; }
 
     /// <summary>The address to send with among the routers, when none was chosen.</summary>
     public const ushort UsualAddress = 0xFFFA;
 
-    /// <summary>It was used with a password or a key. These are never kept, so they have to be asked for again.</summary>
+    /// <summary>It was used with a password or a key, and does not work without. These are not in here when it is written down.</summary>
     public bool WasSecure { get; init; }
+    /// <summary>The name under which the system of the user keeps its password and its keys. Null when they are asked for each time.</summary>
+    public string? Secret { get; init; }
+    /// <summary>The user has set it up under its name. So it stays until the user removes it.</summary>
+    public bool IsKept { get; init; }
 
     /// <summary>The same without what nobody else has to know.</summary>
     public BusWay WithoutSecrets() => this with { Password = null, Code = null, BackboneKey = null, WasSecure = WasSecure || IsSecure };
     // It must not tell them in a log either.
     public override string ToString() => $"{Kind} {Name}";
     [JsonIgnore] public bool IsSecure => !string.IsNullOrEmpty(Password) || !string.IsNullOrEmpty(BackboneKey);
+    /// <summary>What a USB interface calls itself, also when it was written down before that was kept apart from the name.</summary>
+    [JsonIgnore] public string Model => Product.Length > 0 ? Product : Name;
+    /// <summary>Whether two lead to the same interface.</summary>
+    public bool IsLike(BusWay other) => (Kind, Kind == BusKind.Usb ? Path : Host, Port) == (other.Kind, other.Kind == BusKind.Usb ? other.Path : other.Host, other.Port);
 
     public async Task<BusLink> Connect(CancellationToken cancel = default) => Kind switch
     {
         BusKind.Tunnel => await TunnelLink.Open(new(Host, Port) { IsTcp = IsTcp || !string.IsNullOrEmpty(Password), User = User, Password = Password, Code = Code, Tunnel = Address, MaxApdu = MaxApdu, Name = Name, IsBusMonitor = IsBusMonitor }, cancel),
-        BusKind.Routing => IsBusMonitor ? throw new BusException("Bus monitor mode is only available over USB or IP tunnelling.") { IsNoBus = true } : RoutingLink.Open(Address ?? UsualAddress, Host.Length == 0 ? null : IPAddress.Parse(Host), Local == null ? null : IPAddress.Parse(Local), Name, Port, ParseKey(BackboneKey), LatencyTolerance),
-        _ => await UsbLink.Open(UsbInterface.All().FirstOrDefault(u => u.Path == Path) ?? UsbInterface.All().FirstOrDefault(u => u.Name == Name) ?? throw new BusException($"{Name} is not plugged in.") { IsNoBus = true }, IsBusMonitor, cancel),
+        BusKind.Routing => IsBusMonitor ? throw new BusException("KNXnet/IP Routing does not support bus monitor mode. Select a USB or tunneling interface.") { IsNoBus = true } : await Route(cancel),
+        _ => await UsbLink.Open(UsbInterface.All().FirstOrDefault(u => u.Path == Path) ?? UsbInterface.All().FirstOrDefault(u => u.Name == Model) ?? throw new BusException($"{Name} is not plugged in.") { IsNoBus = true }, IsBusMonitor, cancel),
     };
+
+    private async Task<RoutingLink> Route(CancellationToken cancel)
+    {
+        var link = RoutingLink.Open(Address ?? UsualAddress, Host.Length == 0 ? null : IPAddress.Parse(Host), Local == null ? null : IPAddress.Parse(Local), Name, Port, ParseKey(BackboneKey), LatencyTolerance);
+        try { await link.BeReady(cancel); return link; }
+        catch { await link.DisposeAsync(); throw; }
+    }
 
     private static byte[]? ParseKey(string? base64)
     {
@@ -65,7 +82,7 @@ public sealed record BusWay(BusKind Kind, string Name)
         if (i.IsRouter) yield return new(BusKind.Routing, $"{(i.Secured.Contains(5) ? "Secure routing" : "Routing")} {i.Multicast}") { Host = $"{i.Multicast}", Port = Packet.Port, Local = i.Local?.ToString() };
     }
 
-    public static BusWay To(UsbInterface u) => new(BusKind.Usb, u.Name) { Path = u.Path };
+    public static BusWay To(UsbInterface u) => new(BusKind.Usb, u.Name) { Path = u.Path, Product = u.Name };
 }
 
 public enum BusState { Off, Connecting, On, Lost }
@@ -81,7 +98,7 @@ public sealed record BusInfo(BusState State, BusWay? Way = null, ushort Address 
     /// <summary>There is a connection, and telegrams can go out over it.</summary>
     [JsonIgnore] public bool CanSend => IsOn && !IsBusMonitor && !ListensOnly;
     /// <summary>Why nothing goes out. It says that there is no bus, or it would be taken for a device that does not answer.</summary>
-    public static BusException OnlyListening() => new("The program only listens to the bus now, and nothing was sent. To send, turn off Listen only in the menu Bus.") { IsNoBus = true };
+    public static BusException OnlyListening() => new("Listen only is on, nothing was sent. Turn it off in the menu Bus.") { IsNoBus = true };
     public string ToText() => JsonSerializer.Serialize(this);
     public static BusInfo Of(string text) => JsonSerializer.Deserialize<BusInfo>(text)!;
 }
@@ -91,12 +108,15 @@ public sealed record Heard(long Number, DateTime Time, Telegram Telegram, Busmon
 {
     private static readonly Telegram EmptyMonitor = new() { Content = [0] };
     public static Heard FromMonitor(long number, DateTime time, BusmonFrame frame) => new(number, time, frame.Telegram ?? EmptyMonitor, frame);
+
+    /// <summary>The whole frame in the common form (cEMI): as it came, or as it would have come.</summary>
+    public byte[] Frame => Monitor?.ToCemi() ?? Telegram.Frame ?? Telegram.ToFrame(Telegram.IsOwn ? Bus.Telegram.Confirmation : Bus.Telegram.Indication);
 }
 
 /// <summary>Somebody works with devices.</summary>
 public sealed record BusWork(string Who, string What)
 {
-    public override string ToString() => $"{Who} is working with devices now: {What}. Wait until that is over.";
+    public override string ToString() => $"Devices are in use by {Who}: {What}. Wait until this operation is finished.";
 }
 
 /// <summary>What somebody does on the bus, as far as it matters who may do that.</summary>
@@ -231,6 +251,8 @@ public sealed class BusStation : BusMemory, IBusStation, IAsyncDisposable
     private BusLink? _link;
     private Seat? _seat;
     private CancellationTokenSource? _over;
+    // What was opened last, with its password. Nobody outside gets to see that.
+    private BusWay? _open;
     private Task _working = Task.CompletedTask;
     private long _number;
 
@@ -248,10 +270,17 @@ public sealed class BusStation : BusMemory, IBusStation, IAsyncDisposable
     // ------------------------------------------------------------ the connection
 
     public void Open(BusWay way) => Open(way, Who);
+    /// <summary>
+    /// Opens a connection in the place of the one before. When it is the same one in another way, such as for the bus monitor, it needs
+    /// no password: whoever asks for that has only seen the connection, and cannot know it.
+    /// </summary>
     public void Open(BusWay way, string? by)
     {
         lock (_gate)
         {
+            if (way is { WasSecure: true, IsSecure: false } && _open is { IsSecure: true } now && now.User == way.User && now.IsLike(way))
+                way = way with { Password = now.Password, Code = now.Code, BackboneKey = now.BackboneKey };
+            _open = way;
             var before = Stop();
             var over = _over = new();
             Set(new(BusState.Connecting, way.WithoutSecrets(), By: by));
@@ -264,6 +293,7 @@ public sealed class BusStation : BusMemory, IBusStation, IAsyncDisposable
     {
         lock (_gate)
         {
+            _open = null;
             if (_over == null) return;
             _working = Stop();
             Set(new(BusState.Off, Info.Way, By: by));
@@ -318,8 +348,9 @@ public sealed class BusStation : BusMemory, IBusStation, IAsyncDisposable
         {
             BusLink link;
             try { link = await way.Connect(over); }
-            catch (OperationCanceledException) { return; }
-            catch (Exception e) when (e is BusException or FormatException or System.Net.Sockets.SocketException)
+            catch (OperationCanceledException) when (over.IsCancellationRequested) { return; }
+            // Whatever it is, this connection has failed. That is told, and the next one can still be tried.
+            catch (Exception e) when (e is not OutOfMemoryException)
             {
                 lock (_gate)
                 {
@@ -350,11 +381,13 @@ public sealed class BusStation : BusMemory, IBusStation, IAsyncDisposable
             lock (_gate)
             {
                 // Those who wait for an answer hear of it after all that was heard before.
-                _queue.Writer.TryWrite((null, null, null, why ?? new BusException("The connection to the bus was closed.") { IsNoBus = true }, _seat));
+                _queue.Writer.TryWrite((null, null, null, why ?? new BusException("Bus connection closed.") { IsNoBus = true }, _seat));
                 (_link, _seat) = (null, null);
                 if (!over.IsCancellationRequested) Set(new(BusState.Lost, way.WithoutSecrets(), Error: why?.Message, By: by, IsBusMonitor: link.IsBusMonitor));
             }
-            await link.DisposeAsync();
+            // An interface that cannot be let go of properly is gone all the same.
+            try { await link.DisposeAsync(); }
+            catch (Exception e) when (e is not OutOfMemoryException) { System.Diagnostics.Trace.WriteLine(e); }
             if (why != null) try { await Task.Delay(TimeSpan.FromSeconds(1), over); } catch (OperationCanceledException) { }
         }
     }
@@ -370,7 +403,8 @@ public sealed class BusStation : BusMemory, IBusStation, IAsyncDisposable
                 {
                     if (!t.IsOwn && !t.IsGroup) lock (_gate)
                         if (_talks.TryGetValue(t.Source, out var talk)) { if (t.Kind == TransportKind.Disconnect) _talks.Remove(t.Source); else _talks[t.Source] = talk with { Last = Environment.TickCount64 }; }
-                    var shown = !t.IsGroup && t.Service == Service.Secure && Security.TryUnwrap(t, out var unwrapped, checkReplay: false) ? unwrapped : t;
+                    // What has keys in it stays closed: it would stand on the screen, in files, and with everyone in the session.
+                    var shown = !t.IsGroup && t.Service == Service.Secure && Security.TryUnwrap(t, out var unwrapped, checkReplay: false) && !DeviceTalk.HasKeys(unwrapped) ? unwrapped : t;
                     Keep(new(++_number, DateTime.Now, shown));
                     (seat ?? _seat)?.Hear(t);
                 }
@@ -397,7 +431,7 @@ public sealed class BusStation : BusMemory, IBusStation, IAsyncDisposable
     public Task<IDisposable> Begin(BusDeed deed, string what, IReadOnlyList<ushort> devices, CancellationToken cancel = default)
     {
         var turn = Interlocked.Increment(ref _turns);
-        return Take(0, turn, new(Who ?? "This program", what)) is { } other ? throw new BusException($"{other}") : Task.FromResult<IDisposable>(new BusTurn(() => Rest(0, turn)));
+        return Take(0, turn, new(Who ?? "this program", what)) is { } other ? throw new BusException($"{other}") : Task.FromResult<IDisposable>(new BusTurn(() => Rest(0, turn)));
     }
 
     /// <summary>Gives the devices to one of those who are here.</summary>
@@ -438,13 +472,13 @@ public sealed class BusStation : BusMemory, IBusStation, IAsyncDisposable
         BusLink link;
         lock (_gate)
         {
-            link = _link ?? throw new BusException(Info.Error ?? "There is no connection to the bus.") { IsNoBus = true };
+            link = _link ?? throw new BusException(Info.Error ?? "No connection to the bus.") { IsNoBus = true };
             if (_listens) throw BusInfo.OnlyListening();
             if (!t.IsGroup && t.Kind != TransportKind.Data)
             {
                 var now = Environment.TickCount64;
                 if (_talks.TryGetValue(t.Destination, out var talk) && talk.Seat != seat && now - talk.Last < Forgotten)
-                    throw new NotSentException($"{talk.Who ?? "Someone else"} is talking to {KnxAddress.Individual(t.Destination)} just now.") { IsBusy = true };
+                    throw new NotSentException($"{KnxAddress.Individual(t.Destination)} is in use by {talk.Who ?? "another program"}.") { IsBusy = true };
                 if (t.Kind == TransportKind.Disconnect) _talks.Remove(t.Destination); else _talks[t.Destination] = (seat, t.Who, now);
             }
         }

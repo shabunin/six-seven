@@ -35,10 +35,10 @@ public sealed partial class WindowTests
         Assert.False(view.LookButton.IsVisible);
         InWindow<FormWindow>(() => Click(view.NewDraft), w =>
         {
-            Assert.Contains("while the project stays as it is", Text);
+            Assert.Contains("A draft is a copy of the current project", Text);
             // It has to tell what it is for.
             Press(Enter);
-            Assert.Contains("Say in a few words", Text);
+            Assert.Contains("A title is required", Text);
             Type(Blinds);
             CaptureDemo(w, "draft-begin");
             Press(Enter);
@@ -48,7 +48,7 @@ public sealed partial class WindowTests
         Assert.NotSame(project, draft);
         Assert.Equal((Blinds, "Anna"), (draft.OwnDraft?.About, draft.OwnDraft?.By));
         Assert.StartsWith($"Draft: {Blinds} [sample]", _frame.Title, StringComparison.Ordinal);
-        Assert.Contains($"This is your draft “{Blinds}” in the session sample. The project itself stays as it is until this is taken over.", Text);
+        Assert.Contains($"Your draft “{Blinds}” in session sample. The project is not changed until the draft is merged.", Text);
         Assert.Contains("Draft of sample: only you", Text);
         Assert.Equal((true, false), (draft.DraftBar.IsVisible, project.OwnDraft != null));
         // It has no file, no bus and no password of its own.
@@ -63,7 +63,7 @@ public sealed partial class WindowTests
 
         _frame.Switch(project);
         Settle();
-        Assert.Equal([$"{Blinds}: yours, at work"], DraftsIn(view));
+        Assert.Equal([$"{Blinds}: yours, in progress"], DraftsIn(view));
         Assert.Equal((false, true), (view.NoDrafts.IsVisible, view.LookButton.IsEnabled));
         Assert.Equal(("", 3), (DeviceOf(m, 0).Name ?? "", m.Project.DefaultInstallation.AllGroupAddresses.Count));
         DeviceOf(m, 1).Description = "Of the project";
@@ -75,9 +75,9 @@ public sealed partial class WindowTests
         InWindow<MergeWindow>(() => Click(draft.TakeDraftButton), w =>
         {
             Assert.Same(project, _window);
-            Assert.Equal("Take Over a Draft", w.Title);
-            Assert.Contains("was begun by Anna", Text);
-            Assert.DoesNotContain("has not said yet", Text);
+            Assert.Equal("Merge Draft", w.Title);
+            Assert.Contains("of Anna, created ", Text);
+            Assert.DoesNotContain("Not yet marked as ready", Text);
             Assert.Equal(["Device 1.1.1 In the draft: Theirs", "Group address 0/0/3 Blind: Theirs"], Taking(w));
             Assert.Equal((true, Visibility.Collapsed), (w.Ends.IsChecked, w.Outside.Visibility));
             CaptureDemo(w, "draft-take");
@@ -90,12 +90,12 @@ public sealed partial class WindowTests
         Settle();
         Assert.Same(project, _window);
         Assert.Equal([project], _frame.Desk.Tabs);
-        Assert.Contains($"2 changes taken over from “{Blinds}”", Text);
+        Assert.Contains($"2 changes merged from “{Blinds}”", Text);
         Assert.Equal(("In the draft", "Of the project", 4), (DeviceOf(m, 0).Name, DeviceOf(m, 1).Description, m.Project.DefaultInstallation.AllGroupAddresses.Count));
         Assert.Equal(steps + 1, m.File.History.Undoable.Count);
         Until(() => view.Drafts.Items.Count == 0);
-        Assert.Equal($"Anna: Take over “{Blinds}” of Anna", Shown(view)[0]);
-        Assert.Equal("Anna has taken the draft over: all 2 changes.", Assert.Single(_window.Session!.FormerDrafts).Words);
+        Assert.Equal($"Anna: Merge “{Blinds}” of Anna", Shown(view)[0]);
+        Assert.Equal("Anna has merged the draft: all 2 changes.", Assert.Single(_window.Session!.FormerDrafts).Words);
         Assert.Empty(NoticesNow);
         Menu("Edit", "_Undo");
         Settle();
@@ -110,8 +110,8 @@ public sealed partial class WindowTests
         var (agent, there, its) = Drafting();
         using (agent) using (there)
         {
-            Assert.Contains($"{Claude} works on a proposal: {Blinds}", Text);
-            Until(() => DraftsIn(view).SequenceEqual([$"{Blinds}: of {Claude}, at work"]));
+            Assert.Contains($"Proposal created by {Claude}: {Blinds}", Text);
+            Until(() => DraftsIn(view).SequenceEqual([$"{Blinds}: of {Claude}, in progress"]));
             DeviceOf(its, 0).Name = "Blind drive";
             DeviceOf(its, 1).Name = "Lamp there";
             NewGroup(its, "Blind");
@@ -119,7 +119,7 @@ public sealed partial class WindowTests
             // It is worked on, and one can look all the same.
             InWindow<MergeWindow>(() => Click(view.LookButton), w =>
             {
-                Assert.Contains($"{Claude} has not said yet that it is ready.", Text);
+                Assert.Contains($"Not yet marked as ready by {Claude}.", Text);
                 Assert.Equal(3, w.Merge.Items.Count);
                 Click(w.CancelButton);
             });
@@ -127,12 +127,12 @@ public sealed partial class WindowTests
 
             there.SetReady(true, "One blind, with up and down.");
             Until(() => NoticesNow.Length > 0);
-            Assert.Equal([$"Good: {Claude} proposes: {Blinds}. One blind, with up and down."], NoticesNow);
-            Until(() => DraftsIn(view)[0].StartsWith($"{Blinds}: of {Claude}, waits since ", StringComparison.Ordinal));
-            InWindows<MergeWindow>(() => Answer("Look at Changes…"), w =>
+            Assert.Equal([$"Good: Proposal of {Claude}: {Blinds}. One blind, with up and down."], NoticesNow);
+            Until(() => DraftsIn(view)[0].StartsWith($"{Blinds}: of {Claude}, pending since ", StringComparison.Ordinal));
+            InWindows<MergeWindow>(() => Answer("Review Changes…"), w =>
             {
                 Assert.Contains("One blind, with up and down.", Text);
-                Assert.Equal(("Accept a Proposal", "_Accept All"), (w.Title, w.Ok.Content));
+                Assert.Equal(("Accept Proposal", "_Accept All"), (w.Title, w.Ok.Content));
                 w.Merge.Items.Single(i => i.Name.EndsWith("Blind", StringComparison.Ordinal)).Take = MergeTake.Nothing;
                 Assert.Equal("_Accept 2 of 3", w.Ok.Content);
                 // Meanwhile more is done, there and here.
@@ -142,7 +142,7 @@ public sealed partial class WindowTests
                 Click(w.Ok);
             }, w =>
             {
-                Assert.Contains("please look at it once more", Text);
+                Assert.Contains("Check the list again.", Text);
                 Assert.Equal(["Device 1.1.1 Blind drive: Theirs", "Device 1.1.2 Lamp in the hall: Theirs", "Group address 0/0/3 Blind: Nothing"], Taking(w));
                 // What is the same as before needs no other look.
                 GroupOf(m, 0).Name = "Kitchen ceiling";
@@ -152,7 +152,7 @@ public sealed partial class WindowTests
             Assert.Equal(("Blind drive", "Here", "Lamp in the hall", 3), (DeviceOf(m, 0).Name, DeviceOf(m, 0).Description, DeviceOf(m, 1).Name, m.Project.DefaultInstallation.AllGroupAddresses.Count));
             Arrive(there, () => !there.IsOpen);
             Arrive(agent, () => agent.FormerDrafts.Count == 1);
-            Assert.Equal((DraftState.Taken, "Anna has accepted it: 2 of 3 changes. Not taken: Group address 0/0/3 Blind (new)."), (agent.FormerDrafts[0].State, agent.FormerDrafts[0].Words));
+            Assert.Equal((DraftState.Taken, "Anna has accepted it: 2 of 3 changes. Skipped: Group address 0/0/3 Blind (new)."), (agent.FormerDrafts[0].State, agent.FormerDrafts[0].Words));
             Until(() => view.Drafts.Items.Count == 0);
             Assert.Empty(NoticesNow);
         }
@@ -169,7 +169,7 @@ public sealed partial class WindowTests
             Until(() => view.Drafts.Items.Count == 1);
             Click(view.OpenButton);
             Settle();
-            Assert.Contains($"This is the proposal of {Claude} “{Blinds}” in the session sample.", Text);
+            Assert.Contains($"Proposal of {Claude} “{Blinds}” in session sample", Text);
             Assert.Equal(("Accept…", "Reject…", false), (_window.TakeDraftButton.Content, _window.ThrowDraftButton.Content, _window.ReadyButton.IsVisible));
             Until(() => Text.Contains($"Draft of sample: {Claude}", StringComparison.Ordinal));
             var draft = _window;
@@ -186,8 +186,8 @@ public sealed partial class WindowTests
             Assert.Equal(("Of Anna", 4), (DeviceOf(m, 0).Name, m.Project.DefaultInstallation.AllGroupAddresses.Count));
             Assert.Equal(2, _frame.Desk.Tabs.Count());
             Until(() => draft.Notices.Any());
-            Assert.Equal("Anna has accepted what is wanted until now, and it goes on: all 2 changes.", Assert.Single(draft.Notices).Text);
-            Assert.Equal("Anna has accepted what is wanted until now, and it goes on: all 2 changes.", there.Draft!.Words is { Length: > 0 } words ? words : Heard());
+            Assert.Equal("Anna has accepted it and left it open: all 2 changes.", Assert.Single(draft.Notices).Text);
+            Assert.Equal("Anna has accepted it and left it open: all 2 changes.", there.Draft!.Words is { Length: > 0 } words ? words : Heard());
             string Heard() { Arrive(there, () => there.Draft!.Words.Length > 0); return there.Draft!.Words; }
 
             // What was taken is not new when more comes.
@@ -221,7 +221,7 @@ public sealed partial class WindowTests
             Arrive(there, () => there.Waiting == 0);
             there.SetReady(true, "Both.");
             Until(() => NoticesNow.Length > 0);
-            InWindows<MergeWindow>(() => Answer("Look at Changes…"), w =>
+            InWindows<MergeWindow>(() => Answer("Review Changes…"), w =>
             {
                 Assert.Equal(["Script Rooms: Theirs", "Script Halls: Theirs"], Taking(w));
                 w.List.SelectedIndex = 0;
@@ -252,14 +252,14 @@ public sealed partial class WindowTests
             Until(() => view.Drafts.Items.Count == 1);
             var asked = new List<string>();
             Answer(t => { asked.Add(t); return false; }, () => { Click(view.Drafts.ItemContainerGenerator.ContainerFromIndex(0) as UIElement ?? view.Drafts); Press(Delete); });
-            Assert.Contains($"Throw away the draft “{Blinds}” of Boris? What was done in it is lost.", asked.Single());
+            Assert.Contains($"Discard the draft “{Blinds}” of Boris? Its changes will be deleted.", asked.Single());
             Assert.Single(_window.Session!.Drafts);
             Answer(true, () => Press(Delete));
             Until(() => view.Drafts.Items.Count == 0);
             Arrive(there, () => !there.IsOpen);
             Arrive(other, () => other.FormerDrafts.Count == 1);
-            Assert.Equal("Anna has thrown the draft away.", other.FormerDrafts[0].Words);
-            Assert.Contains("is thrown away.", Text);
+            Assert.Equal("Anna has discarded the draft.", other.FormerDrafts[0].Words);
+            Assert.Contains("” discarded", Text);
 
             // One's own, in its own tab.
             var project = _window;
@@ -294,8 +294,8 @@ public sealed partial class WindowTests
             DeviceOf(its, 0).Name = "Blind drive";
             NewGroup(its, "Blind");
             Ready(there, "One blind, with up and down.");
-            Until(() => NoticesNow is [$"Good: {Claude} proposes: {Blinds}. One blind, with up and down."]);
-            Assert.Equal(["Look at Changes…", "Accept All", "Reject…"], Actions);
+            Until(() => NoticesNow is [$"Good: Proposal of {Claude}: {Blinds}. One blind, with up and down."]);
+            Assert.Equal(["Review Changes…", "Accept All", "Reject…"], Actions);
             // The project was changed somewhere else, and that stands in nobody's way.
             DeviceOf(m, 1).Description = "Here";
             var steps = m.File.History.Undoable.Count;
@@ -320,15 +320,15 @@ public sealed partial class WindowTests
             DeviceOf(its, 0).Name = "Blind drive";
             Ready(there);
             // One can also find that out while one looks at it.
-            InWindows<DialogWindow>(() => Answer("Look at Changes…"), w =>
+            InWindows<DialogWindow>(() => Answer("Review Changes…"), w =>
             {
                 var merge = Assert.IsType<MergeWindow>(w);
                 CaptureDemo(w, "proposal");
                 Click(merge.RejectButton);
             }, w =>
             {
-                Assert.Equal("Reject the Proposal", w.Title);
-                Assert.Contains($"The proposal “{Blinds}” of {Claude} is over then. The project stays as it is.", Text);
+                Assert.Equal("Reject Proposal", w.Title);
+                Assert.Contains($"The changes of the proposal “{Blinds}” of {Claude} will be deleted. The project is not changed.", Text);
                 // Nothing is lost by a look at the question.
                 Press(27);
             });
@@ -338,7 +338,7 @@ public sealed partial class WindowTests
             Assert.Equal("Anna has rejected it: The drives are on the second floor.", Heard(agent));
             Arrive(there, () => !there.IsOpen);
             Assert.Equal("", DeviceOf(m, 0).Name ?? "");
-            Assert.Contains($"The proposal “{Blinds}” is rejected.", Text);
+            Assert.Contains($"Proposal “{Blinds}” rejected", Text);
         }
     });
 
@@ -367,17 +367,18 @@ public sealed partial class WindowTests
                 var crossed = w.Merge.Items.Single(i => i.IsConflict);
                 Assert.Contains("Corridor", crossed.Name);
                 Assert.Equal(2, w.Merge.Items.Count);
+                Assert.Contains("2 of 2 will be accepted, except conflicts", Text);
                 CaptureDemo(w, "conflict");
                 crossed.Take = MergeTake.Theirs;
                 Click(w.Ok);
             });
             Settle();
             Assert.Equal(("Corridor", "Stairs"), (DeviceOf(m, 0).Name, DeviceOf(m, 1).Name));
-            Assert.Equal(("Anna has accepted it: its only change.", "Anna has accepted it: all 2 changes."), (Heard(first), Heard(second)));
+            Assert.Equal(("Anna has accepted it: 1 change.", "Anna has accepted it: all 2 changes."), (Heard(first), Heard(second)));
             // Of the last one nothing is left to do.
             _window.AcceptAll(there3.Draft!);
             Settle();
-            Assert.Equal("Anna has accepted it: all of it is in the project already.", Heard(third));
+            Assert.Equal("Anna has accepted it: no differences to the project.", Heard(third));
             Until(() => _window.Session!.Drafts.Count == 0 && NoticesNow.Length == 0);
         }
     });
@@ -391,31 +392,31 @@ public sealed partial class WindowTests
         DeviceOf(new Model(there.File), 0).Name = "Blind drive";
         Ready(there);
         _window.Notices.Close($"agent {agent.Number}");
-        Until(() => NoticesNow is [$"News: {Codex} proposes: {Blinds}. Boris is here, and decides on what {Codex} proposes."]);
-        Assert.Equal(["Look at Changes…"], Actions);
-        InWindow<MergeWindow>(() => Answer("Look at Changes…"), w =>
+        Until(() => NoticesNow is [$"News: Proposal of {Codex}: {Blinds}. Boris is in the session and decides on proposals of {Codex}."]);
+        Assert.Equal(["Review Changes…"], Actions);
+        InWindow<MergeWindow>(() => Answer("Review Changes…"), w =>
         {
             Assert.Equal((false, false, false), (w.Ok.IsEnabled, w.RejectButton.IsVisible, w.Ends.IsVisible));
-            Assert.Contains($"Boris is here, and decides on what {Codex} proposes.", Text);
+            Assert.Contains($"Boris is in the session and decides on proposals of {Codex}.", Text);
             Press(27);
         });
         var view = SessionPanel();
         Until(() => view.Drafts.Items.Count == 1);
         Click(view.Drafts.ItemContainerGenerator.ContainerFromIndex(0) as UIElement ?? view.Drafts, 1, 1);
         Settle();
-        Assert.Equal(["Look at changes…", "(Accept all)", "Open", "(Reject…)"], view.Drafts.ContextMenu.Items.OfType<MenuItem>().Select(i => i.IsEnabled ? $"{i.Header}"[1..] : $"({$"{i.Header}"[1..]})"));
+        Assert.Equal(["Review changes…", "(Accept all)", "Open", "(Reject…)"], view.Drafts.ContextMenu.Items.OfType<MenuItem>().Select(i => i.IsEnabled ? WordOf(i) : $"({WordOf(i)})"));
         view.Drafts.ContextMenu.IsOpen = false;
         // The session says the same to whoever goes around the window.
-        Assert.Equal($"Boris is here, and decides on what {Codex} proposes.", Assert.Throws<NotAllowedException>(() => _window.Session!.HasTaken(there.Draft!, "all of it")).Message);
+        Assert.Equal($"Boris is in the session and decides on proposals of {Codex}.", Assert.Throws<NotAllowedException>(() => _window.Session!.HasTaken(there.Draft!, "all of it")).Message);
 
         // It is never accepted by itself. When Boris has left, others who may change the project can decide.
         other.Dispose();
-        Until(() => NoticesNow is [$"Good: {Codex} proposes: {Blinds}."]);
-        Assert.Equal(["Look at Changes…", "Accept All", "Reject…"], Actions);
+        Until(() => NoticesNow is [$"Good: Proposal of {Codex}: {Blinds}."]);
+        Assert.Equal(["Review Changes…", "Accept All", "Reject…"], Actions);
         Assert.Equal("", DeviceOf(m, 0).Name ?? "");
         Answer("Accept All");
         Until(() => DeviceOf(m, 0).Name == "Blind drive");
-        Assert.Equal("Anna has accepted it: its only change.", Heard(agent));
+        Assert.Equal("Anna has accepted it: 1 change.", Heard(agent));
     });
 
     [Fact]
@@ -434,20 +435,20 @@ public sealed partial class WindowTests
             {
                 Assert.Single(w.Merge.Items);
                 Assert.Equal((false, false), (w.Ok.IsEnabled, w.Ends.IsVisible));
-                Assert.Contains("You can only look in this session", Text);
+                Assert.Contains("Read-only access to this session", Text);
                 Click(w.CancelButton);
             });
             // Who works in drafts is offered one.
             other.Allow(_window.Session!.Me!, Right.Draft);
             Until(() => _window.Session!.Right == Right.Draft);
-            InWindow<FormWindow>(() => Answer("Begin a Draft…"), w => { Type("Lamps"); Press(Enter); });
+            InWindow<FormWindow>(() => Answer("New Draft…"), w => { Type("Lamps"); Press(Enter); });
             Settle();
             Assert.Equal("Lamps", _window.OwnDraft?.About);
             DeviceOf(new Model(_window.Model!.File), 0).Name = "Lamp";
             // They say when it is ready, and the others hear it.
             InWindow<FormWindow>(() => Click(_window.ReadyButton), w => { Type("One lamp."); w.Accept(); });
             Arrive(other, () => other.Drafts.Any(d => d is { State: DraftState.Ready, Words: "One lamp." }));
-            Until(() => $"{_window.ReadyButton.Content}" == "Go On with It");
+            Until(() => $"{_window.ReadyButton.Content}" == "Resume");
             Assert.Contains("ready since", Text);
             Click(_window.ReadyButton);
             Arrive(other, () => other.Drafts.All(d => d.State == DraftState.Open));
@@ -462,7 +463,7 @@ public sealed partial class WindowTests
         {
             string? asked = null;
             Answer(t => { asked = t; return true; }, () => Menu("Session", "_End the session…"));
-            Assert.Contains($"A draft goes with it, with all that was done there: “{Blinds}” of {Claude}.", asked);
+            Assert.Contains($"1 draft will be deleted: “{Blinds}” of {Claude}.", asked);
             Arrive(there, () => !there.IsOpen);
             Assert.Null(_window.Session);
         }
@@ -506,7 +507,7 @@ public sealed partial class WindowTests
                 System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.SystemIdle, () => { said = Text; mayStart.Set(); });
                 _window.TakeOver(_window.Session!.Drafts.Single());
             }, w => Click(w.Ok));
-            Assert.Contains($"Looking at the draft “{Blinds}”…", said);
+            Assert.Contains($"Comparing draft “{Blinds}”…", said);
         }
         Settle();
         Assert.Equal("In the draft", DeviceOf(m, 0).Name);

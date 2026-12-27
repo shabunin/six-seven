@@ -73,7 +73,7 @@ public sealed partial class ProjectView
     private void EnableDockDrag(Func<WorkPanel> of, FrameworkElement grip)
     {
         grip.Cursor = Cursors.SizeAll;
-        grip.ToolTip = "Drag it to another place, to a tab in the header or out of the window. Double-click to float or dock.";
+        grip.ToolTip = "Drag to move to another position, tab or window. Double-click to float or dock.";
         grip.MouseLeftButtonDown += (_, e) =>
         {
             e.Handled = true;
@@ -367,7 +367,7 @@ public sealed partial class ProjectView
     }
 
     private QuickStep ViewStep(WorkPanel panel) => new($"Move {panel.Title} to", () =>
-        [new("Views", ViewsFor(panel).Select(v => new QuickLine(v.Name, v.Go) { Icon = IconOf(ProjectKind), Details = v.Panels })) { Does = "move it there" }]) { Hint = "Which view", Help = "" };
+        [new("Views", ViewsFor(panel).Select(v => new QuickLine(v.Name, v.Go) { Icon = IconOf(ProjectKind), Details = v.Panels })) { Does = "move" }]) { Hint = "View", Help = "" };
 
     /// <summary>A view without panels.</summary>
     private SavedWorkspace NothingIn() => new(new(NoKind), [], View: CaptureView() with { Page = nameof(TablePage) });

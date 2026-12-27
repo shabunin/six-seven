@@ -78,7 +78,7 @@ public sealed class ProposalTests : IDisposable
         await using var a = await Start();
         await Propose(a, Rename);
         Anna.HasTaken(await Waits(Blinds), "1 of 2 changes. Not taken: Device 1.1.1.", false);
-        await a.Hear($"News: Your proposal “{Blinds}” ({Proposal}): Anna has accepted what is wanted until now, and it goes on: 1 of 2 changes. Not taken: Device 1.1.1.");
+        await a.Hear($"News: Your proposal “{Blinds}” ({Proposal}): Anna has accepted it and left it open: 1 of 2 changes. Not taken: Device 1.1.1.");
         await Propose(a, "project.device('1.1.1').name = 'Lamp'", "The lamp in another way");
         await Waits($"{Blinds}; The lamp in another way");
     }
@@ -100,8 +100,8 @@ public sealed class ProposalTests : IDisposable
         Assert.Contains("Rooms", await a.Do("run_script", new { script = "project:rooms" }));
         await a.Do("saved_scripts", new { name = "project:halls", code = "log('Halls')" });
         await Waits("Add script “rooms”; Add script “halls”");
-        // The files of the user are no part of the project.
-        await a.Do("saved_scripts", new { name = "rooms", code = "log(2)" });
+        // The files of the user are no part of the project. A new one is kept at once, also under a name that the project has.
+        await a.Do("saved_scripts", new { name = "halls", code = "log(2)" });
         await a.Do("undo");
         await Waits("Add script “rooms”");
         await a.Do("undo");

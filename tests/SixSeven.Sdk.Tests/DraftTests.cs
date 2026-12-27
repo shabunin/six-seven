@@ -118,14 +118,14 @@ public sealed class DraftTests : SeveralPeople
         Assert.True(d.File.IsChanged);
 
         // Neither here nor there the password can be another one now.
-        Assert.Contains("that of the project", Assert.Throws<NotAllowedException>(() => d.File.Password = "secret").Message);
+        Assert.Contains("set in the project, not in a draft", Assert.Throws<NotAllowedException>(() => d.File.Password = "secret").Message);
         a.Wait(() => a.Client.Drafts.Count == 1);
-        Assert.Contains("There are drafts", Assert.Throws<NotAllowedException>(() => a.File.Password = "secret").Message);
-        Assert.Contains("draft already", Assert.Throws<ValueException>(() => d.Client.BeginDraft("One more")).Message);
+        Assert.Contains("Merge or discard all drafts", Assert.Throws<NotAllowedException>(() => a.File.Password = "secret").Message);
+        Assert.Contains("already a draft", Assert.Throws<ValueException>(() => d.Client.BeginDraft("One more")).Message);
         Assert.Equal((null, null), (d.File.Password, a.File.Password));
         // It can be ended from within too.
         d.Client.End();
-        Assert.Equal("Anna has thrown the draft away.", Only(a, DraftState.Gone).Words);
+        Assert.Equal("Anna has discarded the draft.", Only(a, DraftState.Gone).Words);
         a.File.Password = "secret";
         Same(a);
     }
@@ -142,12 +142,10 @@ public sealed class DraftTests : SeveralPeople
         d.Device(0).Name = "Nobody reads this";
         Same(d);
         foreach (var file in Directory.EnumerateFiles(_store.Folder, "house+1.*").Where(f => !f.EndsWith(".sock", StringComparison.Ordinal) && !f.EndsWith(".lock", StringComparison.Ordinal)))
-            Assert.DoesNotContain("Nobody reads this", Text(file));
+            Assert.DoesNotContain("Nobody reads this", SharedFile.ReadText(file));
         Assert.Throws<PasswordException>(() => SessionClient.Look(_store, draft, "Anna", "window", cancel: TestContext.Current.CancellationToken));
         using var copy = SessionClient.Look(_store, draft, "Anna", "window", "secret", cancel: TestContext.Current.CancellationToken);
         Assert.Equal("Nobody reads this", new Model(copy.Now).Project.DefaultInstallation.AllDevices.Of<Device>().First().Name);
-
-        static string Text(string file) { using var f = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), System.Text.Encoding.UTF8); return f.ReadToEnd(); }
     }
 
     [Fact]
@@ -155,7 +153,7 @@ public sealed class DraftTests : SeveralPeople
     {
         var (a, c) = Two();
         Give(a, c, new AgentLevel(Right.Look, BusRight.None));
-        Assert.Contains("only look", Assert.Throws<ValueException>(() => c.Client.BeginDraft("Blinds")).Message);
+        Assert.Contains("Read-only access", Assert.Throws<ValueException>(() => c.Client.BeginDraft("Blinds")).Message);
         var b = Enter("Boris");
         a.Wait(() => a.Client.People.Count == 3);
         Give(a, b, Right.Draft);
@@ -169,7 +167,7 @@ public sealed class DraftTests : SeveralPeople
         b.Client.ThrowAway(own);
         a.Client.ThrowAway(other, "Not needed.");
         a.Wait(() => a.Client.FormerDrafts.Count == 2);
-        Assert.Equal(["Boris has thrown the draft away.", "Anna has thrown the draft away: Not needed."], a.Client.FormerDrafts.Select(d => d.Words));
+        Assert.Equal(["Boris has discarded the draft.", "Anna has discarded the draft: Not needed."], a.Client.FormerDrafts.Select(d => d.Words));
         // Numbers are not given twice, so nobody takes one for another.
         Assert.Equal(3, a.Client.BeginDraft("Heating").Number);
     }
@@ -188,9 +186,9 @@ public sealed class DraftTests : SeveralPeople
             Assert.Equal(1, hold.Steps);
             d.Device(0).Name = "Meanwhile";
             d.Wait(() => d.Client.Trouble != null);
-            Assert.Equal((1, "Somebody decides on the draft just now."), (d.Client.Waiting, d.Client.Trouble));
+            Assert.Equal((1, "The draft is being reviewed."), (d.Client.Waiting, d.Client.Trouble));
         }
-        Assert.Contains("over", Assert.Throws<NotAllowedException>(() => a.Client.Hold(draft with { Number = 7 })).Message);
+        Assert.Contains("already closed", Assert.Throws<NotAllowedException>(() => a.Client.Hold(draft with { Number = 7 })).Message);
         // It was not taken over, and goes on.
         Same(d);
         Assert.Equal((null, 2), (d.Client.Trouble, d.Client.Steps.Count));
@@ -224,7 +222,7 @@ public sealed class DraftTests : SeveralPeople
         Assert.Equal((draft, true, true, false), (Only(b, DraftState.Ready), draft.IsProposal, a.Client.IsAsked(draft), b.Client.IsAsked(draft)));
 
         // Boris sees it, and is not asked. An agent never decides, whoever has made it.
-        const string why = "Anna is here, and decides on what Claude (Anna) proposes.";
+        const string why = "Anna is in the session and decides on proposals of Claude (Anna).";
         foreach (var what in new Action[] { () => b.Client.HasTaken(draft, "all"), () => b.Client.ThrowAway(draft), () => b.Client.Hold(draft) }) Assert.Equal(why, Assert.Throws<NotAllowedException>(what).Message);
         foreach (var agent in new[] { c, o }) Assert.Equal("An agent cannot decide this. A person does that in the window.", Assert.Throws<NotAllowedException>(() => agent.Client.HasTaken(draft, "all")).Message);
         Assert.Throws<NotAllowedException>(() => o.Client.ThrowAway(draft));
@@ -240,6 +238,25 @@ public sealed class DraftTests : SeveralPeople
         Into(c, c.Client.BeginDraft("Doors")).Client.End();
         a.Wait(() => a.Client.FormerDrafts.Count == 3);
         Assert.Equal(["Claude (Anna) has withdrawn it.", "Claude (Anna) has withdrawn it."], a.Client.FormerDrafts.Skip(1).Select(x => x.Words));
+    }
+
+    /// <summary>
+    /// A draft is thrown away from its session. While another program has its note, that cannot be done. Then the draft
+    /// stays as it is, and it can be thrown away later.
+    /// </summary>
+    [Fact]
+    public void A_draft_that_cannot_be_removed_now_can_be_removed_later()
+    {
+        // Elsewhere a file that somebody has open can be removed.
+        if (!OperatingSystem.IsWindows()) return;
+        var (a, c) = Two();
+        var draft = c.Client.BeginDraft("Heating");
+        using (Hold(Path.Combine(_store.Folder, draft.Name + ".session")))
+            Assert.Throws<NotAllowedException>(() => c.Client.ThrowAway(draft));
+        Assert.Contains(draft.Name + ".session", Files(draft.Name));
+        c.Client.ThrowAway(draft);
+        Assert.Equal("Claude (Anna) has withdrawn it.", Only(a, DraftState.Gone).Words);
+        Assert.Empty(Files(draft.Name));
     }
 
     [Fact]
@@ -380,7 +397,7 @@ public sealed class DraftTests : SeveralPeople
         Assert.Equal(Right.Work, again.Client.Right);
         using (a.Client.Hold(draft)) a.Client.HasTaken(draft, "1 of 2 changes.", false);
         c.Wait(() => c.Client.Drafts is [{ State: DraftState.Open }]);
-        Assert.Equal("Anna has accepted what is wanted until now, and it goes on: 1 of 2 changes.", c.Client.Drafts[0].Words);
+        Assert.Equal("Anna has accepted it and left it open: 1 of 2 changes.", c.Client.Drafts[0].Words);
     }
 
     [Theory, InlineData(false), InlineData(true)]
@@ -420,14 +437,14 @@ public sealed class DraftTests : SeveralPeople
         var d = Into(c, c.Client.BeginDraft("Blinds"));
         var note = Path.Combine(_store.Folder, d.Client.Name + ".session");
         Task<string[]> found;
-        using (new FileStream(note, FileMode.Open, FileAccess.Read, FileShare.None))
+        using (Hold(note, FileShare.None))
         {
             found = Task.Run(() => _store.Drafts("house").Select(x => x.About).ToArray(), TestContext.Current.CancellationToken);
             await Task.Delay(200, TestContext.Current.CancellationToken);
         }
         Assert.Equal(["Blinds"], await found);
         Task said;
-        using (new FileStream(note, FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (Hold(note, FileShare.Read))
         {
             said = Task.Run(() => d.Client.SetReady(true, "Done"), TestContext.Current.CancellationToken);
             await Task.Delay(200, TestContext.Current.CancellationToken);

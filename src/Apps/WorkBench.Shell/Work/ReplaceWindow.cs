@@ -17,7 +17,7 @@ internal sealed class ReplaceRow(ReplacedObject present, DeviceReplacement all) 
     public string Size => Workbench.NameOf(Present.Size);
     public string Groups => string.Join(", ", Present.Groups);
     public ReplacedObject? New => all.Of(Present);
-    public string NewTitle => New?.Title ?? "Not assigned yet";
+    public string NewTitle => New?.Title ?? "Not assigned";
     public string How => all.HowSure(Present) switch { ReplacementMatch.Sure => "Same", ReplacementMatch.Guessed => "Similar", ReplacementMatch.Chosen => "Chosen", _ => "" };
     public object Ink => all.HowSure(Present) switch { ReplacementMatch.Sure or ReplacementMatch.Chosen => Palette.Good, ReplacementMatch.Guessed => Palette.Warning, _ => Palette.Error };
     public void Renew() => Raise("");
@@ -51,10 +51,10 @@ internal sealed class ReplaceWindow : DialogWindow
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var b in new[] { LoadButton, SaveButton, BackButton, OkButton, CancelButton }) { (b.MinWidth, b.Margin) = (90, new(8, 0, 0, 0)); buttons.Children.Add(b); }
-        LoadButton.ToolTip = "Takes the assignment from a file that was saved for the same products";
-        SaveButton.ToolTip = "Keeps the assignment for the same replacement in another project";
+        LoadButton.ToolTip = "Load an assignment saved for the same products";
+        SaveButton.ToolTip = "Save the assignment for the same replacement in other projects";
         LoadButton.Visibility = SaveButton.Visibility = hasObjects ? Visibility.Visible : Visibility.Collapsed;
-        BackButton.ToolTip = "Take another product";
+        BackButton.ToolTip = "Select another product";
         (OkButton.IsDefault, CancelButton.IsCancel) = (true, true);
         LoadButton.Click += (_, _) => Try(LoadAssignment);
         SaveButton.Click += (_, _) => Try(SaveAssignment);
@@ -69,8 +69,8 @@ internal sealed class ReplaceWindow : DialogWindow
         var note = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 8) };
         note.Inlines.Add(new Run($"{(devices.Count == 1 ? Chosen.NameOf(devices[0]) : $"{devices.Count} devices")} → {by}") { FontWeight = FontWeights.SemiBold });
         note.Inlines.Add(new Run(hasObjects
-            ? ". Choose for each group object the one that takes over its links, flags and description. The place, the address and the name stay; the parameters are those of the new device."
-            : $". {(devices.Count == 1 ? "The present device has" : "The present devices have")} no links. The place, the address and the name stay; the parameters are those of the new device."));
+            ? ". Assign an object of the new device to each group object. Links, flags and description are transferred. Location, address and name are kept, parameters are not transferred."
+            : ". No linked group objects. Location, address and name are kept, parameters are not transferred."));
 
         var all = new DockPanel { Margin = new(16, 12, 16, 12) };
         DockPanel.SetDock(note, Dock.Top);
@@ -108,11 +108,11 @@ internal sealed class ReplaceWindow : DialogWindow
 
     private Grid MakeObjects()
     {
-        Objects.View = Columns(("Present Object", nameof(ReplaceRow.Title), 185), ("Length", nameof(ReplaceRow.Size), 58), ("Group Addresses", nameof(ReplaceRow.Groups), 120), ("New Object", nameof(ReplaceRow.NewTitle), 185), ("", nameof(ReplaceRow.How), 56));
+        Objects.View = Columns(("Current Object", nameof(ReplaceRow.Title), 185), ("Length", nameof(ReplaceRow.Size), 58), ("Group Addresses", nameof(ReplaceRow.Groups), 120), ("New Object", nameof(ReplaceRow.NewTitle), 185), ("", nameof(ReplaceRow.How), 56));
         var ink = new Style(typeof(ListViewItem), TryFindResource(typeof(ListViewItem)) as Style);
         ink.Setters.Add(new Setter(Named.TextProperty, new Binding(nameof(ReplaceRow.Ink))));
         Objects.ItemContainerStyle = ink;
-        Targets.View = Columns(("Object", nameof(ReplaceTarget.Title), 215), ("Taken By", nameof(ReplaceTarget.For), 74));
+        Targets.View = Columns(("Object", nameof(ReplaceTarget.Title), 215), ("Used By", nameof(ReplaceTarget.For), 74));
 
         var assigning = new Grid();
         assigning.ColumnDefinitions.Add(new() { Width = new(2, GridUnitType.Star), MinWidth = 260 });
@@ -149,7 +149,7 @@ internal sealed class ReplaceWindow : DialogWindow
         Targets.SelectedItem = all.Find(t => t.Object.Id == row?.New?.Id);
         AssignButton.IsEnabled = Targets.SelectedItem != null;
         ClearButton.IsEnabled = row?.New != null;
-        _fitting.Text = row == null ? "" : all.Count == 0 ? $"The new device shows no object with {row.Size}." : $"Objects of the new device with {row.Size}";
+        _fitting.Text = row == null ? "" : all.Count == 0 ? $"No objects with {row.Size} in the new device" : $"Objects of the new device with {row.Size}";
     }
 
     private void Renew()
@@ -175,7 +175,7 @@ internal sealed class ReplaceWindow : DialogWindow
         if (ask.ShowDialog(this) != true) return;
         var n = _replacement.Load(File.ReadAllText(ask.FileName));
         Renew();
-        if (n == 0) throw new ValueException("No object of this file is in these devices.");
+        if (n == 0) throw new ValueException("The assignment has no objects of these devices.");
     }
 
     private void SaveAssignment()

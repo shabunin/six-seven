@@ -20,8 +20,8 @@ public sealed record LineDifference(int More, int Less, string Text)
         {
             var changed = Math.Min(More, Less);
             var all = new List<string>();
-            foreach (var (n, how) in new[] { (changed, "changed"), (More - changed, "new"), (Less - changed, "gone") }) if (n > 0) all.Add($"{n}{(all.Count > 0 ? "" : n == 1 ? " line" : " lines")} {how}");
-            return all.Count > 0 ? string.Join(", ", all) : "only the ends of lines are different";
+            foreach (var (n, how) in new[] { (changed, "changed"), (More - changed, "added"), (Less - changed, "deleted") }) if (n > 0) all.Add($"{n}{(all.Count > 0 ? "" : n == 1 ? " line" : " lines")} {how}");
+            return all.Count > 0 ? string.Join(", ", all) : "only line endings differ";
         }
     }
 

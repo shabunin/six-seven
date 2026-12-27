@@ -42,8 +42,8 @@ internal sealed record CopyNode(ImageSource Icon, string Text, bool IsMoved, boo
     /// <summary>The same on paper, which is always white.</summary>
     public Brush PrintInk => IsMoved ? Moved : IsThere ? There : Brushes.Black;
     /// <summary>What the colour says, in words.</summary>
-    public string Mark => IsMoved ? "next free one" : IsThere ? "there already" : "";
-    public string? Tip => IsMoved ? "The wanted address is in use, so this is the next one that is free." : IsThere ? "This is there already." : null;
+    public string Mark => IsMoved ? "next free" : IsThere ? "existing" : "";
+    public string? Tip => IsMoved ? "The requested address is in use. This is the next free address." : IsThere ? "Already exists" : null;
     private static readonly Brush Moved = Frozen(214, 110, 0), There = Frozen(110, 110, 110);
     private static Brush Frozen(byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromRgb(r, g, b)); x.Freeze(); return x; }
 }
@@ -85,7 +85,7 @@ internal sealed class CopyPlan
         public int Least()
         {
             for (var n = least; n <= last; n++) if (!_taken.ContainsKey(n)) return n;
-            throw new ValueException($"There is no free address left in {name}.");
+            throw new ValueException($"No free address in {name}.");
         }
     }
 
@@ -93,6 +93,8 @@ internal sealed class CopyPlan
     private readonly List<CopyItem> _items = [], _tops = [];
     private readonly Dictionary<object, Space> _spaces = [];
     private readonly Dictionary<object, List<(int First, int Last, object Of)>> _free = [];
+    /// <summary>The group addresses that this copy has given away, when the ranges are free. Such ranges lie in each other, and each gives addresses by itself.</summary>
+    private readonly HashSet<int> _planned = [];
     private readonly Dictionary<(CopyLevel, object?), int> _series = [];
     /// <summary>What there is of a source in a copy.</summary>
     private readonly Dictionary<(string Id, int Copy), object> _made = [];
@@ -382,18 +384,25 @@ internal sealed class CopyPlan
         return made;
     }
 
-    /// <summary>Free ranges are anywhere, as long as they do not overlap. What is in one stays where it is in it.</summary>
+    /// <summary>
+    /// Free ranges are anywhere, as long as they do not overlap. What is in one stays where it is in it. A range may hold
+    /// addresses beside its ranges: they are in the way as a range is, so that a copy is empty where it begins.
+    /// </summary>
     private object FreeRange(GroupRange r, object? into, int n, bool isTop, bool isFirst)
     {
         var rule = _copy[CopyLevel.MainGroups];
         var (least, most) = RangeOf(into);
         var width = r.RangeEnd - r.RangeStart;
-        if (!_free.TryGetValue(into ?? _addresses, out var taken)) _free[into ?? _addresses] = taken = [.. RangesIn(into).Select(x => ((int)x.RangeStart, (int)x.RangeEnd, (object)x))];
+        if (!_free.TryGetValue(into ?? _addresses, out var taken))
+        {
+            _free[into ?? _addresses] = taken = [.. RangesIn(into).Select(x => ((int)x.RangeStart, (int)x.RangeEnd, (object)x))];
+            taken.AddRange(Installation.GroupAddressesByNumber().Where(a => a.Key >= least && a.Key <= most && !taken.Exists(t => t.First <= a.Key && a.Key <= t.Last)).Select(a => ((int)a.Key, (int)a.Key, (object)a.Value)).ToList());
+        }
         bool Fits(int first) => first >= least && first + width <= most && !taken.Any(t => t.First <= first + width && first <= t.Last);
         int Next(int from)
         {
             foreach (var t in taken.OrderBy(t => t.First)) if (t.First <= from + width && from <= t.Last) from = t.Last + 1;
-            return Fits(from) ? from : throw new ValueException($"There is no room for the {width + 1} addresses of {r}.");
+            return Fits(from) ? from : throw new ValueException($"Not enough free addresses for {r} ({width + 1} required).");
         }
         var wanted = !isFirst ? least + r.RangeStart - RangeOf(r.ParentRange).First : rule.Address switch
         {
@@ -403,7 +412,7 @@ internal sealed class CopyPlan
             CopyAddress.Fixed => rule.Number,
             _ => r.RangeStart + rule.Number * n,
         };
-        if (rule.Reuses && taken.Find(t => t.First <= wanted && wanted <= t.Last).Of is { } same) return same;
+        if (rule.Reuses && taken.Find(t => t.Of is not GroupAddress && t.First <= wanted && wanted <= t.Last).Of is { } same) return same;
         var number = Fits(wanted) ? wanted : Next(least);
         var name = isFirst ? Named(CopyLevel.MainGroups, r.Name, into, n, true) : rule.Renamed(r.Name, n);
         var made = Take(new() { Level = CopyLevel.MainGroups, Source = r, Into = into, Copy = n, Wanted = wanted, Number = number, Range = (number, number + width), Name = name }, isTop);
@@ -423,6 +432,9 @@ internal sealed class CopyPlan
         // Free addresses are written as a whole.
         if (IsFree && rule.Address is CopyAddress.StartWith or CopyAddress.Fixed && rule.Number >= first) wanted -= first;
         var number = space.Settle(rule, wanted);
+        // A range and an address beside it may be copied together. Then both look for room in the same addresses.
+        while (IsFree && _planned.Contains(first + number)) { space.Take(number, null); number = space.Settle(rule, rule.Address == CopyAddress.Append ? number + 1 : number); }
+        if (IsFree) _planned.Add(first + number);
         var item = Take(new() { Level = CopyLevel.SubGroups, Source = g, Into = range, Copy = n, Wanted = wanted, Number = number, Range = (first + number, first + number), Name = Named(CopyLevel.SubGroups, g.Name, range, n, isFirst) }, isTop);
         space.Take(number, item);
     }

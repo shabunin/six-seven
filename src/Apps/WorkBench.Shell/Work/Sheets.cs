@@ -29,7 +29,12 @@ internal class Sheets
         Margin = new Thickness(0, level switch { 0 => 0, 1 => 20, 2 => 14, _ => 8 }, 0, 4),
     });
 
-    public void Text(string text, Brush? color = null) => Document.Blocks.Add(new Paragraph(new Run(text)) { Margin = new Thickness(0, 0, 0, 4), Foreground = color ?? Brushes.Black });
+    public void Text(string text, Brush? color = null)
+    {
+        var p = new Paragraph(new Run(text)) { Margin = new Thickness(0, 0, 0, 4) };
+        if (color != null) p.Foreground = color;
+        Document.Blocks.Add(p);
+    }
 
     /// <summary>Small cards beside each other, each with a big first line, to be cut out.</summary>
     public void Cells(int columns, IEnumerable<(string Big, string[] Lines)> cards)
@@ -135,7 +140,7 @@ internal static class Printing
         if (ask.ShowDialog() != true) return "";
         var some = ask.PageRangeSelection == PageRangeSelection.UserPages;
         var pages = new ReportPages(make(new(ask.PrintableAreaWidth, ask.PrintableAreaHeight)), name, some ? ask.PageRange.PageFrom : 1, some ? ask.PageRange.PageTo : int.MaxValue);
-        if (pages.PageCount == 0) return "There are no such pages.";
+        if (pages.PageCount == 0) return "The document has no pages in this range.";
         ask.PrintDocument(pages, name);
         return "";
     }
@@ -146,6 +151,23 @@ internal static class Printing
         var q = new LocalPrintServer().GetPrintQueue("PDF file");
         q.CurrentJobSettings.Description = name;
         PrintQueue.CreateXpsDocumentWriter(q).Write(new ReportPages(document, name));
+    }
+
+    /// <summary>All text of a document, with tabs between the cells of a table. WPF ends its lines as Windows does, and other programs here may want them otherwise.</summary>
+    public static string TextOf(FlowDocument document) => new TextRange(document.ContentStart, document.ContentEnd).Text.ReplaceLineEndings();
+
+    /// <summary>What can be done with a report, for the buttons beside it.</summary>
+    /// <param name="tell">Is told why something could not be done, and nothing before the next one.</param>
+    public static IEnumerable<(string Text, ImageSource Icon, Action Run)> Tools(string name, Func<Size, FlowDocument> make, Action<string> tell)
+    {
+        Action Do(Func<string> what) => () =>
+        {
+            tell("");
+            try { tell(what()); } catch (Exception e) when (IsTrouble(e)) { tell(e.Message); }
+        };
+        yield return ("_Print…", Icons.Print, Do(() => Print(name, make)));
+        yield return ("Save as P_DF…", Icons.Save, Do(() => { Save(name, make(Usual)); return ""; }));
+        yield return ("C_opy", Icons.Copy, Do(() => { if (TextOf(make(Usual)) is { Length: > 0 } all) Clipboard.SetText(all); return ""; }));
     }
 }
 
@@ -159,21 +181,14 @@ internal sealed class SheetsWindow : DialogWindow
         (Title, Owner, Width, Height, WindowStartupLocation, ShowInTaskbar) = (name, owner, Looks.Grow(860), Looks.Grow(760), WindowStartupLocation.CenterOwner, false);
         if (Looks.InCells) View.Ground = Palette.Desk; else View.Look = Looks.Key("PageViewer");
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        void Add(string text, Action? work)
+        void Add(string text, Action run, bool ends = false)
         {
-            var b = new PushButton { Content = text, MinWidth = 90, Margin = new Thickness(8, 0, 0, 0), IsCancel = work == null };
-            b.Click += (_, _) =>
-            {
-                _word.Text = "";
-                if (work == null) { Close(); return; }
-                try { work(); } catch (Exception e) when (Printing.IsTrouble(e)) { _word.Text = e.Message; }
-            };
+            var b = new PushButton { Content = text, MinWidth = 90, Margin = new Thickness(8, 0, 0, 0), IsCancel = ends };
+            b.Click += (_, _) => run();
             buttons.Children.Add(b);
         }
-        Add("_Print…", () => _word.Text = Printing.Print(name, make));
-        Add("Save as P_DF…", () => Printing.Save(name, make(Printing.Usual)));
-        Add("C_opy", () => { var all = View.Document is FlowDocument d ? new TextRange(d.ContentStart, d.ContentEnd).Text : ""; if (all.Length > 0) Clipboard.SetText(all); });
-        Add("_Close", null);
+        foreach (var (text, _, run) in Printing.Tools(name, make, t => _word.Text = t)) Add(text, run);
+        Add("_Close", Close, true);
         var bottom = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
         DockPanel.SetDock(buttons, Dock.Right);
         bottom.Children.Add(buttons);
@@ -187,4 +202,35 @@ internal sealed class SheetsWindow : DialogWindow
     }
 
     public FlowDocumentPageViewer View { get; } = new();
+}
+
+/// <summary>Shows a report inside a panel. There it has no pages, is as wide as the panel, and has the colours of the program.</summary>
+internal sealed class SheetsPage : DockPanel
+{
+    private readonly FlowDocument _document;
+
+    /// <param name="close">Takes it away again.</param>
+    public SheetsPage(string name, Func<Size, FlowDocument> make, Action close)
+    {
+        this.Ground = Palette.FormPage;
+        var word = new TextBlock { Ink = Palette.Error, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), TextWrapping = TextWrapping.Wrap };
+        var bar = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+        foreach (var (text, icon, run) in Printing.Tools(name, make, t => word.Text = t).Append(("_Close", Icons.Close, close)))
+        {
+            var b = new ToolButton { Content = text, Icon = icon, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 2, 0) };
+            b.Click += (_, _) => run();
+            bar.Children.Add(b);
+        }
+        bar.Children.Add(word);
+        var band = new Band { Kind = BandKind.Tools, Padding = new(8, 3, 6, 3), Child = bar };
+        SetDock(band, Dock.Top);
+        Children.Add(band);
+        _document = make(new(double.NaN, double.NaN));
+        _document.PagePadding = new Thickness(12, 10, 12, 12);
+        _document.SetResourceReference(FlowDocument.ForegroundProperty, Palette.Text);
+        _document.SetResourceReference(FlowDocument.BackgroundProperty, Palette.FormPage);
+        Children.Add(new FlowDocumentScrollViewer { Document = _document, Zoom = 100 * Looks.Scale, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+    }
+
+    public string AsText => Printing.TextOf(_document);
 }

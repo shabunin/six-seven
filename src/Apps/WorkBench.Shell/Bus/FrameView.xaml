@@ -1,0 +1,34 @@
+<UserControl x:Class="SixSeven.Host.FrameView" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SixSeven.Host"
+             xmlns:e="clr-namespace:WorkBench.Extended;assembly=WorkBench.Extended">
+  <UserControl.CommandBindings><CommandBinding Command="ApplicationCommands.Copy" Executed="Copy" /></UserControl.CommandBindings>
+  <Grid Background="{DynamicResource Theme.Page}">
+    <TextBlock x:Name="Hint" Text="Select a telegram to show its details" Margin="12,8" TextWrapping="Wrap" Foreground="{DynamicResource Theme.Dim}" />
+    <Grid x:Name="Parts" Visibility="Collapsed">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="4*" MinWidth="{e:Size 120}" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="3*" MinWidth="{e:Size 120}" /></Grid.ColumnDefinitions>
+      <TreeView x:Name="Fields" AutomationProperties.Name="Fields" BorderThickness="0" Background="Transparent" Padding="0,2" SelectedItemChanged="FieldChosen" TreeViewItem.Selected="ShowField" PreviewMouseRightButtonDown="ChooseField">
+        <TreeView.ItemContainerStyle>
+          <Style TargetType="TreeViewItem" BasedOn="{StaticResource {ComponentResourceKey {x:Type e:Looks}, TreeRow}}">
+            <Setter Property="IsExpanded" Value="{Binding IsOpen, Mode=TwoWay}" />
+            <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+            <EventSetter Event="RequestBringIntoView" Handler="StayInPlace" />
+          </Style>
+        </TreeView.ItemContainerStyle>
+        <TreeView.ItemTemplate>
+          <HierarchicalDataTemplate DataType="{x:Type local:FrameNode}" ItemsSource="{Binding Items}">
+            <StackPanel Orientation="Horizontal">
+              <!-- Some fonts for code draw several points as one sign. -->
+              <TextBlock x:Name="Bits" Text="{Binding Bits}" FontFamily="{e:Theme CodeFont}" Typography.ContextualAlternates="False" Typography.StandardLigatures="False" e:Kept.Ink="Dim" VerticalAlignment="Center" Margin="0,0,8,0" />
+              <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+            </StackPanel>
+            <HierarchicalDataTemplate.Triggers><DataTrigger Binding="{Binding Bits}" Value=""><Setter TargetName="Bits" Property="Visibility" Value="Collapsed" /></DataTrigger></HierarchicalDataTemplate.Triggers>
+          </HierarchicalDataTemplate>
+        </TreeView.ItemTemplate>
+      </TreeView>
+      <e:Splitter Grid.Column="1" />
+      <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Padding="8,4" Focusable="False"><local:HexView x:Name="Bytes" VerticalAlignment="Top" /></ScrollViewer>
+    </Grid>
+  </Grid>
+</UserControl>

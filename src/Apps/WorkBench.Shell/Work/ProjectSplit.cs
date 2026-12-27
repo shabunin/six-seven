@@ -94,8 +94,8 @@ internal static class ProjectSplit
     /// <summary>Writes the split project. The project itself is not touched, saved or not.</summary>
     public static void Make(ProjectWorkspace m, IReadOnlyList<DomObject> parts, string name, string path)
     {
-        if (!CanSplit(m, parts)) throw new ValueException("Choose lines, rooms or trades of a project that is not split itself.");
-        if (string.IsNullOrWhiteSpace(name)) throw new ValueException("The split project needs a name.");
+        if (!CanSplit(m, parts)) throw new ValueException("Select lines, rooms or trades. A split project cannot be split again.");
+        if (string.IsNullOrWhiteSpace(name)) throw new ValueException("A name is required.");
         var memory = new MemoryStream();
         m.File.Archive.Save(memory, CompressionLevel.Fastest);
         memory.Position = 0;

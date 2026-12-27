@@ -34,18 +34,18 @@ internal static class Forms
     [
         new("_Area…", "Add area…", Thing.Topology, Area) { Makes = Thing.Area, Most = MostLines },
         new("_Line…", "Add line…", Thing.Area, Line) { Makes = Thing.Line, Most = MostLines, Into = AreaFor },
-        new("_Segment…", "Add segment…", Thing.Line, Segment) { Makes = Thing.Segment, Into = (m, to) => Workbench.LineFor(to, m), Lacks = (m, _) => m.File.SchemaVersion < 21 ? "Projects of ETS 5 have no segments" : null },
+        new("_Segment…", "Add segment…", Thing.Line, Segment) { Makes = Thing.Segment, Into = (m, to) => Workbench.LineFor(to, m), Lacks = (m, _) => m.File.SchemaVersion < 21 ? "ETS 5 projects have no segments" : null },
         null,
         new("_Main group…", "Add main group…", Thing.GroupAddresses, MainGroup) { Makes = Thing.MainGroup, Most = MostGroups },
         new("M_iddle group…", "Add middle group…", Thing.MainGroup | Thing.GroupRange, MiddleGroup)
         {
             Makes = Thing.MiddleGroup, Most = MostGroups, Into = MainGroupFor,
-            Lacks = (m, to) => m.Project.GroupAddressStyle == GroupAddressStyle.TwoLevel ? "The project has group addresses of two levels, without middle groups" : MainGroupFor(m, to) == null ? "Choose the main group first" : null,
+            Lacks = (m, to) => m.Project.GroupAddressStyle == GroupAddressStyle.TwoLevel ? "Two-level group addresses have no middle groups" : MainGroupFor(m, to) == null ? "Select a main group first" : null,
         },
         new("_Group addresses…", "Add group addresses…", Thing.MiddleGroup | Thing.GroupRange, GroupAddresses) { Makes = Thing.GroupAddress, Most = MostAddresses, Into = GroupFor },
         null,
-        new("_Part of a building…", "Add part of a building…", Thing.Buildings | Thing.BuildingPart, BuildingPart) { Makes = Thing.BuildingPart, Most = MostParts, Into = (_, to) => Workbench.Near<BuildingPart>(to) },
-        new("_Function…", "Add function…", Thing.BuildingPart, Function) { Makes = Thing.Function, Into = (_, to) => Workbench.Near<BuildingPart>(to), Lacks = (_, to) => Workbench.Near<BuildingPart>(to) == null ? "Choose the room of the function first" : null },
+        new("Building _part…", "Add building part…", Thing.Buildings | Thing.BuildingPart, BuildingPart) { Makes = Thing.BuildingPart, Most = MostParts, Into = (_, to) => Workbench.Near<BuildingPart>(to) },
+        new("_Function…", "Add function…", Thing.BuildingPart, Function) { Makes = Thing.Function, Into = (_, to) => Workbench.Near<BuildingPart>(to), Lacks = (_, to) => Workbench.Near<BuildingPart>(to) == null ? "Select a room first" : null },
         new("_Trade…", "Add trade…", Thing.Trades | Thing.Trade, Trade) { Makes = Thing.Trade, Most = MostParts, Into = (_, to) => Workbench.Near<Trade>(to) },
     ];
 
@@ -83,17 +83,17 @@ internal static class Forms
 
     public static Form? Segment(ProjectWorkspace m, object? target)
     {
-        if (m.File.SchemaVersion < 21) throw new ValueException("Projects of ETS 5 have no segments.");
+        if (m.File.SchemaVersion < 21) throw new ValueException("ETS 5 projects have no segments.");
         var line = Workbench.LineFor(target, m);
         var (name, medium) = (Form.Text("Name"), Form.Choice("Medium", Workbench.Media(m)));
-        return new(Where("Add a segment to", line), "Add", [name, medium], () => [.. line.Segments.Add([name.Value], 1, 0, (MediumType)m.Find(medium.Value)!)]);
+        return new(Where("Add segment to", line), "Add", [name, medium], () => [.. line.Segments.Add([name.Value], 1, 0, (MediumType)m.Find(medium.Value)!)]);
     }
 
     private static (Func<GroupRangeCollection, IReadOnlyList<DomObject>> Add, FormLine[] Lines) Ranges(ProjectWorkspace m)
     {
-        var (name, count, start) = (Form.Text("Name"), Form.Number("Count", 1), Form.Text("First number", "", "Empty for the next that is free"));
+        var (name, count, start) = (Form.Text("Name"), Form.Number("Count", 1), Form.Text("First number", "", "Leave empty for the next free number"));
         var isFree = m.Project.GroupAddressStyle == GroupAddressStyle.Free;
-        var width = Form.Number("Addresses in each", 500);
+        var width = Form.Number("Addresses per range", 500);
         return (to =>
         {
             var first = start.Value.Trim().Length == 0 ? (int?)null : Form.Read(start, 0, 65535);
@@ -109,8 +109,8 @@ internal static class Forms
 
     public static Form MiddleGroup(ProjectWorkspace m, object? target)
     {
-        if (m.Project.GroupAddressStyle == GroupAddressStyle.TwoLevel) throw new ValueException("The project has group addresses of two levels, without middle groups.");
-        var above = MainGroupFor(m, target) ?? throw new ValueException("Select the main group first.");
+        if (m.Project.GroupAddressStyle == GroupAddressStyle.TwoLevel) throw new ValueException("Two-level group addresses have no middle groups.");
+        var above = MainGroupFor(m, target) ?? throw new ValueException("Select a main group first.");
         var (add, lines) = Ranges(m);
         return new(Where("Add middle groups to", above), "Add", lines, () => add(above.GroupRanges));
     }
@@ -128,7 +128,7 @@ internal static class Forms
             for (var n = Form.Read(count, 1, MostAddresses); n > 0; n--, number++)
             {
                 while (i.GroupAddressesByNumber().ContainsKey((ushort)number)) number++;
-                if (number > 65535) throw new ValueException("There are no more group addresses.");
+                if (number > 65535) throw new ValueException("No free group addresses.");
                 var g = Workbench.RangeOf(i, number).GroupAddresses.Add(name.Value, 1, AddressAllocations.StartWith, (ushort)number).First();
                 if (types.Value.Length > 0) g.DatapointTypeObject = m.Find(types.Value)!;
                 made.Add(g);
@@ -146,14 +146,14 @@ internal static class Forms
         var place = Form.Choice("In", [new("", "(nothing)"), .. Workbench.Rooms(m.Project).Skip(1)], into?.Id ?? "");
         var type = Form.Choice("Kind", [.. Workbench.Kinds.Select(k => new Choice($"{k.Type}", k.Text))], $"{kind}");
         var (name, count) = (Form.Text("Name"), Form.Number("Count", 1));
-        return new("Add to the building", "Add", [place, type, name, count], () => [.. ((m.Find(place.Value) as BuildingPart)?.BuildingParts ?? i.Buildings).Add(name.Value, (ushort)Form.Read(count, 1, MostParts), Enum.Parse<BuildingPartType>(type.Value))]);
+        return new("Add building part", "Add", [place, type, name, count], () => [.. ((m.Find(place.Value) as BuildingPart)?.BuildingParts ?? i.Buildings).Add(name.Value, (ushort)Form.Read(count, 1, MostParts), Enum.Parse<BuildingPartType>(type.Value))]);
     }
 
     public static Form Function(ProjectWorkspace m, object? target)
     {
-        var into = Workbench.Near<BuildingPart>(target) ?? throw new ValueException("Select the room of the function first.");
+        var into = Workbench.Near<BuildingPart>(target) ?? throw new ValueException("Select a room first.");
         var (type, name) = (Form.Choice("Kind", Workbench.FunctionTypes(m)), Form.Text("Name"));
-        return new(Where("Add a function to", into.Name), "Add", [type, name], () => m.Edit("Add function", () =>
+        return new(Where("Add function to", into.Name), "Add", [type, name], () => m.Edit("Add function", () =>
         {
             var f = into.BuildingFunctions.Add([name.Value.Length > 0 ? name.Value : type.Chosen!.Text]).First();
             f.Set("Type", type.Value);
@@ -175,13 +175,13 @@ internal static class Forms
     {
         var isSame = to.All(d => Host.PasteOnto.IsSame(from, d));
         var parameters = Form.Check("Parameters", isSame);
-        var texts = Form.Check("Texts and flags of the group objects", isSame);
-        var links = Form.Choice("Links to group addresses", [new($"{LinkRule.Replace}", "Those of the copied device instead"), new($"{LinkRule.Add}", "Those of the copied device too"), new($"{LinkRule.None}", "Stay as they are")]);
-        List<FormLine> lines = isSame ? [parameters, texts, links] : [texts, links, Form.Note("Another application program: the group objects are found by number and size.")];
+        var texts = Form.Check("Texts and flags of group objects", isSame);
+        var links = Form.Choice("Links to group addresses", [new($"{LinkRule.Replace}", "Replace with those of the copied device"), new($"{LinkRule.Add}", "Add those of the copied device"), new($"{LinkRule.None}", "Do not change")]);
+        List<FormLine> lines = isSame ? [parameters, texts, links] : [texts, links, Form.Note("Different application program: group objects are matched by number and size.")];
         return new($"Paste {from.IndividualAddressString} onto {(to is [var one] ? one.IndividualAddressString : $"{to.Count} devices")}", "Paste", lines, () =>
         {
             var (made, left) = new PasteOnto { From = from, To = to, Parameters = isSame && parameters.Value == "true", Texts = texts.Value == "true", Links = Enum.Parse<LinkRule>(links.Value) }.Make();
-            tell($"{made} links made{(left > 0 ? $", {left} left out: there is no group object for them" : "")}");
+            tell($"{Workbench.Some(made, "link")} created{(left > 0 ? $", {left} skipped (no matching group object)" : "")}");
             return to;
         });
     }
@@ -192,12 +192,12 @@ internal static class Forms
         var lines = new List<FormLine>();
         foreach (var r in all)
         {
-            lines.Add(Form.Note($"{r.Device.IndividualAddressString} {ProjectTree.NameOf(r.Device)}: {r.Parameters} parameters and {r.Links} links taken over{(r.Lost.Count == 0 ? ", nothing lost" : $", {r.Lost.Count} to look at:")}"));
+            lines.Add(Form.Note($"{r.Device.IndividualAddressString} {ProjectTree.NameOf(r.Device)}: {Workbench.Some(r.Parameters, "parameter")} and {Workbench.Some(r.Links, "link")} transferred{(r.Lost.Count == 0 ? "" : $", {r.Lost.Count} to check:")}"));
             lines.AddRange(r.Lost.Select(l => Form.Note($"• {l}")));
-            if (r.Added.Count > 0) lines.Add(Form.Note($"New parameters with their default: {string.Join("; ", r.Added.Take(20))}{(r.Added.Count > 20 ? $"; and {r.Added.Count - 20} more" : "")}"));
+            if (r.Added.Count > 0) lines.Add(Form.Note($"New parameters with default values: {string.Join("; ", r.Added.Take(20))}{(r.Added.Count > 20 ? $"; and {r.Added.Count - 20} more" : "")}"));
         }
-        lines.Add(Form.Note("The devices must be downloaded completely. Cancel puts everything back as it was."));
-        return new("The program was updated", "Keep", lines, () => []);
+        lines.Add(Form.Note("A complete download of the devices is required. Cancel undoes the update."));
+        return new("Application Program Updated", "Keep", lines, () => []);
     }
 
     // ------------------------------------------------------------ device templates
@@ -207,8 +207,8 @@ internal static class Forms
     {
         var name = Form.Text("Name", TemplateLibrary.NameFor(devices[0]));
         var note = Form.Text("Note", "");
-        List<FormLine> lines = devices.Count == 1 ? [name] : [Form.Note($"{devices.Count} devices are kept under their own names: {string.Join(", ", devices.Take(6).Select(TemplateLibrary.NameFor))}{(devices.Count > 6 ? ", …" : "")}")];
-        lines.AddRange([note, Form.Note("The product, the parameters and the settings of the group objects are kept, for any project. Addresses, links and keys are not.")]);
+        List<FormLine> lines = devices.Count == 1 ? [name] : [Form.Note($"{devices.Count} templates, named after the devices: {string.Join(", ", devices.Take(6).Select(TemplateLibrary.NameFor))}{(devices.Count > 6 ? ", …" : "")}")];
+        lines.AddRange([note, Form.Note("Saved: product, parameters and group object settings. Not saved: addresses, links and keys.")]);
         return new("Add to Device Templates", "Add", lines, () =>
         {
             foreach (var d in devices) library.Add(d, devices.Count == 1 ? name.Value : TemplateLibrary.NameFor(d), note.Value.Trim());
@@ -228,11 +228,11 @@ internal static class Forms
     {
         var name = Form.Text("Name", "New project");
         var backbone = Form.Choice("Backbone", [new("MT-5", "IP"), new("MT-0", "TP: twisted pair")]);
-        var line = Form.Choice("Line 1.1", [new("MT-0", "TP: twisted pair"), new("MT-5", "IP"), new("MT-2", "RF: radio"), new("", "Do not make it")]);
+        var line = Form.Choice("Line 1.1", [new("MT-0", "TP: twisted pair"), new("MT-5", "IP"), new("MT-2", "RF: radio"), new("", "None")]);
         var style = Form.Choice("Group addresses", [new("ThreeLevel", "Three levels: 1/2/3"), new("TwoLevel", "Two levels: 1/515"), new("Free", "Free: 2563")]);
         return new("New project", "Create", [name, backbone, line, style], () =>
         {
-            if (name.Value.Trim().Length == 0) throw new ValueException("The project needs a name.");
+            if (name.Value.Trim().Length == 0) throw new ValueException("A name is required.");
             open(KnxProject.Create(name.Value.Trim(), master, style.Value, backbone.Value, line.Value.Length == 0 ? null : line.Value));
             return [];
         });

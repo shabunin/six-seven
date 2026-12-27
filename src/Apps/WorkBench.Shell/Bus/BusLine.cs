@@ -6,9 +6,9 @@ using SixSeven.Bus;
 namespace SixSeven.Host;
 
 /// <summary>What makes a telegram stand out in the monitor. One that is several of them gets the colour of the first.</summary>
-internal enum LineMark { None, Invalid, NotConfirmed, Repeated, UnknownSource, UnknownDestination, Secure }
+internal enum LineMark { None, Invalid, Refused, NotConfirmed, Repeated, UnknownSource, UnknownDestination, Secure }
 
-/// <summary>A telegram as a line of the monitor.</summary>
+/// <summary>A telegram as a line of the monitor. Some lines are no telegram: they tell where the recording has begun or ended.</summary>
 internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentModel.INotifyPropertyChanged
 {
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
@@ -18,8 +18,8 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
     [
         new("#", nameof(Number), 0.4),
         new("Time", nameof(When), 0.8) { Order = nameof(Number) },
-        new("Service", nameof(Direction), 0.6),
-        Column.Sign("Flags", nameof(Flags), "R: repeated, S: secure, N: not confirmed, E: with an error"),
+        new("Service", nameof(Direction), 0.7),
+        Column.Sign("Flags", nameof(Flags), "R: repeated, S: secure, N: not confirmed, E: error"),
         new("Prio", nameof(Priority), 0.5),
         new("Source", nameof(From), 0.6) { Order = nameof(FromNumber) },
         new("Source Name", nameof(FromName), 1.2),
@@ -29,7 +29,7 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
         new("Destination Description", nameof(ToDescription), 1.2) { IsExtra = true },
         new("Function", nameof(Function), 0.9),
         new("Building Part", nameof(Room), 0.9),
-        Column.Sign("Hops", nameof(Hops), "How many couplers it may still go through"),
+        Column.Sign("Hops", nameof(Hops), "Hop count"),
         new("Type", nameof(What), 0.8),
         new("Data Type", nameof(DataType), 0.9),
         new("Info", nameof(Info), 1.2) { Look = ColumnLook.Code },
@@ -38,16 +38,68 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
         new("Security", nameof(Security), 0.6) { IsExtra = true },
         new("By", nameof(Who), 0.6) { IsExtra = true },
     ];
+    /// <summary>The columns for one connection: both devices have their place in one of them, and an arrow tells who speaks.</summary>
+    internal static readonly Column[] ConnectionColumns = [.. Columns.SelectMany(c => c.Property == nameof(What)
+        ? new[] { new Column("Direction", nameof(Way), 0.8) { Look = ColumnLook.Code }, Column.Sign("Seq", nameof(Sequence), "Sequence number"), c }
+        : [c with { IsExtra = c.Property is not (nameof(Number) or nameof(When) or nameof(Flags) or nameof(Info)), Width = c.Property == nameof(Info) ? 2 : c.Width }])];
+    internal static readonly Column[] ConnectionlessColumns = [.. ConnectionColumns.Where(c => c.Property != nameof(Sequence))];
+    /// <summary>For one group address. What would be the same in all rows is left out.</summary>
+    internal static readonly Column[] GroupColumns = [.. Columns.Select(c => c with { IsExtra = c.IsExtra || c.Property is nameof(To) or nameof(ToName) or nameof(Function) or nameof(Room) or nameof(DataType) })];
+    /// <summary>The same columns for the Bus Monitor. Only there one sees what is answered on the line.</summary>
+    internal static Column[] WithAck(Column[] columns) => [.. columns.SelectMany(c => c.Property == nameof(Flags) ? new[] { c, new Column("Ack", nameof(Ack), 0.5) { Tip = "Link layer acknowledgement" } } : [c])];
 
     public Heard Heard => heard;
     public Telegram Telegram => heard.Telegram;
-    public bool IsRawMonitor => heard.Monitor is { Telegram: null };
+    /// <summary>The recording has begun or ended here. Null for what was heard.</summary>
+    public Cut? Cut { get; init; }
+    private bool IsRawMonitor => heard.Monitor is { Telegram: null };
+    /// <summary>It is a telegram. An acknowledgement, a broken frame and a cut are none.</summary>
+    public bool HasTelegram => Cut == null && !IsRawMonitor;
+
+    /// <summary>A device has sent it to this program.</summary>
+    internal bool IsForUs { get; init; }
+
+    // ------------------------------------------------------------ what is answered on the line
+
+    /// <summary>The acknowledgement that came right after this frame.</summary>
+    public Heard? Answer { get => Of != null ? Of.Answer : field; private set; }
+    private BusmonAck? Said => Answer?.Monitor?.Ack;
+    /// <summary>The line has gone on, and nobody has acknowledged it.</summary>
+    private bool _isPassed { get => Of?._isPassed ?? field; set; }
+
+    /// <summary>The same telegram in the recording that this one was taken from.</summary>
+    internal BusLine? Of { get; init; }
+    /// <summary>Between two devices: it goes from the second one to the first.</summary>
+    internal bool IsBack { get; init; }
+    public string Way => !HasTelegram ? "" : IsBack ? $"{To} ← {From}" : $"{From} → {To}";
+    /// <summary>The number within a connection.</summary>
+    public string Sequence => HasTelegram && Telegram.Kind is TransportKind.NumberedData or TransportKind.Ack or TransportKind.Nak ? $"{Telegram.Sequence}" : "";
+
+    /// <summary>Takes an acknowledgement when it is for this frame.</summary>
+    internal bool Takes(Heard h)
+    {
+        if (Cut != null || Answer != null || _isPassed || heard.Monitor is not { Ack: null } mine || h.Monitor is not { Ack: not null } theirs) return false;
+        // The interface counts what it passes on. When something is missing between them, it is for another one. Some may not count.
+        if (theirs.SequenceNumber != (mine.SequenceNumber + 1 & 7) && (mine.SequenceNumber, theirs.SequenceNumber) != (0, 0)) return false;
+        Answer = h;
+        return true;
+    }
+
+    /// <summary>Another frame has come. What was not acknowledged before that will not be any more.</summary>
+    /// <returns>It was not.</returns>
+    internal bool Pass() => HasTelegram && heard.Monitor != null && Answer == null && (_isPassed = true);
+
+    public string Ack => Said is { } a ? TextOf(a) : _isPassed ? "none" : "";
+    private static string TextOf(BusmonAck a) => a switch { BusmonAck.Nack => "Nack", BusmonAck.Busy => "Busy", BusmonAck.NackBusy => "Nack, busy", _ => "Ack" };
+    /// <summary>Something has not gone as it should: it was said again, or nobody has taken it.</summary>
+    internal bool IsBad => HasTelegram && (Telegram.IsRepeated || Telegram.IsFailed || _isPassed || Said is BusmonAck.Nack or BusmonAck.Busy or BusmonAck.NackBusy);
 
     /// <summary>When the first one that is shown was heard, and the one before this.</summary>
     internal DateTime First { get; init; } = heard.Time;
     internal DateTime Before { get; init; } = heard.Time;
 
-    public long Number => heard.Number;
+    /// <summary>Its place in the recording.</summary>
+    public long Number { get; init; } = heard.Number;
     public string Time => heard.Time.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
     public string When => Preferences.Current.MonitorTime switch
     {
@@ -58,35 +110,37 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
     };
     private static string Long(TimeSpan t) => $"+{(t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t:mm\\:ss\\.fff}" : t.ToString("mm\\:ss\\.fff", CultureInfo.InvariantCulture))}";
 
-    public string Direction => IsRawMonitor ? "raw" : Telegram.IsOwn ? "to bus" : "from bus";
-    public string Flags => string.Concat(Telegram.IsRepeated ? "R" : "", Telegram.IsSecure ? "S" : "", Telegram.IsFailed ? "N" : "", heard.Monitor?.HasError == true ? "E" : "");
-    public string Priority => IsRawMonitor ? "" : $"{Telegram.Priority}";
-    public string Hops => IsRawMonitor ? "" : $"{Telegram.Hops}";
+    public string Direction => Cut is { } c ? c.IsStart ? "Start" : "Stop" : IsRawMonitor ? "raw" : Telegram.IsOwn ? "to bus" : "from bus";
+    public string Flags => string.Concat(Telegram.IsRepeated ? "R" : "", Telegram.IsSecure ? "S" : "", Telegram.IsFailed || _isPassed ? "N" : "", heard.Monitor?.HasError == true ? "E" : "");
+    public string Priority => !HasTelegram ? "" : $"{Telegram.Priority}";
+    public string Hops => !HasTelegram ? "" : $"{Telegram.Hops}";
     public string Security => Telegram.IsSecure ? "Data Secure" : "";
 
-    public string From => IsRawMonitor ? "" : KnxAddress.Individual(Telegram.Source);
-    public int FromNumber => IsRawMonitor ? -1 : Telegram.Source;
-    public string FromName => IsRawMonitor ? "" : names.NameOfDevice(Telegram.Source) is { Length: > 0 } name ? name : Telegram.IsOwn ? "(this connection)" : "";
-    public string FromDescription => IsRawMonitor ? "" : names.Device(Telegram.Source)?.Description ?? "";
-    public string To => IsRawMonitor ? "" : Telegram.IsBroadcast ? "all" : Telegram.IsGroup ? names.Text(Telegram.Destination) : KnxAddress.Individual(Telegram.Destination);
+    public string From => !HasTelegram ? "" : KnxAddress.Individual(Telegram.Source);
+    public int FromNumber => !HasTelegram ? -1 : Telegram.Source;
+    public string FromName => !HasTelegram ? "" : DeviceName(Telegram.Source, Telegram.IsOwn);
+    private string DeviceName(ushort address, bool isUs) => names.NameOfDevice(address) is { Length: > 0 } name ? name : isUs ? "(this connection)" : "";
+    public string FromDescription => !HasTelegram ? "" : names.Device(Telegram.Source)?.Description ?? "";
+    public string To => !HasTelegram ? "" : Telegram.IsBroadcast ? "all" : Telegram.IsGroup ? names.Text(Telegram.Destination) : KnxAddress.Individual(Telegram.Destination);
     // First the devices, and then the group addresses.
-    public int ToNumber => IsRawMonitor ? -1 : (Telegram.IsGroup ? 0x10000 : 0) + Telegram.Destination;
-    public string ToName => IsRawMonitor || Telegram.IsBroadcast ? "" : Telegram.IsGroup ? names.NameOfGroup(Telegram.Destination) : names.NameOfDevice(Telegram.Destination);
-    public string ToDescription => IsRawMonitor || Telegram.IsBroadcast ? "" : (Telegram.IsGroup ? Group?.Description : names.Device(Telegram.Destination)?.Description) ?? "";
+    public int ToNumber => !HasTelegram ? -1 : (Telegram.IsGroup ? 0x10000 : 0) + Telegram.Destination;
+    public string ToName => !HasTelegram || Telegram.IsBroadcast ? "" : Telegram.IsGroup ? names.NameOfGroup(Telegram.Destination) : DeviceName(Telegram.Destination, IsForUs);
+    public string ToDescription => !HasTelegram || Telegram.IsBroadcast ? "" : (Telegram.IsGroup ? Group?.Description : names.Device(Telegram.Destination)?.Description) ?? "";
 
-    private GroupAddress? Group => IsRawMonitor || !Telegram.IsGroup || Telegram.IsBroadcast ? null : names.Group(Telegram.Destination);
+    private GroupAddress? Group => !HasTelegram || !Telegram.IsGroup || Telegram.IsBroadcast ? null : names.Group(Telegram.Destination);
     private Functions.Use? Use => Group is { } g ? Functions.Of(g).FirstOrDefault() : null;
     public string Function => Use?.Function.Name ?? "";
     public string Room => Use?.Part.Name ?? "";
-    public string DataType => IsRawMonitor || !Telegram.IsGroupValue ? "" : names.NameOfType(names.TypeOf(Telegram.Destination));
+    public string DataType => !HasTelegram || !Telegram.IsGroupValue ? "" : names.NameOfType(names.TypeOf(Telegram.Destination));
 
     public string What
     {
         get
         {
+            if (Cut != null) return "";
             if (heard.Monitor is { } bm)
             {
-                if (bm.Ack is { } ack) return $"{ack} [#{bm.SequenceNumber}]";
+                if (bm.Ack is { } ack) return TextOf(ack);
                 var note = bm.StatusNote;
                 if (bm.Telegram == null) return note.Length > 0 ? $"Raw TP1 ({note})" : "Raw TP1";
                 var text = Telegram.IsSecure ? $"{Telegram.Text} [secure]" : Telegram.Text;
@@ -94,30 +148,40 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
                 return note.Length > 0 ? $"{text} ({note})" : text;
             }
             var plain = Telegram.IsSecure ? $"{Telegram.Text} [secure]" : Telegram.Text;
-            return Telegram.IsFailed ? $"{plain} (nobody has confirmed it)" : Telegram.IsRepeated ? $"{plain} (repeated)" : plain;
+            return Telegram.IsFailed ? $"{plain} (not confirmed)" : Telegram.IsRepeated ? $"{plain} (repeated)" : plain;
         }
     }
-    public string Value => IsRawMonitor ? "" : names.Value(Telegram);
-    public string Raw => heard.Monitor is { } bm && (bm.Telegram == null || !Telegram.IsGroupValue) ? Convert.ToHexString(bm.Raw)
-        : Telegram.IsGroupValue ? Telegram.Value is { } v ? Telegram.IsShortValue ? $"{v[0]}" : Convert.ToHexString(v) : "" : Convert.ToHexString(Telegram.Data);
-    /// <summary>The bytes of the value, and what they mean.</summary>
+    public string Value => !HasTelegram ? "" : names.Value(Telegram);
+    public string Raw => Cut != null ? "" : heard.Monitor is { } bm && (bm.Telegram == null || !Telegram.IsGroupValue) ? Frame[^(2 * bm.Raw.Length)..]
+        : Telegram.IsGroupValue ? Telegram.Value is { } v ? Telegram.IsShortValue ? $"{v[0]}" : Convert.ToHexString(v) : "" : Frame[^(2 * Telegram.Data.Length)..];
+    /// <summary>The bytes of the value, and what they mean. With a telegram to a device it is what it is about.</summary>
     public string Info
     {
         get
         {
-            var bytes = !IsRawMonitor && Telegram.IsGroupValue ? Telegram.Value : heard.Monitor is { Telegram: null } bm ? bm.Raw : Telegram.Data.ToArray();
+            if (Cut != null) return Cut.Why;
+            if (HasTelegram && !Telegram.IsGroupValue) return DeviceTalk.Of(Telegram);
+            var bytes = heard.Monitor is { Telegram: null } bm ? bm.Raw : Telegram.Value;
             if (bytes is not { Length: > 0 }) return "";
             var hex = $"${Convert.ToHexString(bytes)}";
             return Value is { Length: > 0 } text && text != hex ? $"{hex} | {text}" : hex;
         }
     }
-    public string Frame => BusRecord.RawOf(heard);
-    public string Who => Telegram.Who ?? "";
-    public bool IsOwn => !IsRawMonitor && Telegram.IsOwn && !Telegram.IsFailed;
-    public bool IsFailed => Telegram.IsFailed || (heard.Monitor?.HasError ?? false);
+    public string Frame => Cut != null ? "" : HexOf(heard);
 
-    public string[] Cells => [Time, From, FromName, To, ToName, What, Value, Raw, Who];
-    public bool Matches(string[] words) => words.Length == 0 || (string[])[.. Cells, Direction, Priority, Function, Room, DataType, Info] is var cells && words.All(w => cells.Any(c => c.Contains(w, StringComparison.CurrentCultureIgnoreCase)));
+    /// <summary>A whole frame in hexadecimal. The bytes of a key are points.</summary>
+    internal static string HexOf(Heard h)
+    {
+        var (hex, secrets) = (BusRecord.RawOf(h), Dissector.SecretsOf(h));
+        return secrets.Count == 0 ? hex : string.Concat(hex.Select((c, i) => secrets.Contains(i / 2) ? '•' : c));
+    }
+
+    public string Who => Telegram.Who ?? "";
+    public bool IsOwn => HasTelegram && Telegram.IsOwn && !Telegram.IsFailed;
+    public bool IsFailed => Telegram.IsFailed || _isPassed || heard.Monitor?.HasError == true || Said is BusmonAck.Nack or BusmonAck.Busy or BusmonAck.NackBusy;
+
+    public string[] Cells => Cut != null ? [Time, "", "", "", "", Direction, Cut.Why, "", ""] : [Time, From, FromName, To, ToName, What, Value, Raw, Who];
+    public bool Matches(string[] words) => words.Length == 0 || (string[])[.. Cells, Direction, Priority, Function, Room, DataType, Info, Ack] is var cells && words.All(w => cells.Any(c => c.Contains(w, StringComparison.CurrentCultureIgnoreCase)));
 
     /// <summary>The project calls something else by now.</summary>
     public void Renew() => PropertyChanged?.Invoke(this, new(null));
@@ -130,23 +194,25 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
         get
         {
             if (heard.Monitor?.HasError == true) yield return LineMark.Invalid;
-            if (IsRawMonitor) yield break;
-            if (Telegram.IsFailed) yield return LineMark.NotConfirmed;
+            if (!HasTelegram) yield break;
+            if (Said is BusmonAck.Nack or BusmonAck.Busy or BusmonAck.NackBusy) yield return LineMark.Refused;
+            if (Telegram.IsFailed || _isPassed) yield return LineMark.NotConfirmed;
             if (Telegram.IsRepeated) yield return LineMark.Repeated;
-            // Without a project nothing is known, and what this program sends itself is no surprise.
+            // Without a project nothing is known. What this program sends itself is no surprise, and neither is what it is told.
             if (names.HasProject && !Telegram.IsOwn && names.Device(Telegram.Source) == null) yield return LineMark.UnknownSource;
-            if (names.HasProject && !Telegram.IsBroadcast && (Telegram.IsGroup ? Group == null : !Telegram.IsOwn && names.Device(Telegram.Destination) == null)) yield return LineMark.UnknownDestination;
+            if (names.HasProject && !Telegram.IsBroadcast && (Telegram.IsGroup ? Group == null : !Telegram.IsOwn && !IsForUs && names.Device(Telegram.Destination) == null)) yield return LineMark.UnknownDestination;
             if (Telegram.IsSecure) yield return LineMark.Secure;
         }
     }
 
     internal static string TextOf(LineMark mark) => mark switch
     {
-        LineMark.Invalid => "With an error",
+        LineMark.Invalid => "Frame error",
+        LineMark.Refused => "Not accepted (Nack, Busy)",
         LineMark.NotConfirmed => "Not confirmed",
         LineMark.Repeated => "Repeated",
-        LineMark.UnknownSource => "Source is not in the project",
-        LineMark.UnknownDestination => "Destination is not in the project",
+        LineMark.UnknownSource => "Source not in the project",
+        LineMark.UnknownDestination => "Destination not in the project",
         LineMark.Secure => "Secure",
         _ => "",
     };
@@ -154,6 +220,7 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
     private static string Usual(LineMark mark) => mark switch
     {
         LineMark.Invalid => "#F6B9AE",
+        LineMark.Refused => "#FFD9A8",
         LineMark.NotConfirmed => "#FAD7CD",
         LineMark.Repeated => "#FFF0A8",
         LineMark.UnknownSource or LineMark.UnknownDestination => "#E2E2E2",
@@ -189,14 +256,15 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
         get
         {
             static string Yes(bool isSo) => isSo ? "Yes" : "No";
-            var all = new List<(string, string)> { ("Time", $"{heard.Time.ToString("d", CultureInfo.CurrentCulture)} {Time}"), ("Service", Direction), ("Raw data", Frame), ("Message code", heard.Monitor != null ? "L_Busmon.ind" : Telegram.IsOwn ? "L_Data.con" : "L_Data.ind") };
-            if (!IsRawMonitor) all.AddRange(
+            var all = new List<(string, string)> { ("Time", $"{heard.Time.ToString("d", CultureInfo.CurrentCulture)} {Time}"), ("Service", Direction), ("Raw data", Frame), ("Message code", Dissector.NameOfCode(heard.Frame[0])) };
+            if (HasTelegram) all.AddRange(
             [
                 ("Source address", From), ("Source name", FromName), ("Destination address", To), ("Destination name", ToName), ("Function", Function), ("Building part", Room), ("Type", Telegram.Text),
-                ("Secure", Yes(Telegram.IsSecure)), ("Repeated", Yes(Telegram.IsRepeated)), ("Confirmed", Telegram.IsOwn ? Yes(!Telegram.IsFailed) : ""), ("Frame", Telegram.Content.Length <= 16 ? "Standard" : "Extended"),
-                ("Hop count", Hops), ("Priority", Priority), ("Raw value", Raw), ("Data type", DataType), ("Value", Value), ("Sent by", Who),
+                ("Secure", Yes(Telegram.IsSecure)), ("Repeated", Yes(Telegram.IsRepeated)), ("Confirmed", heard.Frame[0] == Telegram.Confirmation ? Yes(!Telegram.IsFailed) : ""), ("Frame", Telegram.Content.Length <= 16 ? "Standard" : "Extended"),
+                ("Hop count", Hops), ("Priority", Priority), ("About", Telegram.IsGroupValue ? "" : Info), ("Raw value", Raw), ("Data type", DataType), ("Value", Value), ("Sent by", Who),
             ]);
             else all.Add(("Type", What));
+            if (heard.Monitor is { Ack: null } bm) all.AddRange([("Acknowledged", Ack), ("Frame number", $"{bm.SequenceNumber}")]);
             return [.. all.Where(d => d.Item2.Length > 0)];
         }
     }

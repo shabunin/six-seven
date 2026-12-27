@@ -48,6 +48,31 @@ public sealed class DeviceComparisonTests : IDisposable
         Assert.False(c.Note());
     }
 
+    /// <summary>A download may have stopped when all was written, and before the device was told that it is complete. Then it does not run.</summary>
+    [Fact]
+    public async Task What_is_not_loaded_is_told_even_if_the_memory_is_right()
+    {
+        await Load();
+        _device.Properties[(3, 5)].Data[0] = 2;
+        var c = await Compare();
+        Assert.Equal((DeviceMatch.Different, "The group objects: loaded | loading", "-Grp"), (c.Match, Lines(c), c.Changes));
+        Assert.Equal("1 difference: group addresses", c.Text);
+
+        // Without the program nothing else counts.
+        _device.Properties[(4, 5)].Data[0] = 3;
+        c = await Compare();
+        Assert.Equal((DeviceMatch.Different, "Application program: loaded | error; The group objects: loaded | loading", "-Prg -Par -Grp -Cfg"), (c.Match, Lines(c), c.Changes));
+
+        // One that was unloaded has no room for anything. That is told once, and not for each piece.
+        var job = new DeviceJob(_file, Two, DeviceTask.Unload);
+        await job.Run(_link, cancel: Cancel);
+        job.Note();
+        c = await Compare();
+        Assert.Equal((DeviceMatch.Different, "Application program: loaded | unloaded; The group addresses: loaded | unloaded; The links: loaded | unloaded; The group objects: loaded | unloaded", ""), (c.Match, Lines(c), c.Changes));
+        Assert.DoesNotContain(_bus.Said, t => t.Service == Service.MemoryRead);
+        Assert.Equal("Not loaded: the group addresses, the links, the group objects, the program", await new DeviceJob(_file, Two, DeviceTask.Compare).Run(_link, cancel: Cancel));
+    }
+
     [Fact]
     public async Task Group_objects_are_told_by_their_numbers()
     {
@@ -98,17 +123,17 @@ public sealed class DeviceComparisonTests : IDisposable
         await Load();
         _bus.Devices.Clear();
         var c = await Compare();
-        Assert.Equal((DeviceMatch.Missing, "-Adr -Cfg", "It was not found"), (c.Match, c.Changes, c.Text));
+        Assert.Equal((DeviceMatch.Missing, "-Adr -Cfg", "Device not found"), (c.Match, c.Changes, c.Text));
         // It is there and says nothing: then nobody has to look for it, and nothing is known.
         _bus.Devices.Add(new VirtualDevice(0x1102) { IsMute = true });
         c = await Compare();
-        Assert.Equal((DeviceMatch.Failed, "", "It is on the bus, but it does not answer"), (c.Match, c.Changes, c.Text));
+        Assert.Equal((DeviceMatch.Failed, "", "The device acknowledges telegrams but does not respond"), (c.Match, c.Changes, c.Text));
         _bus.Devices.Clear();
         // Another kind of device is there: nothing is known of the one in the project.
         _bus.Devices.Add(new VirtualDevice(0x1102) { Mask = 0x0705 });
         c = await Compare();
         Assert.Equal((DeviceMatch.Failed, ""), (c.Match, c.Changes));
-        Assert.Contains("it is another device", c.Text, StringComparison.Ordinal);
+        Assert.Contains("does not match the device type in the project", c.Text, StringComparison.Ordinal);
     }
 
     [Theory]

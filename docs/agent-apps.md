@@ -14,7 +14,7 @@ You can step in at any time:
 
 - **Take Over**: you go on in the panel by yourself. The agent is told, and cannot do anything there any more.
 - **Stop**, or the cross of the panel: the app is closed for the agent. What it has done stays. Its steps stand in the panel **Session**, and you can take them back there.
-- **When the agent asks you to do something**, the bar says what it is. Do it in the app and press **Done**, or **I Will Not**.
+- **When the agent asks you to do something**, the bar says what it is. Do it in the app and press **Done**, or **Decline**.
 
 Without that, the mouse and the keyboard do nothing in the panel: only one works there at a time.
 
@@ -40,7 +40,7 @@ What an app keeps for itself in the project, such as its table of lamps, belongs
 
 ## What stays with you
 
-- **Passwords and keys.** A field for one is named, but the agent sees neither what is in it nor may it fill it in. This holds for every field that is called like that, whatever kind it is.
+- **Passwords and keys.** A field for one is named, but the agent sees neither what is in it nor may it fill it in. This holds for every field that is called like that, whatever kind it is, and however it is read: with its page, or by itself with its number. By itself a thing has the name that it has on its page, for what stands beside it or over its column is looked at then as well.
 - **The terms of a maker.** When an app begins with them, only you can agree.
 - **What an app would open outside of itself**: links, programs, printing, sounds, the clipboard. While the agent has the app, all of that is kept back, and the agent is told. After **Take Over** it works as usual.
 - **Files elsewhere.** When the app asks for a file, the agent gets only to the folder that its own program was started with, `--folder`. But an app can open files without asking anybody. That is what the first question is about.

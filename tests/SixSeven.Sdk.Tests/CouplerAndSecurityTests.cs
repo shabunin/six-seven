@@ -16,6 +16,28 @@ public sealed class CouplerAndSecurityTests
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
     private static byte[] Key(byte seed) => [.. Enumerable.Range(0, 16).Select(i => (byte)(seed + i))];
 
+    /// <summary>
+    /// The certificate of a device is among what is told of the project, and not among its devices: an app puts it there
+    /// through the SDK, and other KNX tools look for it there. The key to take the device into service comes from there.
+    /// </summary>
+    [Fact]
+    public void The_key_of_a_device_is_that_of_its_certificate()
+    {
+        var model = Sample.Open();
+        using var file = model.File;
+        byte[] serial = [0x00, 0xFA, 1, 2, 3, 4];
+        var device = model.Project.DefaultInstallation.AllDevices.Of<Device>().First(d => d.IndividualAddress == 0x1101);
+        device.SerialNumber = serial;
+        Assert.Null(SecurityPlan.Of(file, device.Xml).Fdsk);
+        model.Project.DeviceCertifcates.Add(Sample.Certificate(serial, Key(0x10)));
+        Assert.Equal(Key(0x10), SecurityPlan.Of(file, device.Xml).Fdsk);
+        Assert.Equal(Key(0x10), SecurityPlan.FdskOf(file, serial));
+        // The keys for the bus are the same ones.
+        var known = Assert.Single(SecurityKeys.FromProject(file).Devices);
+        Assert.Equal(0x1101, known.Address);
+        Assert.Equal(Key(0x10), known.Fdsk);
+    }
+
     [Fact]
     public async Task Data_secure_commissioning_switches_from_fdsk_to_tool_key_and_loads_tables()
     {
@@ -31,11 +53,7 @@ public sealed class CouplerAndSecurityTests
         var serial = new byte[] { 0x00, 0xFA, 1, 2, 3, 4 };
         dev1.Xml.SetAttributeValue("SerialNumber", Convert.ToBase64String(serial));
         dev1.Xml.Add(new XElement(ns + "Security", new XAttribute("ToolKey", Convert.ToBase64String(toolKey))));
-        file.Data.Element(ns + "Installations")!.Add(
-            new XElement(ns + "DeviceCertificates",
-                new XElement(ns + "DeviceCertificate",
-                    new XAttribute("SerialNumber", Convert.ToBase64String(serial)),
-                    new XAttribute("FDSK", Convert.ToBase64String(fdsk)))));
+        model.Project.DeviceCertifcates.Add(Sample.Certificate(serial, fdsk));
 
         // Mark group address 0/0/1 (linked to 1.1.1 and 1.1.2) as secured.
         var dev2 = model.Project.DefaultInstallation.AllDevices.Of<Device>().First(d => d.IndividualAddress == 0x1102);
@@ -102,6 +120,145 @@ public sealed class CouplerAndSecurityTests
         dev1.Xml.SetAttributeValue("Address", "1");
         await Assert.ThrowsAsync<BusException>(() => new DeviceJob(file, dev1.Xml, DeviceTask.AddressBySerial).Run(link, cancel: Cancel));
         Assert.Equal(0x1109, vdev.Address);
+    }
+
+    /// <summary>
+    /// A secured device takes telegrams only from those in its list of senders. So it has to be loaded again when another one
+    /// is linked with its group address, unlinked, removed or given another address, though nothing of its own has changed. The key of the group address is written with them.
+    /// </summary>
+    [Fact]
+    public void A_secured_device_is_marked_when_its_senders_change()
+    {
+        var model = Sample.Open();
+        using var file = model.File;
+        var (ns, history) = (file.Ns, file.History);
+        XElement one = file.Find("P-0001-0_DI-1")!, two = file.Find("P-0001-0_DI-2")!;
+        void Link(string groups) => two.Descendants(ns + "ComObjectInstanceRef").Single().SetAttributeValue("Links", groups);
+        void Loaded(XElement device) => history.Quietly(() => device.SetAttributeValue("CommunicationPartLoaded", "true"));
+        bool IsLoaded() => (string?)one.Attribute("CommunicationPartLoaded") == "true";
+        void Give(byte key) => file.Find("P-0001-0_GA-1")!.SetAttributeValue("Key", Convert.ToBase64String(Key(key)));
+        history.Quietly(() =>
+        {
+            one.Add(new XElement(ns + "Security", new XAttribute("ToolKey", Convert.ToBase64String(Key(0x20)))));
+            Give(0x30);
+        });
+        Loaded(one);
+        // Both have 2/1/1 then, but that is not secured.
+        history.Do("Link", () => Link("GA-2 GA-3"));
+        Assert.True(IsLoaded());
+        history.Do("Link", () => Link("GA-2 GA-1"));
+        Assert.False(IsLoaded());
+        // The mark belongs to the step.
+        history.Undo();
+        Assert.True(IsLoaded());
+        history.Redo();
+        Assert.False(IsLoaded());
+        // Loaded since then, it still lists the other one when the step is taken back.
+        Loaded(one);
+        history.Undo();
+        Assert.False(IsLoaded());
+        history.Redo();
+
+        foreach (var change in new Action[] { () => two.SetAttributeValue("Address", "9"), () => Link("GA-2"), () => two.Remove(), () => Give(0x31) })
+        {
+            Loaded(one);
+            history.Do("Change", change);
+            Assert.False(IsLoaded());
+            history.Undo();
+            Assert.True(IsLoaded());
+        }
+
+        // Taken out and put back it still has what it was loaded with, also when another one was loaded meanwhile.
+        Loaded(one);
+        history.Do("Delete", () => one.Remove());
+        Loaded(two);
+        history.Undo();
+        Assert.True(IsLoaded());
+    }
+
+    /// <summary>
+    /// Another device is linked with a group address of a secured one that is loaded already. The usual download of what has
+    /// changed is enough, and then it takes the telegrams of the new one.
+    /// </summary>
+    [Fact]
+    public async Task A_secured_device_gets_a_new_sender_with_a_partial_download()
+    {
+        var model = Sample.Open();
+        using var file = model.File;
+        var ns = file.Ns;
+        XElement one = file.Find("P-0001-0_DI-1")!, two = file.Find("P-0001-0_DI-2")!;
+        one.Add(new XElement(ns + "Security", new XAttribute("ToolKey", Convert.ToBase64String(Key(0x20)))));
+        file.Find("P-0001-0_GA-1")!.SetAttributeValue("Key", Convert.ToBase64String(Key(0x30)));
+        var device = new VirtualDevice(0x1101) { ToolKey = Key(0x20) }.Empty(0, 0xFA, 1, 2, 3, 4);
+        device.Set(0, 56, 4, 2, 0, 220);
+        await using var link = new VirtualLink(new VirtualBus { Devices = { device } }, 220);
+        void Link(string groups) => file.History.Do("Link", () => two.Descendants(ns + "ComObjectInstanceRef").Single().SetAttributeValue("Links", groups));
+        async Task<string> Load(DeviceTask task, Action? meanwhile = null)
+        {
+            var job = new DeviceJob(file, one, task);
+            meanwhile?.Invoke();
+            try { return await job.Run(link, cancel: Cancel); } finally { job.Note(); }
+        }
+
+        Assert.Equal("Loaded", await Load(DeviceTask.Program));
+        Assert.Empty(device.Security[54].Data);
+        Link("GA-2 GA-1");
+        // While it is loaded the other one is unlinked again, and it does not know that.
+        Assert.Equal("Group addresses loaded", await Load(DeviceTask.Partial, () => Link("GA-2")));
+        Assert.Equal([0x11, 0x02, 0, 0, 0, 0, 0, 0], device.Security[54].Data);
+        Assert.Null(one.Attribute("CommunicationPartLoaded"));
+
+        // Comparing does not look at its list of senders, so it does not say that this is right.
+        var compare = new DeviceJob(file, one, DeviceTask.Compare);
+        Assert.Equal("No differences", await compare.Run(link, cancel: Cancel));
+        compare.Comparison().Note();
+        Assert.Null(one.Attribute("CommunicationPartLoaded"));
+
+        Assert.Equal("Group addresses loaded", await Load(DeviceTask.Partial));
+        Assert.Empty(device.Security[54].Data);
+        Assert.Equal("Nothing has changed since the last download", await Load(DeviceTask.Partial));
+
+        // It does say when its group addresses are other ones than the project counts as loaded.
+        file.History.Quietly(() =>
+        {
+            one.Descendants(ns + "ComObjectInstanceRef").First().SetAttributeValue("Links", "GA-2");
+            one.SetAttributeValue("CommunicationPartLoaded", "true");
+        });
+        compare = new DeviceJob(file, one, DeviceTask.Compare);
+        Assert.NotEqual("No differences", await compare.Run(link, cancel: Cancel));
+        compare.Comparison().Note();
+        Assert.Null(one.Attribute("CommunicationPartLoaded"));
+    }
+
+    /// <summary>
+    /// The mark or the key of the first secured device may come with a step, as when another copy of the project is merged. Or the device is loaded while
+    /// a step is open. When another one is linked with its group address after that, it is noticed all the same.
+    /// </summary>
+    [Theory]
+    [InlineData("the mark comes")]
+    [InlineData("the key comes")]
+    [InlineData("it is loaded meanwhile")]
+    public void The_first_secured_device_is_watched_however_it_comes(string how)
+    {
+        var model = Sample.Open();
+        using var file = model.File;
+        var (ns, history) = (file.Ns, file.History);
+        XElement one = file.Find("P-0001-0_DI-1")!, two = file.Find("P-0001-0_DI-2")!;
+        void Secure() => one.Add(new XElement(ns + "Security", new XAttribute("ToolKey", Convert.ToBase64String(Key(0x20)))));
+        void Load() => one.SetAttributeValue("CommunicationPartLoaded", "true");
+        history.Quietly(() =>
+        {
+            file.Find("P-0001-0_GA-1")!.SetAttributeValue("Key", Convert.ToBase64String(Key(0x30)));
+            if (how == "the key comes") Load(); else Secure();
+        });
+        history.Do("Step", () =>
+        {
+            two.SetAttributeValue("Name", "Hall");
+            if (how == "the key comes") Secure(); else if (how == "the mark comes") Load(); else history.Quietly(Load);
+        });
+        Assert.Equal("true", (string?)one.Attribute("CommunicationPartLoaded"));
+        history.Do("Link", () => two.Descendants(ns + "ComObjectInstanceRef").Single().SetAttributeValue("Links", "GA-2 GA-1"));
+        Assert.Null(one.Attribute("CommunicationPartLoaded"));
     }
 
     [Fact]

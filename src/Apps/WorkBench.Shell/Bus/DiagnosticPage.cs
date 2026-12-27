@@ -22,8 +22,19 @@ internal interface IBusAnswers
 /// <summary>Some work on the bus. What it gives back is said when it is over.</summary>
 internal delegate Task<string> BusWork(IBusAnswers to, BusLink link, CancellationToken cancel);
 
-/// <summary>A page of the diagnostics: what to ask above, the answers in a table, and below how far it is.</summary>
-internal sealed class DiagnosticPage : DockPanel, IBusAnswers
+/// <summary>A page that is at work with the bus for a while.</summary>
+internal interface IWorkingPage
+{
+    bool IsBusy { get; }
+    /// <summary>Is told when the work begins, and when it is over.</summary>
+    Action? WorkChanged { get; set; }
+}
+
+/// <summary>Passes on how far something is, on the thread that says it.</summary>
+internal sealed class Told(Action<string> tell) : IProgress<string> { public void Report(string value) => tell(value); }
+
+/// <summary>A page of the diagnostics: what to ask above, the answers in a table, and below how far it is. Without a table the answers go elsewhere.</summary>
+internal sealed class DiagnosticPage : DockPanel, IBusAnswers, IWorkingPage
 {
     private readonly WrapPanel _bar = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly ProgressBar _progress = new() { Height = 3, BorderThickness = default, Ink = Palette.AccentOver, Background = Brushes.Transparent, Visibility = Visibility.Hidden };
@@ -32,6 +43,7 @@ internal sealed class DiagnosticPage : DockPanel, IBusAnswers
     private readonly List<Button> _starts = [];
     private readonly Button _stop;
     private readonly string _title;
+    private Action? _first;
     private CancellationTokenSource? _now;
 
     /// <param name="columns">The headings of the answers, and their parts of the width.</param>
@@ -45,12 +57,18 @@ internal sealed class DiagnosticPage : DockPanel, IBusAnswers
 
         _stop = Command("Stop", Icons.Stop, () => _now?.Cancel());
         _stop.IsEnabled = false;
+        Grid = new TableGrid { SelectionMode = DataGridSelectionMode.Extended, ItemsSource = Lines };
+        if (columns.Length == 0)
+        {
+            (_state.VerticalAlignment, _state.Margin) = (VerticalAlignment.Top, new Thickness(8, 5, 8, 5));
+            Children.Add(_state);
+            return;
+        }
         var below = new DockPanel();
         foreach (var b in new[] { Command("Copy", null, () => { if (Lines.Count > 0) Clipboard.SetText(AsText); }), Command("Print…", Icons.Print, Print) }) { SetDock(b, Dock.Right); below.Children.Add(b); }
         below.Children.Add(_state);
         Put(new Band { Kind = BandKind.Status, Padding = new(8, 3, 6, 3), Child = below }, Dock.Bottom);
 
-        Grid = new TableGrid { SelectionMode = DataGridSelectionMode.Extended, ItemsSource = Lines };
         for (var i = 0; i < columns.Length; i++)
             Grid.Columns.Add(new DataGridTextColumn { Header = columns[i].Header, Binding = new Binding($"[{i}]") { Mode = BindingMode.OneWay }, Width = new DataGridLength(columns[i].Width, DataGridLengthUnitType.Star) });
         Children.Add(Grid);
@@ -60,10 +78,13 @@ internal sealed class DiagnosticPage : DockPanel, IBusAnswers
     public ObservableCollection<Pick> Lines { get; } = [];
     public string State => _state.Text;
     public bool IsBusy => _now != null;
+    public Action? WorkChanged { get; set; }
     public string AsText => string.Join(Environment.NewLine, Lines.Select(l => string.Join("\t", _columns.Select((_, i) => l[i])).TrimEnd()).Prepend(_title));
 
     /// <summary>The way to the bus, null while there is none.</summary>
     public Func<BusLink?> Link { get; set; } = () => null;
+    /// <summary>Brings up to date what can be chosen. The project may be another one, or have changed.</summary>
+    public Action Refresh { get; set; } = () => { };
 
     // ------------------------------------------------------------ what can be asked
 
@@ -81,7 +102,9 @@ internal sealed class DiagnosticPage : DockPanel, IBusAnswers
     /// <param name="keeps">True when what is in the table already stays there.</param>
     public Button Offer(string text, ImageSource? icon, Func<BusWork> work, bool keeps = false)
     {
-        var b = Command(text, icon, () => Start(work, keeps));
+        void Run() => Start(work, keeps);
+        _first ??= Run;
+        var b = Command(text, icon, Run);
         _starts.Add(b);
         _bar.Children.Add(b);
         return b;
@@ -99,14 +122,17 @@ internal sealed class DiagnosticPage : DockPanel, IBusAnswers
 
     // ------------------------------------------------------------ the work
 
+    /// <summary>Does what the first of the buttons does, when nothing is going on.</summary>
+    public void Begin() => _first?.Invoke();
+
     internal async void Start(Func<BusWork> work, bool keeps = false)
     {
         if (_now != null) return;
         BusWork what;
         try { what = work(); }
         catch (ValueException e) { Show(e.Message, true); return; }
-        if (Link() is not { } link) { Show("There is no connection to the bus. Connect first.", true); return; }
-        if (link.IsBusMonitor) { Show("A bus monitor only listens. Connect to the interface in the usual way to ask devices.", true); return; }
+        if (Link() is not { } link) { Show("No connection to the bus.", true); return; }
+        if (link.IsBusMonitor) { Show("Not possible in bus monitor mode. Stop the Bus Monitor first.", true); return; }
         if (!keeps) Lines.Clear();
         using var stop = _now = new CancellationTokenSource();
         Busy(true);
@@ -132,6 +158,7 @@ internal sealed class DiagnosticPage : DockPanel, IBusAnswers
         foreach (var b in _starts) b.IsEnabled = !isSo;
         _stop.IsEnabled = isSo;
         (_progress.IsIndeterminate, _progress.Visibility) = (isSo, isSo ? Visibility.Visible : Visibility.Hidden);
+        WorkChanged?.Invoke();
     }
 
     private void Show(string text, bool isError)

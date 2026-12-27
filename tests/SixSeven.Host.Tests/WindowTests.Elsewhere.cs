@@ -103,7 +103,7 @@ public sealed partial class WindowTests
         there.Trouble = "It is off.";
         StartAgain();
         Assert.Null(_window.Model);
-        Assert.Equal("News: The session house@there was open last.", Assert.Single(NoticesNow));
+        Assert.Equal("News: Last open session: house@there.", Assert.Single(NoticesNow));
         there.Trouble = null;
         Answer("Attach");
         Until(() => _window.Session != null);
@@ -116,14 +116,14 @@ public sealed partial class WindowTests
     {
         File.WriteAllText(there.At("ssh"), "# mine\nHost there building\n  HostName 192.168.7.2\nHost *\n  User anna\nhost=garage.local\n");
         using var other = there.Begin("house.knxproj");
-        Assert.Equal(["There are no sessions here. Open a project to begin one.", "*On another computer…"], AttachLines());
+        Assert.Equal(["No sessions", "*On another computer…"], AttachLines());
         Press(Enter);
         // Those that the user has told ssh about are there to choose.
         Assert.Equal(["Computers:", "*there", "building", "garage.local"], LinesOf(QuickNow));
         Type("cellar");
-        Assert.Equal(["*The sessions on cellar"], LinesOf(QuickNow));
+        Assert.Equal(["*Sessions on cellar"], LinesOf(QuickNow));
         QuickNow.Field.Text = "two words";
-        Assert.Equal("This cannot be the name of a computer", Told("two words").Off);
+        Assert.Equal("Not a valid computer name", Told("two words").Off);
         QuickNow.Field.Text = "ther";
         Assert.Contains("*there", LinesOf(QuickNow));
         there.IsNear.Reset();
@@ -151,11 +151,11 @@ public sealed partial class WindowTests
 
         // The next time it is the first of them, and who knows the name types it at once.
         Assert.True(_window.CloseProject());
-        Assert.Contains("The session house@there goes on", Text);
+        Assert.Contains("Detached from session house@there. The session continues.", Text);
         Arrive(other, () => !other.Others.Any());
         AttachLines();
         Type("house@there");
-        Assert.Equal(["*The session house@there"], LinesOf(QuickNow));
+        Assert.Equal(["*Session house@there"], LinesOf(QuickNow));
         QuickNow.Field.Text = "";
         Take("On another", "On another computer…");
         Assert.Equal(["Computers:", "*there", "building", "garage.local"], LinesOf(QuickNow));
@@ -177,24 +177,24 @@ public sealed partial class WindowTests
     [Fact]
     public void It_says_why_another_computer_cannot_be_reached() => Elsewhere(there =>
     {
-        there.Trouble = "there does not let you in without a password, and ssh cannot ask for one here. It needs a key: ssh-keygen makes one, and “ssh-copy-id there” takes it there.";
+        there.Trouble = "there did not accept the sign-in. A password cannot be entered here. Set up sign-in with a key: create one with “ssh-keygen” and copy it with “ssh-copy-id there”.";
         AttachLines();
         Press(Enter);
-        Assert.Equal(["Type the name of the computer. ssh has to be able to sign in there with a key."], LinesOf(QuickNow));
+        Assert.Equal(["Enter a computer name. Requires ssh access with a key"], LinesOf(QuickNow));
         Type(There);
         Press(Enter);
-        Until(() => LinesOf(QuickNow).Contains("*Try again"));
-        Assert.Equal([there.Trouble, "*Try again"], LinesOf(QuickNow));
+        Until(() => LinesOf(QuickNow).Contains("*Retry"));
+        Assert.Equal([there.Trouble, "*Retry"], LinesOf(QuickNow));
         Assert.Empty(Preferences.Current.Computers);
         there.Trouble = null;
         Press(Enter);
-        Until(() => LinesOf(QuickNow) is ["There are no sessions on there. Begin one there, or from here as house@there."]);
+        Until(() => LinesOf(QuickNow) is ["No sessions on there. A new session can be started as name@there"]);
         Assert.Equal([There], Preferences.Current.Computers);
         CloseQuick();
         // Who types the name of a session gets a message.
         AttachLines();
         Type("house@there");
-        Assert.Equal(["There is no session house@there."], Answer(_ => true, () => { Press(Enter); Settle(); }));
+        Assert.Equal(["Session house@there does not exist."], Answer(_ => true, () => { Press(Enter); Settle(); }));
         Assert.Equal((null, null), (_window.Session, _window.Model));
         Assert.Single(_frame.Desk.Tabs);
     });
@@ -212,7 +212,7 @@ public sealed partial class WindowTests
         Assert.Equal(Arguments(File.ReadAllText(file)), Arguments(Clipboard.GetText()));
         using (var agent = Come(_window.Sessions, "house@there", "Claude", Arguments(File.ReadAllText(file))[4]))
         {
-            Until(() => { other.Pump(); return NoticesNow.Any(n => n.StartsWith("Good: Claude (Anna) is in the session now.", StringComparison.Ordinal)); });
+            Until(() => { other.Pump(); return NoticesNow.Any(n => n.StartsWith("Good: Claude (Anna) joined the session.", StringComparison.Ordinal)); });
             Assert.Equal((AgentLevel.Minimal, There), (agent.May, agent.Computer));
         }
         Assert.True(File.Exists(file));
@@ -251,7 +251,7 @@ public sealed partial class WindowTests
         }, w =>
         {
             Assert.IsType<FormWindow>(w);
-            Assert.Contains("The project of the session house@there is protected by a password.", Text);
+            Assert.Contains("The project of session house@there is protected by a password.", Text);
             Type("wrong");
             Press(Enter);
             Until(() => Text.Contains("password", StringComparison.Ordinal));
@@ -281,7 +281,7 @@ public sealed partial class WindowTests
         InWindow<FormWindow>(() => Chord(SKey, ControlKey), w =>
         {
             Assert.Equal("Save on there", w.Title);
-            Assert.Contains("Without a folder it goes into your home folder there", Text);
+            Assert.Contains("Without a folder it is saved in your home folder there", Text);
             CaptureDemo(w, "save-there");
             Press(A, true);
             Type(there.At("house"));
@@ -315,10 +315,10 @@ public sealed partial class WindowTests
         Until(() => !_window.Session!.IsConnected);
         Chord(SKey, ControlKey);
         Settle();
-        Assert.StartsWith("Error: The project was not saved on there. ", Assert.Single(NoticesNow, n => n.StartsWith("Error", StringComparison.Ordinal)), StringComparison.Ordinal);
+        Assert.StartsWith("Error: Saving on there failed: ", Assert.Single(NoticesNow, n => n.StartsWith("Error", StringComparison.Ordinal)), StringComparison.Ordinal);
         there.Trouble = null;
         Until(() => _window.Session!.IsConnected, 1000);
-        Answer("Save Again");
+        Answer("Retry");
         Until(() => !m.File.IsChanged);
         Assert.Equal("Third", NameIn(there.At("house.knxproj")));
         Assert.DoesNotContain(NoticesNow, n => n.StartsWith("Error", StringComparison.Ordinal));
@@ -337,13 +337,13 @@ public sealed partial class WindowTests
         void Save() => InWindow<FormWindow>(() => Chord(SKey, ControlKey), _ => { Press(A, true); Type(there.At("house.knxproj")); Press(Enter); });
         Save();
         Until(() => _window.Notices.Count > 0);
-        Assert.Contains("There is a file", Assert.Single(NoticesNow));
-        Assert.EndsWith("The project is not saved yet.", NoticesNow[0], StringComparison.Ordinal);
+        Assert.Contains("already exists", Assert.Single(NoticesNow));
+        Assert.EndsWith("The project is not saved.", NoticesNow[0], StringComparison.Ordinal);
         Assert.Equal("somebody's", File.ReadAllText(there.At("house.knxproj")));
-        InWindow<FormWindow>(() => Answer("Another Name…"), _ => Press(Escape));
+        InWindow<FormWindow>(() => Answer("Other Name…"), _ => Press(Escape));
         Save();
         Until(() => _window.Notices.Count > 0);
-        Answer("Replace It");
+        Answer("Replace");
         Until(() => !_window.Model.File.IsChanged);
         Assert.Empty(_window.Notices);
         using var file = KnxProject.Open(there.At("house.knxproj"), null);
@@ -355,10 +355,10 @@ public sealed partial class WindowTests
     {
         Open();
         var m = _window.Model!;
-        InWindow<FormWindow>(() => Menu("Session", "_Begin a session with this project…"), w =>
+        InWindow<FormWindow>(() => Menu("Session", "_Start a session…"), w =>
         {
-            Assert.Contains("Its name is house@computer then.", Text);
-            foreach (var (name, why) in new[] { ("two words@there", "The name of a session has letters"), ("house@-x", "cannot be the name of a computer"), ("house@cellar", "cellar cannot be reached.") })
+            Assert.Contains("For a session on another computer (ssh), enter name@computer.", Text);
+            foreach (var (name, why) in new[] { ("two words@there", "A session name may contain letters"), ("house@-x", "is not a valid computer name"), ("house@cellar", "cellar cannot be reached.") })
             {
                 w.Lines.Items.OfType<TextLine>().First().Value = name;
                 w.Accept();
@@ -384,10 +384,10 @@ public sealed partial class WindowTests
         Assert.True(_window.Attach("house@there"));
         Settle();
         var (project, m) = (_window, _window.Model!);
-        InWindow<FormWindow>(() => Menu("Session", "Begin a d_raft…"), _ => { Type(Blinds); Press(Enter); });
+        InWindow<FormWindow>(() => Menu("Session", "New d_raft…"), _ => { Type(Blinds); Press(Enter); });
         Settle();
         Assert.Equal(("house+1@there", There), (_window.Session?.Name, _window.Session?.Computer));
-        Assert.Contains("in the session house@there. The project itself stays as it is", Text);
+        Assert.Contains("in session house@there. The project is not changed", Text);
         ((Device)_window.Model!.Find("P-0001-0_DI-1")!).Name = "In the draft";
         Settle();
         Assert.False(_window.SaveItem.IsEnabled);
@@ -401,7 +401,7 @@ public sealed partial class WindowTests
         // One of somebody else is thrown away.
         other.BeginDraft("Lights");
         Until(() => _window.Session!.Drafts.Count == 1);
-        Assert.StartsWith("Throw away the draft “Lights” of Boris?", Assert.Single(Answer(_ => true, () => _window.ThrowAway(_window.Session!.Drafts[0]))), StringComparison.Ordinal);
+        Assert.StartsWith("Discard the draft “Lights” of Boris?", Assert.Single(Answer(_ => true, () => _window.ThrowAway(_window.Session!.Drafts[0]))), StringComparison.Ordinal);
         Until(() => _window.Session!.Drafts.Count == 0);
         Assert.Empty(there.Store.Drafts());
     });
@@ -410,7 +410,7 @@ public sealed partial class WindowTests
     public void Interfaces_are_looked_for_on_the_other_computer() => Elsewhere(there =>
     {
         there.Interfaces = [BusChoice.Before(new BusWay(BusKind.Tunnel, "Interface in the house") { Host = "192.168.7.10", Port = 3671 }) with { Tunnels = 4, FreeTunnels = 3 }];
-        _window.SearchInterfaces = _ => throw new InvalidOperationException("Not from here.");
+        _window.SearchInterfaces = (_, _) => throw new InvalidOperationException("Not from here.");
         using var other = there.Begin();
         Assert.True(_window.Attach("house@there"));
         Settle();
@@ -438,11 +438,11 @@ public sealed partial class WindowTests
             there.Trouble = "there cannot be reached: ssh: connect to host there port 22: No route to host.";
             there.Lose();
             Until(() => NoticesNow.Any(n => n.Contains("No route to host", StringComparison.Ordinal)), 1000);
-            Assert.StartsWith("Warning: The session house@there cannot be reached since ", Assert.Single(NoticesNow), StringComparison.Ordinal);
-            Assert.Contains("No route to host. You can go on working.", NoticesNow[0]);
+            Assert.StartsWith("Warning: Session house@there unavailable since ", Assert.Single(NoticesNow), StringComparison.Ordinal);
+            Assert.Contains("No route to host. Changes are kept and sent after reconnection.", NoticesNow[0]);
             there.Trouble = null;
             Until(() => _window.Session!.IsConnected, 1000);
-            Until(() => NoticesNow is [var n] && n.StartsWith("Good: The session house@there is back", StringComparison.Ordinal));
+            Until(() => NoticesNow is [var n] && n.StartsWith("Good: Session house@there reconnected", StringComparison.Ordinal));
         });
     });
 }

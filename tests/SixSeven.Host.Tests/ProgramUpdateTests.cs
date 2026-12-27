@@ -111,7 +111,7 @@ public sealed class ProgramUpdateTests : IDisposable
         Assert.Equal("3", Value(Device(2), "channels"));
         Assert.Equal("5", Value(Device(2), "delay"));
         Assert.Equal(["1: ", "2: "], Links(Device(2)));
-        Assert.Collection(report.Lost, l => Assert.StartsWith("Parameter Delay: 33", l), l => Assert.Contains("its links are gone: 0/0/2", l));
+        Assert.Collection(report.Lost, l => Assert.StartsWith("Parameter Delay: 33", l), l => Assert.Contains("links removed: 0/0/2", l));
         Assert.Equal((1, 0), (report.Parameters, report.Links));
     }
 

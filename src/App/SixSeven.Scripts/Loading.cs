@@ -54,7 +54,7 @@ internal static class Loading
         DeviceTask.Address or DeviceTask.AddressBySerial => "Download individual address",
         DeviceTask.Overwrite => "Overwrite individual address",
         DeviceTask.Unload => "Unload application",
-        DeviceTask.UnloadAll => "Unload address and application",
+        DeviceTask.UnloadAll => "Unload application and address",
         _ => "Compare device",
     };
 
@@ -154,12 +154,12 @@ internal static class Loading
         string[] words = ["the program was not loaded yet", "the parameters are other ones than those loaded last", "the group addresses are other ones than those loaded last", "the address was not loaded yet"];
         List<string> changed = isUnload ? [] : [.. marks.Zip(words).Where(m => !Inside.Has(d, m.First)).Select(m => m.Second)];
         if (isUnload) warnings.Add("It does nothing any more until it is loaded again.");
-        if (changed.Count == 0 && wanted == null) warnings.Add("Nothing has changed in the project since it was loaded last.");
+        if (job?.HasNothingToDo == true) warnings.Add("Nothing has changed in the project since it was loaded last, so nothing is written. The task program loads all of it again.");
         return new(d, address, NameOf(d), task, from)
         {
             IsCoupler = Inside.IsCoupler(d), Mask = plan?.Options.Mask, HasSerial = hasSerial, Changed = changed, Warnings = warnings, Untried = untried, Blockers = blockers,
             Content = job == null ? null : Content(job),
-            What = task switch { DeviceTask.Unload => "loses its program", DeviceTask.UnloadAll => "loses its program and its address", _ => null } ?? (GivesAddress(task) ? "its address" + (plan == null ? "" : ", ") : "") + plan?.Kind switch
+            What = task switch { DeviceTask.Unload => "loses its program", DeviceTask.UnloadAll => "loses its program and its address", _ => job?.HasNothingToDo == true ? "nothing" : null } ?? (GivesAddress(task) ? "its address" + (plan == null ? "" : ", ") : "") + plan?.Kind switch
             {
                 null => "",
                 DownloadKind.Full => "the whole program with parameters and group addresses",

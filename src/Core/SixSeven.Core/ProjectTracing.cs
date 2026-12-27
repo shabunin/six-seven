@@ -28,7 +28,9 @@ public sealed class ProjectTracing
     // What changes along with everything else, and tells nobody anything.
     internal static readonly HashSet<string> Silent = ["LastModified", "Puid", "LastUsedPuid", "Id", "IsActivityCalculated", "LastUsedAPDULength", "ReadMaxAPDULength", "ReadMaxRoutingAPDULength", "LoadedImage", "CheckSums", "ToolKey", "SequenceNumber", "LastDownload", LevelName,
         "ApplicationProgramLoaded", "CommunicationPartLoaded", "IndividualAddressLoaded", "MediumConfigLoaded", "ParametersLoaded"];
-    private static readonly HashSet<string> Keys = ["Password", "ManagementPassword", "AuthenticationPassword", "DeviceAuthenticationCode", "DeviceManagementPassword", "Key", "BackboneKey", "BCUKey"];
+    // What lets somebody into a device or onto the line: the FDSK is the key that a device was made with, and a device
+    // takes what is made of a password in place of the password itself.
+    private static readonly string[] Secrets = ["Password", "Key", "AuthenticationCode", "FDSK", "Hash"];
     private static readonly HashSet<string> Owners = ["DeviceInstance", "GroupAddress", "GroupRange", "Segment", "Line", "Area", "Space", "BuildingPart", "Function", "Trade", "ToDoItem", "UserFile", "ProjectInformation", "Installation"];
 
     /// <summary>Whether something is a thing of its own for the user. What is in it is told as a part of it.</summary>
@@ -59,9 +61,9 @@ public sealed class ProjectTracing
         set
         {
             if (value == Level) return;
-            if (value == TraceLevel.None) Note("The log was turned off", "");
+            if (value == TraceLevel.None) Note("Log turned off", "");
             _file.History.Quietly(() => _file.Information.SetAttributeValue(LevelName, value switch { TraceLevel.Detailed => "Detailed", TraceLevel.Operations => "OperationUsed", _ => null }));
-            if (value != TraceLevel.None) Note(value == TraceLevel.Detailed ? "The log is on, with details" : "The log is on, without details", "");
+            if (value != TraceLevel.None) Note(value == TraceLevel.Detailed ? "Log turned on, with details" : "Log turned on, without details", "");
             Changed?.Invoke();
         }
     }
@@ -89,7 +91,7 @@ public sealed class ProjectTracing
     public void Clear()
     {
         _file.History.Quietly(() => _file.Information.Element(_file.Information.Name.Namespace + "ProjectTraces")?.Remove());
-        Note("The log was emptied", "");
+        Note("Log cleared", "");
         Changed?.Invoke();
     }
 
@@ -139,7 +141,7 @@ public sealed class ProjectTracing
             if (owner.Ancestors().Any(a => _touched.TryGetValue(a, out var above) && above.IsNew != above.IsGone)) continue;
             var name = t.Name ?? NameOf(owner, null);
             if (t.IsNew) lines.Add($"New: {name}");
-            else if (t.IsGone) lines.Add($"Gone: {name}");
+            else if (t.IsGone) lines.Add($"Deleted: {name}");
             else
             {
                 var parts = t.Parts.Select(p => Said(owner, p.Part, p.Attribute)).Where(s => s.Length > 0).Distinct().ToList();
@@ -155,6 +157,9 @@ public sealed class ProjectTracing
     /// <summary>A thing of the project for the user, such as Device 1.1.5 Lamp.</summary>
     public string NameOf(XElement e) => NameOf(e, null);
 
+    /// <summary>Whether a value is one that nobody may read: a password, a key, or what is made of one. Its name ends with what it is.</summary>
+    internal static bool IsSecret(string attribute) => Array.Exists(Secrets, s => attribute.EndsWith(s, StringComparison.Ordinal));
+
     /// <summary>The value that a part of a thing has now, in words. Passwords and keys are not told.</summary>
     /// <param name="attribute">Empty for the text in it.</param>
     public string Said(XElement owner, XElement part, string attribute)
@@ -162,7 +167,7 @@ public sealed class ProjectTracing
         if (Called(owner, part, attribute) is not { } called) return "";
         if (called.Show == null) return $"{called.What} changed";
         var value = called.Show(part != owner && part.Document == null ? null : (string?)part.Attribute(attribute));
-        return attribute == "Links" ? $"{called.What} linked with {(value.Length > 0 ? value : "nothing")}" : $"{called.What} = {(value.Length > 0 ? value : "none")}";
+        return attribute == "Links" ? value.Length > 0 ? $"{called.What} linked with {value}" : $"{called.What} not linked" : $"{called.What} = {(value.Length > 0 ? value : "none")}";
     }
 
     /// <summary>The thing that a part belongs to, also when it was taken out of it. Null for what only follows from something else.</summary>
@@ -186,7 +191,7 @@ public sealed class ProjectTracing
         if (attribute.Length == 0) return (part != owner ? Words(part.Name.LocalName) : ProjectScripts.Is(owner) ? "Code" : "Data", null);
         // That follows from the name of the script.
         if (part == owner && ProjectScripts.Is(owner)) return null;
-        if (Keys.Contains(attribute) || attribute.EndsWith("Password", StringComparison.Ordinal) || attribute.EndsWith("Key", StringComparison.Ordinal)) return (Words(attribute), null);
+        if (IsSecret(attribute)) return (Words(attribute), null);
         if (owner.Name.LocalName == "DeviceInstance" && part != owner && (string?)part.Attribute("RefId") is { } reference)
             try
             {
@@ -203,8 +208,8 @@ public sealed class ProjectTracing
                     // The number of an object of a module is only known when the whole device is worked out.
                     var o = program == null || reference.Contains("MD-", StringComparison.Ordinal) ? null : _file.FindProduct((string?)_file.FindProduct(program.Full(program.Short(reference)))?.Attribute("RefId"));
                     var name = o == null ? "Object" : $"Object {(string?)o.Attribute("Number")}";
-                    return attribute == "Links" ? (name, v => string.Join(", ", (v ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(id => (_file.Find(id) ?? find?.Invoke(id)) is { } g ? AddressOf(g) : "one that is gone")))
-                        : ($"{name} {Words(attribute)}", v => v ?? "as usual");
+                    return attribute == "Links" ? (name, v => string.Join(", ", (v ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(id => (_file.Find(id) ?? find?.Invoke(id)) is { } g ? AddressOf(g) : "(deleted address)")))
+                        : ($"{name} {Words(attribute)}", v => v ?? "default");
                 }
                 if (part.Name.LocalName is "Send" or "Receive") return ("Links", null);
             }
@@ -221,7 +226,7 @@ public sealed class ProjectTracing
     {
         const int Most = 80;
         // Other KNX tools write comments with fonts and colours.
-        if (value.StartsWith(@"{\rtf", StringComparison.Ordinal)) return "a text with formats";
+        if (value.StartsWith(@"{\rtf", StringComparison.Ordinal)) return "formatted text";
         if (value.Contains('\n') || value.Contains('\r')) value = string.Join(" ", value.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
         return value.Length > Most ? value[..(Most - 1)] + "…" : value;
     }

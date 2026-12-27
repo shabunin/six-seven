@@ -118,6 +118,55 @@ public sealed class Printed : Desk, IDisposable
         Assert.Contains(Enumerable.Range(edge + 96, 80).SelectMany(x => Enumerable.Range(edge + 384, 30).Select(y => b.GetPixel(x, y))), p => p == SKColors.Black);
     }
 
+    /// <summary>
+    /// A page goes to the printer after the program has drawn all of it. Most programs put a bitmap away as soon as it
+    /// is drawn, and the page has it all the same, also one whose colours were changed on the way.
+    /// </summary>
+    [Fact]
+    public void A_bitmap_that_is_gone_is_printed_all_the_same()
+    {
+        if (!IsOurs) return;
+        static Bitmap Filled(Color with)
+        {
+            var b = new Bitmap(16, 16);
+            using var g = Graphics.FromImage(b);
+            g.Clear(with);
+            return b;
+        }
+        var others = new List<Bitmap>();
+        try
+        {
+            using var d = Two([], e =>
+            {
+                if (others.Count > 0) return;
+                using (var b = Filled(Color.Blue)) e.Graphics!.DrawImage(b, 500, 200);
+                // What was blue comes out green.
+                using var turned = new System.Drawing.Imaging.ImageAttributes();
+                turned.SetColorMatrix(new([[1, 0, 0, 0, 0], [0, 1, 0, 0, 0], [0, 1, 0, 0, 0], [0, 0, 0, 1, 0], [0, 0, 0, 0, 1]]));
+                using (var b = Filled(Color.Blue)) e.Graphics!.DrawImage(b, new Rectangle(600, 200, 16, 16), 0, 0, 16, 16, GraphicsUnit.Pixel, turned);
+                // Others come after them. They are as large, so some of them get the memory that those had.
+                using var all = new Bitmap(16, 16);
+                using var g = Graphics.FromImage(all);
+                for (var i = 0; i < 300; i++)
+                {
+                    others.Add(Filled(Color.Black));
+                    g.DrawImage(others[^1], 0, 0);
+                }
+            });
+            d.PrinterSettings.PrinterName = "Office";
+            d.Print();
+
+            var sheet = Assert.Single(_office.Works).Sheets[0];
+            using var paper = new SKBitmap((int)sheet.Width, (int)sheet.Height);
+            using (var c = new SKCanvas(paper)) { c.Clear(SKColors.White); c.DrawPicture(sheet.Picture); }
+            // An inch has 96 points here, and the program counts a hundred. The bitmaps have 96 points to the inch.
+            const int edge = 19;
+            Assert.Equal(SKColors.Blue, paper.GetPixel(edge + 480 + 8, edge + 192 + 8));
+            Assert.Equal(new SKColor(0, 255, 0), paper.GetPixel(edge + 576 + 8, edge + 192 + 8));
+        }
+        finally { others.ForEach(o => o.Dispose()); }
+    }
+
     [Fact]
     public void Prints_nothing_when_the_user_changes_their_mind()
     {

@@ -102,7 +102,7 @@ internal sealed partial class GroupFile
         var file = new GroupFile();
         if (path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)) file.ReadXml(bytes);
         else file.ReadTable(TextOf(bytes));
-        if (file.Groups.Count + file.Ranges.Count == 0) throw new InvalidDataException(file.Problems.Count > 0 ? $"No group address could be read. {file.Problems[0]}" : "There are no group addresses in this file.");
+        if (file.Groups.Count + file.Ranges.Count == 0) throw new InvalidDataException(file.Problems.Count > 0 ? $"No valid group address in the file. {file.Problems[0]}" : "The file contains no group addresses.");
         return file;
     }
 
@@ -122,8 +122,8 @@ internal sealed partial class GroupFile
             using var r = XmlReader.Create(new MemoryStream(bytes), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
             all = XDocument.Load(r, LoadOptions.SetLineInfo);
         }
-        catch (XmlException e) { throw new InvalidDataException($"The file is no valid XML: {e.Message}", e); }
-        if (all.Root?.Name.LocalName != "GroupAddress-Export") throw new InvalidDataException("This XML file is no export of group addresses.");
+        catch (XmlException e) { throw new InvalidDataException($"The file is not valid XML: {e.Message}", e); }
+        if (all.Root?.Name.LocalName != "GroupAddress-Export") throw new InvalidDataException("The XML file is not a group address export.");
         foreach (var e in all.Root.Descendants())
         {
             var place = $"Line {((IXmlLineInfo)e).LineNumber}";
@@ -132,7 +132,7 @@ internal sealed partial class GroupFile
             else if (e.Name.LocalName == "GroupRange")
             {
                 if (Number(Of("RangeStart")) is { } start && Number(Of("RangeEnd")) is { } end && start <= end) Ranges.Add(new(start, end, Of("Name") ?? "", Of("Description")));
-                else Problems.Add($"{place}: a group range without its numbers.");
+                else Problems.Add($"{place}: group range without valid start and end.");
             }
         }
         static int? Number(string? text) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n < 65536 ? n : null;
@@ -171,10 +171,10 @@ internal sealed partial class GroupFile
             string Extra(string column) => At(column) is >= 0 and var c && c != address ? Of(c) : "";
             if (parts.Length > 1 && parts[^1] == "-")
             {
-                if (!int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var m) || m > 31) { Problems.Add($"Line {line}: “{number}” is no group."); continue; }
+                if (!int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var m) || m > 31) { Problems.Add($"Line {line}: “{number}” is not a valid group."); continue; }
                 if (parts[1] == "-") Ranges.Add(new(Math.Max(1, m << 11), (m << 11) + 2047, name, Extra("description")));
                 else if (int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var k) && k < 8) Ranges.Add(new(Math.Max(1, m << 11 | k << 8), (m << 11 | k << 8) + 255, name, Extra("description")));
-                else Problems.Add($"Line {line}: “{number}” is no group.");
+                else Problems.Add($"Line {line}: “{number}” is not a valid group.");
                 continue;
             }
             var type = At("datapointtype") >= 0 ? Extra("datapointtype") : cells.Skip(names + 1).FirstOrDefault(c => TypeLike().IsMatch(c));
@@ -229,7 +229,7 @@ internal sealed partial class GroupFile
             else if (c == '\n') { EndRow(); first = line; }
             else if (c != '\r') cell.Append(c);
         }
-        if (isQuoted) throw new InvalidDataException($"The table ends inside of a text in quotes, which begins near line {first}.");
+        if (isQuoted) throw new InvalidDataException($"Closing quotation mark missing (text begins near line {first}).");
         EndRow();
         return rows;
     }
@@ -242,7 +242,7 @@ internal enum GroupChange { New, Changed, Same, Refused }
 internal sealed record PlannedGroup(FileGroup Of, string Address, GroupChange Change, string What, DomObject? Type)
 {
     public string Name => Of.Name;
-    public string State => Change switch { GroupChange.New => "New", GroupChange.Changed => "Change", GroupChange.Same => "No change", _ => "Left out" };
+    public string State => Change switch { GroupChange.New => "New", GroupChange.Changed => "Changed", GroupChange.Same => "Unchanged", _ => "Skipped" };
 }
 
 /// <summary>Compares a file with a project, and brings it in as one step of the history. Nothing is ever deleted.</summary>
@@ -259,17 +259,17 @@ internal sealed class GroupImport
         foreach (var f in file.Groups)
         {
             PlannedGroup Is(GroupChange change, string what, DomObject? type = null) => new(f, Workbench.Style(style, f.Address), change, what, type);
-            if (!seen.Add(f.Address)) { Groups.Add(Is(GroupChange.Refused, "The address is in the file more than once. The first one counts.")); continue; }
+            if (!seen.Add(f.Address)) { Groups.Add(Is(GroupChange.Refused, "Duplicate address. The first entry is used.")); continue; }
             var type = f.Type == null ? null : TypeOf(f.Type);
-            var note = f.Type != null && type == null ? $"The data type {f.Type} is not known" : null;
+            var note = f.Type != null && type == null ? $"Unknown data type {f.Type}" : null;
             if (!have.TryGetValue((ushort)f.Address, out var g)) { Groups.Add(Is(GroupChange.New, note ?? "", type)); continue; }
             var changes = new List<string>();
-            if (f.Name.Length > 0 && f.Name != g.Name) changes.Add($"Name, now “{g.Name}”");
+            if (f.Name.Length > 0 && f.Name != g.Name) changes.Add($"Name (current: “{g.Name}”)");
             if (f.Description != null && f.Description != g.Description) changes.Add("Description");
             if (type != null && type != g.DatapointTypeObject)
             {
                 // The group objects set the size.
-                if (g.IsConnected && SizeOf(type) != g.Connectors.Of<Connector>().First().Parent.ObjectSize) (type, note) = (null, $"The data type {f.Type} does not fit the linked objects");
+                if (g.IsConnected && SizeOf(type) != g.Connectors.Of<Connector>().First().Parent.ObjectSize) (type, note) = (null, $"Data type {f.Type} does not match the size of the linked objects");
                 else changes.Add("Data type");
             }
             else type = null;

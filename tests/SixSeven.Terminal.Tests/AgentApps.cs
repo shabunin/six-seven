@@ -56,8 +56,8 @@ public sealed class AgentApps : InSession
             Task<string> App(params string[] actions) => agent.Do("use_app", new { actions });
 
             var opening = agent.Do("use_app", new { device = "1.1.20" });
-            _terminal.Until("wants to use the app Gateway for 1.1.20 Gateway in the office.");
-            Press("Allow", "Look at It");
+            _terminal.Until("requests permission to use the app Gateway for 1.1.20");
+            Press("Allow", "Details");
             // The signs that a terminal draws with letters are not told.
             Assert.StartsWith("""
                 App 1, Gateway for 1.1.20 Gateway in the office, is open.
@@ -76,15 +76,15 @@ public sealed class AgentApps : InSession
                 11 toggle "More" (off)
 
                 """, await opening);
-            var rows = _terminal.Until("CA Claude (Anna) works here.");
+            var rows = _terminal.Until("CA In use by Claude (Anna)");
             Assert.Contains(rows, r => r.Contains("Gateway 1.1.20: Claude (Anna)"));
             Assert.Contains(rows, r => r.StartsWith("Gateway 1.1.20 in Sample", StringComparison.Ordinal));
             await App("set \"Name\" = Office", "set \"Operation\" = In groups");
             _terminal.Until(all => all.Any(r => r.StartsWith(" Office", StringComparison.Ordinal)) && all.Any(r => r.StartsWith("  In groups", StringComparison.Ordinal)), "The new values");
 
             var search = App("press \"Lamps\"", "press \"Search\"");
-            _terminal.Until("wants to let the app Gateway work with 1.1.20");
-            Press("Allow", "Look at It");
+            _terminal.Until("requests permission to give the app Gateway access to 1.1.20");
+            Press("Allow", "Details");
             Assert.EndsWith("""
                 20 list (Table), 3 rows: Number | Kind | Name | Group
                 21 row 0 | LED | Lamp 0 | 1
@@ -104,20 +104,20 @@ public sealed class AgentApps : InSession
 
             // The password is for the user.
             var part = App("press \"Service\"", "ask type in the password", "press \"General\"", "press \"Service\"");
-            _terminal.Until("asks you to do something in the app");
-            _terminal.Until("Claude (Anna) asks you: type in the");
+            _terminal.Until("requests an action in the app");
+            _terminal.Until("Request of Claude (Anna): type in the");
             var (x, y) = _terminal.Find("Password of the gateway");
             _terminal.Click(x + 2, y + 1);
             _terminal.Type("secret");
             _terminal.Until("••••••");
             _terminal.Click("Set password");
             _terminal.Until("The password is set");
-            Press("Done", "I Will Not");
+            Press("Done", "Decline");
             Assert.Contains("- The password is set", await part);
             Assert.DoesNotContain("secret", string.Join('\n', agent.Told));
 
             Assert.Equal("The app Gateway for 1.1.20 Gateway in the office is closed.", (await App("leave")).Split('\n')[0]);
-            _terminal.Gone("Claude (Anna) works here.");
+            _terminal.Gone("In use by Claude (Anna)");
             _terminal.Gone("Gateway 1.1.20: Claude (Anna)");
             Assert.Equal(("Office", 3), (Setting("name"), Convert.ToInt32(Setting("lamps"))));
         }
@@ -130,13 +130,13 @@ public sealed class AgentApps : InSession
     {
         await using var agent = await Come(AgentLevel.Minimal);
         var opening = agent.Do("use_app", new { device = "1.1.20" });
-        _terminal.Until("wants to use the app Gateway for 1.1.20 Gateway in the office.");
-        Press("Allow", "Look at It");
+        _terminal.Until("requests permission to use the app Gateway for 1.1.20");
+        Press("Allow", "Details");
         Assert.Contains("is open in sample+1. The project itself stays as it is, and the app has no bus there.\n", await opening);
-        _terminal.Until("CA Claude (Anna) works here, in a proposal.");
+        _terminal.Until("CA In use by Claude (Anna) (proposal)");
         await agent.Do("use_app", new { actions = new[] { "set \"Name\" = Office", "leave" } });
         Assert.Equal("Gateway", Setting("name"));
-        _terminal.Until("Claude (Anna) proposes: ");
+        _terminal.Until("Proposal of Claude (Anna): ");
         _terminal.Click("Accept All");
         _terminal.Until(_ => Setting("name") is "Office", "The new name");
     }
@@ -147,13 +147,13 @@ public sealed class AgentApps : InSession
     {
         await using var agent = await Come(AgentLevel.Full);
         await agent.Do("use_app", new { device = "1.1.20" });
-        _terminal.Until("CA Claude (Anna) works here.");
+        _terminal.Until("CA In use by Claude (Anna)");
         // Until then the user only looks on.
         var (x, y) = _terminal.Find("Gateway 1.1.20 in Sample");
         _terminal.Click(x + 3, y + 3);
         _terminal.Type("No");
         Press("Take Over", "Stop");
-        _terminal.Until("You have taken this over from Claude (Anna).");
+        _terminal.Until("Taken over from Claude (Anna).");
         // It is theirs now, and has not the name of the agent any more.
         _terminal.Gone("Gateway 1.1.20: Claude (Anna)");
         Assert.Equal("Gateway", Setting("name"));
@@ -168,8 +168,8 @@ public sealed class AgentApps : InSession
 
         // Another one opens behind what the user does, and says so.
         await agent.Do("use_app", new { device = "1.1.21" });
-        var rows = _terminal.Until("Claude (Anna) works in the app Gateway for 1.1.21 Gateway in the hall now.");
-        var line = Array.FindIndex(rows, r => r.Contains("Gateway in the hall now."));
+        var rows = _terminal.Until("Claude (Anna) is using the app Gateway for 1.1.21 Gateway in the hall.");
+        var line = Array.FindIndex(rows, r => r.Contains("Gateway in the hall."));
         _terminal.Click(rows[line].IndexOf("Show", StringComparison.Ordinal), line);
         _terminal.Until("Gateway 1.1.21 in Sample");
         _terminal.Click("Stop");

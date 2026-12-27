@@ -56,6 +56,7 @@ public sealed partial class ProjectView
     {
         ShowTable();
         foreach (var p in _panels) p.Project?.Renew();
+        Monitors.CheckFile();
         SetKeeper();
     }
 
@@ -165,7 +166,7 @@ public sealed partial class ProjectView
         if (_table is not { } table)
         {
             (Table.ItemsSource, _shownNodes) = (null, []);
-            (TablePage.Header, TablePage.ToolTip) = ("Nothing is chosen", null);
+            (TablePage.Header, TablePage.ToolTip) = ("No selection", null);
             return;
         }
         // A search is for the place where it was typed.

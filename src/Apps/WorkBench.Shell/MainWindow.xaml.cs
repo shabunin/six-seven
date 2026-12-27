@@ -87,31 +87,31 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
             if (remember?.IsChecked != true) return;
             // The project is open, whatever becomes of its password.
             try { _passwords.Remember(path!, password); }
-            catch (IOException e) { Log.Write("Passwords", "ERROR", $"The password is not remembered: {e.Message}"); }
+            catch (IOException e) { Log.Write("Passwords", "ERROR", $"Password not remembered: {e.Message}"); }
         }, remember, path == null ? null : _passwords.Refusal)).ShowDialog();
         return opened;
     }
 
-    private static CheckLine RememberLine(Passwords passwords, bool value) => Form.Check($"Remember it on this computer, in {passwords.Vault.Name}", value);
+    private static CheckLine RememberLine(Passwords passwords, bool value) => Form.Check($"Remember the password on this computer, in {passwords.Vault.Name}", value);
 
     /// <param name="refusal">Why a password that is remembered has to be entered.</param>
     internal static Form UnlockForm(string name, Action<string> open, CheckLine? remember = null, string? refusal = null)
     {
         var password = Form.Secret("Password");
-        return new("A protected project", "Open", [Form.Note($"{name} is protected by a password.{(refusal == null ? "" : $" It is remembered, but the system does not give it out now. {refusal}")}"), password, .. remember != null ? new FormLine[] { remember } : []], () => { open(password.Value); return []; });
+        return new("Protected Project", "Open", [Form.Note($"{name} is protected by a password.{(refusal == null ? "" : $" The remembered password is not available. {refusal}")}"), password, .. remember != null ? new FormLine[] { remember } : []], () => { open(password.Value); return []; });
     }
 
     internal static Form PasswordForm(KnxProject file, CheckLine? remember = null)
     {
-        var (now, next, again) = (Form.Secret("Password until now"), Form.Secret("New password", "Empty for none"), Form.Secret("New password again"));
-        return new("The password of the project", "Change",
+        var (now, next, again) = (Form.Secret("Current password"), Form.Secret("New password", "Leave empty to remove the password"), Form.Secret("Confirm new password"));
+        return new("Project Password", "Change",
         [
-            Form.Note("The project is encrypted with it when it is saved. Nobody can open it without the password, and the program does not know it either."),
+            Form.Note("The project file is encrypted with this password when it is saved. A lost password cannot be recovered."),
             .. file.Password != null ? new FormLine[] { now } : [], next, again, .. remember != null ? new FormLine[] { remember } : [],
         ], () =>
         {
             if (file.Password != null && now.Value != file.Password) throw new PasswordException(true);
-            if (next.Value != again.Value) throw new ValueException("The two new passwords are not the same.");
+            if (next.Value != again.Value) throw new ValueException("The new passwords do not match.");
             file.Password = next.Value;
             return [];
         });
@@ -164,12 +164,19 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         var path = _session == null ? model.File.Path : null;
         var goesOn = _runtime.IsShared;
         if (!MayEndLoading() || !goesOn && !MayEndAgentApps() || !_runtime.CloseProject(Confirm)) return false;
+        // What is not over yet goes on in the other windows.
         if (goesOn) { _keeper?.Stop(); LeaveOthers(); }
         else
         {
+            EndJobs();
             EndKeeping();
             ArchiveClosed(path);
+            // This view may stay with its connection.
+            Monitors.EndProject();
             _together.Notices.Clear();
+            _together.InterfaceTold = null;
+            // The next project may be of another house.
+            _together.Keys.Clear();
         }
         bool Confirm()
         {
@@ -184,13 +191,16 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
             }
             // A session goes on with what is not saved.
             if (_session == null && model.File.IsChanged)
-                switch (MessageBox.Show(Frame, $"Save the changes of {model.File.Name}?", "Close the project", MessageBoxButton.YesNoCancel, MessageBoxImage.Question))
+                switch (MessageBox.Show(Frame, $"Save the changes to {model.File.Name}?", "Close Project", MessageBoxButton.YesNoCancel, MessageBoxImage.Question))
                 {
                     case MessageBoxResult.Yes when !Save(model.File.Path): return false;
                     case MessageBoxResult.Yes when path == null: path = model.File.Path; break;
                     case MessageBoxResult.Yes or MessageBoxResult.No: break;
                     default: return false;
                 }
+            // The other monitors record all the time. This one was started by somebody who wants to know something.
+            if (Monitors[MonitorMode.Bus].Unsaved is > 0 and var frames && Preferences.Current.WarnOnClear && !Monitors.IsWritten
+                && MessageBox.Show(Frame, $"{BusView.Some(frames)} of the Bus Monitor {(frames == 1 ? "is" : "are")} not saved and will be deleted.", "Close Project", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return false;
             if (!MayLeaveSession()) return false;
             EndAgentApps();
             if (ProjectLayout is { } layout)
@@ -206,6 +216,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
             return true;
         }
         foreach (var p in _open.Keys.ToList()) CloseApp(p);
+        EndFollowing();
         (_clip, _isTableUsed) = (null, false);
         ClearMarks();
         Tree.ItemsSource = null;
@@ -231,7 +242,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         {
             if (SaveConflict(path) is { } conflict)
             {
-                MessageBox.Show(Frame, conflict, "Choose another file", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(Frame, conflict, "Project not saved", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
             if (!MayLoseSignature(model.File, model.File.Path is not { } own || !Paths.Equals(Path.GetFullPath(path), own))) return false;
@@ -241,11 +252,11 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
             DropKept();
             RememberProject(path);
             try { _passwords.Saved(path, model.File.Password, _wantsPassword); }
-            catch (IOException e) { Log.Write("Passwords", "ERROR", $"The password is not remembered: {e.Message}"); }
+            catch (IOException e) { Log.Write("Passwords", "ERROR", $"Password not remembered: {e.Message}"); }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show(Frame, e.Message, "The project was not saved", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(Frame, e.Message, "Project not saved", MessageBoxButton.OK, MessageBoxImage.Error);
             return false;
         }
         foreach (var v in _together.Views) v.Refreshed();
@@ -271,7 +282,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         ShowTable();
         ShowSelection();
         ShowPeople();
-        Monitor.Renew(_model);
+        Monitors.Renew(_model);
         InvalidateSearch();
         UpdateEngineering();
         Refreshed();
@@ -304,8 +315,8 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         Frame.RefreshHeader();
         FitOffer();
         var installations = _model?.Project.Installations.Of<Installation>().ToArray();
-        Status.Text = installations == null ? "No project" : string.Create(CultureInfo.CurrentCulture,
-            $"{installations.Sum(i => i.AllDevices.Count)} devices, {installations.Sum(i => i.AllGroupAddresses.Count)} group addresses");
+        Status.Text = installations == null ? "No project"
+            : $"{Workbench.Some(installations.Sum(i => i.AllDevices.Count), "device")}, {Workbench.Some(installations.Sum(i => i.AllGroupAddresses.Count), "group address", "group addresses")}";
     }
 
     // ------------------------------------------------------------ what is selected
@@ -408,13 +419,13 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
     {
         if (_model == null)
         {
-            MessageBox.Show(Frame, "An app works with a project: open one first.", package.Name, MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(Frame, "Open a project first.", package.Name, MessageBoxButton.OK, MessageBoxImage.Information);
             return null;
         }
         if (_open.TryGetValue(package, out var page)) { GoToApp(page); return page; }
         if (package.IsForDevices && !Selection.OfType<Device>().Any())
         {
-            MessageBox.Show(Frame, "This app sets up devices: select one of them first.", package.Name, MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(Frame, "Select a device first.", package.Name, MessageBoxButton.OK, MessageBoxImage.Information);
             return null;
         }
         if (AgentIn(package) is { } agent) { if (!isQuiet) TellInTheWay(agent, package); return null; }
@@ -548,7 +559,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
             _wantsPassword = remember?.IsChecked == true;
             if (remember is { IsChecked: false } && _passwords.All.FirstOrDefault(p => m.File.Path is { } path && Paths.Equals(p.Path, path)) is { } known)
                 try { _passwords.Forget(known); }
-                catch (IOException x) { Log.Write("Passwords", "ERROR", $"The password is still remembered: {x.Message}"); }
+                catch (IOException x) { Log.Write("Passwords", "ERROR", $"Remembered password not removed: {x.Message}"); }
         }
         Refreshed();
     }
@@ -558,7 +569,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
     private void ExportGroups(object sender, RoutedEventArgs e)
     {
         if (_model is not { } m) return;
-        var ask = new SaveFileDialog { Filter = "XML, with groups (*.xml)|*.xml|Table (*.csv)|*.csv", FileName = $"{m.File.Name} group addresses.xml", Title = "Export group addresses" };
+        var ask = new SaveFileDialog { Filter = "XML with groups (*.xml)|*.xml|Table (*.csv)|*.csv", FileName = $"{m.File.Name} group addresses.xml", Title = "Export Group Addresses" };
         if (ask.ShowDialog(Frame) == true) Try(() => ExportGroups(ask.FileName));
     }
 
@@ -566,13 +577,13 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
     {
         var file = GroupFile.Of(Workbench.InstallationOf(Target, _model!));
         file.Save(path, _model!.Project.GroupAddressStyle);
-        Word.Text = $"{file.Groups.Count} group addresses written to {Path.GetFileName(path)}";
+        Word.Text = $"{Workbench.Some(file.Groups.Count, "group address", "group addresses")} written to {Path.GetFileName(path)}";
     }
 
     private void ImportGroups(object sender, RoutedEventArgs e)
     {
         if (_model == null) return;
-        var ask = new OpenFileDialog { Filter = GroupFiles, Title = "Import group addresses" };
+        var ask = new OpenFileDialog { Filter = GroupFiles, Title = "Import Group Addresses" };
         if (ask.ShowDialog(Frame) == true) ImportGroups(ask.FileName);
     }
 
@@ -582,7 +593,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         var window = new GroupImportWindow(Frame, Path.GetFileName(path), new(GroupFile.Read(path), Workbench.InstallationOf(Target, _model!)));
         if (window.ShowDialog() != true) return;
         ShowMade(window.Made);
-        Word.Text = $"{window.Made.Count} group addresses imported from {Path.GetFileName(path)}";
+        Word.Text = $"{Workbench.Some(window.Made.Count, "group address", "group addresses")} imported from {Path.GetFileName(path)}";
     });
     private void Exit(object sender, RoutedEventArgs e) => Frame.CloseAll();
     private void Undo(object sender, RoutedEventArgs e) { if (Locked == null && _model?.File.History is { Undoable.Count: > 0 } h) h.Undo(); }
@@ -592,7 +603,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
     {
         var ask = new OpenFileDialog { Filter = "ETS app (*.etsapp)|*.etsapp" };
         if (ask.ShowDialog(Frame) != true) return;
-        if (Add(ask.FileName) is not { } package) MessageBox.Show(Frame, Log.Lines[^1].Text, "This is no app", MessageBoxButton.OK, MessageBoxImage.Error);
+        if (Add(ask.FileName) is not { } package) MessageBox.Show(Frame, Log.Lines[^1].Text, "Invalid app", MessageBoxButton.OK, MessageBoxImage.Error);
         else
         {
             if (!Preferences.Current.Apps.Contains(package.Source))

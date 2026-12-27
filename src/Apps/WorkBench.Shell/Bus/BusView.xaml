@@ -6,18 +6,19 @@
   <DockPanel Background="{DynamicResource Theme.FormPage}">
     <e:Band Kind="Tools" DockPanel.Dock="Top" Padding="4,2">
       <e:ToolRow>
-        <e:SearchBox x:Name="Filter" DockPanel.Dock="Right" Hint="Search telegrams" MinWidth="{e:Size 120}" MaxWidth="{e:Size 200}" Margin="4,1,2,1" VerticalAlignment="Center" TextChanged="FilterTyped" ToolTip="Shows only telegrams with all of these words" />
-        <e:ToolButton x:Name="StartButton" Icon="{x:Static e:Icons.Play}" Content="Start" Click="Start" ToolTip="Show what comes from the bus. What came while it was stopped is shown too." />
-        <e:ToolButton x:Name="StopButton" Icon="{x:Static e:Icons.Stop}" Content="Stop" Click="Stop" ToolTip="Hold the list still. Nothing is lost." />
+        <e:SearchBox x:Name="Filter" DockPanel.Dock="Right" Hint="Search telegrams" MinWidth="{e:Size 120}" MaxWidth="{e:Size 200}" Margin="4,1,2,1" VerticalAlignment="Center" TextChanged="FilterTyped" ToolTip="Show only telegrams that contain all words" />
+        <e:ToolButton x:Name="StartButton" Icon="{x:Static e:Icons.Play}" Content="Start" Click="Start" ToolTip="Start recording" />
+        <e:ToolButton x:Name="StopButton" Icon="{x:Static e:Icons.Stop}" Content="Stop" Click="Stop" ToolTip="Stop recording" />
         <e:ToolButton x:Name="ClearButton" Icon="{x:Static e:Icons.Delete}" Content="Clear" Click="Clear" />
-        <e:ToolButton x:Name="OpenButton" Icon="{x:Static e:Icons.Open}" Content="Open…" Click="Open" ToolTip="Show telegrams of a file" />
-        <e:ToolButton x:Name="SaveButton" Icon="{x:Static e:Icons.Save}" Content="Save…" Click="Save" ToolTip="Write the telegrams that are shown into a file" />
+        <e:ToolButton x:Name="OpenButton" Icon="{x:Static e:Icons.Open}" Content="Open…" Click="Open" ToolTip="Open a telegram file" />
+        <e:ToolButton x:Name="SaveButton" Icon="{x:Static e:Icons.Save}" Content="Save…" Click="Save" ToolTip="Save the shown or the selected telegrams" />
         <e:ToolButton x:Name="PrintButton" Icon="{x:Static e:Icons.Print}" Content="Print…" Click="Print" />
-        <e:ToolButton x:Name="StatisticsButton" Icon="{x:Static e:Icons.Chart}" Content="Statistics…" Click="CountUp" ToolTip="Who sends most, how often values come, and what is never heard" />
-        <e:ToolButton x:Name="ReplayButton" Icon="{x:Static e:Icons.Replay}" Content="Replay…" Click="Replay" ToolTip="Send the telegrams to group addresses again, with the same time between them" />
+        <e:ToolButton x:Name="StatisticsButton" Icon="{x:Static e:Icons.Chart}" Content="Statistics…" Click="CountUp" ToolTip="Telegram statistics" />
+        <e:ToolButton x:Name="ReplayButton" Icon="{x:Static e:Icons.Replay}" Content="Replay…" Click="Replay" ToolTip="Send the group telegrams again with their original timing" />
         <e:ToolButton x:Name="StopReplayButton" Icon="{x:Static e:Icons.Stop}" Content="Stop Replay" Click="StopReplay" Visibility="Collapsed" />
         <e:ToolButton x:Name="OptionsButton" Icon="{x:Static e:Icons.Settings}" Content="Options…" Click="Options" />
-        <e:ToolButton x:Name="FunctionsButton" Icon="{x:Static e:Icons.Groups}" Content="Group Functions" Click="ToggleFunctions" ToolTip="Read and write one group address" />
+        <e:ToolButton x:Name="FunctionsButton" Icon="{x:Static e:Icons.Groups}" Content="Group Functions" Click="ToggleFunctions" ToolTip="Read and write a group address" />
+        <e:ToolButton x:Name="DetailsButton" Icon="{x:Static e:Icons.SideBelow}" Content="Details" Click="ToggleDetails" ToolTip="Fields and bytes of the selected telegram" />
       </e:ToolRow>
     </e:Band>
 
@@ -26,7 +27,7 @@
         <WrapPanel>
           <Label Content="_Group address:" Target="{Binding ElementName=Address}" Padding="0,0,8,0" VerticalAlignment="Center" Width="{e:Size 96}" />
           <TextBox x:Name="Address" Width="{e:Size 90}" TextChanged="AddressTyped" PreviewKeyDown="AddressKey" VerticalAlignment="Center" Padding="2,1" />
-          <e:PushButton x:Name="PickButton" Content="…" Click="PickAddress" Margin="4,2,0,2" Padding="7,2,7,3" ToolTip="Choose a group address of the project" />
+          <e:PushButton x:Name="PickButton" Content="…" Click="PickAddress" Margin="4,2,0,2" Padding="7,2,7,3" ToolTip="Select a group address" />
           <e:PushButton x:Name="ReadButton" Content="_Read" Click="Read" Margin="4,2,0,2" MinWidth="{e:Size 60}" />
           <TextBlock x:Name="About" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
           <TextBlock x:Name="LastValue" Margin="16,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource Theme.Dim}" TextTrimming="CharacterEllipsis" />
@@ -38,8 +39,8 @@
           <ComboBox x:Name="Value" Width="{e:Size 120}" IsEditable="True" IsTextSearchEnabled="False" PreviewKeyDown="ValueKey" VerticalAlignment="Center" Margin="0,2" />
           <CheckBox x:Name="Hexadecimal" Content="_Hexadecimal" Click="ToggleHexadecimal" VerticalAlignment="Center" Margin="10,0,0,0" />
           <Label Content="_Delay, s:" Target="{Binding ElementName=Delay}" Margin="12,0,0,0" Padding="0,0,8,0" VerticalAlignment="Center" />
-          <TextBox x:Name="Delay" Text="0" Width="{e:Size 44}" VerticalAlignment="Center" Padding="2,1" ToolTip="The time before the value is sent, or between one time and the next" />
-          <CheckBox x:Name="Cyclic" Content="Send cyclically" VerticalAlignment="Center" Margin="10,0,0,0" ToolTip="Sends the value again and again until it is stopped" />
+          <TextBox x:Name="Delay" Text="0" Width="{e:Size 44}" VerticalAlignment="Center" Padding="2,1" ToolTip="Delay before sending, or interval of cyclic sending" />
+          <CheckBox x:Name="Cyclic" Content="Send cyclically" VerticalAlignment="Center" Margin="10,0,0,0" ToolTip="Repeat until stopped" />
           <e:PushButton x:Name="WriteButton" Content="_Write" Click="Write" Margin="12,2,0,2" MinWidth="{e:Size 60}" />
         </WrapPanel>
       </StackPanel>
@@ -58,19 +59,25 @@
     </e:TableGrid>
 
     <TextBlock x:Name="Hint" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource Theme.Strip}" Foreground="{DynamicResource Theme.NoteText}" Padding="8,4" TextWrapping="Wrap"
-               Text="These are the telegrams that the interface passes on. To see every frame with its acknowledgement, connect again and choose the bus monitor mode." />
+               Text="The Bus Monitor uses the interface exclusively: it records all frames and acknowledgements of the line, and nothing can be sent." />
 
     <e:Band Kind="Status" DockPanel.Dock="Bottom" Padding="6,3">
       <DockPanel>
-        <e:PushButton x:Name="ConnectButton" DockPanel.Dock="Left" Content="_Connect…" Click="Connect" MinWidth="{e:Size 90}" Margin="0,0,8,0" />
-        <CheckBox x:Name="ListenBox" DockPanel.Dock="Left" Content="L_isten only" Click="ListenOnly" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip="Show telegrams, but send nothing: no values, no questions to devices, no downloads. It stays on until it is turned off." />
-        <CheckBox x:Name="Follow" DockPanel.Dock="Right" Content="_Follow" IsChecked="True" Click="ToggleFollow" VerticalAlignment="Center" Margin="12,0,2,0" ToolTip="The last telegram stays in sight" />
+        <e:ToolButton x:Name="InterfaceButton" DockPanel.Dock="Left" HasList="True" Click="Choose" Padding="6,3" Margin="0,0,8,0" ToolTip="Select interface" />
+        <CheckBox x:Name="ListenBox" DockPanel.Dock="Left" Content="L_isten only" Click="ListenOnly" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip="Receive telegrams only. Sending, device access and downloads are blocked." />
+        <CheckBox x:Name="AutoScroll" DockPanel.Dock="Right" Content="A_uto scroll" IsChecked="True" Click="ToggleAutoScroll" VerticalAlignment="Center" Margin="12,0,2,0" ToolTip="Keep the last telegram in view" />
         <TextBlock x:Name="Count" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center" />
+        <TextBlock x:Name="Load" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center" ToolTip="Average of the last 10 seconds" />
         <TextBlock x:Name="State" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
       </DockPanel>
     </e:Band>
 
-    <!-- The rows have colours that tell something, so every second one is like the first. -->
-    <e:TableGrid x:Name="Telegrams" SelectionMode="Extended" AlternationCount="1" SelectionChanged="Chosen" LoadingRow="RowComes" UnloadingRow="RowGoes" />
+    <Grid x:Name="Place" SizeChanged="PlaceSized">
+      <Grid.RowDefinitions><RowDefinition Height="5*" MinHeight="{e:Size 60}" /><RowDefinition Height="Auto" /><RowDefinition x:Name="DetailsRow" Height="0" /></Grid.RowDefinitions>
+      <!-- The rows have colours that tell something, so every second one is like the first. -->
+      <e:TableGrid x:Name="Telegrams" SelectionMode="Extended" AlternationCount="1" SelectionChanged="Chosen" LoadingRow="RowComes" UnloadingRow="RowGoes" />
+      <e:Splitter x:Name="DetailsSplitter" Grid.Row="1" IsAcross="True" Visibility="Collapsed" />
+      <local:FrameView x:Name="Details" Grid.Row="2" Visibility="Collapsed" />
+    </Grid>
   </DockPanel>
 </UserControl>

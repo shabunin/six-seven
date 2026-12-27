@@ -50,10 +50,10 @@ public sealed class ProjectTracingTests : IDisposable
         Log.Level = TraceLevel.Detailed;
         string Last(Action edit) { _model.Edit("Edit", edit); return Log.Entries[^1].Detail; }
         Assert.Equal("Device 1.1.2 Two channels: Delay = 33 s", Last(() => Device(2).ActiveParameterInstanceRefs.Of<ParameterInstanceRef>().Single(p => p.InternalName == "delay").Value = 33));
-        Assert.Equal("Device 1.1.2 Two channels: Object 2 linked with nothing", Last(() => { var o = Device(2).ComObjectInstanceRefs.Of<ComObjectInstanceRef>().Single(o => o.Number == 2); o.Unlink(o.Connectors.Of<Connector>().Single().GroupAddress); }));
+        Assert.Equal("Device 1.1.2 Two channels: Object 2 not linked", Last(() => { var o = Device(2).ComObjectInstanceRefs.Of<ComObjectInstanceRef>().Single(o => o.Number == 2); o.Unlink(o.Connectors.Of<Connector>().Single().GroupAddress); }));
         Assert.Equal("Group address 0/0/2 Lobby: Name = Lobby", Last(() => _model.Project.DefaultInstallation.AllGroupAddresses.Of<GroupAddress>().Single(g => g.AddressString == "0/0/2").Name = "Lobby"));
         var gone = Last(() => _model.Remove([Device(2).Xml]));
-        Assert.StartsWith("Gone: Device 1.1.2 Two channels", gone);
+        Assert.StartsWith("Deleted: Device 1.1.2 Two channels", gone);
         // What was given up has not happened.
         var count = Log.Entries.Count;
         Assert.Throws<ValueException>(() => _model.Edit("No", () => { Device(1).Name = "x"; throw new ValueException("No."); }));
@@ -64,6 +64,23 @@ public sealed class ProjectTracingTests : IDisposable
         Assert.DoesNotContain("s3cret", Last(() => Device(1).Xml.Add(new System.Xml.Linq.XElement(_model.Ns + "Security", new System.Xml.Linq.XAttribute("DeviceManagementPassword", "s3cret")))));
         Log.Level = TraceLevel.Operations;
         Assert.Equal("", Last(() => Device(1).Name = "y"));
+    }
+
+    /// <summary>Whoever knows the key that a device was made with can take the device over. So the log says that there is one, and not which.</summary>
+    [Fact]
+    public void Keys_of_devices_are_not_told()
+    {
+        Log.Level = TraceLevel.Detailed;
+        // As it is printed on a device: 36 letters and digits.
+        var certificate = _model.Project.DeviceCertifcates.Add("ABCDEF-GHIJKL-MNOPQR-STUVWX-YZ2345-67ABCD");
+        var key = Convert.ToBase64String(certificate.FDSK);
+        Assert.Contains("FDSK", Log.Entries[^1].Detail);
+        Assert.DoesNotContain(key, Log.Entries[^1].Detail);
+        // Nor is told what is made of a password: a device takes that in place of the password itself.
+        _model.Edit("Edit", () => Device(1).Xml.Add(new System.Xml.Linq.XElement(_model.Ns + "Security", new System.Xml.Linq.XAttribute("DeviceAuthenticationCodeHash", "c2VjcmV0IGhhc2g="))));
+        Assert.Contains("hash", Log.Entries[^1].Detail);
+        Assert.DoesNotContain("c2VjcmV0IGhhc2g=", Log.Entries[^1].Detail);
+        Assert.DoesNotContain(key, string.Concat(File.Information.Element(File.Information.Name.Namespace + "ProjectTraces")!.Elements().Select(e => $"{e}")));
     }
 
     [Fact]
@@ -80,10 +97,10 @@ public sealed class ProjectTracingTests : IDisposable
             File.Save(path);
             using var again = KnxProject.Open(path);
             Assert.Equal(TraceLevel.Operations, again.Tracing.Level);
-            Assert.Equal([("The log is on, without details", false), ("Download all: 1.1.1", false)], again.Tracing.Entries.Take(2).Select(e => (e.Text, e.IsForeign)));
+            Assert.Equal([("Log turned on, without details", false), ("Download all: 1.1.1", false)], again.Tracing.Entries.Take(2).Select(e => (e.Text, e.IsForeign)));
             Assert.True(again.Tracing.Entries[2].IsForeign);
             again.Tracing.Clear();
-            Assert.Equal("The log was emptied", Assert.Single(again.Tracing.Entries).Text);
+            Assert.Equal("Log cleared", Assert.Single(again.Tracing.Entries).Text);
             again.Tracing.Level = TraceLevel.None;
             Assert.Null(again.Information.Attribute("ProjectTracingLevel"));
             Assert.Equal(2, again.Tracing.Entries.Count);

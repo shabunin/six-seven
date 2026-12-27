@@ -67,8 +67,9 @@ internal static class Store
             System.IO.File.Copy(File, File + ".broken", true);
             root = new();
         }
-        // Programs look here for the version of .NET Framework. They get the abilities of 4.8.
-        var net = root.Make("HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full", true);
+        // Programs look here for the version of .NET Framework. They get the abilities of 4.8. Only this one key is gone
+        // when the program ends. The keys around it stay, and with them what apps keep for the whole computer.
+        var net = root.Make("HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\NET Framework Setup\\NDP\\v4").Make("Full", true);
         (net.Values["Release"], net.Values["Version"], net.Values["Install"]) = ((RegistryValueKind.DWord, 528040), (RegistryValueKind.String, "4.8.03752"), (RegistryValueKind.DWord, 1));
         return root;
     }

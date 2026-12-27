@@ -35,7 +35,7 @@ internal sealed class ReviewRow(Device device) : Observable
                 var job = new DeviceJob(model.File, Device.Element(), DeviceTask.Partial);
                 var plan = job.Plan ?? throw new DownloadException("No download plan available.");
                 Expected = plan.Options.Mask;
-                Plan = plan.Kind switch
+                Plan = job.HasNothingToDo ? "Nothing to load" : plan.Kind switch
                 {
                     DownloadKind.Full => "Full program",
                     DownloadKind.Groups => "Group addresses",

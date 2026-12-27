@@ -21,6 +21,7 @@ public class ToolButton : Button
     public static readonly DependencyProperty IconProperty = DependencyProperty.Register(nameof(Icon), typeof(ImageSource), typeof(ToolButton), new PropertyMetadata(null));
     public static readonly DependencyProperty IsOnProperty = DependencyProperty.Register(nameof(IsOn), typeof(bool), typeof(ToolButton), new PropertyMetadata(false));
     public static readonly DependencyProperty HasListProperty = DependencyProperty.Register(nameof(HasList), typeof(bool), typeof(ToolButton), new PropertyMetadata(false));
+    public static readonly DependencyProperty SignProperty = DependencyProperty.Register(nameof(Sign), typeof(ImageSource), typeof(ToolButton), new PropertyMetadata(null));
     public static readonly DependencyProperty JoinsProperty = DependencyProperty.Register(nameof(Joins), typeof(Joint), typeof(ToolButton), new PropertyMetadata(Joint.None));
 
     public ImageSource? Icon { get => (ImageSource?)GetValue(IconProperty); set => SetValue(IconProperty, value); }
@@ -28,6 +29,8 @@ public class ToolButton : Button
     public bool IsOn { get => (bool)GetValue(IsOnProperty); set => SetValue(IsOnProperty, value); }
     /// <summary>A small arrow after the word tells that a list opens.</summary>
     public bool HasList { get => (bool)GetValue(HasListProperty); set => SetValue(HasListProperty, value); }
+    /// <summary>A small picture after the word of an entry in a list. It tells how it is with that page, such as that something goes on there.</summary>
+    public ImageSource? Sign { get => (ImageSource?)GetValue(SignProperty); set => SetValue(SignProperty, value); }
     public Joint Joins { get => (Joint)GetValue(JoinsProperty); set => SetValue(JoinsProperty, value); }
 
     public override void OnApplyTemplate()

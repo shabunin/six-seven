@@ -482,7 +482,7 @@ public sealed partial class ProjectView
             new("Move _left", () => at > 0, () => Frame.Put(page, at - 1), "Ctrl+Shift+PgUp"),
             new("Move _right", () => at < strip.Count - 1, () => Frame.Put(page, at + 1), "Ctrl+Shift+PgDn"),
             new("Move to a new _window", () => CanLeave(page), () => Frame.Detach(page, null)),
-            .. Frame.Desk.Windows.Where(w => w != Frame).Select(w => new Act($"Move to the window of {Plain(w.Current.Model?.File.Name ?? "no project")}", () => true, () => Frame.Move(page, w, int.MaxValue))),
+            .. Frame.Desk.Windows.Where(w => w != Frame).Select(w => new Act($"Move to window: {Plain(w.Current.Model?.File.Name ?? "no project")}", () => true, () => Frame.Move(page, w, int.MaxValue))),
             null,
             new("_Close", () => true, () => page.View.Close(page), "Ctrl+W"),
             new("Close the _others", () => strip.Count > 1, () =>

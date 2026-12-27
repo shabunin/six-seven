@@ -237,8 +237,8 @@ public sealed partial class WindowTests
         Assert.True(_window.IsOverviewOpen);
         Assert.False(_window.PropertiesPanel.IsVisible);
 
-        // The Bus button shows the diagnostics, so the overview goes.
-        Click(_window.BusQuick);
+        // Whoever asks for the diagnostics wants to see them, so the overview goes.
+        Press('B', true);
         Settle();
         Assert.False(_window.IsOverviewOpen);
         Assert.True(Assert.Single(_window.WorkPanels).Diagnostics!.IsVisible);

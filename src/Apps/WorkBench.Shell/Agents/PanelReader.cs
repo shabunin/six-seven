@@ -33,10 +33,14 @@ internal sealed partial class PanelReader
     private readonly List<PanelThing> _nameless = [];
     private readonly List<PanelThing> _labels = [];
     private readonly Dictionary<ItemsControl, PanelThing> _lists = [];
-    /// <summary>One thing is read by itself, so nothing of it is cut off.</summary>
-    private readonly bool _isWhole;
+    /// <summary>The one thing that is read by itself. Null when a window or the rows of a list are read.</summary>
+    private readonly DependencyObject? _wanted;
+    /// <summary>The way through the elements is in that thing now, so nothing is cut off.</summary>
+    private bool _isWhole;
+    /// <summary>What was found in it.</summary>
+    private readonly HashSet<PanelThing> _found = [];
 
-    private PanelReader(UIElement root, bool isWhole = false) => (_root, _isWhole) = (root, isWhole);
+    private PanelReader(UIElement root, DependencyObject? wanted = null) => (_root, _wanted) = (root, wanted);
 
     /// <summary>Reads a window. Null for one that only says something about what the mouse is on.</summary>
     /// <param name="panel">The window that the panel of the app is in.</param>
@@ -70,16 +74,60 @@ internal sealed partial class PanelReader
         return r.Finish(ids, false);
     }
 
-    /// <summary>Reads one thing with all that is in it, and all of its value.</summary>
+    /// <summary>
+    /// Reads one thing with all that is in it, and all of its value. Its window is read as always for that, and only this
+    /// thing is not cut off. For what stands around a thing says what it is called and whether it is for the user alone:
+    /// a text beside it, or what stands over its column. So a thing is the same by itself as on its page.
+    /// </summary>
     public static IReadOnlyList<PanelThing> Whole(DependencyObject element, PanelIds ids)
     {
         if (RootOf(element) is not { } root) return [];
-        var r = new PanelReader(root, true);
-        r.Go(element, default);
-        return r.Finish(ids, false);
+        // A window does not tell all of a long list or tree at once. What is further down has its line around it, or nothing.
+        foreach (var from in new[] { root, LineOf(element), element })
+        {
+            if (from == null) continue;
+            var r = new PanelReader(root, element);
+            r.Go(from, default);
+            // Nothing is told of a row that a window leaves out, though the way comes by it.
+            if (r._found.Count > 0) return r.Finish(ids, from == root);
+        }
+        return [];
+    }
+
+    /// <summary>What one thing says when it is asked for by itself. A box tells its choices as well.</summary>
+    /// <param name="thing">As its page has it.</param>
+    public static string Alone(PanelThing thing, PanelIds ids)
+    {
+        // The page does not tell the choices of a box that is for the user alone. Neither does the box itself.
+        if (thing.Element is ComboBox box) return thing.IsForUser ? thing.Line : $"{thing.Line}\n{AllChoices(box)}";
+        return string.Join('\n', Lines(Whole(thing.Element, ids)));
+    }
+
+    /// <summary>The lines of what was read by itself. Each thing has its own, but for what stands in a line that is among them.</summary>
+    public static IEnumerable<string> Lines(IReadOnlyList<PanelThing> things)
+    {
+        var all = things.ToHashSet();
+        return things.Where(t => t.IsLine || !t.IsLabel && (t.Row == null || !all.Contains(t.Row))).Select(t => t.Line);
+    }
+
+    private static string AllChoices(ComboBox box)
+    {
+        var words = box.Items.Cast<object>().Select(i => WordsOrSign(Readable.WordsOf(box, i))).ToList();
+        return words.TrueForAll(w => w.Length == 0) || !SaysWhatIsSeen(box) ? "Its choices can be read when it is open." : string.Join('\n', words.Select(w => $"- {w}"));
     }
 
     private static UIElement? RootOf(DependencyObject e) => PresentationSource.FromDependencyObject(e)?.RootVisual as UIElement;
+
+    /// <summary>The row of a list or the line of a tree that something stands in. Null for what stands in none, and for such a line itself.</summary>
+    private static DependencyObject? LineOf(DependencyObject element)
+    {
+        static bool IsLine(DependencyObject d) => d is DataGridRow or ListBoxItem or TreeViewItem || IsOwnLine(d);
+        static DependencyObject? Above(DependencyObject d) => d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+        if (IsLine(element)) return null;
+        for (var d = Above(element); d != null; d = Above(d))
+            if (IsLine(d)) return d;
+        return null;
+    }
 
     // ------------------------------------------------------------ the way through the elements
 
@@ -97,6 +145,15 @@ internal sealed partial class PanelReader
     }
 
     private void Go(DependencyObject d, At at)
+    {
+        if (d != _wanted || _isWhole) { Walk(d, at); return; }
+        // The one thing that is asked for. A line of a tree begins at the left edge then, as it does when nothing is above it.
+        _isWhole = true;
+        try { Walk(d, at with { Level = 0 }); }
+        finally { _isWhole = false; }
+    }
+
+    private void Walk(DependencyObject d, At at)
     {
         if (d is UIElement { IsVisible: false } or UIElement { Opacity: < 0.02 }) return;
         if (d is UIElement { RenderSize: { Width: < 0.5 } or { Height: < 0.5 } } and not Panel and not Decorator) return;
@@ -293,6 +350,7 @@ internal sealed partial class PanelReader
         if (!thing.IsText && !thing.IsEnabled) thing.Notes.Add("disabled");
         if (e is FrameworkElement && Validation.GetHasError(e)) thing.Notes.Add($"wrong: {Short(Clean(Validation.GetErrors(e).FirstOrDefault()?.ErrorContent?.ToString()), MostName)}");
         _things.Add(thing);
+        if (_isWhole) _found.Add(thing);
         at.Row?.Parts.Add(thing);
         if (thing.Name.Length == 0 && !thing.IsLine && kind != "web page") _nameless.Add(thing);
         return thing;
@@ -364,7 +422,9 @@ internal sealed partial class PanelReader
     {
         if (isAll)
         {
-            var hidden = _things.Where(t => t.Row == null && t.Element is UIElement e && Reach(e) switch { "squeezed" => true, "covered" => !(t.IsText && IsSeen(e)), _ => false }).ToHashSet();
+            // What is asked for by itself is told also when something lies over it, and so is the line that it stands in.
+            bool IsWanted(PanelThing t) => _found.Contains(t) || t.Parts.Exists(_found.Contains);
+            var hidden = _things.Where(t => t.Row == null && !IsWanted(t) && t.Element is UIElement e && Reach(e) switch { "squeezed" => true, "covered" => !(t.IsText && IsSeen(e)), _ => false }).ToHashSet();
             _things.RemoveAll(t => hidden.Contains(t) || t.Row != null && hidden.Contains(t.Row));
             _nameless.RemoveAll(hidden.Contains);
             _labels.RemoveAll(hidden.Contains);
@@ -375,7 +435,11 @@ internal sealed partial class PanelReader
         if (_things.Any(t => Terms().IsMatch(t.Value ?? "") || Terms().IsMatch(t.Name)))
             foreach (var t in _things.Where(t => t.Kind is "button" or "check" or "radio" or "toggle" or "link" && Agree().IsMatch(t.Name))) OnlyUser(t, "only the user agrees to terms");
         foreach (var t in _things) t.Id = ids.Of(t);
-        return _things;
+        if (_wanted == null) return _things;
+        var whole = _things.Where(_found.Contains).ToList();
+        // A line comes with its list, which says what stands over the columns.
+        if (whole is [{ IsLine: true, List: { } list }, ..] && !_found.Contains(list) && _things.Contains(list)) whole.Insert(0, list);
+        return whole;
     }
 
     private void NameFromAround(PanelThing t)

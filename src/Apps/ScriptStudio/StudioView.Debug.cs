@@ -104,7 +104,7 @@ public partial class StudioView
         var at = p.Frames[Frame];
         if (at.File == null) Tabs.SelectedItem = _ran; else Open(_scripts.At(at.File));
         var scopes = p.Scopes(Frame).Select(s => new ValueNode(s.Name, s.Variables, _opened));
-        VariableTree.ItemsSource = p.Returned is { } r && Frame == 0 ? scopes.Prepend(new("At its end", [r], _opened)).ToList() : scopes.ToList();
+        VariableTree.ItemsSource = p.Returned is { } r && Frame == 0 ? scopes.Prepend(new("Return value", [r], _opened)).ToList() : scopes.ToList();
         Look();
         ShowPlace();
     }

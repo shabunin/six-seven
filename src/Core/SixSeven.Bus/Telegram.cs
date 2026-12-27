@@ -113,6 +113,8 @@ public sealed class Telegram
     public bool IsSecure { get; init; }
     /// <summary>Who of those at the project has sent it, when that is known.</summary>
     public string? Who { get; init; }
+    /// <summary>The frame in the common form as the interface has passed it on. Null for one that was made here, or that was opened.</summary>
+    public byte[]? Frame { get; init; }
     /// <summary>The transport and the application layer: the first byte has the transport and 2 bits of the service, then come the rest of it and the data.</summary>
     public byte[] Content { get; init; } = [0];
 
@@ -136,9 +138,12 @@ public sealed class Telegram
         {
             if (Kind is not (TransportKind.Data or TransportKind.NumberedData) || Content.Length < 2) return null;
             var all = (Content[0] & 3) << 8 | Content[1];
-            return (Service)((all & 0x3C0) is 0x2C0 or 0x3C0 || all >= 0x1C8 && all < 0x200 ? all : all & 0x3C0);
+            return (Service)(HasTenBits(all) ? all : all & 0x3C0);
         }
     }
+
+    /// <summary>Whether the number of a service has all of the 10 bits. Otherwise the last 6 of them are for something small.</summary>
+    internal static bool HasTenBits(int number) => (number & 0x3C0) is 0x2C0 or 0x3C0 || number is >= 0x1C8 and < 0x200;
 
     /// <summary>What it does. This is a list of what is known to be harmless: what is not in it changes something, or might.</summary>
     public TelegramEffect Effect => Service switch
@@ -246,13 +251,15 @@ public sealed class Telegram
             IsOwn = code != Indication,
             IsFailed = code == Confirmation && (f[0] & 1) != 0,
             Content = f.Slice(7, f[6] + 1).ToArray(),
+            Frame = frame[..(2 + frame[1] + 8 + f[6])].ToArray(),
         };
         return true;
     }
 
     /// <summary>The same as it comes back when it was sent.</summary>
-    public Telegram AsSent(ushort source, bool isFailed) => new() { Source = source, Destination = Destination, IsGroup = IsGroup, Priority = Priority, Hops = Hops, Content = Content, IsOwn = true, IsFailed = isFailed, IsSecure = IsSecure, Who = Who };
-    public Telegram By(string? who) => new() { Source = Source, Destination = Destination, IsGroup = IsGroup, Priority = Priority, Hops = Hops, Content = Content, IsOwn = IsOwn, IsFailed = IsFailed, IsRepeated = IsRepeated, IsSecure = IsSecure, Who = who };
+    /// <param name="frame">What the interface has confirmed it with.</param>
+    public Telegram AsSent(ushort source, bool isFailed, byte[]? frame = null) => new() { Source = source, Destination = Destination, IsGroup = IsGroup, Priority = Priority, Hops = Hops, Content = Content, IsOwn = true, IsFailed = isFailed, IsSecure = IsSecure, Who = Who, Frame = frame };
+    public Telegram By(string? who) => new() { Source = Source, Destination = Destination, IsGroup = IsGroup, Priority = Priority, Hops = Hops, Content = Content, IsOwn = IsOwn, IsFailed = IsFailed, IsRepeated = IsRepeated, IsSecure = IsSecure, Who = who, Frame = Frame };
 
     /// <summary>The service in words, with what is in it apart from the value.</summary>
     public string Text
@@ -266,7 +273,7 @@ public sealed class Telegram
                 Bus.Service.GroupValueResponse => "Response",
                 Bus.Service.GroupValueWrite => "Write",
                 Bus.Service.Restart when (Short & 1) != 0 => "Master reset",
-                _ => Words($"{s}"),
+                _ => Enum.IsDefined(s) ? Words($"{s}") : $"Service ${(int)s:X3}",
             };
         }
     }
@@ -298,11 +305,23 @@ public sealed record BusmonFrame(
     public bool HasParityError => (Status & 0x20) != 0;
     public bool HasLost => (Status & 0x08) != 0;
     public int SequenceNumber => Status & 0x07;
-    public bool HasError => HasFrameError || HasBitError || HasParityError || HasLost || (!IsChecksumValid && Ack == null) || Ack is BusmonAck.Nack or BusmonAck.NackBusy;
+    public bool HasError => HasFrameError || HasBitError || HasParityError || HasLost || (!IsChecksumValid && Ack == null);
 
-    /// <summary>Encodes this frame back into a cEMI L_Busmon.ind (0x2B) byte array (e.g. for ETS XML logs).</summary>
+    /// <summary>
+    /// How long the line is taken for it, in bits. A byte takes 13 with the pause after it. Before a frame the line has to be quiet for
+    /// 50, and before an acknowledgement for 13.
+    /// </summary>
+    public int Bits => Raw.Length * 13 + (Raw.Length > 1 ? 50 : 13);
+    /// <summary>How many bits a TP line carries in a second.</summary>
+    public const int Speed = 9600;
+
+    /// <summary>The frame in the common form as the interface has passed it on. Null for one that was made here.</summary>
+    public byte[]? Frame { get; init; }
+
+    /// <summary>The cEMI L_Busmon.ind (0x2B) byte array (e.g. for ETS XML logs): as it came, or made anew.</summary>
     public byte[] ToCemi()
     {
+        if (Frame != null) return Frame;
         var tsLen = Timestamp > ushort.MaxValue ? 4 : 2;
         var addLen = 3 + 2 + tsLen;
         var buf = new byte[2 + addLen + Raw.Length];
@@ -369,13 +388,13 @@ public sealed record BusmonFrame(
                 0x00 => BusmonAck.NackBusy,
                 _ => null,
             };
-            frame = new(raw.ToArray(), status, timestamp, ack, null, ack != null);
+            frame = new(raw.ToArray(), status, timestamp, ack, null, ack != null) { Frame = cemi.ToArray() };
             return true;
         }
 
         if (raw.Length < 8)
         {
-            frame = new(raw.ToArray(), status, timestamp, null, null, false);
+            frame = new(raw.ToArray(), status, timestamp, null, null, false) { Frame = cemi.ToArray() };
             return true;
         }
         byte xor = 0;
@@ -419,7 +438,7 @@ public sealed record BusmonFrame(
             }
         }
 
-        frame = new(raw.ToArray(), status, timestamp, null, telegram, checksumOk);
+        frame = new(raw.ToArray(), status, timestamp, null, telegram, checksumOk) { Frame = cemi.ToArray() };
         return true;
     }
 

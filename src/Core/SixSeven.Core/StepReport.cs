@@ -11,7 +11,7 @@ public enum StepChange { Changed, New, Gone }
 public sealed record StepThing(string Id, string Name, StepChange Change, IReadOnlyList<string> Lines)
 {
     /// <summary>All of it in one line.</summary>
-    public string Text => Change switch { StepChange.New => $"New: {Name}", StepChange.Gone => $"Gone: {Name}", _ => $"{Name}: {string.Join("; ", Lines)}" };
+    public string Text => Change switch { StepChange.New => $"New: {Name}", StepChange.Gone => $"Deleted: {Name}", _ => $"{Name}: {string.Join("; ", Lines)}" };
 }
 
 /// <summary>Tells what a step has done, for the user.</summary>
@@ -70,7 +70,7 @@ internal static class StepReport
         foreach (var edit in edits)
             switch (edit)
             {
-                case PartEdit { Part: XElement { Name.LocalName: "DeviceInstanceRef" } name } p: Say(name, p.Around, p.HasCome ? "Put into" : "Taken out of"); break;
+                case PartEdit { Part: XElement { Name.LocalName: "DeviceInstanceRef" } name } p: Say(name, p.Around, p.HasCome ? "Added to" : "Removed from"); break;
                 case PartEdit { Part: XElement { Name.LocalName: "GroupAddressRef" } name } p: Say(name, p.Around, p.HasCome ? "Linked with" : "Unlinked from"); break;
                 case PartEdit { Part: XElement part } p when part.Name.LocalName != ProjectParts.Tree && !AppData.IsNote(part) && !placed.ContainsKey(part) && ProjectTracing.OwnerOf(p.Around) is { } owner:
                     // What it was like then: it may have been changed since.
@@ -113,7 +113,7 @@ internal static class StepReport
                 {
                     if ((before ?? "") == (after ?? "") || file.Tracing.Called(t.Of, part, name, id => gone.Value.GetValueOrDefault(ProjectParts.Short(id))) is not { } called) continue;
                     if (called.Show == null) lines.Add($"{called.What} changed");
-                    else if ((Was: called.Show(before), Is: called.Show(after)) is var (was, now2) && was != now2) lines.Add($"{called.What}{(name == "Links" ? " links" : "")}: {(was.Length > 0 ? was : "nothing")} → {(now2.Length > 0 ? now2 : "nothing")}");
+                    else if ((Was: called.Show(before), Is: called.Show(after)) is var (was, now2) && was != now2) lines.Add($"{called.What}{(name == "Links" ? " links" : "")}: {(was.Length > 0 ? was : "none")} → {(now2.Length > 0 ? now2 : "none")}");
                 }
                 foreach (var (part, (before, after)) in t.Texts)
                     if (before == after) continue;
@@ -143,6 +143,6 @@ internal static class StepReport
         }
 
         static XElement Place(XElement e) => e.AncestorsAndSelf().FirstOrDefault(a => a.Name.LocalName == "UnassignedDevices" || ProjectTracing.IsOwner(a)) ?? e;
-        string Named(XElement e) => e.Name.LocalName == "UnassignedDevices" ? "the devices without a line" : file.Tracing.NameOf(e);
+        string Named(XElement e) => e.Name.LocalName == "UnassignedDevices" ? "devices without a line" : file.Tracing.NameOf(e);
     }
 }

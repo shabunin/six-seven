@@ -12,6 +12,7 @@ internal enum IpService : ushort
     SearchRequest = 0x201, SearchResponse = 0x202, DescriptionRequest = 0x203, DescriptionResponse = 0x204,
     ConnectRequest = 0x205, ConnectResponse = 0x206, StateRequest = 0x207, StateResponse = 0x208, DisconnectRequest = 0x209, DisconnectResponse = 0x20A,
     ExtendedSearchRequest = 0x20B, ExtendedSearchResponse = 0x20C,
+    ManagementRequest = 0x310, ManagementAck = 0x311,
     TunnellingRequest = 0x420, TunnellingAck = 0x421,
     RoutingIndication = 0x530, RoutingLost = 0x531, RoutingBusy = 0x532,
     SecureWrapper = 0x950, SessionRequest = 0x951, SessionResponse = 0x952, SessionAuthenticate = 0x953, SessionStatus = 0x954, TimerNotify = 0x955,
@@ -133,9 +134,11 @@ public sealed record IpInterface
     private static readonly byte[] Wanted = [8, 4, 1, 2, 6, 7, 8, 0];
 
     /// <summary>Looks for the interfaces in the networks of this computer.</summary>
-    public static async Task<IReadOnlyList<IpInterface>> Search(TimeSpan time, CancellationToken cancel = default)
+    /// <param name="soFar">Is told all that have answered by now, each time one of them has told something. It must not wait for anything.</param>
+    public static async Task<IReadOnlyList<IpInterface>> Search(TimeSpan time, Action<IReadOnlyList<IpInterface>>? soFar = null, CancellationToken cancel = default)
     {
         var found = new Dictionary<string, IpInterface>();
+        IReadOnlyList<IpInterface> InOrder() => [.. found.Values.OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(i => $"{i.Endpoint}")];
         var sockets = new List<UdpClient>();
         foreach (var local in Locals())
             try
@@ -167,7 +170,12 @@ public sealed record IpInterface
                         var i = Read(at, p.Body.AsSpan(8)) with { Local = ((IPEndPoint)u.Client.LocalEndPoint!).Address };
                         // One with several networks answers in each of them: it is one all the same.
                         var key = i.SerialNumber.AsSpan().IndexOfAnyExcept((byte)0) < 0 ? $"{at}" : $"{Convert.ToHexString(i.SerialNumber)} {at.Port}";
-                        lock (found) if (p.Service == IpService.ExtendedSearchResponse || !found.ContainsKey(key)) found[key] = i;
+                        lock (found)
+                            if (p.Service == IpService.ExtendedSearchResponse || !found.ContainsKey(key))
+                            {
+                                found[key] = i;
+                                soFar?.Invoke(InOrder());
+                            }
                     }
                 }
                 catch (Exception e) when (e is OperationCanceledException or SocketException) { }
@@ -175,7 +183,7 @@ public sealed record IpInterface
         }
         finally { foreach (var u in sockets) u.Dispose(); }
         cancel.ThrowIfCancellationRequested();
-        return [.. found.Values.OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(i => $"{i.Endpoint}")];
+        return InOrder();
     }
 
     internal static IEnumerable<IPAddress> Locals() => NetworkInterface.GetAllNetworkInterfaces()
@@ -185,18 +193,16 @@ public sealed record IpInterface
     /// <summary>Asks one that is known for what it is; null when it does not answer.</summary>
     public static async Task<IpInterface?> Describe(IPEndPoint at, CancellationToken cancel = default)
     {
-        using var u = new UdpClient(0, AddressFamily.InterNetwork);
+        using var wire = await Wire.Open(at, false, cancel);
         using var over = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         over.CancelAfter(TimeSpan.FromSeconds(2));
         IpInterface? best = null;
         try
         {
-            await u.SendAsync(Packet.Make(IpService.DescriptionRequest, Packet.Endpoint()), at, over.Token);
-            await u.SendAsync(Packet.Make(IpService.ExtendedSearchRequest, Packet.Endpoint(), Wanted), at, over.Token);
+            await wire.Send(Packet.Make(IpService.DescriptionRequest, wire.Here), over.Token);
+            await wire.Send(Packet.Make(IpService.ExtendedSearchRequest, wire.Here, Wanted), over.Token);
             while (true)
-            {
-                var r = await u.ReceiveAsync(over.Token);
-                switch (Packet.Read(r.Buffer))
+                switch (await wire.Read(over.Token))
                 {
                     case { Service: IpService.DescriptionResponse } p:
                         best ??= Read(at, p.Body);
@@ -205,7 +211,6 @@ public sealed record IpInterface
                         break;
                     case { Service: IpService.ExtendedSearchResponse, Body.Length: >= 8 } p: return Read(at, p.Body.AsSpan(8));
                 }
-            }
         }
         catch (Exception e) when (e is OperationCanceledException or SocketException) { cancel.ThrowIfCancellationRequested(); return best; }
     }
@@ -218,8 +223,8 @@ public sealed record IpInterface
             var all = await Dns.GetHostAddressesAsync(host, AddressFamily.InterNetwork, cancel);
             if (all.Length > 0) return new(all[0], port);
         }
-        catch (SocketException e) { throw new BusException($"{host} is not known in the network: {e.Message}", e) { IsNoBus = true }; }
-        throw new BusException($"{host} is not known in the network.") { IsNoBus = true };
+        catch (SocketException e) { throw new BusException($"Host {host} not found: {e.Message}", e) { IsNoBus = true }; }
+        throw new BusException($"Host {host} not found.") { IsNoBus = true };
     }
 }
 
@@ -229,18 +234,27 @@ public sealed record IpInterface
 internal abstract class Wire : IDisposable
 {
     public abstract bool IsTcp { get; }
+    /// <summary>Where the answers have to go, as each question tells it.</summary>
+    public virtual byte[] Here => Packet.Endpoint(IsTcp);
     public abstract ValueTask Send(byte[] packet, CancellationToken cancel);
     /// <summary>Where the telegrams go, when that is not where the rest goes.</summary>
     public virtual IPEndPoint? Telegrams { get => null; set { } }
     /// <summary>Sends to where the telegrams go.</summary>
     public virtual ValueTask SendTelegram(byte[] packet, CancellationToken cancel) => Send(packet, cancel);
+    /// <summary>Sends to where the interface wants it. A stream has only one end.</summary>
+    public virtual ValueTask SendTo(IPEndPoint? there, byte[] packet, CancellationToken cancel) => Send(packet, cancel);
     /// <summary>The next packet, null when there are no more.</summary>
     public abstract Task<Packet?> Read(CancellationToken cancel);
     public abstract void Dispose();
 
     public static async Task<Wire> Open(IPEndPoint to, bool isTcp, CancellationToken cancel)
     {
-        if (!isTcp) return new Udp(to);
+        if (!isTcp)
+        {
+            var udp = new Udp(to);
+            try { await udp.FindWayBack(cancel); return udp; }
+            catch { udp.Dispose(); throw; }
+        }
         var s = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         using var over = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         over.CancelAfter(TimeSpan.FromSeconds(10));
@@ -249,17 +263,60 @@ internal abstract class Wire : IDisposable
         {
             s.Dispose();
             cancel.ThrowIfCancellationRequested();
-            throw new BusException($"{to} cannot be reached: {(e is SocketException ? e.Message : "no answer")}", e) { IsNoBus = true };
+            throw WhyNot(to, e);
         }
     }
+
+    /// <summary>
+    /// Why there is no connection. When the other side has taken it and closed it at once, Linux may tell so before the program knows that
+    /// it was made. Windows tells that later.
+    /// </summary>
+    internal static BusException WhyNot(IPEndPoint to, Exception e) => new(e switch
+    {
+        SocketException { SocketErrorCode: SocketError.ConnectionReset or SocketError.Shutdown } => $"{to} closed the connection: {e.Message}",
+        SocketException => $"{to} cannot be reached: {e.Message}",
+        _ => $"{to} cannot be reached: no response",
+    }, e) { IsNoBus = true };
 
     private sealed class Udp(IPEndPoint to) : Wire
     {
         private readonly UdpClient _client = new(0, AddressFamily.InterNetwork);
+        private byte[] _here = Packet.Endpoint();
         public override bool IsTcp => false;
+        public override byte[] Here => _here;
+
+        /// <summary>
+        /// Interfaces answer to the address that a question tells. Behind a router that cannot be reached. A question without an address is
+        /// answered to where it came from, but not every interface opens a connection for one. So it is asked what it is, with our address. When the answer arrives, our address is told from then on.
+        /// </summary>
+        public async Task FindWayBack(CancellationToken cancel)
+        {
+            if (OwnTowards(to) is not { } own) return;
+            var here = Packet.Endpoint(at: new(own, ((IPEndPoint)_client.Client.LocalEndPoint!).Port));
+            using var over = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            over.CancelAfter(TimeSpan.FromMilliseconds(500));
+            try
+            {
+                await Send(Packet.Make(IpService.DescriptionRequest, here), over.Token);
+                while (await Read(over.Token) is { Service: not IpService.DescriptionResponse }) { }
+                _here = here;
+            }
+            // What is wrong shows with what is really wanted from it.
+            catch (Exception e) when (e is OperationCanceledException or SocketException) { cancel.ThrowIfCancellationRequested(); }
+        }
+
+        /// <summary>The address of this computer in the network that leads there. Nothing is sent to find it out.</summary>
+        private static IPAddress? OwnTowards(IPEndPoint to)
+        {
+            using var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            try { s.Connect(to); return ((IPEndPoint)s.LocalEndPoint!).Address; }
+            catch (SocketException) { return null; }
+        }
+
         public override IPEndPoint? Telegrams { get; set; }
         public override async ValueTask Send(byte[] packet, CancellationToken cancel) => await _client.SendAsync(packet, to, cancel);
-        public override async ValueTask SendTelegram(byte[] packet, CancellationToken cancel) => await _client.SendAsync(packet, Telegrams ?? to, cancel);
+        public override ValueTask SendTelegram(byte[] packet, CancellationToken cancel) => SendTo(Telegrams, packet, cancel);
+        public override async ValueTask SendTo(IPEndPoint? there, byte[] packet, CancellationToken cancel) => await _client.SendAsync(packet, there ?? to, cancel);
         public override async Task<Packet?> Read(CancellationToken cancel)
         {
             while (true)

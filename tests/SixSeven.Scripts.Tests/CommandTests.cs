@@ -202,6 +202,38 @@ public sealed class CommandTests : IDisposable
         Assert.True(way.IsClosed);
     }
 
+    /// <summary>What a script has sent cannot be taken back. So it does not begin when it is known that the project cannot be saved after it.</summary>
+    [Fact]
+    public void A_script_does_not_begin_when_there_is_a_file_already()
+    {
+        var bus = new VirtualBus();
+        using var way = new VirtualInterface(bus);
+        var script = _shop.Script("write.js", "bus.write('0/0/1', false)");
+        var there = _shop.PathOf("there.knxproj");
+        File.WriteAllText(there, "something else");
+        string[] To(string file) => [script, _shop.Project, "--to", file, "--bus", "write", "--interface", $"127.0.0.1:{way.Port}"];
+        Assert.Equal("There is a file there.knxproj already.", Assert.Throws<Scripting.Binding.ScriptMistake>(() => _shop.Run(To(there))).Message);
+        Assert.Empty(bus.Said);
+        Assert.StartsWith("There is no folder ", Assert.Throws<Scripting.Binding.ScriptMistake>(() => _shop.Run(To(_shop.PathOf("nowhere/new.knxproj")))).Message);
+        Assert.Empty(bus.Said);
+        Assert.Equal("something else", File.ReadAllText(there));
+        Assert.Equal(0, _shop.Run([.. To(there), "--replace"]).Code);
+        Assert.Contains(bus.Said, t => t.Service == Service.GroupValueWrite);
+    }
+
+    /// <summary>No project can take the place of a folder, not with --replace either.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void Nor_does_it_when_there_is_a_folder_with_that_name(bool isReplacing)
+    {
+        var bus = new VirtualBus();
+        using var way = new VirtualInterface(bus);
+        var folder = Directory.CreateDirectory(_shop.PathOf("there")).FullName;
+        string[] args = [_shop.Script("write.js", "bus.write('0/0/1', false)"), _shop.Project, "--to", folder, "--bus", "write", "--interface", $"127.0.0.1:{way.Port}"];
+        if (isReplacing) args = [.. args, "--replace"];
+        Assert.Equal($"{folder} is a folder.", Assert.Throws<Scripting.Binding.ScriptMistake>(() => _shop.Run(args)).Message);
+        Assert.Empty(bus.Said);
+    }
+
     /// <summary>The settings of a client from before still start the server. What they say of the bus means nothing.</summary>
     [Theory]
     [InlineData("--bus", "full")]

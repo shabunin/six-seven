@@ -198,7 +198,8 @@ public abstract class Desk
     protected static void Click(UIElement e, int times = 1, int button = 0) => ClickAt(Place(e), times, button);
 
     /// <summary>The hand goes on while WPF waits for the end of a drag with something to drop.</summary>
-    protected static void Drag(Point from, Point to, int steps = 12)
+    /// <param name="before">What is done when the mouse is there, before the button is let go of.</param>
+    protected static void Drag(Point from, Point to, int steps = 12, Action? before = null)
     {
         var w = WindowAt(from)!;
         Portable.Windows.Mouse.Move(w, (int)from.X, (int)from.Y);
@@ -212,8 +213,12 @@ public abstract class Desk
             var at = from + (to - from) * Math.Min(++step, steps) / steps;
             if (step <= steps) { Portable.Windows.Mouse.Move(w, (int)at.X, (int)at.Y); return; }
             hand.Stop();
-            Portable.Windows.Mouse.Press(w, 0, false, (int)to.X, (int)to.Y, Clock);
-            over = true;
+            try { before?.Invoke(); }
+            finally
+            {
+                Portable.Windows.Mouse.Press(w, 0, false, (int)to.X, (int)to.Y, Clock);
+                over = true;
+            }
         };
         hand.Start();
         for (var i = 0; i < 100 && !over; i++) Settle(20);

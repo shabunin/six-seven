@@ -114,7 +114,7 @@ internal sealed class Repairs(KnxProject file, Meeting own, bool isUndo)
             {
                 if (other == e || !IsHere(e) || !IsHere(other)) continue;
                 var (stays, goes) = isUndo && !came.Contains(other) ? (other, e) : (e, other);
-                if (isUndo && file.Find((string?)e.Attribute("RefId")) is { } device) own.Tell($"{NameOf(device)} stays in {NameOf(stays.Parent!)}.");
+                if (isUndo && file.Find((string?)e.Attribute("RefId")) is { } device) own.Tell($"{NameOf(device)} remains in {NameOf(stays.Parent!)}.");
                 goes.Remove();
             }
     }
@@ -167,7 +167,7 @@ internal sealed class Repairs(KnxProject file, Meeting own, bool isUndo)
         // What was loaded with the other number has come back with it, and is not true with this one.
         Moved([.. range.Descendants(file.Ns + "GroupAddress")], true);
         _shifted.Add(range);
-        own.TellNumber(range, $"{NameOf(range)} keeps its number {Said(range)}. The other one is taken.");
+        own.TellNumber(range, $"{NameOf(range)} keeps its number {Said(range)}. The other number is in use.");
         return true;
     }
 
@@ -180,10 +180,10 @@ internal sealed class Repairs(KnxProject file, Meeting own, bool isUndo)
         {
             if (!Fits(range, place)) continue;
             Shift(range, place - Begin(first));
-            own.TellNumber(range, $"{NameOf(range)} is {Said(range)} now. {before} was not free any more.");
+            own.TellNumber(range, $"{NameOf(range)} is now {Said(range)}. {before} is already in use.");
             return;
         }
-        own.Refuse($"There is no room for {NameOf(range)} any more.");
+        own.Refuse($"No free number for {NameOf(range)}.");
     }
 
     /// <summary>Whether a range can begin there with as many addresses as it has.</summary>
@@ -249,14 +249,14 @@ internal sealed class Repairs(KnxProject file, Meeting own, bool isUndo)
                 var before = NameOf(g);
                 if ((was is { } old && IsGood(old) ? old : Enumerable.Range(wanted, Math.Max(0, last - wanted + 1)).Concat(Enumerable.Range(first, Math.Max(0, wanted - first))).Where(IsGood).Select(n => (int?)n).FirstOrDefault()) is not { } free)
                 {
-                    own.Refuse($"There is no free address for {before} any more.");
+                    own.Refuse($"No free address for {before}.");
                     return;
                 }
                 if (--used[now] == 0) used.Remove(now);
                 used[free] = 1;
                 Give(g, "Address", free);
                 moved.Add(g);
-                own.TellNumber(g, free == was ? $"{NameOf(g)} keeps its address. The other one is taken." : $"{before} is {NameOf(g)} now. Its address {(isInside ? "was taken" : "was not in its group range any more")}.");
+                own.TellNumber(g, free == was ? $"{NameOf(g)} keeps its address. The other address is in use." : $"{before} is now {NameOf(g)}. The previous address is {(isInside ? "already in use" : "outside of the group range")}.");
             }
         }
         Moved(moved);
@@ -273,11 +273,11 @@ internal sealed class Repairs(KnxProject file, Meeting own, bool isUndo)
         var before = NameOf(e);
         // The number 0 is for the backbone, so it is given last.
         var free = was != null && !used.Contains(was) ? was : Enumerable.Range(now + 1, Math.Max(0, 15 - now)).Concat(Enumerable.Range(1, Math.Max(0, now - 1))).Append(0).Select(n => (int?)n).FirstOrDefault(n => !used.Contains(n));
-        if (free == null) { own.Refuse($"There is no free number for {before} any more."); return; }
+        if (free == null) { own.Refuse($"No free number for {before}."); return; }
         Give(e, name, free.Value);
         if (name == "Number") return;
         foreach (var d in e.Descendants(file.Ns + "DeviceInstance").ToList()) KnxProject.Changed(d, Addressed);
-        own.TellNumber(e, free == was ? $"{NameOf(e)} keeps its number. The other one is taken." : $"{before} is {NameOf(e)} now. Its number was taken.");
+        own.TellNumber(e, free == was ? $"{NameOf(e)} keeps its number. The other number is in use." : $"{before} is now {NameOf(e)}. The previous number is already in use.");
     }
 
     /// <summary>A device and each of its tunnels have an address of their own in the line.</summary>
@@ -299,12 +299,12 @@ internal sealed class Repairs(KnxProject file, Meeting own, bool isUndo)
                 {
                     if (free == null) e.Remove(); else e.SetAttributeValue("Address", whole & ~0xFF | free);
                     KnxProject.Changed(device, "MediumConfigLoaded");
-                    own.Tell(free == null ? $"A tunnel of {before} is gone. There is no free address for it." : $"A tunnel of {before} has another address now. Its own was taken.");
+                    own.Tell(free == null ? $"A tunnel of {before} was removed. No free address." : $"A tunnel of {before} has a new address. The previous address is already in use.");
                     continue;
                 }
                 if (free is { } given) Give(e, "Address", given); else e.SetAttributeValue("Address", null);
                 KnxProject.Changed(e, Addressed);
-                own.TellNumber(e, free == null ? $"{before} has no address now. There is no free one in its line." : free == (was & 0xFF) ? $"{NameOf(e)} keeps its address. The other one is taken." : $"{before} is {NameOf(e)} now. Its address was taken.");
+                own.TellNumber(e, free == null ? $"{before} has no address. No free address in its line." : free == (was & 0xFF) ? $"{NameOf(e)} keeps its address. The other address is in use." : $"{before} is now {NameOf(e)}. The previous address is already in use.");
             }
         }
     }

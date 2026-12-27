@@ -160,7 +160,7 @@ public sealed partial class ProjectView
         a.View.PutForAgent(a, place);
         Log.Write("Session", "INFO", $"{o.By} opens the app {what}{(o.Draft > 0 ? " in a proposal" : "")}.");
         if (!a.Panel!.Body.IsVisible)
-            Notices.Tell(new($"{o.By} works in the app {what} now.", new NoticeAction("Show", () => GoToAgent(a)) { Details = "Goes to the panel with the app" }) { Topic = $"{AgentAppTopic}{a.Number}", Time = TimeSpan.FromSeconds(12) });
+            Notices.Tell(new($"{o.By} is using the app {what}.", new NoticeAction("Show", () => GoToAgent(a)) { Details = "Go to the panel of the app" }) { Topic = $"{AgentAppTopic}{a.Number}", Time = TimeSpan.FromSeconds(12) });
         // What an agent does in a proposal changes nothing of the user's, and that goes for the settings of the app too.
         var trash = o.Draft > 0 ? Path.Combine(Path.GetTempPath(), $"app-of-agent-{Guid.NewGuid():N}") : null;
         try
@@ -177,7 +177,7 @@ public sealed partial class ProjectView
         {
             await EndForAgent(a);
             if (e is OperationCanceledException) throw new ValueException("It was stopped before the app was open.");
-            Log.Write(package.Name, "ERROR", $"It could not be opened for {o.By}: {e.Message}");
+            Log.Write(package.Name, "ERROR", $"Not opened for {o.By}: {e.Message}");
             throw;
         }
         finally { a.Doing = null; }
@@ -217,8 +217,8 @@ public sealed partial class ProjectView
     private void TellInTheWay(AgentPanel a, AppPackage p)
     {
         if (!a.Before.Contains((this, p))) a.Before.Add((this, p));
-        Notices.Tell(new(a.IsTaken ? $"The app {a.What} is open already: you have taken it over from {a.By}." : $"{a.By} works in the app {a.What}, and only one can do that at a time.",
-            new NoticeAction("Show", () => GoToAgent(a)) { Details = "Goes to the panel with the app" }) { Topic = $"{AgentAppTopic}{a.Number}", Time = TimeSpan.FromSeconds(8) });
+        Notices.Tell(new(a.IsTaken ? $"The app {a.What} is already open, taken over from {a.By}." : $"The app {a.What} is in use by {a.By}. Only one user at a time is possible.",
+            new NoticeAction("Show", () => GoToAgent(a)) { Details = "Go to the panel of the app" }) { Topic = $"{AgentAppTopic}{a.Number}", Time = TimeSpan.FromSeconds(8) });
     }
 
     private void BringBack(AgentPanel a)
@@ -277,7 +277,7 @@ public sealed partial class ProjectView
         // It had asked something before its panel was there, and has none after the answer.
         catch (NotOpenException e)
         {
-            Log.Write(a.Package.Name, "ERROR", $"It could not be opened for {a.By}: {e.Message}");
+            Log.Write(a.Package.Name, "ERROR", $"Not opened for {a.By}: {e.Message}");
             return new AppAnswer($"It could not be opened: {e.Message}") { HasFailed = true, IsOver = true, Sent = app.TakeSent() }.ToText();
         }
         finally { a.Doing = null; }
@@ -291,7 +291,7 @@ public sealed partial class ProjectView
         a.App.IsWithUser = true;
         s.Note(a.Number, AgentAppState.Lent, what);
         Log.Write("Session", "INFO", $"{a.By} asks {Person} in the app {a.What}: {what}");
-        Notices.Tell(new($"{a.By} asks you to do something in the app {a.What}: {what}", new NoticeAction("Show", () => GoToAgent(a)) { Stays = true, Details = "Goes to the panel with the app. There you say when it is done." })
+        Notices.Tell(new($"{a.By} requests an action in the app {a.What}: {what}", new NoticeAction("Show", () => GoToAgent(a)) { Stays = true, Details = "Go to the panel of the app and confirm there with Done" })
             { Kind = NoticeKind.Warning, Topic = topic, CanClose = false, IsPinned = true });
         bool isDone;
         try { isDone = await a.Asking.Task.WaitAsync(stop); }

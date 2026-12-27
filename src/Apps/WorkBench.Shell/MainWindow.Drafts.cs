@@ -17,10 +17,10 @@ public sealed partial class ProjectView
     private string ShownName(string number = "") => OwnDraft is { } d ? $"Draft: {d.About}{number}" : $"{_model!.File.Name}{number}{(_model.File.IsChanged ? " *" : "")}";
 
     /// <summary>Why the project cannot be saved in its place; null when it can.</summary>
-    private string? NoFile => OwnDraft == null ? null : "A draft has no file. It is kept until somebody takes it over or throws it away";
+    private string? NoFile => OwnDraft == null ? null : "A draft has no file. It is kept until it is merged or discarded";
 
     /// <summary>Why no draft can be begun here; null when one can.</summary>
-    private string? NoDraft => NoProject ?? (_session is not { } s ? "Begin a session first" : s.Draft != null ? "This is a draft already" : s.Right == Right.Look ? "You can only look in this session" : null);
+    private string? NoDraft => NoProject ?? (_session is not { } s ? "Requires a session" : s.Draft != null ? "Already a draft" : s.Right == Right.Look ? "Read-only access to this session" : null);
 
     private ProjectView? TabOf(string session) => Frame.Desk.Tabs.FirstOrDefault(t => t.Session?.Name == session);
 
@@ -35,16 +35,15 @@ public sealed partial class ProjectView
 
     internal Form DraftForm(Action<Draft> isMade)
     {
-        var about = Form.Text("What it is for", "", "Such as: Blinds on the first floor");
-        return new("Begin a Draft", "Begin",
+        var about = Form.Text("Title", "", "Example: Blinds on the first floor");
+        return new("New Draft", "Create",
         [
-            Form.Note("A draft is a copy of the project as it is now. You can try something in it while the project stays as it is, and the others in the session can look at it too."),
-            Form.Note("In the end you see what is different, and take over all of it or a part."),
+            Form.Note("A draft is a copy of the current project, visible to all members of the session. Its changes can be merged into the project in whole or in part."),
             about,
         ], () =>
         {
             if (!EndEdit()) return [];
-            isMade(Patiently("Beginning the draft…", _session!.BeginningDraft(about.Value)));
+            isMade(Patiently("Creating draft…", _session!.BeginningDraft(about.Value)));
             return [];
         });
     }
@@ -65,7 +64,7 @@ public sealed partial class ProjectView
     }
 
     /// <summary>What has become of a draft that is over. Null when it goes on, as far as one knows here.</summary>
-    private string? Over(Draft d) => _session?.FormerDrafts.FirstOrDefault(f => f.Number == d.Number) is { } f ? $"The draft “{f.About}” is over. {f.Words}" : null;
+    private string? Over(Draft d) => _session?.FormerDrafts.FirstOrDefault(f => f.Number == d.Number) is { } f ? $"Draft “{f.About}” is closed. {f.Words}" : null;
 
     // ------------------------------------------------------------ taking over
 
@@ -92,10 +91,10 @@ public sealed partial class ProjectView
         while (true)
         {
             if (Over(draft) is { } over) throw new Core.ValueException(over);
-            using var copy = Unlock($"The draft “{draft.About}”", password =>
+            using var copy = Unlock($"Draft “{draft.About}”", password =>
             {
                 var then = ProjectMerge.StepsTaken(m.File, draft);
-                return Patiently($"Looking at the draft “{draft.About}”…", stop => SessionClient.Look(Sessions, draft, Person, Ui, password ?? m.File.Password, then, s.Pass, stop));
+                return Patiently($"Comparing draft “{draft.About}”…", stop => SessionClient.Look(Sessions, draft, Person, Ui, password ?? m.File.Password, then, s.Pass, stop));
             });
             if (copy == null) return;
             copy.Before.Language = copy.Now.Language = m.Language;
@@ -106,8 +105,8 @@ public sealed partial class ProjectView
             if (last == null && wantsAll && merge.Items.All(i => !i.IsConflict)) { }
             else if (last == null || !merge.Follow(last))
             {
-                var window = new MergeWindow(Frame, merge, last != null ? MergeWindow.Again : wantsAll ? MergeWindow.Crossed : copy.Draft.State == DraftState.Open && draft.Person != s.Number ? $"{draft.By} has not said yet that it is ready." : null,
-                    s.CanAllow ? s.WhyNotDecide(draft) : s.Forbidden ?? "Only somebody who may change the project can take it over.");
+                var window = new MergeWindow(Frame, merge, last != null ? MergeWindow.Again : wantsAll ? MergeWindow.Crossed : copy.Draft.State == DraftState.Open && draft.Person != s.Number ? $"Not yet marked as ready by {draft.By}." : null,
+                    s.CanAllow ? s.WhyNotDecide(draft) : s.Forbidden ?? "Merging requires full access to the project.");
                 window.Ends.IsChecked = ends;
                 Dress(window);
                 var isDone = window.ShowDialog() == true;
@@ -127,13 +126,13 @@ public sealed partial class ProjectView
             var words = isThere ? [] : merge.Do(ends);
             // The tab of the draft has nothing to show any more.
             if (ends) TabOf(draft.Name)?.LeaveSession();
-            s.HasTaken(copy.Draft, isThere ? "all of it is in the project already." : merge.Told, ends);
+            s.HasTaken(copy.Draft, isThere ? "no differences to the project." : merge.Told, ends);
             Notices.Close($"{DraftTopic}{draft.Number}");
             var n = merge.Items.Count(i => i.Take != MergeTake.Nothing);
             foreach (var w in words) Log.Write("Draft", "INFO", w);
             Refresh();
-            Word.Text = isThere ? $"All of “{draft.About}” is in the project already" : $"{n} {(n == 1 ? "change" : "changes")} taken over from “{draft.About}”";
-            if (words.Count > 0) Tell($"Taken over from “{draft.About}”: {string.Join(" ", words.Take(3))}{(words.Count > 3 ? $" And {words.Count - 3} more, in the messages." : "")}", NoticeKind.News);
+            Word.Text = isThere ? $"“{draft.About}”: no differences to the project" : $"{n} {(n == 1 ? "change" : "changes")} merged from “{draft.About}”";
+            if (words.Count > 0) Tell($"Merged from “{draft.About}”: {string.Join(" ", words.Take(3))}{(words.Count > 3 ? $" {words.Count - 3} more in the messages." : "")}", NoticeKind.News);
             return;
         }
     }
@@ -148,8 +147,8 @@ public sealed partial class ProjectView
             if (s.Draft != null) OpenProjectOf(d)?.ThrowAway(d); else new FormWindow(Frame, RejectForm(d)).ShowDialog();
             return;
         }
-        var text = $"Throw away the draft “{d.About}”{(IsMine(d) ? "" : $" of {d.By}")}? What was done in it is lost. The project stays as it is.";
-        if (MessageBox.Show(Frame, text, "Throw Away the Draft", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK || _session != s) return;
+        var text = $"Discard the draft “{d.About}”{(IsMine(d) ? "" : $" of {d.By}")}? Its changes will be deleted. The project is not changed.";
+        if (MessageBox.Show(Frame, text, "Discard Draft", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK || _session != s) return;
         if (s.Draft != null)
         {
             s.End();
@@ -158,18 +157,18 @@ public sealed partial class ProjectView
         }
         TabOf(d.Name)?.LeaveSession();
         s.ThrowAway(d);
-        Word.Text = $"The draft “{d.About}” is thrown away.";
+        Word.Text = $"Draft “{d.About}” discarded";
     });
 
     /// <summary>An agent hears why its proposal is not wanted, so that it can do better.</summary>
     internal Form RejectForm(Draft d)
     {
-        var why = Form.Text("Why", "", $"{d.By} gets to read this", true);
-        return new("Reject the Proposal", "Reject", [Form.Note($"The proposal “{d.About}” of {d.By} is over then. The project stays as it is."), why], () =>
+        var why = Form.Text("Reason", "", $"Sent to {d.By}", true);
+        return new("Reject Proposal", "Reject", [Form.Note($"The changes of the proposal “{d.About}” of {d.By} will be deleted. The project is not changed."), why], () =>
         {
             TabOf(d.Name)?.LeaveSession();
             _session?.ThrowAway(d, why.Value.Trim());
-            Word.Text = $"The proposal “{d.About}” is rejected.";
+            Word.Text = $"Proposal “{d.About}” rejected";
             return [];
         });
     }
@@ -181,8 +180,8 @@ public sealed partial class ProjectView
     {
         if (OwnDraft is not { } d) return;
         if (d.State == DraftState.Ready) { Try(() => _session!.SetReady(false, "")); return; }
-        var words = Form.Text("What was made", "", "For whoever looks at it", true);
-        new FormWindow(Frame, new("The Draft Is Ready", "Tell the Others", [Form.Note("The others in the session are told that they can look at the draft. You can still change it."), words], () =>
+        var words = Form.Text("Summary", "", "Shown to the other members", true);
+        new FormWindow(Frame, new("Mark Draft as Ready", "Mark as Ready", [Form.Note("The other members are notified that the draft can be reviewed. It can still be changed."), words], () =>
         {
             if (EndEdit()) _session?.SetReady(true, words.Value);
             return [];
@@ -196,12 +195,12 @@ public sealed partial class ProjectView
     {
         DraftBar.Visibility = OwnDraft == null ? Visibility.Collapsed : Visibility.Visible;
         if (OwnDraft is not { } d) return;
-        DraftWords.Text = $"This is {(IsMine(d) ? "your draft" : $"the {(d.IsOfAgent ? "proposal" : "draft")} of {d.By}")} “{d.About}” in the session {d.Session}{(d.State != DraftState.Ready ? "" : d.IsOfAgent ? $", which waits since {d.Since:t}" : $", ready since {d.Since:t}")}. The project itself stays as it is until this is taken over.";
-        (TakeDraftButton.Content, ThrowDraftButton.Content) = d.IsOfAgent ? ("Accept…", "Reject…") : ("Take Over…", "Throw Away…");
+        DraftWords.Text = $"{(IsMine(d) ? "Your draft" : $"{(d.IsOfAgent ? "Proposal" : "Draft")} of {d.By}")} “{d.About}” in session {d.Session}{(d.State != DraftState.Ready ? "" : d.IsOfAgent ? $", pending since {d.Since:t}" : $", ready since {d.Since:t}")}. The project is not changed until {(d.IsOfAgent ? "the proposal is accepted" : "the draft is merged")}.";
+        (TakeDraftButton.Content, ThrowDraftButton.Content) = d.IsOfAgent ? ("Accept…", "Reject…") : ("Merge…", "Discard…");
         // An agent says itself when it is ready.
         ReadyButton.Visibility = d.IsOfAgent ? Visibility.Collapsed : Visibility.Visible;
-        ReadyButton.Content = d.State == DraftState.Ready ? "Go On with It" : "It Is Ready…";
-        ReadyButton.ToolTip = d.State == DraftState.Ready ? "Tells the others that it is worked on again" : "Tells the others that they can look at it";
+        ReadyButton.Content = d.State == DraftState.Ready ? "Resume" : "Mark as Ready…";
+        ReadyButton.ToolTip = d.State == DraftState.Ready ? "Notify the other members that the draft is being edited again" : "Notify the other members that the draft can be reviewed";
     }
 
     /// <summary>A draft was begun, is ready or is over. In a draft that is the one itself.</summary>
@@ -214,7 +213,7 @@ public sealed partial class ProjectView
         if (s.Draft is { } own)
         {
             var isNew = own.Words.Length > 0 && changed.Count > 0;
-            if (isNew) Notices.Tell(new(own.State == DraftState.Ready ? $"The draft is ready. {own.Words}" : own.Words) { Kind = own.State == DraftState.Ready ? NoticeKind.Good : NoticeKind.News, Topic = DraftTopic });
+            if (isNew) Notices.Tell(new(own.State == DraftState.Ready ? $"Draft marked as ready. {own.Words}" : own.Words) { Kind = own.State == DraftState.Ready ? NoticeKind.Good : NoticeKind.News, Topic = DraftTopic });
             else Notices.Close(DraftTopic);
             return;
         }
@@ -227,9 +226,9 @@ public sealed partial class ProjectView
             _together.Asked.Remove(topic);
             if (d.State == DraftState.Ready && !isMine)
             {
-                var text = $"{d.By} has finished a draft: {d.About}.{(d.Words.Length > 0 ? $" {d.Words}" : "")}";
+                var text = $"Draft of {d.By} ready: {d.About}.{(d.Words.Length > 0 ? $" {d.Words}" : "")}";
                 Log.Write("Draft", "INFO", text);
-                Notices.Tell(new(text, new("Look at Changes…", () => TakeOver(d)) { Stays = true, Details = "Shows what is different, and takes over what you want" }, new("Open", () => Try(() => OpenDraft(d))) { Stays = true, Details = "Shows the draft in a tab of its own" })
+                Notices.Tell(new(text, new("Review Changes…", () => TakeOver(d)) { Stays = true, Details = "Compare the draft with the project and merge the selected changes" }, new("Open", () => Try(() => OpenDraft(d))) { Stays = true, Details = "Open the draft in a separate tab" })
                     { Kind = NoticeKind.Good, Topic = topic });
                 continue;
             }
@@ -237,7 +236,7 @@ public sealed partial class ProjectView
             if (isOwnDoing) continue;
             if (isMine && d.Words.Length > 0 && d.State != DraftState.Ready) Tell($"Your draft “{d.About}”: {d.Words}", NoticeKind.News);
             else if (!isMine) Word.Text = d.IsOver ? $"{(d.IsOfAgent ? "Proposal" : "Draft")} “{d.About}”: {d.Words}"
-                : d.Since == d.Started ? $"{d.By} {(d.IsOfAgent ? "works on a proposal" : "has begun a draft")}: {d.About}" : $"{d.By} works on “{d.About}” again";
+                : d.Since == d.Started ? $"{(d.IsOfAgent ? "Proposal" : "Draft")} created by {d.By}: {d.About}" : $"{(d.IsOfAgent ? "Proposal" : "Draft")} resumed by {d.By}: {d.About}";
         }
     }
 
@@ -248,12 +247,12 @@ public sealed partial class ProjectView
         var (topic, why) = ($"{DraftTopic}{d.Number}", s.WhyNotDecide(d));
         if (!isNew && _together.Asked.TryGetValue(topic, out var was) && was == (why == null)) return;
         _together.Asked[topic] = why == null;
-        var text = $"{d.By} proposes: {d.About.TrimEnd('.')}.{(d.Words.Length > 0 ? $" {d.Words}" : "")}";
+        var text = $"Proposal of {d.By}: {d.About.TrimEnd('.')}.{(d.Words.Length > 0 ? $" {d.Words}" : "")}";
         if (isNew) Log.Write("Draft", "INFO", text);
-        var look = new NoticeAction("Look at Changes…", () => TakeOver(d)) { Stays = true, Details = why == null ? "Shows what is different, and takes over what you want" : "Shows what is different" };
+        var look = new NoticeAction("Review Changes…", () => TakeOver(d)) { Stays = true, Details = why == null ? "Compare the proposal with the project and accept the selected changes" : "Compare the proposal with the project" };
         if (why != null) { Notices.Tell(new($"{text} {why}", look) { Topic = topic }); return; }
-        Notices.Tell(new(text, look, new("Accept All", () => AcceptAll(d)) { Stays = true, Details = "Takes over all of it. When the project was changed at the same places meanwhile, you see that first." },
-            new("Reject…", () => ThrowAway(d)) { Stays = true, Details = "The project stays as it is, and the agent gets to read why" }) { Kind = NoticeKind.Good, Topic = topic });
+        Notices.Tell(new(text, look, new("Accept All", () => AcceptAll(d)) { Stays = true, Details = "Accept all changes. Conflicts with later changes of the project are shown first." },
+            new("Reject…", () => ThrowAway(d)) { Stays = true, Details = "The project is not changed. The reason is sent to the agent." }) { Kind = NoticeKind.Good, Topic = topic });
     }
 
     private void CloseDraftNotices()

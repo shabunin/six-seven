@@ -64,10 +64,10 @@ public sealed class PermissionTests : IDisposable
         {
             case Right.Look:
                 Assert.False(isOk);
-                Assert.Contains("You can only look in this session, and the project stays as it is.", said);
+                Assert.Contains("Read-only access to this session: the project cannot be changed.", said);
                 Assert.Contains("\nWith the mode try you still see what a script would change.", said);
-                Assert.Contains("You can only look in this session", await a.Fail("run_script", new { code = Rename, mode = "propose" }));
-                Assert.Contains("You can only look in this session", await a.Fail("undo"));
+                Assert.Contains("Read-only access to this session", await a.Fail("run_script", new { code = Rename, mode = "propose" }));
+                Assert.Contains("Read-only access to this session", await a.Fail("undo"));
                 break;
             case Right.Draft:
                 Assert.True(isOk, said);
@@ -203,13 +203,62 @@ public sealed class PermissionTests : IDisposable
     public async Task An_agent_sees_its_level_and_cannot_raise_it()
     {
         await using var a = await _house.Invite(AgentLevel.Minimal);
-        Assert.Contains("You are Claude (Anna). Your level is “Minimal”: Reads the project. Each change is a proposal that waits for a yes. Does nothing on the bus. Only Anna can give you more, in the panel Session of the program.", await a.Do("describe_project"));
+        Assert.Contains("You are Claude (Anna). Your level is “Minimal”: Reads the project. Changes are proposals that require approval. No access to the bus. Only Anna can give you more, in the panel Session of the program.", await a.Do("describe_project"));
         // What somebody writes into the settings of its program gives it nothing.
         await using var b = await _house.Shop.Agent("--session", "house", "--bus", "full", "--interface", $"127.0.0.1:{_way.Port}", "--as", "Claude (Anna)");
         var said = await b.Do("describe_project");
         Assert.Contains("You are Claude Anna (no owner). Your level is “Minimal”", said);
         Assert.Contains("You have no owner. Somebody can take you over in the panel Session of the program, and give you more there.", said);
         Assert.Contains(NoBus, await b.Fail("telegrams"));
+    }
+
+    /// <summary>
+    /// The scripts of the user are no part of a project, so no proposal can hold a change of one. An agent whose changes are
+    /// proposals adds its own to them, and leaves those that are there as they are.
+    /// </summary>
+    [Fact]
+    public async Task Only_who_may_change_the_project_writes_over_a_script_of_the_user()
+    {
+        const string old = "log('of the user')", other = "log('of the agent')", rule = "You may only write over one where you may change the project without a question";
+        var folder = Directory.CreateDirectory(_house.Shop.PathOf("scripts")).FullName;
+        var lights = Path.Combine(folder, "lights.js");
+        File.WriteAllText(lights, old);
+        await using var a = await _house.Invite(AgentLevel.Minimal);
+        Assert.StartsWith("Saved as \"halls\".", await a.Do("saved_scripts", new { name = "halls", code = "log('Halls')" }));
+        // One that is there stays, whatever the agent says of the user. Its own stays too: the user may have read it since.
+        foreach (var (name, replace) in new[] { ("lights", false), ("lights", true), ("halls", true) })
+            Assert.Equal($"There is a script \"{name}\" already. {rule}, and your level is “Minimal”. Take another name, or keep it in the project as \"project:{name}\", where it is a proposal. Only Anna can give you more, in the panel Session of the program.",
+                await a.Fail("saved_scripts", new { name, code = other, replace }));
+        // One that comes with the program is known by its name, so nothing takes its place.
+        Assert.StartsWith($"There is a script \"rooms\" already. {rule}", await a.Fail("saved_scripts", new { name = "rooms", code = other }));
+        Assert.Equal((old, "log('Halls')", false), (File.ReadAllText(lights), File.ReadAllText(Path.Combine(folder, "halls.js")), File.Exists(Path.Combine(folder, "rooms.js"))));
+        // What is the same already is no change.
+        Assert.StartsWith("Saved as \"lights\".", await a.Do("saved_scripts", new { name = "lights", code = old }));
+
+        // Who changes the project without a question may do this too, when the user has agreed.
+        await _house.Give(Claude, AgentLevel.ProjectOnly);
+        await a.Hear("Your level is “Project”");
+        Assert.Contains("set replace when the user has agreed", await a.Fail("saved_scripts", new { name = "lights", code = other }));
+        await a.Do("saved_scripts", new { name = "lights", code = other, replace = true });
+        Assert.Equal(other, File.ReadAllText(lights));
+    }
+
+    /// <summary>What an agent may do is said in the session of a project. Where there is no project, nobody has said it.</summary>
+    [Fact]
+    public async Task Without_a_project_no_script_of_the_user_is_written_over()
+    {
+        const string old = "log('of the user')";
+        using var shop = new Workshop(isEmpty: true);
+        var lights = Path.Combine(Directory.CreateDirectory(shop.PathOf("scripts")).FullName, "lights.js");
+        File.WriteAllText(lights, old);
+        await using var a = await shop.Agent();
+        // The scripts are there for it all the same, and it adds its own.
+        Assert.Contains("lights", await a.Do("saved_scripts"));
+        Assert.StartsWith("Saved as \"halls\".", await a.Do("saved_scripts", new { name = "halls", code = "log('Halls')" }));
+        var said = await a.Fail("saved_scripts", new { name = "lights", code = "log('of the agent')", replace = true });
+        Assert.StartsWith("There is a script \"lights\" already. You may only write over one where you may change the project without a question. There is no project.", said);
+        Assert.EndsWith(" Or take another name.", said);
+        Assert.Equal((old, 0), (File.ReadAllText(lights), shop.Starts));
     }
 
     // ------------------------------------------------------------ questions
@@ -288,7 +337,7 @@ public sealed class PermissionTests : IDisposable
         await _house.Answer("Reset: Unload application 1.1.2", false);
         await unload;
         // It hears a moment later that nobody works with devices any more.
-        while ((await b.Do("connection")).Contains("is working with devices", StringComparison.Ordinal)) await Task.Delay(10, Cancel);
+        while ((await b.Do("connection")).Contains("Devices are in use by", StringComparison.Ordinal)) await Task.Delay(10, Cancel);
         load = b.Fail("change_devices", new { devices = new[] { "1.1.2" }, what = "groups" });
         Assert.Equal("Claude 2 (Anna)", (await _house.Answer("Load: Download group addresses 1.1.2", false)).By);
         await load;
@@ -314,7 +363,7 @@ public sealed class PermissionTests : IDisposable
         var refused = "";
         boris.Refused += why => refused = why;
         boris.Answer(q, true);
-        await _house.Until(() => refused.StartsWith("Anna is here, and decides on ", StringComparison.Ordinal));
+        await _house.Until(() => refused.StartsWith("Anna is in the session and decides on ", StringComparison.Ordinal));
         Assert.Empty(_bus.Changes);
         await _house.Answer("Write: ", true);
         await write;
@@ -324,7 +373,7 @@ public sealed class PermissionTests : IDisposable
         Assert.Equal((true, false), (boris.IsAsked(boris.Drafts[0]), Anna.IsAsked(Anna.Drafts[0])));
 
         // Nobody else raises it, and everybody with full rights can lower it.
-        Assert.Contains("Only Boris can give Claude (Boris) more rights.", Assert.Throws<NotAllowedException>(() => Anna.Allow(_house.Of("Claude (Boris)"), AgentLevel.Full)).Message);
+        Assert.Contains("Only Boris can extend the rights of Claude (Boris).", Assert.Throws<NotAllowedException>(() => Anna.Allow(_house.Of("Claude (Boris)"), AgentLevel.Full)).Message);
         boris.Allow(boris.People.Single(p => p.Name == Claude), AgentLevel.ProjectOnly);
         await a.Hear("Your level is “Project”");
         Assert.Contains("Only Anna can give you more", await a.Do("describe_project"));
@@ -333,7 +382,7 @@ public sealed class PermissionTests : IDisposable
         await _house.Give("Claude (Boris)", AgentLevel.Full, boris);
         await b.Hear("Your level is “Full”");
         Anna.Allow(_house.Of("Boris"), Right.Look);
-        await b.Hear("Your level is “Only looks”");
+        await b.Hear("Your level is “Read-only”");
         Assert.Contains(NoBus, await b.Fail("telegrams"));
         Anna.Allow(_house.Of("Boris"), Right.Work);
         await b.Hear("Your level is “Full”");

@@ -162,21 +162,41 @@ namespace Knx.Ets.Sdk.Project
         public RefDeviceCollection Devices => Make<RefDeviceCollection>("All", () => XmlNames.Select(Xml, "DeviceInstance").Select(Model.Wrap<Device>));
         public void ChangeMediumType(MediumType newMediumType) => SetRef("MediumTypeRefId", newMediumType);
 
+        /// <summary>The addresses that the devices of the line and their tunnels have. Of a tunnel the file has only the last part.</summary>
+        /// <param name="but">A tunnel that gets another address now.</param>
+        private HashSet<int> Used(XElement? but = null) => [.. Parent.AllDevicesInLine.Of<Device>().SelectMany(d =>
+            XmlNames.Select(d.Xml, "AdditionalAddresses/Address").Where(t => t != but).Select(t => (int?)t.Attribute("Address") & 0xFF).Append(d.Address)).OfType<int>()];
+
         // 0 is for the coupler of the line.
-        internal int Next(AddressAllocations how, int start, int? source = null) => Free.Next([.. Parent.AllDevicesInLine.Of<Device>().SelectMany(d => d.AdditionalAddresses.Select(a => (int?)(a & 0xFF)).Append(d.Address)).OfType<int>()], how == AddressAllocations.FirstFree ? 1 : 0, 255, how, start, source);
+        internal int Next(AddressAllocations how, int start, int? source = null) => Free.Next(Used(), how == AddressAllocations.FirstFree ? 1 : 0, 255, how, start, source);
+
+        /// <summary>
+        /// Gives a tunnel of a device that is new in the line an address of its own: the one that it has where that is free,
+        /// or else the first free one.
+        /// </summary>
+        /// <param name="far">How far the copy is from its source, when the copies are counted on from it.</param>
+        internal void Renumber(XElement tunnel, int far)
+        {
+            if ((int?)tunnel.Attribute("Address") is not { } old) return;
+            var (used, wanted) = (Used(tunnel), (old & 0xFF) + far);
+            var now = wanted is > 0 and <= 255 && !used.Contains(wanted) ? wanted : Free.Next(used, 1, 255, AddressAllocations.FirstFree);
+            if (now != old) tunnel.SetAttributeValue("Address", now);
+        }
 
         public void Link(IEnumerable<Device> devices) => Link(devices, AddressAllocations.FirstFree);
-        /// <summary>Brings devices here; they keep their addresses where these are free.</summary>
+        /// <summary>Brings devices here; they keep their addresses where these are free, and so do their tunnels.</summary>
         public void Link(IEnumerable<Device> devices, AddressAllocations addressAllocationsFallback, ushort startAddressOrOffset = 0) => Edit("Segment.Link", () =>
         {
             foreach (var d in devices.ToList())
             {
                 // The tunnels of a router have addresses in the line too.
                 var taken = Parent.AllDevicesInLine.Of<Device>().Any(o => o != d && (o.Address == d.Address || o.AdditionalAddresses.Any(a => (a & 0xFF) == d.Address)));
-                var address = d.Address is { } own && !taken ? own : Next(addressAllocationsFallback, startAddressOrOffset, d.Address);
                 d.Xml.Remove();
                 Model.File.Place(Xml, d.Xml);
+                // Not before: now its own tunnels are in the line, and it does not take the address of one of them.
+                var address = d.Address is { } own && !taken ? own : Next(addressAllocationsFallback, startAddressOrOffset, d.Address);
                 d.Xml.SetAttributeValue("Address", address);
+                foreach (var t in XmlNames.Select(d.Xml, "AdditionalAddresses/Address").ToList()) Renumber(t, 0);
                 d.Touched("Address");
             }
         });
@@ -353,6 +373,7 @@ namespace Knx.Ets.Sdk.Project
         {
             var all = sources.ToList();
             var result = new List<Device>();
+            var tunnels = new List<(XElement Tunnel, Segment In, int Far)>();
             for (var i = 1; i <= count; i++)
             {
                 var made = new Dictionary<string, GroupAddress>();
@@ -360,7 +381,11 @@ namespace Knx.Ets.Sdk.Project
                 {
                     var copy = Model.Copy(s.Xml, InstallationXml);
                     var segment = target(s);
-                    if (segment != null) copy.SetAttributeValue("Address", segment.Next(how, how == AddressAllocations.WithOffset ? start * i : start, s.Address));
+                    if (segment != null)
+                    {
+                        copy.SetAttributeValue("Address", segment.Next(how, how == AddressAllocations.WithOffset ? start * i : start, s.Address));
+                        tunnels.AddRange(XmlNames.Select(copy, "AdditionalAddresses/Address").Select(t => (t, segment, how == AddressAllocations.WithOffset ? start * i : 0)));
+                    }
                     Model.File.Place(segment?.Xml ?? Model.Container(InstallationXml, "Topology/UnassignedDevices"), copy);
                     strategy?.Apply(Model, copy, made);
                     var d = Model.Wrap<Device>(copy);
@@ -369,6 +394,9 @@ namespace Knx.Ets.Sdk.Project
                     result.Add(d);
                 }
             }
+            // A device and each of its tunnels have an address of their own in the line, so those of a copy cannot be those
+            // of its source. They come last, so that no tunnel takes what a device wants.
+            foreach (var (tunnel, segment, far) in tunnels) segment.Renumber(tunnel, far);
             return result;
         });
 

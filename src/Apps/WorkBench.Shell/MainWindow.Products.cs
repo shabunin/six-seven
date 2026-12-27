@@ -50,7 +50,7 @@ public sealed partial class ProjectView
         }
         Put("_Open another project…", () =>
         {
-            var ask = new OpenFileDialog { Filter = "KNX project (*.knxproj)|*.knxproj", Title = "Open another project beside this one" };
+            var ask = new OpenFileDialog { Filter = "KNX project (*.knxproj)|*.knxproj", Title = "Open another project" };
             if (ask.ShowDialog(Frame) == true) OpenBeside(ask.FileName);
         });
         if (_beside.Count > 0) BesideMenu.Items.Add(new Separator());
@@ -63,6 +63,6 @@ public sealed partial class ProjectView
         if (_beside.Any(m => m.File.Path == System.IO.Path.GetFullPath(path))) return;
         if (Unlock(System.IO.Path.GetFileName(path), password => KnxProject.Open(path, password), path) is not { } file) return;
         _beside.Add(new ProjectWorkspace(file) { Language = _model?.Language ?? System.Globalization.CultureInfo.CurrentUICulture });
-        Word.Text = $"{file.Name} is open beside this project. Apps can take products from it.";
+        Word.Text = $"{file.Name} opened. Its products are available to apps.";
     }
 }

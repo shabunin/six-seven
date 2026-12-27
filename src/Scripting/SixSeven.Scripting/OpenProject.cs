@@ -87,9 +87,10 @@ public sealed partial class OpenProject : IDisposable
     /// <param name="products">The products that scripts can bring into the project.</param>
     /// <exception cref="PasswordException">It needs a password, or another one.</exception>
     public static OpenProject Join(SessionStore store, string session, string person, string? password = null, ScriptLibrary? library = null, string ui = "script", string? pass = null, OpenProject? of = null,
-        Func<IReadOnlyList<CatalogEntry>>? products = null) => new(library, products, p =>
+        Func<IReadOnlyList<CatalogEntry>>? products = null, CancellationToken cancel = default) => new(library, products, p =>
     {
-        var s = p._session = SessionClient.Attach(store, session, person, ui, p.Post, password, of?._session?.Pass ?? pass);
+        using var arrival = SessionClient.Come(store, session, person, ui, password, of?._session?.Pass ?? pass, cancel);
+        var s = p._session = arrival.Enter(p.Post);
         (p._file, p._of) = (s.File, of);
         p._seen = p._counted = p._before = s.Steps.Count > 0 ? s.Steps[^1].Number : -1;
         s.Changed += _ => p.Come();
@@ -411,6 +412,12 @@ public sealed partial class OpenProject : IDisposable
         }
     }
 
+    /// <summary>Why a project cannot be saved as this file. Null when nothing is known that speaks against it.</summary>
+    public static string? WhyNotSaveAs(string path, bool isReplacing) =>
+        !isReplacing && File.Exists(path) ? $"There is a file {System.IO.Path.GetFileName(path)} already."
+        : Directory.Exists(path) ? $"{path} is a folder."
+        : System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path)) is { } folder && !Directory.Exists(folder) ? $"There is no folder {folder}." : null;
+
     /// <summary>Saves the project; in a session for all.</summary>
     /// <param name="path">Another file, which the project belongs to from now on. Null for its own.</param>
     /// <param name="isReplacing">Whether a file that is there may be written over. A copy of it is kept. In a session that is only its own one.</param>
@@ -429,11 +436,8 @@ public sealed partial class OpenProject : IDisposable
         }
         path = System.IO.Path.GetFullPath(path);
         string? backup = null;
-        if (File.Exists(path))
-        {
-            if (!isReplacing) throw new ScriptMistake($"There is a file {System.IO.Path.GetFileName(path)} already.");
-            if (_kept.Add(path)) File.Copy(path, backup = KnxArchive.NameBefore(path));
-        }
+        if (WhyNotSaveAs(path, isReplacing) is { } why) throw new ScriptMistake(why);
+        if (File.Exists(path) && _kept.Add(path)) File.Copy(path, backup = KnxArchive.NameBefore(path));
         // After that the file is one that was made here, and what was in it before is kept or was not there.
         _kept.Add(path);
         _file.Save(path);

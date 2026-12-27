@@ -50,7 +50,7 @@ public sealed class DownloadPlan
     public static DownloadPlan Of(KnxProject file, DeviceImage image, DownloadKind kind, FilterTable? filter)
     {
         // What such a program does to the device is known to nobody else, and half of the settings may be in its own data.
-        if (image.Program.HasDownloadPlugin) throw new DownloadException("Only ETS can load this device: the manufacturer has a program of their own for it, which runs inside ETS.");
+        if (image.Program.HasDownloadPlugin) throw new DownloadException("This device can only be loaded with ETS: it requires a plug-in of the manufacturer.");
         var (set, isCoupler) = (SetOf(image.MaskVersion, image.Mask, image.Program.Xml), IsCoupler(image.Mask));
         // Only System B and couplers have procedures for a part, and not all couplers have all of them.
         if (image.Model != "SystemB" && !isCoupler || !HasOwnPart(image, kind) || isCoupler && !IsOwn(image) && Procedure(set, "Load", NameOf(kind)) == null) kind = DownloadKind.Full;
@@ -63,7 +63,7 @@ public sealed class DownloadPlan
             case "SystemB": plan.Merge("Load"); break;
             case "BimM112" or "Bcu2" when Read(image.Program.Xml, "LoadProcedureStyle") == "ProductProcedure": plan.TakeOwn(); Rename(plan._steps); break;
             case "Bcu1" when image.Mask < 0x100 && Read(image.Program.Xml, "LoadProcedureStyle") is null or "DefaultProcedure": plan.Direct(); break;
-            default: throw new DownloadException($"Devices with the mask version {image.Mask:X4} ({Read(image.MaskVersion, "Name")}) cannot be loaded yet.");
+            default: throw new DownloadException($"Loading devices with mask version {image.Mask:X4} ({Read(image.MaskVersion, "Name")}) is not supported yet.");
         }
         plan.AddIp();
         return plan;
@@ -99,14 +99,14 @@ public sealed class DownloadPlan
     public static (IReadOnlyList<LoadStep> Steps, LoaderOptions Options) Unload(KnxProject file, XElement device)
     {
         var program = file.ProgramOf(device)?.Xml;
-        var id = Read(program, "MaskVersion") ?? throw new DownloadException("The program of the device is not in the project.");
-        var mask = file.FindMaster(id) ?? throw new DownloadException($"The master data of the project do not know {id}.");
+        var id = Read(program, "MaskVersion") ?? throw new DownloadException("The application program of the device is missing in the project.");
+        var mask = file.FindMaster(id) ?? throw new DownloadException($"{id} is missing in the master data of the project.");
         var version = ushort.Parse(Read(mask, "MaskVersion")!, CultureInfo.InvariantCulture);
         var set = SetOf(mask, version, program!);
         var options = OptionsOf(file, set, version);
         var model = Read(mask, "ManagementModel");
         if (!(model is "SystemB" or "BimM112" or "Bcu2" or "Bcu1") || Procedure(set, "Unload", "all") is not { } procedure)
-            throw new DownloadException($"Devices with the mask version {options.Mask:X4} cannot be unloaded yet.");
+            throw new DownloadException($"Unloading devices with mask version {options.Mask:X4} is not supported yet.");
         if (IsCoupler(version))
         {
             // It gets the usual settings before, and the program may have steps for that too.
@@ -120,14 +120,14 @@ public sealed class DownloadPlan
             {
                 case "LdCtrlConnect": steps.Add(new ConnectStep()); break;
                 // Not every device has all the parts.
-                case "LdCtrlUnload" when Number(e, "ObjType") is > 0 and var kind: steps.Add(new MachineStep(0, LoadEvent.Unload, []) { Kind = (ushort)kind, Occurrence = (int)Number(e, "Occurrence") + 1, IsOptional = true, Name = $"the object of the kind {kind}" }); break;
+                case "LdCtrlUnload" when Number(e, "ObjType") is > 0 and var kind: steps.Add(new MachineStep(0, LoadEvent.Unload, []) { Kind = (ushort)kind, Occurrence = (int)Number(e, "Occurrence") + 1, IsOptional = true, Name = $"object type {kind}" }); break;
                 case "LdCtrlUnload": var n = (byte)Number(e, "LsmIdx"); steps.Add(new MachineStep(n, LoadEvent.Unload, []) { IsOptional = n > 3 }); break;
                 case "LdCtrlDelay": steps.Add(new DelayStep(Time(e))); break;
                 case "LdCtrlDisconnect": steps.Add(new DisconnectStep()); break;
                 case "LdCtrlMapError" or "LdCtrlSetControlVariable": break;
                 // BCU 1 is told in its memory that it has no program.
                 case "LdCtrlWriteMem" when Inline(e) is { } data: steps.Add(new MemoryStep(null, Number(e, "Address"), data, Is(e, "Verify"), "its state")); break;
-                case var other: throw new DownloadException($"The procedure has the step {other}, which is not known yet.");
+                case var other: throw new DownloadException($"Step {other} of the load procedure is not supported yet.");
             }
         if (Read(mask, "ManagementModel") != "SystemB") Rename(steps);
         return (steps, options);
@@ -145,11 +145,11 @@ public sealed class DownloadPlan
         // A coupler of the new kind has a router object for each side, and the table is in that of the lower side.
         int? table = version == 0x2920 ? 2 : IsCoupler(version) && Feature("PropertyMappedLsms") == "1" ? 1 : null;
         var key = file.Data.Descendants(file.Ns + "Installation").Select(i => Read(i, "BCUKey")).OfType<string>().FirstOrDefault();
-        return new(version) { Key = uint.TryParse(key, CultureInfo.InvariantCulture, out var k) && k != uint.MaxValue ? k : null, IsMemoryMapped = Feature("PropertyMappedLsms") == "0", CanVerify = Feature("VerifyMode") == "1", FilterObject = table };
+        return new(version) { Key = uint.TryParse(key, CultureInfo.InvariantCulture, out var k) && k != uint.MaxValue ? k : null, IsMemoryMapped = Feature("PropertyMappedLsms") == "0", CanVerify = Feature("VerifyMode") == "1", FilterObject = table, LastLevel = int.TryParse(Feature("AuthorizeLevels"), CultureInfo.InvariantCulture, out var levels) && levels > 0 ? levels - 1 : 15 };
     }
 
     private static string? Read(XElement? e, string name) => (string?)e?.Attribute(name);
-    private static uint Number(XElement e, string name) => Read(e, name) is not { Length: > 0 } s ? 0 : uint.TryParse(s, CultureInfo.InvariantCulture, out var n) ? n : throw new DownloadException($"{e.Name.LocalName} has {name}=“{s}”.");
+    private static uint Number(XElement e, string name) => Read(e, name) is not { Length: > 0 } s ? 0 : uint.TryParse(s, CultureInfo.InvariantCulture, out var n) ? n : throw new DownloadException($"{e.Name.LocalName}: {name}=“{s}” is not valid.");
     private static bool Is(XElement e, string name) => Read(e, name) is "true" or "1";
     private static byte[]? Inline(XElement e, string name = "InlineData") => Read(e, name) is { Length: > 0 } s ? Convert.FromHexString(s) : null;
     private static TimeSpan Time(XElement e) => TimeSpan.FromMilliseconds(Number(e, "MilliSeconds") + Number(e, "DelayTime"));
@@ -174,14 +174,14 @@ public sealed class DownloadPlan
         var part = NameOf(Kind);
         // A program of two parts has a fifth machine.
         if (Kind == DownloadKind.Full && !IsCoupler(Image.Mask) && !Image.Parts.Any(p => p.Machine == 5)) part = "ap1";
-        var procedure = Procedure(_set, type, part) ?? throw new DownloadException($"The master data have no procedure “{part}” for {Image.MaskId}.");
+        var procedure = Procedure(_set, type, part) ?? throw new DownloadException($"Load procedure “{part}” for {Image.MaskId} is missing in the master data.");
         var own = Read(Image.Program.Xml, "LoadProcedureStyle") switch
         {
             "MergedProcedure" => Image.Static.Elements().Where(e => e.Name.LocalName == "LoadProcedures").Elements().ToLookup(e => Read(e, "MergeId") ?? ""),
             null or "DefaultProcedure" => Enumerable.Empty<XElement>().ToLookup(e => ""),
             // Its own steps are for loading.
             _ when _isUnloading => Enumerable.Empty<XElement>().ToLookup(e => ""),
-            var other => throw new DownloadException($"Programs with the procedure style {other} are not known for this system."),
+            var other => throw new DownloadException($"Load procedure style {other} is not supported for this system."),
         };
         var kept = new HashSet<(uint, uint)>();
         foreach (var e in procedure.Elements())
@@ -196,7 +196,7 @@ public sealed class DownloadPlan
 
     private void FindForgotten()
     {
-        if (Image.Parts.FirstOrDefault(p => !p.IsEmpty && !_written.Contains(p)) is { } forgotten) throw new DownloadException($"The program does not tell how {forgotten.Id} gets into the device.");
+        if (Image.Parts.FirstOrDefault(p => !p.IsEmpty && !_written.Contains(p)) is { } forgotten) throw new DownloadException($"The application program does not define how {forgotten.Id} is loaded.");
     }
 
     // ------------------------------------------------------------ couplers
@@ -290,7 +290,7 @@ public sealed class DownloadPlan
         ushort? type = Number(e, "ObjType") is > 0 and var o ? (ushort)o : null;
         // The first one of a kind has the number 0 in the files.
         void Place(LoadStep s) => Step(s with { Kind = type, Occurrence = (int)Number(e, "Occurrence") + 1 });
-        void Machine(LoadEvent what, params byte[] data) => Place(new MachineStep(0, what, data) { Name = type == Router ? "the filter table" : $"the object of the kind {type}" });
+        void Machine(LoadEvent what, params byte[] data) => Place(new MachineStep(0, what, data) { Name = type == Router ? "the filter table" : $"object type {type}" });
         // The new couplers have a load state for the device as a whole.
         bool IsTold(uint machine) => Uses(machine) || machine == 0 && IsCoupler(Image.Mask) && Read(e, "LsmIdx") != null;
         static byte[] Room(uint size, byte mode, byte fill) => [0x0B, (byte)(size >> 24), (byte)(size >> 16), (byte)(size >> 8), (byte)size, mode, fill];
@@ -315,7 +315,13 @@ public sealed class DownloadPlan
                 Machine(LoadEvent.Additional, Room(Number(e, "Size"), Byte("Mode"), Byte("Fill")));
                 if (type == Router && _isCleared) Step(new ClearFilterStep { IsAgain = true });
                 break;
-            case "LdCtrlMasterReset": Step(new ResetStep(Byte("EraseCode"), Byte("ChannelNumber"))); break;
+            case "LdCtrlMasterReset":
+                Step(new ResetStep(Byte("EraseCode"), Byte("ChannelNumber")));
+                // It may have lost its program with that, whatever it had before.
+                if (Byte("EraseCode") == BusDevice.ConfirmedRestart) break;
+                _isReset = true;
+                _fills.Clear();
+                break;
             case "LdCtrlClearLCFilterTable" when Is(e, "UseFunctionProp"):
                 Step(new ClearFilterStep());
                 _isCleared = true;
@@ -338,28 +344,36 @@ public sealed class DownloadPlan
             case "LdCtrlRelSegment":
                 // How much the tables need is not known to the manufacturer.
                 var size = machine <= 3 ? TableRoom((int)machine, Number(e, "Size")) : PartOf(machine) is var p && p.Data.Length <= Number(e, "Size") ? Number(e, "Size")
-                    : throw new DownloadException($"The program asks for {Number(e, "Size")} bytes, and has {p.Data.Length}.");
+                    : throw new DownloadException($"The application program allocates {Number(e, "Size")} bytes for {p.Data.Length} bytes of data.");
                 _rooms[machine] = size;
                 Step(new MachineStep((byte)machine, LoadEvent.Additional, Room(size, Byte("Mode"), Byte("Fill"))));
                 // What the device has is gone then, also what belongs to the program.
-                if (machine > 3 && Byte("Mode") != 0) _fill = Byte("Fill");
+                if (machine > 3 && Byte("Mode") != 0) _fills[machine] = Byte("Fill");
                 break;
             case "LdCtrlWriteRelMem" when Inline(e) is { } bytes:
                 // Some do this when the project has errors, so that the download breaks off. That is better done before the device is changed.
-                if (Number(e, "Offset") + bytes.Length > _rooms.GetValueOrDefault(index)) throw new DownloadException(message ?? $"The program writes at {Number(e, "Offset")} of its part {index}, where it has no room.");
+                if (Number(e, "Offset") + bytes.Length > _rooms.GetValueOrDefault(index)) throw new DownloadException(message ?? $"The application program writes outside of the memory of part {index} (offset {Number(e, "Offset")}).");
                 Step(new MemoryStep((byte)index, Number(e, "Offset"), bytes, Is(e, "Verify"), "the program"));
                 break;
             case "LdCtrlWriteMem" when Inline(e) is { } bytes: Step(new MemoryStep(null, Number(e, "Address"), Number(e, "Size") is > 0 and var n && n < bytes.Length ? bytes[..(int)n] : bytes, Is(e, "Verify"), "its state")); break;
             case "LdCtrlWriteMem" when IsCoupler(Image.Mask): WriteImage(e); break;
             case "LdCtrlWriteRelMem" when index <= 3: Step(new MemoryStep((byte)index, Number(e, "Offset"), Image.Table((int)index), Is(e, "Verify"), Tables[index])); break;
             case "LdCtrlWriteRelMem":
-                foreach (var r in Ranges(PartOf(index), Number(e, "Offset"), Number(e, "Size"), Kind == DownloadKind.Full, _fill)) Step(new MemoryStep((byte)index, r.Address, r.Data, Is(e, "Verify"), r.IsProgram ? "the program" : "the parameters") { IsProgram = r.IsProgram && _fill == null });
+                byte? fill = _fills.TryGetValue(index, out var f) ? f : null;
+                var before = _steps.OfType<MemoryStep>().Where(s => s.Object == index).ToList();
+                foreach (var r in Ranges(PartOf(index), Number(e, "Offset"), Number(e, "Size"), Kind == DownloadKind.Full, fill))
+                    Step(new MemoryStep((byte)index, r.Address, r.Data, Is(e, "Verify"), r.IsProgram ? "the program" : "the parameters")
+                    {
+                        IsProgram = r.IsProgram && fill == null && !_isReset,
+                        Fill = before.Any(s => s.Address < r.Address + r.Data.Length && r.Address < s.Address + s.Data.Length) ? null : fill
+                    });
                 break;
             // The version of the program has only a place in the master data.
             case "LdCtrlWriteProp" when Number(e, "PropId") == 13 && type == null && index is 4 or 5 && Uses(index): Step(new PropertyStep((byte)index, 13, start, Image.Version, Is(e, "Verify"))); break;
             case "LdCtrlWriteProp" when type != null || HasObject(index):
                 // Without data there is nothing to write: the program leaves it to the device.
-                if (DataOf(e, type, index, start) is { Length: > 0 } value) Place(new PropertyStep((byte)index, Byte("PropId"), start, value, Is(e, "Verify")));
+                if (DataOf(e, type, index, start) is { Length: > 0 } value)
+                    Place(new PropertyStep((byte)index, Byte("PropId"), start, value, Is(e, "Verify")) { Count = SizeOf(e, type, index) is { } one ? Math.Clamp(value.Length / one, 1, CountOf(e)) : CountOf(e) });
                 break;
             case "LdCtrlInvokeFunctionProp" when type != null || HasObject(index): Place(new FunctionStep((byte)index, Byte("PropId"), Inline(e) ?? [])); break;
             case "LdCtrlLoadImageProp" when type != null: Place(new KeepStep(0, Byte("PropId"), start, (int)Math.Max(1, Number(e, "Count")))); break;
@@ -380,7 +394,7 @@ public sealed class DownloadPlan
                 break;
             case "LdCtrlCompareMem": CompareMemory(e, message); break;
             case "LdCtrlLoad" or "LdCtrlLoadCompleted" or "LdCtrlWriteProp" or "LdCtrlLoadImageProp" or "LdCtrlCompareProp" or "LdCtrlInvokeFunctionProp": break;
-            case var other: throw new DownloadException($"The program has the step {other}, which is not known yet.");
+            case var other: throw new DownloadException($"Step {other} of the application program is not supported yet.");
         }
     }
 
@@ -396,7 +410,7 @@ public sealed class DownloadPlan
     {
         var needed = (uint)Image.Table(table).Length;
         // Some programs count only the group objects outside their modules here, so that table may be larger. A device without the room says so.
-        return !_isOwn ? needed : needed <= told ? told : table == 3 ? needed : throw new DownloadException($"There is room for {told} bytes in {Tables[table]}, and {needed} are needed.");
+        return !_isOwn ? needed : needed <= told ? told : table == 3 ? needed : throw new DownloadException($"Not enough memory for {Tables[table]}: {needed} bytes required, {told} available.");
     }
 
     private static bool IsFor(ImageProperty p, ushort? type, uint index, XElement e) => p.Property == Number(e, "PropId") && p.Kind == type && (type != null ? p.Occurrence == Number(e, "Occurrence") + 1 : p.Object == index);
@@ -405,17 +419,25 @@ public sealed class DownloadPlan
     private byte[]? DataOf(XElement e, ushort? type, uint index, int start)
     {
         var own = Inline(e);
+        // Some programs have more bytes than the property has. ETS leaves out the rest, and a device takes nothing of it at all.
+        if (own != null && SizeOf(e, type, index) * CountOf(e) is { } room && own.Length > room) own = own[..room];
         // An area coupler is one step nearer to the backbone, and what it sends there needs one step less.
         if (type == Router && Number(e, "PropId") == HopCount && own is [0, 5] && Filter is { } f && (f.CouplerAddress & 0xFFF) == 0) own = [0, 4];
         if (_isUnloading || Image.Properties.FirstOrDefault(p => IsFor(p, type, index, e)) is not { } from) return own;
         _used.Add(from);
         if (from.Mask != null && start == 1 && !_sizes.ContainsKey((type, index, Number(e, "PropId")))) return from.Over(own);
-        if (!_sizes.TryGetValue((type, index, Number(e, "PropId")), out var size)) return start == 1 && (own == null || own.Length == from.Data.Length) ? from.Data : own ?? throw new DownloadException($"The program does not tell how {from.Name} gets into its property.");
+        if (!_sizes.TryGetValue((type, index, Number(e, "PropId")), out var size)) return start == 1 && (own == null || own.Length == from.Data.Length) ? from.Data : own ?? throw new DownloadException($"The application program does not define how {from.Name} is written to its property.");
         // Several steps share it, an element each.
         var data = from.Data.Skip((start - 1) * size).Take((int)Math.Max(1, Number(e, "Count")) * size).ToArray();
         if (data.Length % size != 0) Array.Resize(ref data, (data.Length / size + 1) * size);
         return data;
     }
+
+    private static int CountOf(XElement e) => (int)Math.Max(1, Number(e, "Count"));
+
+    /// <summary>How many bytes an element of the property has that a step is about. For its own properties the program tells it.</summary>
+    private int? SizeOf(XElement e, ushort? type, uint index) =>
+        _sizes.TryGetValue((type, index, Number(e, "PropId")), out var told) ? told : Image.SizeOf(type ?? (index == 0 ? (ushort)0 : null), Number(e, "PropId"));
 
     /// <summary>Whether the program has a step for a property that a parameter is in.</summary>
     private bool HasStep(ImageProperty p) => Image.Static.Elements().Where(e => e.Name.LocalName == "LoadProcedures").Descendants()
@@ -424,8 +446,10 @@ public sealed class DownloadPlan
     /// <summary>The properties that some step has written already.</summary>
     private readonly HashSet<ImageProperty> _used = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>What the device has put everywhere before something is written.</summary>
-    private byte? _fill;
+    /// <summary>What the device has put everywhere in a part of the program as it made the room for it.</summary>
+    private readonly Dictionary<uint, byte> _fills = [];
+    /// <summary>The device was put back to an earlier state before that.</summary>
+    private bool _isReset;
 
     private void CompareMemory(XElement e, string? message)
     {
@@ -436,7 +460,7 @@ public sealed class DownloadPlan
     }
 
     private string? MessageOf(string? id) => id == null ? null : Read(Image.Program.Xml.Descendants().FirstOrDefault(m => m.Name.LocalName == "Message" && Read(m, "Id") == id), "Text");
-    private ImagePart PartOf(uint machine) => Image.Parts.FirstOrDefault(p => p.IsRelative && p.Machine == machine) ?? throw new DownloadException($"The program has nothing for its part {machine}.");
+    private ImagePart PartOf(uint machine) => Image.Parts.FirstOrDefault(p => p.IsRelative && p.Machine == machine) ?? throw new DownloadException($"The application program has no data for part {machine}.");
 
     /// <summary>What is told of a piece of memory, as ranges without gaps.</summary>
     /// <param name="isAll">False for the parameters only.</param>
@@ -488,7 +512,7 @@ public sealed class DownloadPlan
                 case "LdCtrlLoad": if (machine <= 4 && _steps.LastOrDefault() is not RestartStep) { loading.Add(machine); _steps.Add(new MachineStep((byte)machine, LoadEvent.Load, [])); } break;
                 case "LdCtrlAbsSegment":
                     var (address, size, memory) = (Number(e, "Address"), Number(e, "Size"), Number(e, "MemType"));
-                    if (address + size > 0x10000) throw new DownloadException($"The program asks for {size} bytes at {address:X4}.");
+                    if (address + size > 0x10000) throw new DownloadException($"The application program allocates {size} bytes at {address:X4}, outside of the memory of the device.");
                     if (!rooms.TryGetValue(machine, out var all)) rooms[machine] = all = [];
                     all.Add((address, size, memory));
                     More((byte)Number(e, "SegType"), [.. Words(address, size), (byte)Number(e, "Access"), (byte)memory, (byte)Number(e, "SegFlags")]);
@@ -511,10 +535,10 @@ public sealed class DownloadPlan
                 case "LdCtrlLoadCompleted": break;
                 case "LdCtrlCompareMem" or "LdCtrlLoadImageProp" or "LdCtrlCompareProp" or "LdCtrlWriteProp" or "LdCtrlUnload" or "LdCtrlConnect" or "LdCtrlDisconnect" or "LdCtrlRestart" or "LdCtrlDelay" or "LdCtrlMapError"
                     or "LdCtrlWriteMem" or "LdCtrlInvokeFunctionProp" or "LdCtrlProgressText" or "LdCtrlDeclarePropDesc": Add(e, kept); break;
-                default: throw new DownloadException($"The program has the step {name}, which is not known yet.");
+                default: throw new DownloadException($"Step {name} of the application program is not supported yet.");
             }
         }
-        if (Image.Parts.FirstOrDefault(p => !p.IsEmpty && !written.Contains(p)) is { } forgotten) throw new DownloadException($"The program does not tell how {forgotten.Id} gets into the device.");
+        if (Image.Parts.FirstOrDefault(p => !p.IsEmpty && !written.Contains(p)) is { } forgotten) throw new DownloadException($"The application program does not define how {forgotten.Id} is loaded.");
         AddProperties();
     }
 
@@ -524,7 +548,7 @@ public sealed class DownloadPlan
 
     private void Direct()
     {
-        var procedure = Procedure(_set, "Load", "all") ?? throw new DownloadException($"The master data have no procedure for {Image.MaskId}.");
+        var procedure = Procedure(_set, "Load", "all") ?? throw new DownloadException($"The load procedure for {Image.MaskId} is missing in the master data.");
         var kept = new HashSet<(uint, uint)>();
         foreach (var e in procedure.Elements())
         {
@@ -537,7 +561,7 @@ public sealed class DownloadPlan
                 // It would read what the image does not tell; the image of a program tells all that is written.
                 case "LdCtrlLoadImageMem":
                     if (Image.Parts.Where(p => !p.IsRelative).Any(p => Enumerable.Range(0, (int)size).Select(i => address + i).Any(a => a >= p.Address && a < p.Address + p.Data.Length && !p.Known[a - p.Address])))
-                        throw new DownloadException($"The procedure of {Image.MaskId} wants to keep what the device has at {address:X4}, which is not known yet.");
+                        throw new DownloadException($"The load procedure for {Image.MaskId} keeps the data of the device at {address:X4}. This is not supported yet.");
                     break;
                 case "LdCtrlCompareMem": CompareMemory(e, null); break;
                 default: Add(e, kept); break;
@@ -610,13 +634,20 @@ public sealed class DownloadPlan
         {
             foreach (var p in _direct) yield return p;
             foreach (var s in _steps.OfType<PropertyStep>().Where(s => s.IsChecked && s.Start == 1))
-                yield return new(s.Kind == Router ? "what goes through" : "the parameters", s.Object, s.Property, 0, s.Data) { Kind = s.Kind, Occurrence = s.Occurrence };
+                yield return new(s.Kind == Router ? "the routing settings" : "the parameters", s.Object, s.Property, 0, s.Data) { Kind = s.Kind, Occurrence = s.Occurrence, Count = s.Count };
             if (_table != null) yield return _table;
         }
         else if (Image.Model == "SystemB")
         {
-            for (byte i = 1; i <= 3; i++) if (Kind != DownloadKind.Parameters) yield return new(Tables[i], i, 0, 0, Image.Table(i));
+            // What was not completed does not run, even if all of its memory is right.
+            static LoadPart State(string name, byte index) => new(name, index, 5, 0, [Loader.Loaded]) { IsState = true };
+            for (byte i = 1; i <= 3 && Kind != DownloadKind.Parameters; i++)
+            {
+                yield return State(Tables[i], i);
+                yield return new(Tables[i], i, 0, 0, Image.Table(i));
+            }
             if (Kind == DownloadKind.Groups) yield break;
+            yield return State("the program", 4);
             foreach (var p in Image.Parts.Where(p => p.IsRelative))
                 // The code of a program is long, and the version tells enough of it.
                 foreach (var r in Ranges(p, 0, uint.MaxValue, false)) yield return new("the parameters", p.Machine, 0, r.Address, r.Data);

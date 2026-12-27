@@ -120,7 +120,7 @@ public sealed partial class WindowTests
         seen(_frame, "quick");
         Press(EscapeKey);
         Select("1.1  ");
-        InWindow<FormWindow>(() => { Click(_window.AddList); Settle(300); Click("Part of a building…"); }, w => seen(w, "form"));
+        InWindow<FormWindow>(() => { Click(_window.AddList); Settle(300); Click("Building _part…"); }, w => seen(w, "form"));
         Select("1.1.2");
         Click(Below(_window.Table).OfType<DataGridRow>().First());
         Press('L', true);

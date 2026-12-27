@@ -206,6 +206,7 @@ internal static class Gui
         return s.Snapshot();
     }
 
+    /// <summary>An icon with the points of a bitmap as they are now. It keeps them when the bitmap changes or goes.</summary>
     public static nint IconOf(GpBitmap b) => Handles.Add(new Cursor { Picture = b.ToImage() });
     /// <summary>The points of an icon, not multiplied with their alpha.</summary>
     public static unsafe GpBitmap PointsOf(SKImage icon, int format)

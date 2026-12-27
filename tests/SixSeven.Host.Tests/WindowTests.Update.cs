@@ -32,11 +32,11 @@ public sealed partial class WindowTests
             };
             timer.Start();
             Assert.Equal(["Versions:", "*1.1  Switch 2-fold"], StepTo("Update Application Program…"));
-            Assert.Contains("Now: 1.0", Text);
+            Assert.Contains("current: 1.0", Text);
             CaptureDemo(_frame, "update-program");
             Press(Enter);
             timer.Stop();
-            Assert.Contains(seen, l => l.Contains("its links are gone: 0/0/2", StringComparison.Ordinal));
+            Assert.Contains(seen, l => l.Contains("links removed: 0/0/2", StringComparison.Ordinal));
         }
         Run(false);
         Assert.Equal(was, d.Hardware2Program.ApplicationProgram.Id);

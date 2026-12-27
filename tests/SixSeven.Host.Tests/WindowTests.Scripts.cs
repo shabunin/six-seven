@@ -88,7 +88,7 @@ public sealed partial class WindowTests
     public void Scripts_of_a_project_are_saved_with_it() => WithScripts((panel, editor) =>
     {
         Assert.True(Sees("Project Scripts"));
-        Click(Below(panel.App!.UI!).OfType<Button>().Single(b => b.IsVisible && b.ToolTip is "A new script in this project"));
+        Click(Below(panel.App!.UI!).OfType<Button>().Single(b => b.IsVisible && b.ToolTip is "New project script"));
         Write(editor, "/** @name Rooms */\nlog(\"kept in the project\");\n");
         Settle(450);
         Chord(SKey, ControlKey);

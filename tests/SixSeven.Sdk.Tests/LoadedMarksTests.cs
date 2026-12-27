@@ -321,10 +321,12 @@ public sealed class LoadedMarksTests(ITestOutputHelper output) : IDisposable
         await Load(Two);
         History.Quietly(() => Two.Xml.SetAttributeValue("LoadedImage", "of ETS"));
         History.Do("Another program", () => Two.Xml.SetAttributeValue("LoadedImage", null));
+        // There is nothing to load, so the device is still what ETS has made of it.
+        await Load(Two);
         History.Undo();
         Assert.Equal("of ETS", Kept());
         History.Redo();
-        await Load(Two);
+        await Load(Two, DeviceTask.Program);
         History.Undo();
         Assert.Null(Kept());
     }

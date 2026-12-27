@@ -146,7 +146,7 @@ public sealed class BusTests(ITestOutputHelper output) : IDisposable
         async Task<string> Report(ushort address)
         {
             await using var d = new BusDevice(link, address);
-            var r = await DeviceReader.Report(XElement.Parse(Masks), d, true, null, Cancel);
+            var r = await DeviceReader.Report(XElement.Parse(Masks), d, true, null, null, Cancel);
             return string.Join("\n", [.. r.Facts.Select(f => $"{f.Name}: {f.Value}"), .. r.Groups!.Select(g => $"{g.Object}: {string.Join(" ", g.Addresses.Select(KnxAddress.Group))}")]).ReplaceLineEndings("\n");
         }
         Assert.Equal("""
@@ -165,6 +165,20 @@ public sealed class BusTests(ITestOutputHelper output) : IDisposable
             0: 1/0/1
             4: 1/0/2
             """.ReplaceLineEndings("\n"), await Report(0x1106));
+    }
+
+    /// <summary>A device has only the numbers of its program. The project knows how it is called.</summary>
+    [Fact]
+    public async Task A_program_has_its_name_from_the_project()
+    {
+        var project = Sample.Open().File;
+        await using var link = new VirtualLink(House());
+        await using var d = new BusDevice(link, 0x1105);
+        Assert.Equal("Switch 2-fold (M-00FA, 0001 V1.0)", (await DeviceReader.Report(project, d, false, null, Cancel)).Facts.Single(f => f.Name == "Application program").Value);
+        // To know it again needs only these.
+        Assert.Equal(["Mask version: 07B0 (7.B0)", "Manufacturer: Test maker (00FA)", "Serial number: 00FA:01020304", "Application program: Switch 2-fold (M-00FA, 0001 V1.0)"],
+            (await DeviceReader.Identity(project, d, 0x07B0, Cancel)).Facts.Select(f => $"{f.Name}: {f.Value}"));
+        Assert.Null(project.NameOfProgram(0xFA, 1, 0x11));
     }
 
     // ------------------------------------------------------------ in a session
@@ -206,7 +220,7 @@ public sealed class BusTests(ITestOutputHelper output) : IDisposable
         {
             Assert.Equal(0x07B0, await one.Descriptor(Cancel));
             await using var other = new BusDevice(b.Bus.Link!, 0x1105);
-            Assert.Contains("Anna is talking to 1.1.5", (await Assert.ThrowsAsync<NotSentException>(() => other.Descriptor(Cancel))).Message);
+            Assert.Contains("1.1.5 is in use by Anna", (await Assert.ThrowsAsync<NotSentException>(() => other.Descriptor(Cancel))).Message);
             await using var third = new BusDevice(b.Bus.Link!, 0x1106);
             Assert.Equal(0x0012, await third.Descriptor(Cancel));
             // Who only wants to know whether it is there waits for that, and does not take its address for a free one.
@@ -265,7 +279,7 @@ public sealed class BusTests(ITestOutputHelper output) : IDisposable
         var turn = await a.Bus.Begin(BusDeed.Load, "Download 1.1.5", Cancel);
         await Until(() => b.Bus.Work != null, "Boris does not know of it.");
         Assert.Equal(new BusWork("Anna", "Download 1.1.5"), b.Bus.Work);
-        Assert.Contains("Anna is working with devices now: Download 1.1.5", (await Assert.ThrowsAsync<BusException>(() => b.Bus.Begin(BusDeed.Load, "Unload 1.1.5", Cancel))).Message);
+        Assert.Contains("Devices are in use by Anna: Download 1.1.5", (await Assert.ThrowsAsync<BusException>(() => b.Bus.Begin(BusDeed.Load, "Unload 1.1.5", Cancel))).Message);
         // Not twice for the same person either: these may be two programs of the same kind.
         await Assert.ThrowsAsync<BusException>(() => a.Bus.Begin(BusDeed.Load, "Unload 1.1.6", Cancel));
         // Who comes later knows it too.
@@ -294,7 +308,7 @@ public sealed class BusTests(ITestOutputHelper output) : IDisposable
     {
         await using var station = new BusStation { Who = "Anna" };
         using (await station.Begin(BusDeed.Load, "Download 1.1.5", Cancel))
-            Assert.Contains("Anna is working", (await Assert.ThrowsAsync<BusException>(() => station.Begin(BusDeed.Load, "Unload 1.1.5", Cancel))).Message);
+            Assert.Contains("Devices are in use by Anna", (await Assert.ThrowsAsync<BusException>(() => station.Begin(BusDeed.Load, "Unload 1.1.5", Cancel))).Message);
         Assert.Null(station.Work);
         (await station.Begin(BusDeed.Load, "Unload 1.1.5", Cancel)).Dispose();
     }
@@ -336,7 +350,7 @@ public sealed class BusTests(ITestOutputHelper output) : IDisposable
         async Task Refused(Func<Task> what)
         {
             var e = await Assert.ThrowsAsync<BusException>(what);
-            Assert.Contains("only listens", e.Message);
+            Assert.Contains("Listen only is on", e.Message);
             // Or it would be taken for a device that is not there.
             Assert.True(e.IsNoBus);
         }
@@ -396,7 +410,7 @@ public sealed class BusTests(ITestOutputHelper output) : IDisposable
             await Until(() => b.Bus.Work != null, "Boris does not know of it.");
             b.Bus.ListenOnly(true);
             // With this answer the wish has arrived too. Anna speaks over another line, which could be faster.
-            Assert.Contains("Anna is working", (await Assert.ThrowsAsync<BusException>(() => b.Bus.Begin(BusDeed.Load, "Download 1.1.6", Cancel))).Message);
+            Assert.Contains("Devices are in use by Anna", (await Assert.ThrowsAsync<BusException>(() => b.Bus.Begin(BusDeed.Load, "Download 1.1.6", Cancel))).Message);
         }
         // The last wish counts, also when it comes before the answer to the one before.
         a.Bus.ListenOnly(false); a.Bus.ListenOnly(true); a.Bus.ListenOnly(false);
@@ -416,7 +430,7 @@ public sealed class BusTests(ITestOutputHelper output) : IDisposable
         using (await a.Bus.Begin(BusDeed.Load, "Download 1.1.5", Cancel))
         {
             await Until(() => b.Bus.Work != null, "Boris does not know of it.");
-            Assert.Contains("Anna is working with devices now", Assert.Throws<BusException>(() => b.Bus.ListenOnly(true)).Message);
+            Assert.Contains("Devices are in use by Anna", Assert.Throws<BusException>(() => b.Bus.ListenOnly(true)).Message);
         }
         Assert.True(a.Bus.Info.CanSend);
     }

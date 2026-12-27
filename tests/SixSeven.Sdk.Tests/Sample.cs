@@ -28,7 +28,7 @@ internal static class Sample
           </DatapointTypes>
           <MediumTypes><MediumType Id="MT-0" Number="0" Name="TP" Text="Twisted Pair" DomainAddressLength="0" /><MediumType Id="MT-5" Number="5" Name="IP" Text="IP" DomainAddressLength="0" /></MediumTypes>
           <MaskVersions><MaskVersion Id="MV-07B0" MaskVersion="1968" MgmtDescriptor01="0" Name="7.B0" ManagementModel="SystemB" MediumTypeRefId="MT-0">
-            <HawkConfigurationData><Features><Feature Name="VerifyMode" Value="1" /></Features><Resources>
+            <HawkConfigurationData><Features><Feature Name="VerifyMode" Value="1" /><Feature Name="AuthorizeLevels" Value="4" /></Features><Resources>
               <Resource Name="ProgrammingMode" Access="remote local2"><Location AddressSpace="SystemProperty" InterfaceObjectRef="0" PropertyID="54" StartAddress="0" /><ResourceType Length="1" Flavour="ProgrammingMode_Prop" /></Resource>
               <Resource Name="DeviceManufacturerId" Access="remote local2"><Location AddressSpace="SystemProperty" InterfaceObjectRef="0" PropertyID="12" StartAddress="0" /><ResourceType Length="2" /></Resource>
               <Resource Name="DeviceSerialNumber" Access="remote local2"><Location AddressSpace="SystemProperty" InterfaceObjectRef="0" PropertyID="11" StartAddress="0" /><ResourceType Length="6" /></Resource>
@@ -58,6 +58,8 @@ internal static class Sample
                 <LdCtrlLoadCompleted LsmIdx="3" /><LdCtrlLoadCompleted LsmIdx="2" /><LdCtrlLoadCompleted LsmIdx="1" /><LdCtrlRestart /></Procedure>
               <Procedure ProcedureType="Unload" ProcedureSubType="all"><LdCtrlConnect /><LdCtrlUnload LsmIdx="4" /><LdCtrlUnload LsmIdx="3" /><LdCtrlUnload LsmIdx="2" /><LdCtrlUnload LsmIdx="1" /><LdCtrlDisconnect /></Procedure>
             </Procedures></HawkConfigurationData></MaskVersion></MaskVersions>
+          <InterfaceObjectProperties><InterfaceObjectProperty Id="PID-G-27" Number="27" Name="PID_MCB_TABLE" PDT="PDT-24" Array="true" /></InterfaceObjectProperties>
+          <PropertyDataTypes><PropertyDataType Id="PDT-24" Number="24" Name="PDT_GENERIC_08" Size="8" /></PropertyDataTypes>
           <SpaceUsages><SpaceUsage Id="SU-1" Number="1" Text="Kitchen" /></SpaceUsages>
           <FunctionTypes><FunctionType Id="FT-1" Number="1" Text="switchable light" /></FunctionTypes>
           <Manufacturers><Manufacturer Id="M-00FA" KnxManufacturerId="250" Name="Test maker" /></Manufacturers>
@@ -158,6 +160,14 @@ internal static class Sample
     public const string Information = """
         <Project Id="P-0001"><ProjectInformation Name="Sample" GroupAddressStyle="ThreeLevel" ProjectStart="2026-01-02T03:04:05Z" LastModified="2026-01-02T03:04:05Z" ProjectNumber="17" LastUsedPuid="26" Guid="5b3a0d0e-9b52-4b38-8f0e-0d8f3a1c2b11" /></Project>
         """;
+
+    /// <summary>The certificate of a device as it is printed on it: the serial number and the key that it was made with, in 36 letters and digits. The four bits that check them are not set.</summary>
+    public static string Certificate(byte[] serial, byte[] key)
+    {
+        const string Digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        var bits = string.Concat(serial.Concat(key).Select(b => b.ToString("b8"))) + "0000";
+        return string.Concat(bits.Chunk(5).Select(c => Digits[Convert.ToInt32(new string(c), 2)]));
+    }
 
     /// <param name="program">The application program of its devices: a number, a version and a part of a hash.</param>
     /// <param name="maker">The manufacturer of its devices.</param>

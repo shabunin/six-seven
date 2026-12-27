@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -119,9 +121,9 @@ public class SecureTests
         var key = Key(0x70);
         var port = 43671 + RandomNumberGenerator.GetInt32(0, 1000);
         var local = IPAddress.Loopback;
-        await using var a = RoutingLink.Open(0x11FA, Packet.Group, local, "Router A", port, backboneKey: key, latencyToleranceMs: 2000);
-        await using var b = RoutingLink.Open(0x11FB, Packet.Group, local, "Router B", port, backboneKey: key, latencyToleranceMs: 2000);
-        await using var wrong = RoutingLink.Open(0x11FC, Packet.Group, local, "Wrong", port, backboneKey: Key(0x99), latencyToleranceMs: 2000);
+        await using var a = RoutingLink.Open(0x11FA, Packet.Group, local, "Router A", port, backboneKey: key, latencyToleranceMs: 500);
+        await using var b = RoutingLink.Open(0x11FB, Packet.Group, local, "Router B", port, backboneKey: key, latencyToleranceMs: 500);
+        await using var wrong = RoutingLink.Open(0x11FC, Packet.Group, local, "Wrong", port, backboneKey: Key(0x99), latencyToleranceMs: 500);
         Assert.True(a.IsSecure);
 
         var gotB = new TaskCompletionSource<Telegram>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -129,13 +131,142 @@ public class SecureTests
         b.Received += t => { if (!t.IsOwn && t.Destination == 0x0805) gotB.TrySetResult(t); };
         wrong.Received += t => { if (!t.IsOwn && t.Destination == 0x0805) gotWrong = true; };
 
-        await Task.Delay(150, Cancel);
+        // Whoever does not know the time of the group yet believes no telegram.
+        foreach (var link in new[] { a, b, wrong }) await link.BeReady(Cancel);
         await a.Send(Telegram.ToGroup(Service.GroupValueWrite, 0x0805, [0x42]), Cancel);
         var heard = await gotB.Task.WaitAsync(TimeSpan.FromSeconds(30), Cancel);
         Assert.Equal((ushort)0x11FA, heard.Source);
         Assert.Equal([0x42], heard.Value);
         await Task.Delay(100, Cancel);
         Assert.False(gotWrong);
+    }
+
+    /// <summary>A device that has been in the group for years, so its time is far ahead. It tells the time to whoever asks, and notes what it gets.</summary>
+    private sealed class OldDevice : IAsyncDisposable
+    {
+        private readonly byte[] _key;
+        private readonly IPEndPoint _group;
+        private readonly Socket _in = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp), _out = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        private readonly CancellationTokenSource _over = new();
+        private readonly long _since = Environment.TickCount64;
+        private readonly Task _listening;
+
+        public OldDevice(byte[] key, int port)
+        {
+            (_key, _group) = (key, new(Packet.Group, port));
+            _in.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+            _in.Bind(new IPEndPoint(IPAddress.Any, port));
+            _in.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.AddMembership, new MulticastOption(Packet.Group, IPAddress.Loopback));
+            _out.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+            _out.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastLoopback, true);
+            _out.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, IPAddress.Loopback.GetAddressBytes());
+            _listening = Task.Run(Listen);
+        }
+
+        public ulong Time => 5_000_000_000UL + (ulong)(Environment.TickCount64 - _since);
+        /// <summary>What it does when somebody tells their time, before it tells its own.</summary>
+        public Func<Task>? BeforeAnswer { get; set; }
+        public bool IsAnswering { get; set; } = true;
+        /// <summary>The time that each telegram told, and the time when it came.</summary>
+        public ConcurrentQueue<(ulong Told, ulong Came)> Telegrams { get; } = new();
+        public ConcurrentQueue<IpSecure.Nonce> Notes { get; } = new();
+
+        /// <summary>A telegram as it was sent at a time.</summary>
+        public Task Say(ulong time, byte value) => Send(IpSecure.WrapRouting(_key, new(time, [9, 9, 9, 9, 9, 9], value), Packet.Make(IpService.RoutingIndication, Telegram.ToGroup(Service.GroupValueWrite, 0x0805, [value]).AsSent(0x1101, false).ToFrame(Telegram.Indication))));
+        public Task Tell(IpSecure.Nonce n) => Send(IpSecure.MakeTimerNotify(_key, n));
+        private async Task Send(byte[] packet) => await _out.SendToAsync(packet, _group, _over.Token);
+
+        private async Task Listen()
+        {
+            var buffer = new byte[2048];
+            try
+            {
+                while (true)
+                {
+                    var r = await _in.ReceiveFromAsync(buffer, new IPEndPoint(IPAddress.Any, 0), _over.Token);
+                    if (((IPEndPoint)r.RemoteEndPoint).Port == ((IPEndPoint)_out.LocalEndPoint!).Port || Packet.Read(buffer.AsSpan(0, r.ReceivedBytes)) is not { } p) continue;
+                    if (p.Service == IpService.SecureWrapper && IpSecure.UnwrapRouting(_key, p.Body) is var (_, sent)) Telegrams.Enqueue((sent.Number, Time));
+                    if (p.Service != IpService.TimerNotify || IpSecure.VerifyTimerNotify(_key, p.Body) is not { } n) continue;
+                    Notes.Enqueue(n);
+                    if (BeforeAnswer is { } first) await first();
+                    if (IsAnswering && n.Number + 500 < Time) await Tell(n with { Number = Time });
+                }
+            }
+            catch (OperationCanceledException) { }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _over.CancelAsync();
+            await _listening;
+            _in.Dispose();
+            _out.Dispose();
+        }
+    }
+
+    private static int FreePort => 43671 + RandomNumberGenerator.GetInt32(1000, 9000);
+
+    /// <summary>Devices throw away what is older than two seconds or so. A link that has just come does not know their time.</summary>
+    [Fact]
+    public async Task A_secure_link_learns_the_time_of_the_group_before_it_sends()
+    {
+        var (key, port) = (Key(0x71), FreePort);
+        await using var device = new OldDevice(key, port);
+        await using var link = RoutingLink.Open(0x11FA, Packet.Group, IPAddress.Loopback, port: port, backboneKey: key, latencyToleranceMs: 500);
+        await link.Send(Telegram.ToGroup(Service.GroupValueWrite, 0x0805, [1]), Cancel);
+        for (var i = 0; device.Telegrams.IsEmpty && i < 200; i++) await Task.Delay(10, Cancel);
+        var (told, came) = Assert.Single(device.Telegrams);
+        Assert.InRange(told, came - 400, came + 400);
+    }
+
+    /// <summary>Who has recorded a telegram has no key, and still can say it again. Nobody may take it for a new one.</summary>
+    [Fact]
+    public async Task A_secure_link_that_has_just_come_does_not_hear_what_was_recorded()
+    {
+        var (key, port) = (Key(0x72), FreePort);
+        await using var device = new OldDevice(key, port);
+        var recorded = device.Time - 3_600_000;
+        device.BeforeAnswer = () => device.Say(recorded, 1);
+        await using var link = RoutingLink.Open(0x11FA, Packet.Group, IPAddress.Loopback, port: port, backboneKey: key, latencyToleranceMs: 500);
+        var heard = new ConcurrentQueue<byte>();
+        link.Received += t => { if (!t.IsOwn && t.Destination == 0x0805) heard.Enqueue(t.Value![0]); };
+        // What is said now is heard as soon as the link knows the time. That is when it can send.
+        await link.Send(Telegram.ToGroup(Service.GroupValueRead, 0x0806, []), Cancel);
+        await device.Say(recorded + 1, 2);
+        await device.Say(device.Time, 3);
+        for (var i = 0; !heard.Contains((byte)3) && i < 200; i++) await Task.Delay(10, Cancel);
+        Assert.Equal<byte>([3], heard);
+    }
+
+    /// <summary>They go out 20 ms apart, so the last one waits for some time. It must not tell the time when it was put into the queue.</summary>
+    [Fact]
+    public async Task Secure_telegrams_that_wait_for_each_other_do_not_get_old()
+    {
+        var (key, port, count) = (Key(0x73), FreePort, 60);
+        await using var device = new OldDevice(key, port);
+        await using var link = RoutingLink.Open(0x11FA, Packet.Group, IPAddress.Loopback, port: port, backboneKey: key, latencyToleranceMs: 500);
+        await link.Send(Telegram.ToGroup(Service.GroupValueWrite, 0x0805, [1]), Cancel);
+        await Task.WhenAll(Enumerable.Range(0, count).Select(i => link.Send(Telegram.ToGroup(Service.GroupValueWrite, 0x0805, [(byte)i]), Cancel)));
+        for (var i = 0; device.Telegrams.Count <= count && i < 200; i++) await Task.Delay(10, Cancel);
+        Assert.Equal(count + 1, device.Telegrams.Count);
+        Assert.All(device.Telegrams, t => Assert.InRange(t.Told, t.Came - 400, t.Came + 400));
+    }
+
+    /// <summary>Whoever asks for the time knows the answer by the tag of the question. Anything else may be recorded.</summary>
+    [Fact]
+    public async Task A_secure_link_tells_the_time_to_whoever_comes_later()
+    {
+        var (key, port) = (Key(0x74), FreePort);
+        await using var device = new OldDevice(key, port) { IsAnswering = false };
+        await using var link = RoutingLink.Open(0x11FA, Packet.Group, IPAddress.Loopback, port: port, backboneKey: key, latencyToleranceMs: 500);
+        // Nobody tells it the time. So its own one counts after a while, and is more than half a second.
+        await link.Send(Telegram.ToGroup(Service.GroupValueWrite, 0x0805, [1]), Cancel);
+        await Task.Delay(600, Cancel);
+        await device.Tell(new(1, [1, 2, 3, 4, 5, 6], 0x4711));
+        for (var i = 0; device.Notes.All(n => n.Tag != 0x4711) && i < 200; i++) await Task.Delay(10, Cancel);
+        var answer = Assert.Single(device.Notes, n => n.Tag == 0x4711);
+        Assert.Equal([1, 2, 3, 4, 5, 6], answer.Serial);
+        Assert.InRange(answer.Number, 500UL, 60_000UL);
     }
 
     // ------------------------------------------------------------ KNX Data Secure (AN158)
@@ -176,6 +307,55 @@ public class SecureTests
         var badMac = (byte[])sealedFrame.Content.Clone(); badMac[^1] ^= 0x80;
         Assert.Null(DataSecure.Open(key, new Telegram { Source = sealedFrame.Source, Destination = sealedFrame.Destination, IsGroup = sealedFrame.IsGroup, Content = badMac }, out _, out _));
     }
+
+    /// <summary>
+    /// The monitor opens what it has the key for, so one sees what is said to a device. What brings a device its keys stays closed, or
+    /// they would stand on the screen and in every file with telegrams.
+    /// </summary>
+    [Fact]
+    public async Task The_monitor_tells_no_keys()
+    {
+        var (key, group, next) = (Key(0x88), Key(0x42), Key(0x43));
+        using var at = new VirtualInterface(new VirtualBus { Devices = { new VirtualDevice(0x1105) { ToolKey = key } } }) { MaxApdu = 220 };
+        await using var station = new BusStation();
+        station.Security.SetToolKey(0x1105, key);
+        var all = new List<Heard>();
+        station.Heard += h => { lock (all) all.Add(h); };
+        station.Open(new(BusKind.Tunnel, "Lab") { Host = "127.0.0.1", Port = at.Port });
+        for (var i = 0; i < 300 && !station.Info.IsOn; i++) await Task.Delay(20, Cancel);
+        await using (var d = new BusDevice(station.Link!, 0x1105, toolKey: key))
+        {
+            await d.WritePropertyOf(BusDevice.SecurityObject, 1, 5, 1, 1, [(byte)LoadEvent.Load, 0, 0, 0, 0, 0, 0, 0, 0, 0], Cancel);
+            await d.WritePropertyOf(BusDevice.SecurityObject, 1, 54, 1, 1, [0x11, 0x06, 0, 0, 0, 0, 0, 1], Cancel);
+            await d.WritePropertyOf(BusDevice.SecurityObject, 1, 53, 1, 1, [0, 1, .. group], Cancel);
+            await d.ChangeToolKey(next, Cancel);
+        }
+        bool IsOver() { lock (all) return all.Any(h => h.Telegram is { IsOwn: true, Kind: TransportKind.Disconnect }); }
+        for (var i = 0; i < 300 && !IsOver(); i++) await Task.Delay(20, Cancel);
+        lock (all)
+        {
+            // Who may send is no secret.
+            Assert.Contains(all, h => h.Telegram.IsSecure && DeviceTalk.Of(h.Telegram) == "object type 17, property 54: $1106000000000001");
+            string[] secrets = [Convert.ToHexString(group), Convert.ToHexString(next)];
+            Assert.DoesNotContain(all, h => secrets.Any(s => BusRecord.RawOf(h).Contains(s, StringComparison.Ordinal) || DeviceTalk.Of(h.Telegram).Contains(s, StringComparison.Ordinal)));
+            Assert.Equal(2, all.Count(h => h.Telegram is { IsOwn: true, Service: Service.Secure } && !DataSecure.IsSync(h.Telegram, SecureService.SyncRequest, out _)));
+        }
+    }
+
+    [Theory]
+    [InlineData("01CE 0011 0010 35 01 0001 0001 00112233445566778899AABBCCDDEEFF", true)]
+    [InlineData("01CE 0011 0010 34 01 0001 1105 00112233445566778899AABBCCDDEEFF", true)]
+    [InlineData("01D0 0011 0010 38 01 0001 00112233445566778899AABBCCDDEEFF", true)]
+    [InlineData("01CD 000B 0010 5B 01 0001 00112233445566778899AABBCCDDEEFF", true)]
+    [InlineData("01CE 000B 0010 5D 01 0002 00112233445566778899AABBCCDDEEFF", true)]
+    // How many there are, whether it was taken, a question, who may send, and the same property of another object.
+    [InlineData("01CE 0011 0010 35 01 0000 0000", false)]
+    [InlineData("01CF 0011 0010 38 01 0001 00", false)]
+    [InlineData("01CC 0011 0010 35 01 0001", false)]
+    [InlineData("01CE 0011 0010 36 01 0001 1106000000000001", false)]
+    [InlineData("01CE 0006 0010 38 01 0001 00112233445566778899AABBCCDDEEFF", false)]
+    public void Keys_are_known_by_their_property(string content, bool hasKeys) =>
+        Assert.Equal(hasKeys, DeviceTalk.HasKeys(new() { Destination = 0x1105, Content = Hex(content.Replace(" ", "", StringComparison.Ordinal)) }));
 
     // ------------------------------------------------------------ the worked examples of the Application Layer, annex C.1
 
@@ -325,7 +505,8 @@ public class SecureTests
         var bus = new VirtualBus { Devices = { device } };
         await using var link = new VirtualLink(bus, 220);
         await using var d = new BusDevice(link, 0x1105, patience: Patience.Short, toolKey: Key(0x99));
-        await Assert.ThrowsAsync<BusException>(() => d.Descriptor(Cancel));
+        var e = await Assert.ThrowsAsync<BusException>(() => d.Descriptor(Cancel));
+        Assert.Equal("1.1.5 does not respond to the synchronization request of Data Secure. The tool key may not match.", e.Message);
     }
 
     // ------------------------------------------------------------ router memory & L_Busmon
@@ -394,6 +575,19 @@ public class SecureTests
         var asked = bus.All.Count;
         Assert.Null(await link.Ping(0x110B, Cancel));
         Assert.All(bus.All.Skip(asked), t => Assert.Equal(0x110B, t.Destination));
+    }
+
+    /// <summary>Behind a coupler every address is acknowledged, and one without a device is only known by its silence. Nobody waits for that 256 times.</summary>
+    [Fact]
+    public async Task Where_every_address_is_acknowledged_several_are_asked_at_the_same_time()
+    {
+        var bus = new VirtualBus { AcknowledgesAll = true, Devices = { new VirtualDevice(0x1109), new VirtualDevice(0x1118) } };
+        await using var link = new VirtualLink(bus);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var found = await link.Scan([.. Enumerable.Range(0x1100, 32).Select(a => (ushort)a)], cancel: Cancel);
+        Assert.Equal([0x1109, 0x1118], found.Select(d => (int)d.Address));
+        // One after the other it takes more than a minute.
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 30);
     }
 
     [Fact]

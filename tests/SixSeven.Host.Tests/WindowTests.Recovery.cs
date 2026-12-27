@@ -150,15 +150,15 @@ public sealed partial class WindowTests
         Assert.True(_window.Open(path));
         Second.Name = "One";
         var asked = Say(Cancel, () => Click(_window.SaveQuick));
-        Assert.Contains("ETS has signed this project", asked);
-        Assert.Contains("choose Cancel and then Save As", asked);
+        Assert.Contains("The project is signed by ETS", asked);
+        Assert.Contains("select Cancel and use Save As", asked);
         Assert.Equal(first, File.ReadAllBytes(path));
         Assert.True(_window.Model!.File.IsChanged);
         // Another file takes nothing away from the signed one.
         Portable.Windows.HiddenHost.Picker = _ => [Path.Combine(_folder, "Other.knxproj")];
-        try { Assert.Contains("The signed file stays as it is.", Say(Cancel, () => Menu("File", "Save _as…"))); }
+        try { Assert.Contains("The signed file is not changed.", Say(Cancel, () => Menu("File", "Save _as…"))); }
         finally { Portable.Windows.HiddenHost.Picker = null; }
-        Assert.Contains("ETS has signed this project", Say(1, () => Click(_window.SaveQuick)));
+        Assert.Contains("The project is signed by ETS", Say(1, () => Click(_window.SaveQuick)));
         Assert.False(_window.Model.File.IsChanged);
         // There is none any more.
         Second.Name = "Two";
@@ -175,10 +175,10 @@ public sealed partial class WindowTests
             var text = string.Join('\n', Below(w).OfType<TextBlock>().Select(t => t.Text));
             Assert.Contains("WorkBench " + AboutWindow.Version, text);
             Assert.StartsWith("0.", AboutWindow.Version, StringComparison.Ordinal);
-            Assert.Contains("prototype", text);
+            Assert.Contains("Prototype", text);
             Assert.Contains("cannot be opened in ETS again", text);
             Assert.Contains(".NET", text);
-            Assert.Contains("not a product of KNX Association", text);
+            Assert.Contains("Not a product of KNX Association", text);
         });
         Open();
         CaptureDemo(_frame, "help-menu");

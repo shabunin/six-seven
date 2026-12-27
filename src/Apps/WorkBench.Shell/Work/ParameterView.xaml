@@ -15,7 +15,7 @@
       </DockPanel>
     </e:Band>
     <Border x:Name="OwnWindowNote" DockPanel.Dock="Top" Background="{DynamicResource Theme.Note}" BorderBrush="{DynamicResource Theme.NoteEdge}" BorderThickness="0,0,0,1" Padding="12,8" Visibility="Collapsed">
-      <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Theme.Text}" Text="The manufacturer has a window of their own for this device, and it runs only inside ETS. What was set there stays in the project, but some or all of it cannot be shown or changed here. Group addresses can be changed." />
+      <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Theme.Text}" Text="This device is configured with a plug-in of the manufacturer that runs only in ETS. Its settings are kept in the project, but some or all of them cannot be shown or changed here. Group addresses can be changed." />
     </Border>
     <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition Width="2*" MinWidth="{e:Size 60}" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="5*" /></Grid.ColumnDefinitions>

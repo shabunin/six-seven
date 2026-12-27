@@ -30,7 +30,7 @@ public sealed partial class WindowTests
         System.Globalization.CultureInfo.CurrentCulture = new("en-US");
         var bus = House();
         using var at = new VirtualInterface(bus);
-        _window.SearchInterfaces = _ => Task.FromResult<IReadOnlyList<BusChoice>>([new(new(BusKind.Tunnel, "Lab") { Host = "127.0.0.1", Port = at.Port }, "Lab", $"127.0.0.1:{at.Port}", "1.1.0", "Tunnels")]);
+        _window.SearchInterfaces = (_, _) => Task.FromResult<IReadOnlyList<BusChoice>>([new(new(BusKind.Tunnel, "Lab") { Host = "127.0.0.1", Port = at.Port }, "Lab", $"127.0.0.1:{at.Port}", "1.1.0", "Tunnels")]);
         if (isOpen) { Open(); Connect(); }
         try { test(bus, at); }
         finally { _window.Bus.Close(); }
@@ -57,6 +57,8 @@ public sealed partial class WindowTests
             Press(Enter);
         });
         Until(() => _window.Bus.Info.IsOn);
+        // The devices here start at once.
+        _window.Bus.Link!.StartTime = TimeSpan.Zero;
     }
 
     /// <summary>The diagnostics that are seen: in their panel, or without a project in the window.</summary>
@@ -68,16 +70,6 @@ public sealed partial class WindowTests
     {
         if (_window.WorkPanels.All(p => p.Diagnostics == null)) _window.ShowDiagnostics(DiagnosticsView.GroupMonitor);
         Settle();
-    }
-
-    [Fact]
-    public void An_interface_keeps_its_name_when_only_its_address_is_typed()
-    {
-        var file = Path.Combine(_folder, "ways.json");
-        ConnectWindow.Remember(file, new(BusKind.Tunnel, "Lab") { Host = "10.0.0.7" });
-        ConnectWindow.Remember(file, ConnectWindow.WayTo("10.0.0.8"));
-        ConnectWindow.Remember(file, ConnectWindow.WayTo("10.0.0.7"));
-        Assert.Equal(["Lab", "10.0.0.8"], ConnectWindow.Remembered(file).Select(w => w.Name));
     }
 
     [Fact]
@@ -110,7 +102,7 @@ public sealed partial class WindowTests
         Select("1.1.2");
         Click(_window.DownloadQuick);
         Settle();
-        Assert.Contains("Turn off Listen only", _window.Word.Text);
+        Assert.Contains("Listen only is on", _window.Word.Text);
         Press('I', true);
         Assert.Empty(_window.Jobs.Lines);
         Assert.Empty(bus.Said);
@@ -164,7 +156,7 @@ public sealed partial class WindowTests
         Assert.Contains("Pantry", Text);
 
         // The address of the line that is selected is the one to read.
-        Telegrams.Telegrams.SelectedIndex = 0;
+        Telegrams.Telegrams.SelectedItem = Telegrams.Lines[0];
         Settle();
         Assert.Equal("0/0/1", Telegrams.Address.Text);
         Assert.Contains("Pantry, 1.001", Text);
@@ -182,14 +174,38 @@ public sealed partial class WindowTests
 
         // Files: as ETS has them, and as a table.
         var (xml, csv) = (Path.Combine(_folder, "a.xml"), Path.Combine(_folder, "a.csv"));
-        _window.Save(xml, _window.Bus.Last);
-        _window.Save(csv, _window.Bus.Last);
+        BusRecord.Save(xml, Entries(_window.Bus.Last));
+        ProjectView.SaveTable(csv, Telegrams.Lines);
         Assert.Contains(";1.1.1;Switch 2-fold;0/0/1;Pantry;Response;On;1;", File.ReadAllText(csv));
         Assert.Contains("RawData=\"2900", File.ReadAllText(xml));
         var record = _window.ShowTelegrams(xml);
         Settle();
         Assert.Equal(Telegrams.Lines.Select(l => string.Join("|", l.Cells)), ((BusView)record.Content).Lines.Select(l => string.Join("|", l.Cells)));
         record.Close();
+    });
+
+    private static RecordEntry[] Entries(IEnumerable<Heard> all) => [.. all.Select(h => new RecordEntry(h))];
+
+    /// <summary>An app may show several files in the same window, one after the other.</summary>
+    [Fact]
+    public void A_second_file_with_telegrams_comes_after_the_first() => WithBus((bus, at) =>
+    {
+        HearSome(at);
+        at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
+        Until(() => _window.Bus.Last.Count == 4);
+        var (first, second) = (Path.Combine(_folder, "first.xml"), Path.Combine(_folder, "second.xml"));
+        BusRecord.Save(first, Entries(_window.Bus.Last.Take(3)));
+        BusRecord.Save(second, Entries([_window.Bus.Last[3]]));
+        var root = _window.Model!.Root;
+        root.DisplayMonitorFileAsync(first, true, false);
+        root.DisplayMonitorFileAsync(second, true, false);
+        Settle();
+        var window = Application.Current.Windows.OfType<Window>().Single(w => w.Title == "second.xml");
+        Assert.Equal([1, 2, 3, 4], ((BusView)window.Content).Lines.Select(l => l.Number));
+        root.DisplayMonitorFileAsync(second, true, true);
+        Settle();
+        Assert.Single(((BusView)window.Content).Lines);
+        window.Close();
     });
 
     [Fact]
@@ -203,7 +219,7 @@ public sealed partial class WindowTests
         Assert.Empty(bus.All);
         Telegrams.Value.Text = "off";
         Click("Write");
-        Until(() => Text.Contains("0/0/1 Kitchen: Off was written", StringComparison.Ordinal));
+        Until(() => Text.Contains("0/0/1 Kitchen: Off (sent)", StringComparison.Ordinal));
         Assert.Equal([0], bus.Devices[0].Groups[1]);
         _window.Bus.Close();
         Until(() => !Telegrams.WriteButton.IsEnabled);
@@ -231,28 +247,201 @@ public sealed partial class WindowTests
 
     private static string[] LinesOf(BusWindow w) => w.AsText.Split(Environment.NewLine);
 
+    /// <summary>It waits for its turn as a download does, and what became of it is kept.</summary>
     [Fact]
-    public void Devices_tell_what_they_are() => WithBus((bus, at) =>
+    public void Device_info_is_among_the_pending_operations() => WithBus((bus, at) =>
     {
         Select("1.1.1");
-        InWindow<FormWindow>(() => Menu("Bus", "Device info by _address…"), w => { Assert.Contains("1.1.1", Text); Press(Enter); });
-        var info = Result(w => w.IsOver);
+        _window.Tree.Focus();
+        Press('I', true);
+        UntilOver(1);
+        Settle();
+        Assert.Equal("1.1.1 Switch 2-fold | Device info | 100 | Finished", Jobs);
+        // The sidebar tells of it. No window comes up, and the table is as it was.
+        Assert.True(_window.TablePage.IsSelected && _window.SidebarOperations.IsVisible);
+        Assert.Empty(Application.Current.Windows.OfType<BusWindow>());
+        Assert.Equal("History (1)", _window.SidebarOperations.HistoryButton.Content);
+        Assert.Empty(bus.Changes);
+
+        // The card folds out, and has all that the device has told.
+        var cards = _window.SidebarOperations.Cards;
+        Assert.DoesNotContain("00FA:01020304", Text);
+        Click(Below(cards).OfType<Fold>().Single());
+        Settle();
+        Assert.Contains("00FA:01020304", Text);
         Assert.Equal(
         [
-            "1.1.1 Switch 2-fold", "Mask version\t07B0 (7.B0)", "Manufacturer\tTest maker (00FA)", "Serial number\t00FA:01020304",
-            "Object 1 Channel A: Switch\t0/0/1  (in the project: 0/0/1, 2/1/1)", "Object 9\t0/0/2  (in the project: none)",
-        ], LinesOf(info));
-        Assert.Equal("2 group objects have other group addresses in the project", info.State);
-        Press(27);
+            "[General]", "Individual address: 1.1.1", "Mask version: 07B0 (7.B0)", "Manufacturer: Test maker (00FA)", "Serial number: 00FA:01020304", "[Operation]", "Connection: 1.1.250 Lab", "Start", "End",
+        ], _window.Jobs.Lines[0].Details.Select(d => d.IsHead ? $"[{d.Name}]" : d.Name is "Start" or "End" ? d.Name : $"{d.Name}: {d.Value}"));
+        CaptureDemo(_frame, "device-info-history");
+        // The same is a report, to print or to keep.
+        InWindow<SheetsWindow>(() => Click(Below(cards).OfType<ToolButton>().Single(b => b.IsVisible && Equals(b.ToolTip, "Open the result"))), w =>
+        {
+            Settle();
+            Assert.Equal("Device info of 1.1.1 Switch 2-fold", w.Title);
+            var text = new System.Windows.Documents.TextRange(((System.Windows.Documents.FlowDocument)w.View.Document).ContentStart, ((System.Windows.Documents.FlowDocument)w.View.Document).ContentEnd).Text;
+            Assert.StartsWith("Device info of 1.1.1 Switch 2-fold\r\nGeneral\r\nIndividual address\t1.1.1\r\nMask version\t07B0 (7.B0)", text);
+            CaptureDemo(w, "device-info-report");
+        });
+
+        // Why there is no answer is kept too.
+        Select("1.1.2");
+        _window.Tree.Focus();
+        Press('I', true);
+        UntilOver(2);
+        Assert.EndsWith("| 1.1.2 does not respond. The device is not connected, has no power or has another individual address.", Jobs);
+        Assert.Equal((true, false), (_window.Jobs.Lines[1].IsFailed, _window.Jobs.Lines[1].HasResult));
+
+        // A device that the project does not have is asked by its address.
+        InWindow<FormWindow>(() => Menu("Bus", "Device info by _address…"), w => { Assert.Contains("1.1.2", Text); Below(w).OfType<TextBox>().First().Text = "1.1.7"; Press(Enter); });
+        UntilOver(3);
+        Assert.EndsWith("\n1.1.7  | Device info | 100 | Finished", Jobs);
         Assert.Empty(Application.Current.Windows.OfType<BusWindow>());
 
+        // The panel has the same list, and opens the results too.
+        Menu("View", "Pending O_perations");
+        var list = Assert.Single(_window.WorkPanels, p => p.Kind == "Pending Operations").Jobs!;
+        Assert.Equal("2 finished, 1 failed", list.About.Text);
+        list.Jobs.SelectedIndex = 1;
+        Settle();
+        Assert.False(list.OpenButton.IsEnabled);
+        list.Jobs.SelectedIndex = 2;
+        Settle();
+        InWindow<SheetsWindow>(() => Click(list.OpenButton), w => Assert.Equal("Device info of 1.1.7", w.Title));
+        // Several devices are asked one after the other.
+        _window.FocusPanel(null);
+        Select("1.1  ");
+        _window.SelectRows([.. _window.Model!.Project.DefaultInstallation.AllDevices.Of<Device>()]);
+        Settle();
+        Menu("Edit", "Device I_nfo");
+        UntilOver(5);
+        Assert.Equal(["1.1.1", "1.1.2"], _window.Jobs.Lines.Skip(3).Select(l => l.Address));
+    });
+
+    /// <summary>Whoever only looks at a device has not worked on the project.</summary>
+    [Fact]
+    public void To_ask_a_device_is_no_change_of_the_project() => WithBus((bus, at) =>
+    {
+        var file = _window.Model!.File;
+        file.Tracing.Level = SixSeven.Core.TraceLevel.Detailed;
+        file.Save(Path.Combine(_folder, "house.knxproj"));
+        var entries = file.Tracing.Entries.Count;
+        Assert.False(file.IsChanged);
+        _window.Model.Root.ReadDeviceInfo(_window.Model.Project.DefaultInstallation.AllDevices.Of<Device>().Single(d => d.Address == 1), true);
+        UntilOver(1);
+        Assert.Equal((false, entries), (file.IsChanged, file.Tracing.Entries.Count));
+    });
+
+    [Fact]
+    public void What_is_only_read_ends_with_the_project() => WithBus((bus, at) =>
+    {
+        bus.Devices[0].Deaf = 100;
+        Select("1.1.1");
+        _window.Tree.Focus();
+        Press('I', true);
+        Until(() => _window.Jobs.Lines.SingleOrDefault() is { IsRunning: true });
+        var line = _window.Jobs.Lines[0];
+        Assert.Equal("", Answer(false, () => Assert.True(_window.CloseProject())));
+        Until(() => line.IsOver);
+        // The next project begins with a list of its own.
+        Assert.Empty(_window.Jobs.Lines);
+    });
+
+    /// <summary>The project is open in two windows, and devices are asked in the one that is closed then. There is one bus and one queue, so both show the same.</summary>
+    [Fact]
+    public void What_is_done_with_devices_is_seen_in_all_windows_of_the_project() => WithBus((bus, at) =>
+    {
+        _window.NewWorkTab();
+        Settle();
+        var (first, second) = (_window, Pull(_window.Work[1]).Current);
+        Settle();
+        // One question is lost and asked once more, which takes some seconds.
+        (bus.Devices[0].Hears, bus.Devices[0].Deaf) = (2, 1);
+        foreach (var d in first.Model!.Project.DefaultInstallation.AllDevices.Of<Device>().OrderBy(d => d.Address)) ((IShellCallbacks)first).Operate(d, Knx.Ets.Common.Types.OnlineOperationType.DeviceInfo, false, null, null, (_, _) => { }, _ => { });
+        Until(() => first.Jobs.Lines is [{ IsRunning: true }, _]);
+        Click(second.SidebarOpsBtn);
+        Settle();
+        Assert.Equal(first.Jobs.Lines, second.SidebarOperations.Cards.Items.Cast<JobLine>());
+        first.Frame.Close();
+        Settle();
+        Assert.Empty(first.Jobs.Lines);
+        _frame = second.Frame;
+        Until(() => second.Jobs.Lines is { Count: 2 } all && all.All(l => l.IsOver), 2000);
+        Assert.Equal(("Finished", false, true), (second.Jobs.Lines[0].State, second.Jobs.Lines[0].IsFailed, second.Jobs.Lines[0].HasResult));
+        Assert.Equal("1.1.2 does not respond. The device is not connected, has no power or has another individual address.", second.Jobs.Lines[1].State);
+        // It can still be stopped there, and what was over is still known.
+        bus.Devices[0].Deaf = 100;
+        ((IShellCallbacks)second).Operate(second.Model!.Project.DefaultInstallation.AllDevices.Of<Device>().Single(d => d.Address == 1), Knx.Ets.Common.Types.OnlineOperationType.DeviceInfo, false, null, null, (_, _) => { }, _ => { });
+        Until(() => second.Jobs.Lines is [_, _, { IsRunning: true }]);
+        second.Jobs.StopThemAll();
+        Until(() => second.Jobs.Lines[2].IsOver);
+        Assert.Equal("Stopped", second.Jobs.Lines[2].State);
+    });
+
+    /// <summary>Devices answer to the address of the interface. A coupler leads the answer away when that is not of the line where the interface is.</summary>
+    [Fact]
+    public void An_interface_that_is_in_no_line_of_the_project_is_told_of_once() => WithBus((bus, at) =>
+    {
+        // The interface is 1.1.250, and there is such a line.
+        void Ask(string device, int n) { Select(device); _window.Tree.Focus(); Press('I', true); UntilOver(n); Settle(); }
+        Ask("1.1.1", 1);
+        Assert.Empty(NoticesNow);
+
+        _window.Model!.Project.DefaultInstallation.Areas.Of<Area>().Single().Lines.Of<Knx.Ets.Sdk.Project.Line>().Single().Address = 4;
+        bus.Devices.Add(new VirtualDevice(0x1401));
+        Settle();
+        Ask("1.4.1", 2);
+        // It is said, and nobody has to wait for the user: the device has answered.
+        Assert.Equal(["Warning: Interface address 1.1.250: line 1.1 is not in the project. If devices do not respond, assign a free individual address of the connected line to the interface."], NoticesNow);
+        Assert.Equal("Connection Settings…", Assert.Single(_window.Notices[0].Actions).Name);
+        Assert.EndsWith("| Device info | 100 | Finished", Jobs);
+        _window.Notices.CloseAll();
+        Ask("1.4.1", 3);
+        Assert.Empty(NoticesNow);
+
+        // Another project may be of another house.
+        Portable.Windows.HiddenHost.Answer = _ => 7;
+        try { Assert.True(_window.CloseProject()); Settle(); }
+        finally { Portable.Windows.HiddenHost.Answer = null; }
+        Open();
+        _window.Model!.Project.DefaultInstallation.Areas.Of<Area>().Single().Lines.Of<Knx.Ets.Sdk.Project.Line>().Single().Address = 4;
+        Settle();
+        Until(() => _window.Bus.Info.IsOn);
+        Ask("1.4.1", 1);
+        Assert.Single(NoticesNow);
+        // It is not true any more when the interface gets another address, or the project the line.
+        _window.Model.Project.DefaultInstallation.Areas.Of<Area>().Single().Lines.Add("Garden", 1);
+        Settle();
+        _window.Bus.Close();
+        Until(() => NoticesNow.Length == 0);
+    });
+
+    /// <summary>The menu leads to the page that does it, with the line where the user is.</summary>
+    [Fact]
+    public void Devices_are_looked_for() => WithBus((bus, at) =>
+    {
+        _window.Model!.Project.DefaultInstallation.Areas.Of<Area>().Single().Lines.Add("Garden", 1);
+        Settle();
+        Select("1.1.1");
+        Menu("Bus", "Find devices…");
+        Settle();
+        var scanner = Diagnosis.Scanner!;
+        Assert.Equal((DiagnosticsView.Scan, "1.1"), (Diagnosis.Page, scanner.Range.Text));
         // What is typed takes the place of what is proposed.
-        InWindow<FormWindow>(() => Menu("Bus", "Find devices…"), w => { Type("1"); Press(0xBE); Type("1"); Assert.Equal("11", Below(w).OfType<TextBox>().First().Text.Replace(".", "", StringComparison.Ordinal)); Below(w).OfType<TextBox>().First().Text = "1.1.1 - 1.1.9"; Press(Enter); });
-        var found = Result(w => w.IsOver);
-        Assert.Equal(["Devices 1.1.1 – 1.1.9", "1.1.1\tSwitch 2-fold\t07B0 (7.B0)", "1.1.2\tTwo channels\t– no answer –", "1.1.7\t– not there –\t07B0 (7.B0)"], LinesOf(found));
-        Assert.Equal("2 devices have answered, 1 of the 2 in the project", found.State);
-        found.Close();
+        Type("1");
+        Assert.Equal("1", scanner.Range.Text);
+        scanner.Range.Text = "1.1.1 - 1.1.9";
+        Press(Enter);
+        Until(() => scanner.Rows.Length == 3 && !scanner.IsBusy, 3000);
+        Assert.Equal(["1.1.1 Mask matched", "1.1.2 No response", "1.1.7 Outside project"], scanner.Rows.Select(r => $"{r.Address} {r.Result}"));
         Assert.Empty(bus.Changes);
+
+        // Another line is proposed when the user is there.
+        Select("1.2  Garden");
+        Menu("Bus", "Find devices…");
+        Settle();
+        Assert.Same(scanner, Diagnosis.Scanner);
+        Assert.Equal("1.2", scanner.Range.Text);
     });
 
     /// <summary>Apps ask the program to do something with a device, and hear how it goes on.</summary>
@@ -271,11 +460,17 @@ public sealed partial class WindowTests
         Assert.Equal(
         [
             "DeviceInfo 1 Waiting", "DeviceInfo 1 Running", "DeviceInfo 2 Waiting", "ResetDevice 1 Waiting", "DeviceInfo 1 Finished",
-            "DeviceInfo 2 Running", "DeviceInfo 2 Failed 1.1.2 does not answer: there is no such device on the bus, or it is off.",
+            "DeviceInfo 2 Running", "DeviceInfo 2 Failed 1.1.2 does not respond. The device is not connected, has no power or has another individual address.",
             "ResetDevice 1 Running", "ResetDevice 1 Finished",
         ], events);
-        Assert.Equal(2, Application.Current.Windows.OfType<BusWindow>().Count());
-        Assert.StartsWith("1.1.1 Switch 2-fold | Restart device | 100 | ", Jobs);
+        // All of it is in the list, also what is only read.
+        Assert.Equal(["Device info | 100", "Device info | 1.1.2 does not respond. The device is not connected, has no power or has another individual address.", "Restart device | 100"], _window.Jobs.Lines.Select(l => $"{l.What} | {(l.IsFailed ? l.State : l.Percent)}"));
+        Assert.Empty(Application.Current.Windows.OfType<BusWindow>());
+        Assert.True(_window.SidebarOperations.IsVisible);
+        // The first was asked with its group addresses, and these are compared with the project.
+        Assert.Equal("2 group objects differ from the project", _window.Jobs.Lines[0].State);
+        Assert.Equal(["Object 1 Channel A: Switch: 0/0/1  (in the project: 0/0/1, 2/1/1)", "Object 9: 0/0/2  (in the project: none)"],
+            _window.Jobs.Lines[0].Details.SkipWhile(d => d.Name != "Group communication").Skip(1).TakeWhile(d => !d.IsHead).Select(d => $"{d.Name}: {d.Value}"));
         Assert.Equal(1, bus.Devices[0].Restarts);
 
         // What waits is not begun any more, and what is done now is stopped.
@@ -289,7 +484,7 @@ public sealed partial class WindowTests
 
         // A file with telegrams, in one window for all.
         var xml = Path.Combine(_folder, "app.xml");
-        _window.Save(xml, _window.Bus.Last);
+        BusRecord.Save(xml, Entries(_window.Bus.Last));
         root.DisplayMonitorFileAsync(xml, true, true).Wait();
         root.DisplayMonitorFileAsync(xml, true, true).Wait();
         Settle();
@@ -332,7 +527,7 @@ public sealed partial class WindowTests
             // The window hears of it a moment later.
             Settle(100);
         });
-        Assert.Contains("There is no connection to Nowhere: 127.0.0.1:1 cannot be reached", told);
+        Assert.Contains("Connection to Nowhere failed: 127.0.0.1:1 cannot be reached", told);
         Assert.Contains("No connection to the bus", Text);
     }, false);
 }

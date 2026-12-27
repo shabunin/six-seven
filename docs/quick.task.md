@@ -62,7 +62,7 @@ While the field is empty, the first lines are what can be done with the chosen t
 | Add device | line, segment, part of a building, trade | one |
 | Add area; line; segment | the topology; area; line | one |
 | Add main group; middle group; group addresses | all group addresses; main group; middle group, or a main group without middle groups | one |
-| Add part of a building; function; trade | all buildings, part of a building; part of a building; all trades, trade | one |
+| Add building part; function; trade | all buildings, part of a building; part of a building; all trades, trade | one |
 | Edit Parameters | device, its group objects | one device |
 | Link with… | group objects; group address | many; one |
 | Link in Order, Unlink | group objects | many |
@@ -70,7 +70,7 @@ While the field is empty, the first lines are what can be done with the chosen t
 | Write Value | group address, group objects, function and its group addresses | one |
 | Download and its parts, Compare, Restart, Unload, Master Reset | device, and all that has devices in it | many |
 | Check Devices, Print Labels | the same | many |
-| Device Info | device | one |
+| Device Info | device | many |
 | Put into Room, Park, Update Application Program, Replace Device, Add to Device Templates | devices | many |
 | Preview Filter Table | coupler | one |
 | Split Project | areas and lines, or parts of buildings, or trades | many |
@@ -128,7 +128,7 @@ While the field is empty, the first lines are what can be done with the chosen t
 - [x] **Download…**: all, a part, the application, only the address. What would be downloaded is told before Enter. The questions that the program asks before a download stay.
 - [x] **Write…**: a value for a group address, by its data type.
 - [x] **Connect…**: the interfaces that are known, and those that are found while it is open.
-- [x] **Go to a view**, **Apps**, **Open project**, **Theme**, **Colour**, **Size of the text**.
+- [x] **Go to a view**, **Apps**, **Open project**, **Theme**, **Colour Mode**, **Accent Colour**, **Text Size**.
 
 ## 9. How fast
 
@@ -161,7 +161,7 @@ While the field is empty, the first lines are what can be done with the chosen t
 
 - The words of the things are read on the thread of the window, in small slices, because only one thread may read a project. The search itself runs beside it.
 - A device is not moved, linked or replaced in a window any more, but two windows are left: the one that assigns group objects when the new device has another program, and the one that tells what an update has lost. They open only when there is something to decide.
-- **Add …** in the menus still opens the window with all fields. The quick menu asks for the name alone, and **With all questions…** leads to that window.
+- **Add …** in the menus still opens the window with all fields. The quick menu asks for the name alone, and **All options…** leads to that window.
 - An interface that wants a password is asked for it in a window. Passwords are not typed into this field.
 
 **Times**, in a debug build on a computer with 16 cores, with made-up data:

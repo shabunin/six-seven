@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using Knx.Ets.Common.Types.Enumerations;
+using Knx.Ets.Common.Types.Strategies;
 using Knx.Ets.Sdk;
 using Knx.Ets.Sdk.Project;
 using SixSeven.Core;
@@ -96,7 +97,7 @@ public sealed class ExtendedCopyTests : IDisposable
         // Without starting over it goes on through all copies.
         plan = Of(Main(0), 2, null, (CopyLevel.SubGroups, r => { Suffix(r); (r.StartsOver, r.Start) = (false, "08"); })).Plan();
         Assert.Equal(["Kitchen08", "Hall09", "Kitchen10", "Hall11"], plan.Items.Where(i => i.Level == CopyLevel.SubGroups).Select(i => i.Name));
-        Assert.Contains("no regular expression", Refused(() => Of(Main(0), 1, null, (CopyLevel.MainGroups, r => (r.Renaming, r.From) = (CopyRenaming.RegularExpression, "("))).Plan()));
+        Assert.Contains("is not a valid regular expression", Refused(() => Of(Main(0), 1, null, (CopyLevel.MainGroups, r => (r.Renaming, r.From) = (CopyRenaming.RegularExpression, "("))).Plan()));
     }
 
     [Theory]
@@ -233,10 +234,10 @@ public sealed class ExtendedCopyTests : IDisposable
     [Fact]
     public void What_does_not_fit_is_refused()
     {
-        Assert.Contains("1 to 1000", Refused(() => Of(Main(0), 0).Plan()));
-        Assert.Contains("no free address left in area 1", Refused(() => Of(Device(0).Line, 20).Make()));
-        Assert.Contains("cannot be put there", Refused(() => Of(Main(0), 1, Device(0)).Plan()));
-        Assert.Contains("nothing to copy", Refused(() => Of(_model.Project)));
+        Assert.Contains("between 1 and 1000", Refused(() => Of(Main(0), 0).Plan()));
+        Assert.Contains("No free address in area 1", Refused(() => Of(Device(0).Line, 20).Make()));
+        Assert.Contains("cannot be inserted here", Refused(() => Of(Main(0), 1, Device(0)).Plan()));
+        Assert.Contains("Nothing to copy", Refused(() => Of(_model.Project)));
         Assert.Equal(_before.ToString(), _model.File.Data.ToString());
     }
 
@@ -258,5 +259,46 @@ public sealed class ExtendedCopyTests : IDisposable
         var made = copy.Make();
         Assert.Equal(wanted, string.Join(' ', (style == GroupAddressStyle.Free ? ((GroupRange)made[0]).GroupAddresses.Of<GroupAddress>() : made.Cast<GroupAddress>()).Select(g => g.AddressString)));
         GroupRange Main2() => All.GroupRanges.At<GroupRange>(0);
+    }
+
+    /// <summary>
+    /// A free range may hold addresses beside its ranges. A copy of one of its ranges gets its room behind them, as behind
+    /// the other ranges. So no address is in the project twice.
+    /// </summary>
+    [Fact]
+    public void A_free_range_goes_by_the_addresses_beside_the_ranges()
+    {
+        _model.File.Information.SetAttributeValue("GroupAddressStyle", GroupAddressStyle.Free);
+        var light = All.GroupRanges.Of<GroupRange>().Single(r => r.Name == "Light");
+        var switching = light.GroupRanges.Of<GroupRange>().Single();
+        // Switching has the addresses up to 255. Light gets three of its own right behind it.
+        Assert.Equal([256, 257, 258], light.GroupAddresses.Add("Beside", 3, AddressAllocations.StartWith, 256).Select(g => (int)g.Address));
+        var made = (GroupRange)Assert.Single(new ExtendedCopy([switching]).Make());
+        Assert.Equal((259, 513), ((int)made.RangeStart, (int)made.RangeEnd));
+        Assert.Equal([259, 260], made.GroupAddresses.Of<GroupAddress>().Select(g => (int)g.Address));
+        // One that is to begin on such an address begins behind them, and behind the copy that is there now.
+        var copy = new ExtendedCopy([switching]);
+        (copy[CopyLevel.MainGroups].Address, copy[CopyLevel.MainGroups].Number) = (CopyAddress.StartWith, 257);
+        made = (GroupRange)Assert.Single(copy.Make());
+        Assert.Equal((514, 768), ((int)made.RangeStart, (int)made.RangeEnd));
+        var all = All.AllGroupAddresses.Of<GroupAddress>().Select(g => g.Address).ToList();
+        Assert.Equal(all.Count, all.Distinct().Count());
+    }
+
+    /// <summary>
+    /// Free ranges lie in each other, and each gives addresses by itself. A range and an address beside it that are copied
+    /// together look for room in the same addresses, and no address is given twice.
+    /// </summary>
+    [Fact]
+    public void A_range_and_an_address_beside_it_get_addresses_of_their_own()
+    {
+        _model.File.Information.SetAttributeValue("GroupAddressStyle", GroupAddressStyle.Free);
+        var light = All.GroupRanges.Of<GroupRange>().Single(r => r.Name == "Light");
+        var beside = light.GroupAddresses.Add("Beside", 1, AddressAllocations.StartWith, 256).Single();
+        var copy = new ExtendedCopy([light.GroupRanges.Of<GroupRange>().Single(), beside]);
+        copy[CopyLevel.SubGroups].Address = CopyAddress.Append;
+        copy.Make();
+        // The copy of the range has 257 and 258 in it. The copy of the address goes behind them.
+        Assert.Equal([1, 2, 256, 257, 258, 259], All.AllGroupAddresses.Of<GroupAddress>().Select(g => (int)g.Address).Where(a => a < 2048).Order());
     }
 }

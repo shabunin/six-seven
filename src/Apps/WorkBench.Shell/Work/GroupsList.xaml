@@ -6,11 +6,11 @@
   <DockPanel>
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="4,0,0,0">
-        <e:ToolButton x:Name="RecentButton" Icon="{x:Static e:Icons.History}" Joins="Right" Padding="5,3" Click="ShowRecent" ToolTip="The group addresses that were linked last" />
-        <e:ToolButton x:Name="AddressesButton" Icon="{x:Static e:Icons.Groups}" Padding="5,3" Click="ShowAddresses" ToolTip="By their numbers" />
-        <e:ToolButton x:Name="BuildingsButton" Icon="{x:Static e:Icons.Home}" Joins="Left" Padding="5,3" Click="ShowBuildings" ToolTip="By the functions of the rooms" />
+        <e:ToolButton x:Name="RecentButton" Icon="{x:Static e:Icons.History}" Joins="Right" Padding="5,3" Click="ShowRecent" ToolTip="Recently linked group addresses" />
+        <e:ToolButton x:Name="AddressesButton" Icon="{x:Static e:Icons.Groups}" Padding="5,3" Click="ShowAddresses" ToolTip="All group addresses" />
+        <e:ToolButton x:Name="BuildingsButton" Icon="{x:Static e:Icons.Home}" Joins="Left" Padding="5,3" Click="ShowBuildings" ToolTip="Group addresses by room and function" />
       </StackPanel>
-      <e:SearchBox x:Name="Filter" Hint="Search groups" TextChanged="Search" ToolTip="Finds group addresses by their number and name" />
+      <e:SearchBox x:Name="Filter" Hint="Search groups" TextChanged="Search" ToolTip="Search group addresses by number or name" />
     </DockPanel>
     <TextBlock x:Name="Hint" DockPanel.Dock="Bottom" TextWrapping="Wrap" Foreground="{DynamicResource Theme.Dim}" Style="{DynamicResource Theme.Caption}" Margin="0,5,0,0" />
     <Grid>

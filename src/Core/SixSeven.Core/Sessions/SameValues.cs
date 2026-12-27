@@ -33,16 +33,16 @@ public sealed class SameValues
     public int Count => _keys.Count;
 
     /// <summary>What has happened, in a sentence or two for the user.</summary>
-    public string Text => Count > 1 ? $"{Other} has set {Count} of the same values at the same moment, such as {Values[0].What}. Yours {(IsOwn ? "stay" : "are gone")}."
-        : IsShown(Values[0]) ? $"{Other} has set {Values[0].What} to {Quoted(Values[0].Other)} at the same moment. Yours, {Quoted(Values[0].Own)}, {(IsOwn ? "stays" : "is gone")}."
-        : $"{Other} has set {Values[0].What} at the same moment. Yours {(IsOwn ? "stays" : "is gone")}.";
+    public string Text => Count > 1 ? $"{Other} changed {Count} of the same values at the same time, such as {Values[0].What}. Your values were {(IsOwn ? "kept" : "replaced")}."
+        : IsShown(Values[0]) ? $"{Other} changed {Values[0].What} to {Quoted(Values[0].Other)} at the same time. Your value {Quoted(Values[0].Own)} was {(IsOwn ? "kept" : "replaced")}."
+        : $"{Other} changed {Values[0].What} at the same time. Your value was {(IsOwn ? "kept" : "replaced")}.";
 
     /// <summary>What was set, one line for each value.</summary>
-    public IEnumerable<string> Lines => Values.Select(v => IsShown(v) ? $"{v.What}: yours is {Quoted(v.Own)}, that of {Other} is {Quoted(v.Other)}" : v.What);
+    public IEnumerable<string> Lines => Values.Select(v => IsShown(v) ? $"{v.What}: own {Quoted(v.Own)}, {Other} {Quoted(v.Other)}" : v.What);
 
     /// <summary>There is nothing to tell of values that nobody may see.</summary>
     private static bool IsShown(SameValue v) => v.Own != v.Other;
-    private static string Quoted(string value) => value.Length == 0 ? "nothing" : $"“{value}”";
+    private static string Quoted(string value) => value.Length == 0 ? "(empty)" : $"“{value}”";
 
     /// <param name="done">What has set those that count now.</param>
     /// <returns>Null when it is nothing that anybody would want to know.</returns>
@@ -74,6 +74,6 @@ public sealed class SameValues
     {
         Done Set() { var done = _done(); return done with { Edits = [.. done.Edits.OfType<ValueEdit>().Where(v => _keys.Contains((v.Of, v.Name)))] }; }
         var what = _keys.Count == 1 ? "value" : $"{_keys.Count} values";
-        return _file.History.TakeBack(IsOwn ? $"Take {what} of {Other}" : $"Put own {what} back", () => [Set()], isPart: true);
+        return _file.History.TakeBack(IsOwn ? $"Use {what} of {Other}" : $"Restore own {what}", () => [Set()], isPart: true);
     }
 }

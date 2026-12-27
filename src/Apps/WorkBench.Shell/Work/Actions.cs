@@ -72,7 +72,7 @@ internal sealed class Chosen(IReadOnlyList<DomObject> things, object? place = nu
     public static string Count(IReadOnlyList<DomObject> things)
     {
         var kinds = things.GroupBy(WordOf).Select(g => $"{g.Count()} {(g.Count() == 1 ? g.Key.One : g.Key.Many)}").ToList();
-        return kinds.Count <= 3 ? string.Join(", ", kinds) : $"{things.Count} things";
+        return kinds.Count <= 3 ? string.Join(", ", kinds) : $"{things.Count} objects";
     }
 
     public static string NameOf(DomObject o) => o switch
@@ -135,11 +135,11 @@ internal sealed class Chosen(IReadOnlyList<DomObject> things, object? place = nu
         Thing.MiddleGroup => ("middle group", "middle groups"),
         Thing.GroupRange => ("group range", "group ranges"),
         Thing.GroupAddress => ("group address", "group addresses"),
-        Thing.BuildingPart => ("part of a building", "parts of buildings"),
+        Thing.BuildingPart => ("building part", "building parts"),
         Thing.Function => ("function", "functions"),
         Thing.FunctionAddress => ("group address of a function", "group addresses of functions"),
         Thing.Trade => ("trade", "trades"),
-        _ => ("thing", "things"),
+        _ => ("object", "objects"),
     };
 }
 
@@ -203,10 +203,10 @@ internal sealed class Act(string header, Action<Chosen> work, string gesture = "
         if (Changes && Locked?.Invoke() is { } locked) return locked;
         if (Of == Thing.None || IsFree || Covers(c)) return Lacks?.Invoke(c);
         var some = c.Only(Of);
-        if (some.Kinds == Thing.None) return $"Choose {Wants ?? Needed} first";
+        if (some.Kinds == Thing.None) return $"Select {Wants ?? Needed} first";
         if (!some.IsOne && (some.Kinds & One) != Thing.None) return $"Only for one {Chosen.WordOf(some.Things[0]).One} at a time";
-        if (some.Things.Count < c.Things.Count) return $"Not for {Chosen.WordOf(c.Things.First(t => (Chosen.KindOf(t) & Of) == Thing.None)).Many}";
-        return Wants != null ? $"Only for {Wants}" : $"Not for {(some.IsOne ? $"this {(some.Things is [var it] ? Chosen.WordOf(it).One : "part")}" : "these together")}";
+        if (some.Things.Count < c.Things.Count) return $"Not available for {Chosen.WordOf(c.Things.First(t => (Chosen.KindOf(t) & Of) == Thing.None)).Many}";
+        return Wants != null ? $"Only for {Wants}" : $"Not available for this {(some.IsOne ? some.Things is [var it] ? Chosen.WordOf(it).One : "section" : "selection")}";
     }
 
     public bool Can(Chosen c) => WhyNot(c) == null;

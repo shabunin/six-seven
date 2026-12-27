@@ -17,31 +17,35 @@ public sealed partial class LoadStepTests
     private sealed class Bench : IDisposable
     {
         private readonly VirtualBus _bus = new();
-        private readonly VirtualLink _link;
 
-        public Bench(string steps, bool isOwn = false, string parameters = "", string types = "")
+        /// <param name="code">What the manufacturer has in the memory of the program, where no parameter says something else.</param>
+        public Bench(string steps, bool isOwn = false, string parameters = "", string types = "", byte[]? code = null)
         {
             var body = Procedures().Replace(Sample.Program, $"<LoadProcedures>{steps}</LoadProcedures>")
                 .Replace("</LoadProcedures>", $"</LoadProcedures><Messages><Message Id=\"{Id}_M-1\" Text=\"Wrong device\" /><Message Id=\"{Id}_M-2\" Text=\"Too old\" /></Messages>", StringComparison.Ordinal)
                 .Replace("</Parameters>", parameters + "</Parameters>", StringComparison.Ordinal).Replace("</ParameterTypes>", types + "</ParameterTypes>", StringComparison.Ordinal);
             if (isOwn) body = body.Replace("MergedProcedure", "ProductProcedure", StringComparison.Ordinal);
+            if (code != null) body = body.Replace("Size=\"8\" LoadStateMachine=\"4\" />", $"Size=\"{code.Length}\" LoadStateMachine=\"4\"><Data>{Convert.ToBase64String(code)}</Data></RelativeSegment>", StringComparison.Ordinal);
             File = KnxProject.Open(Sample.Zip(body: body));
             Device = new VirtualDevice(0x1102).Empty(0, 0xFA, 1, 2, 3, 4);
             // Its objects: itself, the four that are loaded, one more, and one of the manufacturer's own.
             foreach (var (i, kind) in new ushort[] { 0, 1, 2, 9, 3, 6, 50010 }.Index()) Device.Set((byte)i, 1, 4, 2, (byte)(kind >> 8), (byte)kind);
             _bus.Devices.Add(Device);
-            _link = new(_bus);
+            Link = new(_bus);
         }
+
+        public VirtualLink Link { get; }
 
         public KnxProject File { get; }
         public VirtualDevice Device { get; }
         public IEnumerable<Telegram> Changes => _bus.Changes;
+        public List<Telegram> Said => _bus.Said;
         public void Dispose() => File.Dispose();
         public DeviceJob Job(DeviceTask task) => new(File, File.Data.Descendants(File.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2"), task);
         public async Task<string> Do(DeviceTask task, IProgress<LoadProgress>? progress = null)
         {
             var job = Job(task);
-            try { return await job.Run(_link, progress, Cancel); } finally { job.Note(); }
+            try { return await job.Run(Link, progress, Cancel); } finally { job.Note(); }
         }
 
         public string Data(byte index, byte id) => Convert.ToHexString(Device.Properties[(index, id)].Data);
@@ -69,8 +73,90 @@ public sealed partial class LoadStepTests
         foreach (var id in new byte[] { 200, 201, 202 }) b.Device.Set(0, id, 17, 1, 0);
         Assert.Equal("Loaded", await b.Do(DeviceTask.Program));
         Assert.Equal(("02", "44", "55", 0x77), (b.Data(0, 200), b.Data(0, 201), b.Data(0, 202), b.Device.Memory[128]));
-        Assert.Equal("The parameters are loaded", await b.Do(DeviceTask.Parameters));
+        Assert.Equal("Parameters loaded", await b.Do(DeviceTask.Parameters));
         Assert.Equal("66", b.Data(0, 202));
+    }
+
+    /// <summary>A program may put the device back to what it was when it was made, and go on. The device starts again for that, so the connection is over.</summary>
+    [Fact]
+    public async Task The_download_goes_on_after_a_reset()
+    {
+        using var b = new Bench($"""<LoadProcedure MergeId="2">{Room}<LdCtrlMasterReset EraseCode="4" ChannelNumber="0" /></LoadProcedure>{Write}""");
+        // It needs longer than it says.
+        (b.Device.ResetTime, b.Device.StartTime, b.Link.StartTime) = (0, 1100, TimeSpan.FromSeconds(1.5));
+        Assert.Equal("Loaded", await b.Do(DeviceTask.Program));
+        Assert.Equal((4, 0), b.Device.LastReset);
+        Assert.Equal("0205FFFFFFFFFFFF", Convert.ToHexString(b.Device.Loaded(4, 8)));
+        Assert.All(Enumerable.Range(1, 4), i => Assert.Equal(1, b.Device.Properties[((byte)i, 5)].Data[0]));
+
+        // A part of it goes the same way.
+        b.File.Configuration(b.File.Data.Descendants(b.File.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2"))!.Set([new($"{Id}_P-2_R-2", "6")]);
+        Assert.Equal("Parameters loaded", await b.Do(DeviceTask.Partial));
+        Assert.Equal(4, b.Device.Restarts);
+        // It tells again too what it has in its memory, so nothing had to be read.
+        Assert.DoesNotContain(b.Said, t => t.Service == Service.MemoryRead);
+        Assert.Equal("No differences", await b.Do(DeviceTask.Compare));
+    }
+
+    /// <summary>Each question takes its time. The place stays the same as long as nobody makes room anew.</summary>
+    [Fact]
+    public async Task The_place_of_a_part_is_asked_once()
+    {
+        using var b = new Bench($"""<LoadProcedure MergeId="2">{Room}</LoadProcedure>{Write}""", code: [9, 9, 9, 9, 9, 9, 9, 9]);
+        int Asked() => b.Said.Count(t => t.Service == Service.PropertyValueRead && t.Data[0] == 4 && t.Data[1] == 7);
+        Assert.Equal("Loaded", await b.Do(DeviceTask.Program));
+        // The parameters and the code are written on their own.
+        Assert.True(b.Said.Count(t => t.Service == Service.MemoryWrite && t.Data[0] == 0x40) > 1);
+        Assert.Equal(1, Asked());
+        // The next time it is somewhere else.
+        b.Device.IsMoving = true;
+        Assert.Equal("Loaded", await b.Do(DeviceTask.Program));
+        Assert.Equal(("0205090909090909", 2), (Convert.ToHexString(b.Device.Memory.AsSpan(0x4800, 8)), Asked()));
+    }
+
+    /// <summary>When a program wants it so, the device fills the memory itself as it makes the room. ETS sends only the rest then, and that is often much less.</summary>
+    [Fact]
+    public async Task What_the_device_fills_itself_is_not_sent()
+    {
+        var code = Enumerable.Repeat((byte)255, 64).ToArray();
+        code.AsSpan(20, 4).Fill(9);
+        var wanted = "0205" + Convert.ToHexString(code)[4..];
+        async Task<string> Sent(int mode, string between = "")
+        {
+            using var b = new Bench($"""
+                <LoadProcedure MergeId="2"><LdCtrlRelSegment LsmIdx="4" Size="64" Mode="{mode}" Fill="255" />{between}</LoadProcedure>
+                <LoadProcedure MergeId="4"><LdCtrlWriteRelMem ObjIdx="4" Offset="0" Size="64" Verify="true" /></LoadProcedure>
+                """, code: code);
+            Assert.Equal("Loaded", await b.Do(DeviceTask.Program));
+            Assert.Equal(wanted, Convert.ToHexString(b.Device.Loaded(4, 64)));
+            return string.Join(' ', b.Said.Where(t => t.Service == Service.MemoryWrite && t.Data[0] == 0x40).Select(t => $"{t.Data[1]}+{t.Data.Length - 2}"));
+        }
+        Assert.Equal("0+2 20+4", await Sent(1));
+        const string All = "0+2 2+12 14+12 26+12 38+12 50+12 62+2";
+        Assert.Equal(All, await Sent(0));
+        // Nobody knows what it still has after a reset, and it is something else where a step has written before.
+        Assert.Equal(All, await Sent(1, "<LdCtrlMasterReset EraseCode=\"4\" ChannelNumber=\"0\" />"));
+        Assert.Equal("30+2 " + All, await Sent(1, "<LdCtrlWriteRelMem ObjIdx=\"4\" Offset=\"30\" Size=\"2\" InlineData=\"0101\" Verify=\"true\" />"));
+    }
+
+    /// <summary>With a reset the device may lose its program. The version that it had before does not tell that it is still there.</summary>
+    [Fact]
+    public async Task The_program_itself_is_written_after_a_reset()
+    {
+        const string Kept = "<LdCtrlRelSegment LsmIdx=\"4\" Size=\"8\" Mode=\"0\" Fill=\"0\" />";
+        async Task<string> Again(string between)
+        {
+            using var b = new Bench($"""<LoadProcedure MergeId="2">{Kept}{between}</LoadProcedure>{Write}""", code: [9, 9, 9, 9, 9, 9, 9, 9]);
+            Assert.Equal("Loaded", await b.Do(DeviceTask.Program));
+            Assert.Equal("0205090909090909", Convert.ToHexString(b.Device.Loaded(4, 8)));
+            b.Device.Loaded(4, 8).Clear();
+            Assert.Equal("Loaded", await b.Do(DeviceTask.Program));
+            return Convert.ToHexString(b.Device.Loaded(4, 8));
+        }
+        Assert.Equal("0205090909090909", await Again("<LdCtrlMasterReset EraseCode=\"4\" ChannelNumber=\"0\" />"));
+        // This one is only a restart that is confirmed. What the device has already takes too long to write it again.
+        Assert.Equal("0205000000000000", await Again("<LdCtrlMasterReset EraseCode=\"1\" ChannelNumber=\"0\" />"));
+        Assert.Equal("0205000000000000", await Again(""));
     }
 
     [Fact]
@@ -148,6 +234,36 @@ public sealed partial class LoadStepTests
         none.Device.Set(6, 71, 18, 2, 9, 9, 9, 9, 9, 9);
         Assert.Equal("Loaded", await none.Do(DeviceTask.Program));
         Assert.Equal("090909090909", none.Data(6, 71));
+        // One that cannot be written is told with its name.
+        using var wrong = new Bench(Steps, parameters: Parameter("?"), types: Type);
+        Assert.StartsWith("Parameter P-3 (wanted), value “?”: ", (await Assert.ThrowsAsync<DownloadException>(() => wrong.Do(DeviceTask.Program))).Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// One manufacturer has ten bytes where the property has eight. A device refuses them all then, and as nobody wants to know
+    /// it, its memory stayed open to more than it should.
+    /// </summary>
+    [Fact]
+    public async Task A_property_gets_no_more_than_it_has_room_for()
+    {
+        using var b = new Bench($"""
+            <LoadProcedure MergeId="2">{Room}<LdCtrlWriteProp ObjIdx="4" PropId="27" Verify="false" InlineData="00000008003200000000" /></LoadProcedure>{Write}
+            """);
+        b.Device.Set(4, 27, 24, 8, 0, 0, 0, 8, 0, 0x33, 0, 0);
+        Assert.Equal("Loaded", await b.Do(DeviceTask.Program));
+        Assert.Equal("0000000800320000", b.Data(4, 27));
+    }
+
+    [Fact]
+    public async Task A_step_may_write_several_elements_of_a_property()
+    {
+        using var b = new Bench($"""
+            <LoadProcedure MergeId="2"><LdCtrlDeclarePropDesc ObjType="50010" PropId="71" PropType="PDT_GENERIC_02" MaxElements="3" Writable="true" />
+              <LdCtrlWriteProp ObjType="50010" PropId="71" StartElement="2" Count="2" Verify="true" InlineData="01020304" />{Room}</LoadProcedure>{Write}
+            """);
+        b.Device.Set(6, 71, 18, 2, 9, 9, 9, 9, 9, 9);
+        Assert.Equal("Loaded", await b.Do(DeviceTask.Program));
+        Assert.Equal("090901020304", b.Data(6, 71));
     }
 
     [Fact]
@@ -174,17 +290,17 @@ public sealed partial class LoadStepTests
         Assert.Equal(("00010002", "000100010002", "0205", "00FA000110"), (Convert.ToHexString(b.Device.Loaded(1, 4)), Convert.ToHexString(b.Device.Loaded(2, 6)), Convert.ToHexString(b.Device.Loaded(4, 2)), b.Data(4, 13)));
         // It does not ask for a restart.
         Assert.Equal(0, b.Device.Restarts);
-        Assert.Equal("It has what the project has", await b.Do(DeviceTask.Compare));
+        Assert.Equal("No differences", await b.Do(DeviceTask.Compare));
 
         var device = b.File.Data.Descendants(b.File.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2");
         b.File.Configuration(device)!.Set([new($"{Id}_P-2_R-2", "9")]);
-        Assert.Equal("The parameters are loaded", await b.Do(DeviceTask.Parameters));
+        Assert.Equal("Parameters loaded", await b.Do(DeviceTask.Parameters));
         Assert.Equal("0209", Convert.ToHexString(b.Device.Loaded(4, 2)));
-        Assert.Equal("The group addresses are loaded", await b.Do(DeviceTask.Groups));
+        Assert.Equal("Group addresses loaded", await b.Do(DeviceTask.Groups));
         // Its memory is somewhere else now: then a part is not enough.
         b.File.Configuration(device)!.Set([new($"{Id}_P-2_R-2", "10")]);
         b.Device.IsMoving = true;
-        Assert.Equal("Loaded completely: a part of it was not possible", await b.Do(DeviceTask.Parameters));
+        Assert.Equal("Loaded completely, a partial download was not possible", await b.Do(DeviceTask.Parameters));
         Assert.Equal("020A", Convert.ToHexString(b.Device.Loaded(4, 2)));
     }
 
@@ -194,6 +310,6 @@ public sealed partial class LoadStepTests
         using var whole = new Bench(All(Program("full") + Tables("full", 40)), isOwn: true);
         Assert.Equal(DownloadKind.Full, whole.Job(DeviceTask.Parameters).Plan!.Kind);
         using var small = new Bench(All(Program("full") + Tables("full", 2)), isOwn: true);
-        Assert.Equal("There is room for 2 bytes in the links, and 6 are needed.", Assert.Throws<DownloadException>(() => small.Job(DeviceTask.Program)).Message);
+        Assert.Equal("Not enough memory for the links: 6 bytes required, 2 available.", Assert.Throws<DownloadException>(() => small.Job(DeviceTask.Program)).Message);
     }
 }

@@ -89,7 +89,7 @@ public sealed class OwnerTests : SeveralPeople
             Assert.Equal(new BusWork(name, "Download 1.1.5"), b.Client.Bus.Work);
             // Only one works with devices at a time, and the other one is told who that is.
             foreach (var other in new[] { one, three })
-                Assert.Equal($"{name} is working with devices now: Download 1.1.5. Wait until that is over.", (await Assert.ThrowsAsync<BusException>(() => other.Client.Bus.Begin(BusDeed.Load, "Download 1.1.6", [0x1106], Cancel))).Message);
+                Assert.Equal($"Devices are in use by {name}: Download 1.1.5. Wait until this operation is finished.", (await Assert.ThrowsAsync<BusException>(() => other.Client.Bus.Begin(BusDeed.Load, "Download 1.1.6", [0x1106], Cancel))).Message);
         }
         // Who has saved the project.
         two.Client.SaveThere(At("house.knxproj"));
@@ -116,8 +116,8 @@ public sealed class OwnerTests : SeveralPeople
         // Nobody gives it more before it belongs to somebody.
         Assert.Contains("has no owner", Why(() => a.Client.Allow(Of(a, one), AgentLevel.ProjectOnly)));
         Give(a, b, Right.Draft);
-        Assert.Contains("may change the project", Why(() => b.Client.TakeOver(Of(b, one))));
-        Assert.Contains("may change the project", Why(() => two.Client.TakeOver(Of(two, one))));
+        Assert.Contains("requires full access", Why(() => b.Client.TakeOver(Of(b, one))));
+        Assert.Contains("requires full access", Why(() => two.Client.TakeOver(Of(two, one))));
 
         var draft = one.Client.BeginDraft("Blinds");
         a.Wait(() => a.Client.Drafts.Count == 1);
@@ -133,7 +133,7 @@ public sealed class OwnerTests : SeveralPeople
 
         // It cannot be taken away from somebody.
         Give(a, b, Right.Work);
-        Assert.Equal("Claude Code (Anna) belongs to Anna already.", Why(() => b.Client.TakeOver(Of(b, one))));
+        Assert.Equal("Claude Code (Anna) already belongs to Anna.", Why(() => b.Client.TakeOver(Of(b, one))));
         Assert.Equal("Anna is not an agent.", Why(() => b.Client.TakeOver(Of(b, a))));
     }
 
@@ -165,7 +165,7 @@ public sealed class OwnerTests : SeveralPeople
         var (a, b) = Two();
         var agent = Invited(a, AgentLevel.ProjectAndBus);
         Know(a, b, agent);
-        const string why = "Only Anna can give Claude (Anna) more rights. You can take some from it.";
+        const string why = "Only Anna can extend the rights of Claude (Anna). You can reduce them.";
         Assert.Equal(why, Why(() => b.Client.Allow(Of(b, agent), AgentLevel.Full)));
         // More of the one and less of the other is more too.
         Assert.Equal(why, Why(() => b.Client.Allow(Of(b, agent), new AgentLevel(Right.Look, BusRight.Free))));
@@ -183,9 +183,9 @@ public sealed class OwnerTests : SeveralPeople
         Give(a, agent, AgentLevel.Full);
         Assert.Equal("Anna", Of(a, agent).RightBy);
         Give(a, b, Right.Draft);
-        Assert.Contains("may change the project", Why(() => b.Client.Allow(Of(b, agent), AgentLevel.Minimal)));
+        Assert.Contains("requires full access", Why(() => b.Client.Allow(Of(b, agent), AgentLevel.Minimal)));
         b.Client.WantAnyway(Of(b, agent), AgentLevel.Minimal, false);
-        b.Wait(() => b.Heard.Any(h => h.StartsWith("refused: Only somebody who may change the project", StringComparison.Ordinal)));
+        b.Wait(() => b.Heard.Any(h => h.StartsWith("refused: Changing the access of members requires full access to the project", StringComparison.Ordinal)));
         a.Client.Pump();
         Assert.Equal((AgentLevel.Full, false), (Of(a, agent).Level, Of(a, agent).LoadsFreely));
     }
@@ -196,7 +196,7 @@ public sealed class OwnerTests : SeveralPeople
         var (a, b) = Two();
         var before = b.Client.Invite(AgentLevel.Full);
         Give(a, b, Right.Draft);
-        const string why = "You cannot give an agent more rights than you have in this session.";
+        const string why = "An agent cannot have more rights than you have in this session.";
         Assert.Equal(why, Why(() => b.Client.Invite(AgentLevel.ProjectOnly)));
         var agent = Enter("Claude", "agent", b.Client.Invite(AgentLevel.Minimal));
         Know(a, b, agent);
@@ -229,7 +229,7 @@ public sealed class OwnerTests : SeveralPeople
         Give(a, b, Right.Draft);
         Is(Right.Draft, BusRight.Free);
         Assert.Throws<NotAllowedException>(() => agent.Device(0).Name = "No");
-        Assert.Contains("Only somebody who may change the project can load", (await Assert.ThrowsAsync<BusException>(() => agent.Client.Bus.Begin(BusDeed.Load, "Download 1.1.5", [Switch], Cancel))).Message);
+        Assert.Contains("loading and restarting devices requires full access to the project", (await Assert.ThrowsAsync<BusException>(() => agent.Client.Bus.Begin(BusDeed.Load, "Download 1.1.5", [Switch], Cancel))).Message);
         Give(a, b, Right.Look);
         Is(Right.Look, BusRight.None);
         if (isAgain) Again(a, b, agent, other);
@@ -308,7 +308,7 @@ public sealed class OwnerTests : SeveralPeople
         Assert.Equal((true, false), (a.Client.IsAsked(Asked(a)), b.Client.IsAsked(q)));
         Assert.Empty(agent.Client.Questions);
         b.Client.Answer(q, true);
-        b.Wait(() => b.Heard.Contains("refused: Anna is here, and decides on Claude (Anna)."));
+        b.Wait(() => b.Heard.Contains("refused: Anna is in the session and decides on Claude (Anna)."));
         Assert.False(asking.IsCompleted);
 
         // Anna goes without an answer. Boris may change the project, and can answer now.
@@ -323,7 +323,7 @@ public sealed class OwnerTests : SeveralPeople
         // And who may not change the project does not answer, not even as the owner.
         Give(b, a, Right.Draft);
         agent.Wait(() => agent.Client.May.Project == Right.Draft);
-        Assert.Contains("Only somebody who may change the project", (await Assert.ThrowsAsync<BusException>(() => asking)).Message);
+        Assert.Contains("requires full access to the project", (await Assert.ThrowsAsync<BusException>(() => asking)).Message);
         Give(b, a, Right.Work);
         asking = Load(agent);
         a.Client.Answer(Asked(a), true);
@@ -343,7 +343,7 @@ public sealed class OwnerTests : SeveralPeople
         b.Wait(() => b.Client.People.Count == 2);
         Assert.False(b.Client.IsAsked(Asked(b)));
         b.Client.Answer(Asked(b), true);
-        b.Wait(() => b.Heard.Contains("refused: Only somebody who may change the project can decide this."));
+        b.Wait(() => b.Heard.Contains("refused: This decision requires full access to the project."));
         b.Client.Dispose();
         await Task.Delay(100, Cancel);
         Assert.False(asking.IsCompleted);
@@ -383,7 +383,7 @@ public sealed class OwnerTests : SeveralPeople
         a.Client.Dispose();
         b.Wait(() => b.Client.People.Count == 3);
         b.Client.Answer(Asked(b), true, isForAll: true);
-        b.Wait(() => b.Heard.Contains("refused: Only Anna can allow all downloads of Claude 2 (Anna). You can allow this one."));
+        b.Wait(() => b.Heard.Contains("refused: Only Anna can allow all downloads of Claude 2 (Anna). This download can be allowed."));
         Assert.False(asking.IsCompleted);
         b.Client.Answer(Asked(b), true);
         await asking;

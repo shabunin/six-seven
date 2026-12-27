@@ -17,7 +17,7 @@ public sealed partial class ProjectView
 
     /// <summary>The groups of a step that has to do with some things. Somebody else may have deleted them meanwhile, and then it says so.</summary>
     private Func<IEnumerable<QuickGroup>> With(IReadOnlyList<DomObject> things, Func<IEnumerable<QuickGroup>> groups) => () =>
-        things.All(IsThere) ? groups() : [new("", [new QuickLine(things.Count == 1 ? "It is not there any more." : "Not all of them are there any more.") { IsText = true }])];
+        things.All(IsThere) ? groups() : [new("", [new QuickLine(things.Count == 1 ? "The object no longer exists" : "Some of the objects no longer exist") { IsText = true }])];
     private Func<IEnumerable<QuickGroup>> With(object? target, Func<IEnumerable<QuickGroup>> groups) => With(target is DomObject o ? new[] { o } : [], groups);
 
     /// <summary>All things of some kinds that are in the project, to choose one of them.</summary>
@@ -99,7 +99,7 @@ public sealed partial class ProjectView
     }
 
     /// <summary>Products, each with a line that adds it.</summary>
-    private QuickGroup ProductsOf(string name, Products some, Func<CatalogEntry, QuickLine> line) => new(name, some.Words, i => line(some.All[i])) { Does = "add it" };
+    private QuickGroup ProductsOf(string name, Products some, Func<CatalogEntry, QuickLine> line) => new(name, some.Words, i => line(some.All[i])) { Does = "add" };
 
     /// <param name="count">How many are wanted. It is asked when they are added, for one may type it after the line was made.</param>
     /// <param name="from">The first address that is wanted, as its last part, or 0.</param>
@@ -124,7 +124,7 @@ public sealed partial class ProjectView
         SetOverview(false);
         Try(() =>
         {
-            if (count > 255) throw new ValueException("A line has room for 255 devices.");
+            if (count > 255) throw new ValueException("A line holds 255 devices at most.");
             var made = AddDevices(e, count, target, from);
             if (!DeviceTemplate.Is(e)) _library.NoteUse(e.Id);
             ShowMade(made);
@@ -147,7 +147,7 @@ public sealed partial class ProjectView
     private QuickStep DeviceStep(object? target, int from = 0, string text = "")
     {
         if (LineAt(target) is not { } line)
-            return new("Add device", [new("Lines", [new QuickLine("The project has no line for a device yet") { Icon = Icons.Add, Details = "Add one", Next = () => AddStep(Forms.Adding.Single(a => a?.Makes == Thing.Line)!, target) }])]);
+            return new("Add device", [new("Lines", [new QuickLine("No line in the project") { Icon = Icons.Add, Details = "Add a line", Next = () => AddStep(Forms.Adding.Single(a => a?.Makes == Thing.Line)!, target) }])]);
         var (count, adding) = (1, new List<QuickGroup>());
         var place = target is BuildingPart or Trade ? $"{Chosen.NameOf((DomObject)target)} ({line.AddressString})" : Chosen.NameOf(line.Segments.Count > 1 && Workbench.Near<Segment>(target) is { } s ? s : line);
         // Somebody else may delete the line, or the room, while one still looks for the product.
@@ -162,18 +162,18 @@ public sealed partial class ProjectView
             return
             [
                 .. adding,
-                DevicePlaces("Somewhere else", target, p => LineTo(p, () => DeviceStep(p)), QuickWhen.Typed),
+                DevicePlaces("Other location", target, p => LineTo(p, () => DeviceStep(p)), QuickWhen.Typed),
                 new("Products", MoreProducts) { When = offer.All.All.Count == 0 ? QuickWhen.Always : QuickWhen.Nothing },
             ];
         }))
         {
-            Hint = "Which product: its name, order number or maker", Text = text, Help = "3x …  three of them",
+            Hint = "Product name, order number or manufacturer", Text = text, Help = "3x …  quantity 3",
             Reads = typed =>
             {
                 (count, var rest) = Several(typed);
                 // One sees which address it will be before it is there.
                 var next = IsThere(line) ? Workbench.NextAddress(line, Math.Max(1, from)) : null;
-                foreach (var g in adding) g.Does = next == null ? "add it" : count == 1 ? $"add as {next}" : $"add {count}, from {next}";
+                foreach (var g in adding) g.Does = next == null ? "add" : count == 1 ? $"add as {next}" : $"add {count}, from {next}";
                 return rest;
             },
         };
@@ -190,7 +190,7 @@ public sealed partial class ProjectView
     private QuickGroup DevicePlaces(string name, object? but, Func<DomObject, QuickLine> line, QuickWhen when)
     {
         var group = AllOf(name, Thing.Line | Thing.Segment | Thing.BuildingPart | Thing.Trade, line, o => o != but);
-        (group.When, group.Weight, group.Does) = (when, 0.6, "add it there");
+        (group.When, group.Weight, group.Does) = (when, 0.6, "add");
         return group;
     }
 
@@ -199,13 +199,13 @@ public sealed partial class ProjectView
     {
         var line = LineAt(target);
         var one = count == 1 ? "" : $"{count} ";
-        QuickLine[] here = line == null ? [] : [new($"Add {one}to {Chosen.NameOf(target as BuildingPart ?? target as Trade ?? (DomObject)line)}", () => AddProduct(e, count, target, from)) { Icon = Icons.Add, Details = Workbench.NextAddress(line, Math.Max(1, from)) is { } next ? $"as {next}{(count == 1 ? "" : " and so on")}" : null }];
+        QuickLine[] here = line == null ? [] : [new($"Add {one}to {Chosen.NameOf(target as BuildingPart ?? target as Trade ?? (DomObject)line)}", () => AddProduct(e, count, target, from)) { Icon = Icons.Add, Details = Workbench.NextAddress(line, Math.Max(1, from)) is { } next ? $"{(count == 1 ? "as" : "from")} {next}" : null }];
         return
         [
-            new("Product", [.. here, new("Show it in the catalog", () => ShowProduct(e)) { Icon = Icons.Catalog }]) { Does = "do it" },
-            .. _model == null ? Array.Empty<QuickGroup>() : [DevicePlaces($"Add {one}somewhere else", target, o => LineTo(o, () => AddProduct(e, count, o)), QuickWhen.Always)],
+            new("Product", [.. here, new("Show in the catalog", () => ShowProduct(e)) { Icon = Icons.Catalog }]) { Does = "run" },
+            .. _model == null ? Array.Empty<QuickGroup>() : [DevicePlaces($"Add {one}to another location", target, o => LineTo(o, () => AddProduct(e, count, o)), QuickWhen.Always)],
         ];
-    })) { Hint = "What to do with it" };
+    })) { Hint = "Action" };
 
     /// <summary>The products of the makers are in files that they give away.</summary>
     private IEnumerable<QuickLine> MoreProducts(string text)
@@ -214,11 +214,11 @@ public sealed partial class ProjectView
         {
             var ask = new OpenFileDialog { Filter = "Product databases and projects (*.knxprod, *.knxproj)|*.knxprod;*.knxproj", Multiselect = true };
             if (ask.ShowDialog(Frame) == true) _ = _library.Add(ask.FileNames);
-        }) { Icon = Icons.Open, Details = "files .knxprod of the makers" };
+        }) { Icon = Icons.Open, Details = ".knxprod files of the manufacturers" };
         if (text.Trim().Length > 0 && _library.Entries.Count > 0) yield return LookInCatalog(text.Trim());
     }
 
-    private QuickLine LookInCatalog(string text) => new($"Look for “{text}” in the catalog", () =>
+    private QuickLine LookInCatalog(string text) => new($"Search the catalog for “{text}”", () =>
     {
         ShowCatalog(this, new());
         (_model == null ? Catalog : ActivePanel?.Catalog)?.Search.Text = text;
@@ -229,10 +229,10 @@ public sealed partial class ProjectView
     /// <summary>Asks for the name of something new. The rest of what the window asks keeps its usual answer, and where there are several kinds each has a line of its own.</summary>
     private QuickStep AddStep(Addition a, object? target) => new($"{a.Name.TrimEnd('…')} {To(a.Into, target)}".TrimEnd(), With(target, () =>
     [
-        new("New", t => NewOf(a, target, t)) { Does = "make it", Most = 12 },
+        new("New", t => NewOf(a, target, t)) { Does = "create", Most = 12 },
         // One sees that there is more to it than the name.
-        new("More", t => [WithQuestions(a, target, t)]) { Does = "ask", Weight = 0 },
-    ])) { Hint = "Its name", Help = a.Most > 1 ? "3x …  three of them" : "" };
+        new("More", t => [WithQuestions(a, target, t)]) { Does = "open", Weight = 0 },
+    ])) { Hint = "Name", Help = a.Most > 1 ? "3x …  quantity 3" : "" };
 
     /// <summary>Something new with the typed name, one line for each kind that there is of it.</summary>
     private IEnumerable<QuickLine> NewOf(Addition a, object? target, string text)
@@ -263,7 +263,7 @@ public sealed partial class ProjectView
             var title = $"{(count == 1 ? "New" : $"{count} new")} {word}{(address == null || count > 1 ? "" : $" {address}")}{(name.Length > 0 ? $" “{name}”" : "")}";
             yield return new(title, () => Make(a, target, name, count, k?.Value))
             {
-                Icon = Icons.Add, Details = Join(isPart ? null : k?.Text, address != null && count > 1 ? $"from {address}" : null), Off = count > a.Most ? a.Most == 1 ? "Only one at a time" : $"Not more than {a.Most} at once" : null,
+                Icon = Icons.Add, Details = Join(isPart ? null : k?.Text, address != null && count > 1 ? $"from {address}" : null), Off = count > a.Most ? a.Most == 1 ? "Only one at a time" : $"Maximum {a.Most}" : null,
                 Next = () => NewStep(a, target, title, name, count, k?.Value),
             };
         }
@@ -276,19 +276,19 @@ public sealed partial class ProjectView
         var m = _model!;
         var groups = new List<QuickGroup>();
         if (a.Makes == Thing.GroupAddress)
-            groups.Add(new("With a data type", Workbench.Types(m).Skip(1).Select(t => new QuickLine(t.Text, () => Make(a, target, name, count, null, t.Value)) { Icon = Icons.Parameters })) { Does = "make it with this type" });
+            groups.Add(new("Data type", Workbench.Types(m).Skip(1).Select(t => new QuickLine(t.Text, () => Make(a, target, name, count, null, t.Value)) { Icon = Icons.Parameters })) { Does = "create" });
         // What it is added to is also what it can be added to somewhere else.
-        var places = AllOf("Somewhere else", a.Of & Thing.Things, o => LineTo(o, () => Make(a, o, name, count, kind)), o => o != target && o != a.Into?.Invoke(m, target));
-        places.Does = "make it there";
+        var places = AllOf("Other location", a.Of & Thing.Things, o => LineTo(o, () => Make(a, o, name, count, kind)), o => o != target && o != a.Into?.Invoke(m, target));
+        places.Does = "create";
         groups.Add(places);
-        groups.Add(new("More", [WithQuestions(a, target, count == 1 ? name : $"{count}x {name}")]) { Does = "ask" });
+        groups.Add(new("More", [WithQuestions(a, target, count == 1 ? name : $"{count}x {name}")]) { Does = "open" });
         return groups;
-    })) { Hint = a.Makes == Thing.GroupAddress ? "Its data type, or another group" : "Where else" };
+    })) { Hint = a.Makes == Thing.GroupAddress ? "Data type or another group" : "Other location" };
 
     private QuickLine WithQuestions(Addition a, object? target, string text)
     {
         var (count, name) = Several(text);
-        return new("With all questions…", () =>
+        return new("All options…", () =>
         {
             SetOverview(false);
             Ask(() => a.Make(_model!, target) is { } form ? Filled(form, name.Trim(), count) : null);
@@ -344,7 +344,7 @@ public sealed partial class ProjectView
             if ((wanted & Thing.Line) == Thing.None) return null;
             if (line != null) return InUse(line);
             var area = i.Areas.Of<Area>().FirstOrDefault(a => a.Address == n[0]);
-            return New($"New line {words[0]}{quoted}", area == null ? "with a new area for it" : $"in {TitleOf(area)}", () => Workbench.AddLine(i, n[0], n[1], name));
+            return New($"New line {words[0]}{quoted}", area == null ? "in a new area" : $"in {TitleOf(area)}", () => Workbench.AddLine(i, n[0], n[1], name));
         }
         parts = words[0].Split('/');
         if (parts.Length == 2 && style == GroupAddressStyle.ThreeLevel)
@@ -352,7 +352,7 @@ public sealed partial class ProjectView
             if ((wanted & Thing.MiddleGroup) == Thing.None || Numbers(parts, 31, 7) is not { } n) return null;
             var main = i.GroupRanges.Of<GroupRange>().FirstOrDefault(r => r.RangeStart >> 11 == n[0]);
             if (main?.GroupRanges.Of<GroupRange>().FirstOrDefault(r => (r.RangeStart >> 8 & 7) == n[1]) is { } present) return InUse(present);
-            return New($"New middle group {words[0]}{quoted}", main == null ? "with a new main group for it" : $"in {TitleOf(main)}", () => Workbench.AddMiddleGroup(i, n[0], n[1], name));
+            return New($"New middle group {words[0]}{quoted}", main == null ? "in a new main group" : $"in {TitleOf(main)}", () => Workbench.AddMiddleGroup(i, n[0], n[1], name));
         }
         if ((wanted & Thing.GroupAddress) == Thing.None || parts.Length != style switch { GroupAddressStyle.ThreeLevel => 3, GroupAddressStyle.TwoLevel => 2, _ => 1 }) return null;
         ushort address;
@@ -361,9 +361,9 @@ public sealed partial class ProjectView
         if (i.GroupAddressesByNumber().TryGetValue(address, out var other)) return style == GroupAddressStyle.Free ? null : InUse(other);
         var group = i.AllGroupRanges.Of<GroupRange>().Where(r => r.RangeStart <= address && address <= r.RangeEnd).MinBy(r => r.RangeEnd - r.RangeStart);
         var isWhole = group != null && (group.ParentRange != null || style != GroupAddressStyle.ThreeLevel);
-        return New($"New group address {Workbench.Style(style, address)}{quoted}", isWhole ? $"in {TitleOf(group!)}" : "with a new group for it", () => m.Edit("Add group addresses", () => Workbench.GroupAddressOf(i, address, name)));
+        return New($"New group address {Workbench.Style(style, address)}{quoted}", isWhole ? $"in {TitleOf(group!)}" : "in a new group", () => m.Edit("Add group addresses", () => Workbench.GroupAddressOf(i, address, name)));
 
-        QuickLine? InUse(DomObject by) => tells ? new(words[0]) { Icon = Icons.Add, Off = $"It is in use: {TitleOf(by)}" } : null;
+        QuickLine? InUse(DomObject by) => tells ? new(words[0]) { Icon = Icons.Add, Off = $"In use: {TitleOf(by)}" } : null;
         QuickLine New(string title, string where, Func<DomObject> make) => new(title, () =>
         {
             SetOverview(false);

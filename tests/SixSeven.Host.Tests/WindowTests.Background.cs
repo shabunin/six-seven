@@ -26,7 +26,7 @@ public sealed partial class WindowTests
         string Ask() { var asked = Task.Run(() => store.SessionFor(path)); Until(() => asked.IsCompleted); return asked.GetAwaiter().GetResult(); }
         Assert.Equal("sample", Ask());
         Assert.Equal("sample", _window.Session?.Name);
-        Assert.Contains("An agent wants to work on this project, so it is in the session sample now.", Text);
+        Assert.Contains("Session sample started for an agent", Text);
         using (var agent = Join("sample", "Claude", "agent")) Assert.Equal(("Not saved", "Claude (no owner)"), (DeviceOf(new Model(agent.File), 0).Name, agent.Me!.Name));
         // The next one comes into the same.
         Assert.Equal("sample", Ask());
@@ -74,14 +74,14 @@ public sealed partial class WindowTests
         }
         StartAgain();
         Until(() => NoticesNow.Length > 0);
-        Assert.Equal(["News: An agent has worked on Sample in the background. In the session house a proposal waits for you."], NoticesNow);
+        Assert.Equal(["News: An agent has worked on Sample in the background. Session house: 1 pending proposal."], NoticesNow);
         Assert.Equal(["Sessions:", "*house", "On another computer…"], AttachLines());
         Assert.Contains("in the background, 1 proposal waits", Text);
         CloseQuick();
         Answer("Join");
         Until(() => _window.Session?.Name == "house");
         // It has waited all the time, and nobody has accepted it.
-        Until(() => NoticesNow is [$"Good: Claude (no owner) proposes: {Blinds}. One blind."]);
+        Until(() => NoticesNow is [$"Good: Proposal of Claude (no owner): {Blinds}. One blind."]);
         var m = new Model(_window.Model!.File);
         Assert.Equal("", DeviceOf(m, 0).Name ?? "");
         Answer("Accept All");

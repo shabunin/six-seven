@@ -22,7 +22,7 @@ public sealed class GroupLine(DomObject target, int level, string text, bool has
     public ImageSource Icon => target is BuildingPart b ? EtsIcons.Of(b.Type) : Group != null ? Icons.Groups : target is BuildingFunction ? Icons.Highlight : Icons.Open;
     /// <summary>How many group objects an address has.</summary>
     public string Mark => Group is { Connectors.Count: > 0 and var n } ? $"{n}" : "";
-    public string Tip => Group is { } g ? $"{g.AddressString}  {g.Name}\n{(Tables.NameOf(g.DatapointTypeObject) is { Length: > 0 } type ? type : "No data type")}, {g.Connectors.Count} group objects" : text;
+    public string Tip => Group is { } g ? $"{g.AddressString}  {g.Name}\n{(Tables.NameOf(g.DatapointTypeObject) is { Length: > 0 } type ? type : "No data type")}, {Workbench.Some(g.Connectors.Count, "group object")}" : text;
     public override string ToString() => text;
 }
 
@@ -116,13 +116,13 @@ public partial class GroupsList : UserControl
         var chosen = List.SelectedItems.OfType<GroupLine>().Select(l => l.Target).ToHashSet();
         List.ItemsSource = lines;
         foreach (var l in lines.Where(l => chosen.Contains(l.Target))) List.SelectedItems.Add(l);
-        Empty.Text = lines.Count > 0 ? "" : query.Length > 0 ? "No group has this in its number or name." : _order switch
+        Empty.Text = lines.Count > 0 ? "" : query.Length > 0 ? "No matching group addresses" : _order switch
         {
-            Order.Recent => "Nothing was linked since the project was opened.",
-            Order.Buildings => "No room has a function with group addresses yet.",
-            _ => "The project has no group addresses yet.",
+            Order.Recent => "No group addresses linked since the project was opened",
+            Order.Buildings => "No functions with group addresses",
+            _ => "No group addresses",
         };
-        Hint.Text = lines.Count == 0 ? "" : "Drag groups onto group objects to link them. With Alt they are linked in order: the first with the first, the second with the second.";
+        Hint.Text = lines.Count == 0 ? "" : "Drag onto group objects to link. With Alt: link in order, first to first, second to second.";
 
         // Gives back whether there is anything of it to see.
         bool Add(DomObject o, int level)

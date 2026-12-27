@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using SixSeven.Core;
 
 namespace SixSeven.Host;
 
@@ -105,12 +106,16 @@ public sealed class AppPackage
                     input.CopyTo(output);
                 }
             if (!shell) Retarget.All(temporary);
+            // From here on it is there for good, and nobody looks at it again. So all of it has to be right.
+            SharedFile.MoveFolder(temporary, folder);
         }
-        // Half of it is of no use to anybody.
-        catch { Directory.Delete(temporary, true); throw; }
-        try { Directory.Move(temporary, folder); }
-        // Somebody else was faster with the same file.
-        catch (IOException) when (Directory.Exists(folder)) { Directory.Delete(temporary, true); }
+        catch (Exception e)
+        {
+            // Half of it is of no use to anybody.
+            Directory.Delete(temporary, true);
+            // Somebody else was faster with the same file.
+            if (e is not IOException || !Directory.Exists(folder)) throw;
+        }
     }
 
     /// <summary>What was opened.</summary>

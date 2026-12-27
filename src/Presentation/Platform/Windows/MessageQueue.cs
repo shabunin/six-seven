@@ -15,9 +15,9 @@ public sealed class MessageQueue
     public static MessageQueue Current => _current ??= new();
 
     private sealed class Timer { public nint Window; public nint Id; public int Every; public long Due; public Action<nint, int, nint, int>? Call; }
-    /// <summary>A message from another thread, which waits for the answer.</summary>
+    /// <summary>What another thread wants done here, and waits for: mostly a message for a window, and its answer.</summary>
     /// <param name="from">The queue of that thread, if it has one.</param>
-    private sealed class Sent(Window window, int kind, nint w, nint l, MessageQueue? from)
+    private sealed class Sent(MessageQueue to, Func<nint> what, MessageQueue? from)
     {
         /// <summary>So often it is looked whether the other thread is still there.</summary>
         private const int EveryMs = 500;
@@ -26,7 +26,7 @@ public sealed class MessageQueue
 
         public void Carry()
         {
-            try { _answer = window.IsDestroyed ? 0 : window.Procedure(window.Handle, kind, w, l); }
+            try { _answer = what(); }
             finally
             {
                 _done.Set();
@@ -37,7 +37,7 @@ public sealed class MessageQueue
         /// <summary>Meanwhile this thread answers what others send to it, as in Windows. Two that send to each other at the same time would wait for ever.</summary>
         public nint Wait()
         {
-            while (!_done.IsSet && window.Queue.Thread.IsAlive)
+            while (!_done.IsSet && to.Thread.IsAlive)
             {
                 if (from == null) { _done.Wait(EveryMs); continue; }
                 from.CarrySent(true);
@@ -86,10 +86,13 @@ public sealed class MessageQueue
         Desktop.Host.Wake(this);
     }
 
-    internal nint SendFromOutside(Window to, int kind, nint w, nint l)
+    internal nint SendFromOutside(Window to, int kind, nint w, nint l) => DoFromOutside(() => to.IsDestroyed ? 0 : to.Procedure(to.Handle, kind, w, l));
+
+    /// <summary>Does it on the thread of the queue, and waits for that. Nothing is done when the thread is gone, and the answer is 0 then.</summary>
+    internal nint DoFromOutside(Func<nint> what)
     {
         if (!Thread.IsAlive) return 0;
-        var s = new Sent(to, kind, w, l, _current);
+        var s = new Sent(this, what, _current);
         Carry(s.Carry, true);
         return s.Wait();
     }

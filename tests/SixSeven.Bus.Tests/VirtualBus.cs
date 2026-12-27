@@ -10,6 +10,8 @@ internal sealed class VirtualDevice(ushort address)
 {
     /// <summary>It acknowledges what it hears, and says nothing: its program hangs.</summary>
     public bool IsMute { get; init; }
+    /// <summary>It knows no properties, as the first devices: it acknowledges the question and says nothing to it.</summary>
+    public bool HasNoProperties { get; init; }
     public ushort Address { get; private set; } = address;
     public ushort Mask { get; init; } = 0x07B0;
     public byte[] Memory { get; } = new byte[0x10000];
@@ -35,12 +37,33 @@ internal sealed class VirtualDevice(ushort address)
     public byte[]? DomainAddress { get; set; }
     public bool IsProgramming { get; set; }
     public uint? Key { get; init; }
+    /// <summary>What it says when it has taken something with the services for memory beyond 64 KB.</summary>
+    public byte TakenCode { get; set; }
     /// <summary>How many telegrams it says nothing to, as if they were lost.</summary>
     public int Deaf { get; set; }
+    /// <summary>How many it hears before that. A device that does not even answer the first one is taken for absent.</summary>
+    public int Hears { get; set; }
     public int Connections { get; private set; }
     public int Restarts { get; private set; }
     /// <summary>What it was asked to put back to what it was when it was made, and in which channel.</summary>
     public (int What, int Channel) LastReset { get; private set; }
+    /// <summary>How long it says that takes, in seconds.</summary>
+    public byte ResetTime { get; set; } = 5;
+    /// <summary>How long it takes to start again, in milliseconds. Until then it hears nothing.</summary>
+    public int StartTime { get; set; }
+    /// <summary>How long it hears nothing when a connection is closed, in milliseconds. Some only write down then what they were told.</summary>
+    public int RestTime { get; set; }
+    public bool IsStarting => Environment.TickCount64 < _awake;
+    private long _awake;
+    /// <summary>How long it takes until it takes an address after its programming mode was turned on from afar, in milliseconds. It says at once that it is in it.</summary>
+    public int ProgrammingTime { get; set; }
+    private long _programmable;
+    /// <summary>It is no longer in programming mode when it has got its address.</summary>
+    public bool IsProgrammedOnce { get; set; }
+    /// <summary>In programming mode it takes any address but 15.15.255, which it gets only by its serial number.</summary>
+    public bool KeepsAnAddress { get; set; }
+    /// <summary>It tells its serial number, but does not hear what is said to that number.</summary>
+    public bool IgnoresItsSerial { get; set; }
     /// <summary>The next thing for a load state machine ends in an error.</summary>
     public bool IsBroken { get; set; }
     /// <summary>It puts what is loaded next somewhere else than before.</summary>
@@ -52,6 +75,10 @@ internal sealed class VirtualDevice(ushort address)
 
     private ushort? _peer;
     private int _in, _out, _level = 15;
+    /// <summary>The level of access of everybody who does not know its key. It is the last one that it has, and some have only four.</summary>
+    public int LastLevel { get; init; } = 15;
+    /// <summary>The key is only for those who write.</summary>
+    public bool IsReadable { get; init; }
     private ulong _secOut = 10, _secIn;
     private long _synced = -10_000;
 
@@ -194,6 +221,7 @@ internal sealed class VirtualDevice(ushort address)
 
     public IEnumerable<Telegram> Hear(Telegram t)
     {
+        if (IsStarting) yield break;
         if (t.IsGroup && t.Destination == 0 && ToolKey is { } toolKey)
         {
             if (Sync(toolKey, t, null) is { } numbers) { yield return numbers; yield break; }
@@ -217,8 +245,8 @@ internal sealed class VirtualDevice(ushort address)
             if (t.Service == Service.GroupValueRead && Groups.TryGetValue(t.Destination, out var v)) yield return From(Telegram.ToGroup(Service.GroupValueResponse, t.Destination, v, v.Length == 1 && v[0] < 64));
             if (t.Service == Service.GroupValueWrite && Groups.ContainsKey(t.Destination)) Groups[t.Destination] = t.Value!;
             if (t.Service == Service.IndividualAddressRead && IsProgramming) yield return From(Telegram.ToAll(Service.IndividualAddressResponse));
-            if (t.Service == Service.IndividualAddressWrite && IsProgramming) Address = (ushort)(t.Data[0] << 8 | t.Data[1]);
-            var isMeant = t.Service is Service.IndividualAddressSerialNumberRead or Service.IndividualAddressSerialNumberWrite && Properties.TryGetValue((0, 11), out var serial) && t.Data.StartsWith(serial.Data);
+            if (t.Service == Service.IndividualAddressWrite && IsProgramming && Environment.TickCount64 >= _programmable && !(KeepsAnAddress && t.Data is [0xFF, 0xFF])) (Address, IsProgramming) = ((ushort)(t.Data[0] << 8 | t.Data[1]), !IsProgrammedOnce);
+            var isMeant = !IgnoresItsSerial && t.Service is Service.IndividualAddressSerialNumberRead or Service.IndividualAddressSerialNumberWrite && Properties.TryGetValue((0, 11), out var serial) && t.Data.StartsWith(serial.Data);
             if (isMeant && t.Service == Service.IndividualAddressSerialNumberWrite) Address = (ushort)(t.Data[6] << 8 | t.Data[7]);
             else if (isMeant) yield return From(Telegram.ToAll(Service.IndividualAddressSerialNumberResponse, [.. t.Data[..6], 0, 0, 0, 0]));
             // It has the serial number that is asked for with the operand 1.
@@ -239,11 +267,11 @@ internal sealed class VirtualDevice(ushort address)
             yield break;
         }
         if (t.Destination != Address) yield break;
-        if (Deaf > 0 && t.Kind == TransportKind.NumberedData) { Deaf--; yield break; }
+        if (Deaf > 0 && t.Kind == TransportKind.NumberedData && Hears-- <= 0) { (Hears, Deaf) = (0, Deaf - 1); yield break; }
         switch (t.Kind)
         {
-            case TransportKind.Connect: (_peer, _in, _out, _level) = (t.Source, 0, 0, Key == null ? 0 : 15); Connections++; break;
-            case TransportKind.Disconnect: _peer = null; break;
+            case TransportKind.Connect: (_peer, _in, _out, _level) = (t.Source, 0, 0, Key == null ? 0 : LastLevel); Connections++; break;
+            case TransportKind.Disconnect: _peer = null; if (RestTime > 0) _awake = Environment.TickCount64 + RestTime; break;
             case TransportKind.NumberedData when _peer == t.Source:
                 yield return From(Telegram.Control(t.Source, TransportKind.Ack, t.Sequence));
                 if (t.Sequence != _in) break;
@@ -278,13 +306,18 @@ internal sealed class VirtualDevice(ushort address)
         Telegram Say(Service s, int small, params byte[] data) => Telegram.To(t.Source, s, small, data);
         switch (t.Service)
         {
+            case Service.PropertyValueRead or Service.PropertyValueWrite or Service.PropertyDescriptionRead when HasNoProperties: return null;
             case Service.DeviceDescriptorRead: return Say(Service.DeviceDescriptorResponse, 0, (byte)(Mask >> 8), (byte)Mask);
             case Service.AuthorizeRequest:
-                _level = Key == null || BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(1)) == Key ? 0 : 15;
+                _level = Key == null || BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(1)) == Key ? 0 : LastLevel;
                 return Say(Service.AuthorizeResponse, 0, (byte)_level);
             case Service.MemoryRead:
                 var at = d[0] << 8 | d[1];
-                return Key != null && _level > 0 ? Say(Service.MemoryResponse, 0, d) : Say(Service.MemoryResponse, t.Short, [.. d, .. Memory.AsSpan(at, t.Short)]);
+                return Key != null && _level > 0 && !IsReadable ? Say(Service.MemoryResponse, 0, d) : Say(Service.MemoryResponse, t.Short, [.. d, .. Memory.AsSpan(at, t.Short)]);
+            case Service.MemoryExtRead: return Say(Service.MemoryExtResponse, 0, [0, .. d[1..4], .. Memory.AsSpan(d[1] << 16 | d[2] << 8 | d[3], d[0])]);
+            case Service.MemoryExtWrite:
+                d.AsSpan(4).CopyTo(Memory.AsSpan(d[1] << 16 | d[2] << 8 | d[3]));
+                return Say(Service.MemoryExtWriteResponse, 0, [TakenCode, .. d[1..4]]);
             case Service.UserMemoryRead: return Say(Service.UserMemoryResponse, 0, [.. d, .. UserMemory.AsSpan((d[0] & 0xF0) << 12 | d[1] << 8 | d[2], d[0] & 15)]);
             case Service.UserMemoryWrite: d.AsSpan(3).CopyTo(UserMemory.AsSpan((d[0] & 0xF0) << 12 | d[1] << 8 | d[2])); return null;
             case Service.FunctionPropertyState when FunctionStates.TryGetValue((d[0], d[1]), out var asked): return Say(Service.FunctionPropertyResponse, 0, [d[0], d[1], .. asked(d[2..])]);
@@ -292,9 +325,11 @@ internal sealed class VirtualDevice(ushort address)
             case Service.Restart:
                 if ((t.Short & 1) != 0) LastReset = (d[0], d[1]);
                 Restarts++;
-                (_peer, IsProgramming) = (null, false);
+                (_peer, IsProgramming, _awake) = (null, false, Environment.TickCount64 + StartTime);
                 if (Properties.TryGetValue((0, 54), out var mode)) mode.Data[0] = 0;
-                return (t.Short & 1) != 0 ? Say(Service.Restart, 0x21, 0, 0, 5) : null;
+                // Nor does it verify any more.
+                if (Properties.TryGetValue((0, 14), out var usual)) usual.Data[0] &= 0xFB;
+                return (t.Short & 1) != 0 ? Say(Service.Restart, 0x21, 0, 0, ResetTime) : null;
             case Service.MemoryWrite:
                 d.AsSpan(2).CopyTo(Memory.AsSpan(d[0] << 8 | d[1]));
                 // The machines of BIM M112: which one and what is in one byte, and its state is elsewhere.
@@ -309,8 +344,10 @@ internal sealed class VirtualDevice(ushort address)
             case Service.PropertyValueWrite:
                 if (!Properties.TryGetValue((d[0], d[1]), out var w)) return Say(Service.PropertyValueResponse, 0, d[0], d[1], 0, d[3]);
                 if (d[1] == 5 && d.Length == 14) { Tell(d[0], d[4..]); return Say(Service.PropertyValueResponse, 0, [.. d[..4], w.Data[0]]); }
+                // It takes nothing of what is longer than the elements that are told.
+                if (d.Length - 4 > (d[2] >> 4) * w.Size) return Say(Service.PropertyValueResponse, 0, d[0], d[1], 0, d[3]);
                 d.AsSpan(4).CopyTo(w.Data.AsSpan((d[3] - 1) * w.Size));
-                if ((d[0], d[1]) == (0, 54)) IsProgramming = (d[4] & 1) != 0;
+                if ((d[0], d[1]) == (0, 54)) (IsProgramming, _programmable) = ((d[4] & 1) != 0, Environment.TickCount64 + ProgrammingTime);
                 return Say(Service.PropertyValueResponse, 0, d);
             case Service.RoutingTableOpen:
                 FilterTableOpened = true;
@@ -358,7 +395,7 @@ internal sealed class VirtualBus
         lock (All)
         {
             All.Add(t);
-            var heard = AcknowledgesAll || t.IsGroup || Devices.Any(d => d.Address == t.Destination);
+            var heard = AcknowledgesAll || t.IsGroup || Devices.Any(d => d.Address == t.Destination && !d.IsStarting);
             var answers = Devices.Where(d => !d.IsMute).SelectMany(d => d.Hear(t)).ToList();
             All.AddRange(answers);
             foreach (var c in Couplers.Where(c => c != from))
@@ -385,7 +422,10 @@ internal sealed class VirtualLink : BusLink
 {
     public override bool IsConfirming => true;
     private readonly VirtualBus _bus;
-    public VirtualLink(VirtualBus bus, int maxApdu = 15, ushort address = 0x11FA) => (_bus, Address, MaxApdu, Name) = (bus, address, maxApdu, "virtual");
+    // The devices here start at once, unless a test wants something else.
+    public VirtualLink(VirtualBus bus, int maxApdu = 15, ushort address = 0x11FA) => (_bus, Address, MaxApdu, Name, StartTime) = (bus, address, maxApdu, "virtual", TimeSpan.Zero);
+    /// <summary>How long a device thinks before it answers. It acknowledges at once.</summary>
+    public TimeSpan AnswerTime { get; init; }
 
     protected override async Task<bool> Transmit(Telegram t, CancellationToken cancel)
     {
@@ -394,10 +434,12 @@ internal sealed class VirtualLink : BusLink
         {
             var (heard, answers) = _bus.Hear(t.AsSent(Address, false));
             Tell(t.AsSent(Address, !heard));
-            foreach (var a in answers) Tell(a);
+            foreach (var a in answers) if (AnswerTime == default || a.Service == null) Tell(a); else _ = Later(a);
             return heard;
         }
     }
+
+    private async Task Later(Telegram t) { await Task.Delay(AnswerTime); Tell(t); }
 
     public void Say(Telegram t) => Tell(t);
     public void Break() => End(new("gone") { IsNoBus = true });
@@ -424,8 +466,26 @@ internal sealed class VirtualInterface : IDisposable
     public int Refuse { get; set; }
     /// <summary>How many of the next questions about the connection it answers with an error, and how many it got.</summary>
     public int RefuseStates { get; set; }
+    /// <summary>What it says then: it no longer knows the connection, or has a trouble of its own.</summary>
+    public byte StateError { get; set; } = 0x21;
     public int StatesAsked { get; private set; }
     public bool IsClosed { get; private set; }
+    /// <summary>What it makes of a confirmation. Some interfaces fill in the rest of a telegram anew.</summary>
+    public Func<byte[], byte[]> Confirming { get; set; } = f => f;
+    /// <summary>Whether it can pass on the frames as they are on the line.</summary>
+    public bool HasBusMonitor { get; set; } = true;
+    /// <summary>How long telegrams it takes, as its management tells. Null for one without management, and 0 for one that says nothing.</summary>
+    public int? MaxApdu { get; set; }
+    /// <summary>How many connections to its management there were, and whether the last is still open.</summary>
+    public (int Count, bool IsOpen) Managed { get; private set; }
+    /// <summary>It ends each connection as soon as it is open.</summary>
+    public bool ThrowsOut { get; set; }
+    /// <summary>What was asked for with the last connection: 0x02 for telegrams, 0x80 for the frames.</summary>
+    public byte Layer { get; private set; }
+    /// <summary>Over UDP it wants to be told where to answer. Without an address in the question it only tells what it is.</summary>
+    public bool WantsAddress { get; set; }
+    /// <summary>It is behind a router: an answer to the address that stands in the question does not arrive.</summary>
+    public bool IsFarAway { get; set; }
 
     public VirtualInterface(VirtualBus bus, string? password = null)
     {
@@ -437,7 +497,17 @@ internal sealed class VirtualInterface : IDisposable
                 try
                 {
                     var r = await _udp.ReceiveAsync(_over.Token);
-                    if (Packet.Read(r.Buffer) is { } p) await Take(p, async b => await _udp.SendAsync(b, r.RemoteEndPoint), false);
+                    if (Packet.Read(r.Buffer) is not { } p) continue;
+                    // Where to answer stands at the beginning, or behind the number of the connection.
+                    var told = p.Service switch
+                    {
+                        IpService.DescriptionRequest or IpService.ConnectRequest => Packet.EndpointOf(p.Body),
+                        IpService.StateRequest or IpService.DisconnectRequest => Packet.EndpointOf(p.Body.AsSpan(2)),
+                        _ => null,
+                    };
+                    var isOfConnection = p.Service is IpService.ConnectRequest or IpService.StateRequest or IpService.DisconnectRequest;
+                    if (told == null ? isOfConnection && WantsAddress : IsFarAway) continue;
+                    await Take(p, async b => await _udp.SendAsync(b, told ?? r.RemoteEndPoint), false);
                 }
                 catch (Exception e) when (e is SocketException or OperationCanceledException or ObjectDisposedException) { }
         });
@@ -493,6 +563,8 @@ internal sealed class VirtualInterface : IDisposable
                     else await Take(inner, secure, true);
                 }
                 else if (_password == null) await Take(p, plain, true);
+                // A secure one has no tunnels for those who come without a password, and says so.
+                else if (p.Service == IpService.ConnectRequest) await plain(Packet.Make(IpService.ConnectResponse, [0, 0x22]));
             }
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException) { }
@@ -504,11 +576,32 @@ internal sealed class VirtualInterface : IDisposable
         var b = p.Body;
         switch (p.Service)
         {
+            case IpService.ConnectRequest when b[17] == 3:
+                if (MaxApdu == 0) break;
+                if (MaxApdu != null) Managed = (Managed.Count + 1, true);
+                await back(MaxApdu == null ? Packet.Make(IpService.ConnectResponse, [0, 0x22]) : Packet.Make(IpService.ConnectResponse, [12, 0], Packet.Endpoint(isTcp), [2, 3]));
+                break;
+            // It is asked for a property of the device object. One was seen that answers to where the telegrams of its tunnel go, so it says nothing before it has one.
+            case IpService.ManagementRequest when b[1] == 12 && b.AsSpan(4) is [0xFC, 0, 0, 1, var id, 0x10, 1] && _client is { } to:
+                if (!isTcp) await to(Packet.Make(IpService.ManagementAck, [4, 12, b[2], 0]));
+                await to(Packet.Make(IpService.ManagementRequest, [4, 12, 0, 0], id == 56 ? [0xFB, 0, 0, 1, id, 0x10, 1, (byte)(MaxApdu!.Value >> 8), (byte)MaxApdu.Value] : [0xFB, 0, 0, 1, id, 0, 1, 7]));
+                break;
+            case IpService.DisconnectRequest when b[0] == 12: Managed = (Managed.Count, false); await back(Packet.Make(IpService.DisconnectResponse, [12, 0])); break;
             case IpService.ConnectRequest:
+                // It stands behind the two addresses of who asks.
+                Layer = b[18];
+                if (Layer == 0x80 && !HasBusMonitor) { await back(Packet.Make(IpService.ConnectResponse, [0, 0x29])); break; }
                 (_client, _out) = (back, 0);
                 await back(Packet.Make(IpService.ConnectResponse, [9, 0], Packet.Endpoint(isTcp), [4, 4, 0x11, 0xFA]));
+                if (ThrowsOut) await Throw();
                 break;
-            case IpService.StateRequest: StatesAsked++; await back(Packet.Make(IpService.StateResponse, [b[0], (byte)(RefuseStates-- > 0 ? 0x26 : 0)])); break;
+            case IpService.DescriptionRequest:
+                var about = new byte[54];
+                (about[0], about[1], about[2], about[4]) = (54, 1, 2, 0x11);
+                "Virtual"u8.CopyTo(about.AsSpan(24));
+                await back(Packet.Make(IpService.DescriptionResponse, about, [8, 2, 2, 1, 3, 1, 4, 1]));
+                break;
+            case IpService.StateRequest: StatesAsked++; await back(Packet.Make(IpService.StateResponse, [b[0], RefuseStates-- > 0 ? StateError : (byte)0])); break;
             case IpService.DisconnectRequest: IsClosed = true; await back(Packet.Make(IpService.DisconnectResponse, [b[0], 0])); break;
             case IpService.TunnellingRequest:
                 if (Lose > 0) { Lose--; Repeated++; break; }
@@ -516,7 +609,7 @@ internal sealed class VirtualInterface : IDisposable
                 if (!isTcp) await back(Packet.Make(IpService.TunnellingAck, [4, b[1], b[2], 0]));
                 Telegram.TryRead(b.AsSpan(4), out var t);
                 var (heard, answers) = _bus.Hear(t!.AsSent(0x11FA, false));
-                await Tell(t.AsSent(0x11FA, !heard).ToFrame(Telegram.Confirmation));
+                await Tell(Confirming(t.AsSent(0x11FA, !heard).ToFrame(Telegram.Confirmation)));
                 foreach (var a in answers) await Tell(a.ToFrame(Telegram.Indication));
                 break;
         }
@@ -528,6 +621,16 @@ internal sealed class VirtualInterface : IDisposable
         await _client!(packet);
         if (isTwice) await _client!(packet);
     }
+
+    /// <summary>Gives all of them one number, as one does that has no acknowledgement yet and goes on.</summary>
+    public async Task TellAtOnce(params byte[][] frames)
+    {
+        foreach (var f in frames) await _client!(Packet.Make(IpService.TunnellingRequest, [4, 9, _out, 0], f));
+        _out++;
+    }
+
+    /// <summary>A packet that is broken: its header says that it is longer than the packet itself. It has the number of the next telegram, which still comes.</summary>
+    public Task TellBroken() => _client!(Packet.Make(IpService.TunnellingRequest, [200, 9, _out, 0], [0x29, 0]));
 
     public Task Throw() => _client!(Packet.Make(IpService.DisconnectRequest, [9, 0], Packet.Endpoint()));
 

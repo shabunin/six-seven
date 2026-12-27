@@ -39,21 +39,34 @@ public sealed class LoadingTests : IDisposable
         try { return await Load(a, device, what); } finally { a.Projects.Patience = TimeSpan.FromSeconds(30); }
     }
 
+    /// <summary>The window tells its user the same.</summary>
+    [Fact]
+    public async Task Tells_what_was_never_tried_on_real_devices()
+    {
+        await using var a = await Start();
+        var file = _house.Anna.File;
+        file.Data.Descendants(file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2")
+            .Add(new System.Xml.Linq.XElement(file.Ns + "Security", new System.Xml.Linq.XAttribute("ToolKey", Convert.ToBase64String(new byte[16]))));
+        var plan = "";
+        for (var i = 0; i < 100 && !plan.Contains("Data Secure", StringComparison.Ordinal); i++) plan = await Try(a, "1.1.2", "program");
+        Assert.Contains("\n  Warning: Loading of KNX Data Secure devices was tested with virtual devices only.", plan);
+        Assert.Empty(_bus.Changes);
+    }
+
     [Fact]
     public async Task Loads_what_has_changed()
     {
         await using var a = await Start();
         var plan = await Try(a, "1.1.2", "program");
         Assert.Contains("This would be done, in this order. Nothing was written yet.\n1.1.2 Two channels – program: the whole program with parameters and group addresses; answers, mask version 07B0", plan);
-        // To try is to write nothing, and to tell what was never tried.
+        // To try is to write nothing. All of a usual device was loaded in the lab, so there is nothing to warn of.
         Assert.Empty(_bus.Changes);
-        Assert.Contains("never tried on real devices", plan);
+        Assert.DoesNotContain("Warning", plan);
         var done = await Load(a, "1.1.2", "program");
-        Assert.StartsWith("1.1.2: Loaded.\nWarning: ", done);
+        Assert.StartsWith("1.1.2: Loaded.", done);
+        Assert.DoesNotContain("Warning", done);
         Assert.EndsWith("What is loaded is noted in the project, and save_project keeps that.", done);
         Assert.Equal("0205", Convert.ToHexString(_two.Loaded(4, 2)));
-        // Now the project knows which program the device has.
-        Assert.DoesNotContain("never tried", await Try(a, "1.1.2", "program"));
 
         await a.Apply("project.device('1.1.2').set('delay', 9)");
         Assert.Contains("\n  parameters, ", await Compare(a, "1.1.2"));
@@ -64,7 +77,10 @@ public sealed class LoadingTests : IDisposable
         await Load(a, "1.1.2");
         Assert.Equal("0209", Convert.ToHexString(_two.Loaded(4, 2)));
         Assert.Equal("The same as in the project: 1.1.2", await Compare(a, "1.1.2"));
-        Assert.Contains("Nothing has changed", await Try(a, "1.1.2"));
+        plan = await Try(a, "1.1.2");
+        Assert.Contains("1.1.2 Two channels – partial: nothing; answers", plan);
+        Assert.Contains("Nothing has changed in the project since it was loaded last, so nothing is written.", plan);
+        Assert.StartsWith("1.1.2: Nothing has changed since the last download.", await Load(a, "1.1.2"));
         // Loading is nothing that undo takes back: only the change of the parameter is. The device keeps what it has, so it is not up to date any more.
         await a.Do("undo");
         Assert.Contains("the parameters are other ones", await Try(a, "1.1.2"));
@@ -111,7 +127,7 @@ public sealed class LoadingTests : IDisposable
         _bus.Devices.Add(new VirtualDevice(0x1102).Empty(0, 0xFA, 9, 9, 9, 9));
         await a.Apply("project.device('1.1.2').set('delay', 9)");
         lock (_bus.All) _bus.All.Clear();
-        Assert.Contains("has the serial number 00FA:09090909", await a.Fail("change_devices", For("1.1.2")));
+        Assert.Contains("The serial number of 1.1.2 does not match the project (00FA:09090909 instead of", await a.Fail("change_devices", For("1.1.2")));
         Assert.DoesNotContain(_bus.Changes, t => t.Service is Service.MemoryWrite or Service.PropertyValueWrite);
     }
 
@@ -193,7 +209,7 @@ public sealed class LoadingTests : IDisposable
         await b.Do("describe_project");
         await Begin(a, "1.1.2", "program");
         await _house.Until(() => _house.Anna.Bus.Work != null);
-        const string busy = "Claude (Anna) is working with devices now: Download application: 1.1.2 Two channels. Wait until that is over.";
+        const string busy = "Devices are in use by Claude (Anna): Download application: 1.1.2 Two channels. Wait until this operation is finished.";
         Assert.Contains(busy, await b.Fail("change_devices", For("1.1.2", "program")));
         Assert.Contains(busy, await b.Fail("ask_devices", new { what = "info", devices = new[] { "1.1.2" } }));
         Assert.Contains(busy, await b.Do("connection"));
@@ -208,7 +224,7 @@ public sealed class LoadingTests : IDisposable
     {
         await using var a = await Start();
         await Load(a, "1.1.2", "program");
-        Assert.StartsWith("1.1.2: Its program is gone.", await Load(a, "1.1.2", "unload"));
+        Assert.StartsWith("1.1.2: Application unloaded.", await Load(a, "1.1.2", "unload"));
         Assert.Contains("the program was not loaded yet", await Try(a, "1.1.2"));
 
         var restarts = _two.Restarts;
@@ -243,13 +259,13 @@ public sealed class LoadingTests : IDisposable
             return said;
         }
         const string user = "1.1.2 was not reset. Only the user can do that all the same, with Master Reset in the menu Download of the program.";
-        Assert.Contains($"It is another device than the one of the project: it has the mask version 0012, and its program in the project is for 07B0. {user}", await Refused(new VirtualDevice(0x1102) { Mask = 0x0012 }.Empty(0, 0x01, 9, 9, 9, 9)));
+        Assert.Contains($"It is another device than the one of the project: mask version 0012 instead of 07B0. {user}", await Refused(new VirtualDevice(0x1102) { Mask = 0x0012 }.Empty(0, 0x01, 9, 9, 9, 9)));
         // Most devices have the same mask, so that alone says little.
         Assert.Contains($"The project does not have the serial number of the device, so it may be another one. {user}", await Refused(new VirtualDevice(0x1102).Empty(0, 0xFA, 9, 9, 9, 9)));
         // The project gets the number with a download.
         _bus.Devices[0] = _two;
         await Load(a, "1.1.2", "program");
-        Assert.Contains($"it has the serial number 00FA:09090909, and the one in the project 00FA:01020304. {user}", await Refused(new VirtualDevice(0x1102).Empty(0, 0xFA, 9, 9, 9, 9)));
+        Assert.Contains($"serial number 00FA:09090909 instead of 00FA:01020304. {user}", await Refused(new VirtualDevice(0x1102).Empty(0, 0xFA, 9, 9, 9, 9)));
         Assert.Contains($"The device does not tell its serial number, so it may be another one than that of the project. {user}", await Refused(new VirtualDevice(0x1102)));
         Assert.Contains("There is no device 2.3.1 in the project.", await Refused(new VirtualDevice(0x2301).Empty(0, 0xFA, 7, 7, 7, 7)));
         Assert.Contains("The device does not tell its serial number", _house.Shop.Journal);

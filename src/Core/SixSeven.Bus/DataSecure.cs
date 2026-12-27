@@ -356,7 +356,7 @@ public sealed class SecurityRing
     /// <exception cref="BusException">There is none left: it never begins again.</exception>
     public ulong NextSequence()
     {
-        lock (_lock) return _next < Last ? _next++ : throw new BusException("The sequence number of KNX Data Secure has come to its end: nothing secured can be sent any more.");
+        lock (_lock) return _next < Last ? _next++ : throw new BusException("The sequence number of KNX Data Secure is exhausted. No more secure telegrams can be sent.");
     }
 
     /// <summary>Goes on with a number that a device expects, if it is higher than the own.</summary>

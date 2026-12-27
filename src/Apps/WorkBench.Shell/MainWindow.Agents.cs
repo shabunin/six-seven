@@ -11,8 +11,8 @@ public sealed partial class ProjectView
     private const string InviteTopic = "invite", AgentTopic = "agent ";
 
     /// <summary>Why no agent can be invited here; null when one can.</summary>
-    private string? NoInvitation => NoProject ?? (OwnDraft != null ? "Invite it into the project itself. It can work in this draft from there"
-        : _session is { CanAllow: false } ? "Only somebody who may change the project can invite an agent" : null);
+    private string? NoInvitation => NoProject ?? (OwnDraft != null ? "Agents are invited to the project, not to a draft"
+        : _session is { CanAllow: false } ? "Requires full access to the project" : null);
 
     /// <summary>
     /// Asks what an agent may do, and gives the user the line that starts it. The project goes into a session for that, if it is
@@ -25,9 +25,9 @@ public sealed partial class ProjectView
         var name = _session?.Name ?? Sessions.NameFor(_model!.File.Name);
         var notes = string.Join(" ", new[]
         {
-            $"The agent belongs to you: its name has “({Person})” in it, and only you can give it more rights later.",
-            _session == null ? $"The project goes into a session, {name}. Others can come into it too, and it goes on when you close the window." : "",
-            _model!.File.Password != null ? "The project has a password. You are asked here whether the agent may come in, and it does not get to see the password." : "",
+            $"You are the owner of the agent, shown as “({Person})” in its name. Only the owner can extend its rights.",
+            _session == null ? $"The session {name} is started for the project. It continues when the window is closed." : "",
+            _model!.File.Password != null ? "The project is protected by a password. The access of the agent has to be allowed here. The password is not disclosed to the agent." : "",
         }.Where(t => t.Length > 0));
         var window = new InviteWindow(Frame, notes);
         if (window.ShowDialog() == true) Invite(name, window.Level, window.WantsSettings);
@@ -43,10 +43,10 @@ public sealed partial class ProjectView
         var line = AgentProgram.Line(Sessions.Invite(name, settings));
         var text = isForOther ? settings : line;
         Clipboard.SetText(text);
-        Log.Write("Session", "INFO", $"An agent was invited into the session {name}, with the level {level.Name}. {level.Text}");
+        Log.Write("Session", "INFO", $"Agent invited to session {name}, level {level.Name}. {level.Text}");
         // It comes by itself. Meanwhile the user is in another program, and the text may have gone from the clipboard.
-        Notices.Tell(new(isForOther ? $"The settings are copied. As soon as the other program has them and starts, the agent is in the session {name}."
-            : $"The line is copied. Paste it into a terminal, and the agent comes into the session {name}.",
+        Notices.Tell(new(isForOther ? $"Settings copied. The agent joins session {name} when its program is started with them."
+            : $"Command copied. Run it in a terminal to add the agent to session {name}.",
             new NoticeAction("Copy Again", () => { Clipboard.SetText(text); Word.Text = "Copied"; }) { Stays = true }) { Topic = InviteTopic });
     }
 
@@ -79,12 +79,12 @@ public sealed partial class ProjectView
         foreach (var p in here.Where(p => known.Add(p.Number)))
         {
             Notices.Close(InviteTopic);
-            var text = $"{p.Name} is in the session now. {p.May.Text}";
+            var text = $"{p.Name} joined the session. {p.May.Text}";
             Log.Write("Session", "INFO", text);
-            List<NoticeAction> actions = [new("Show", () => ShowTool(SessionKind)) { Details = "Opens the panel Session" }];
+            List<NoticeAction> actions = [new("Show", () => ShowTool(SessionKind)) { Details = "Open the panel Session" }];
             // Nobody has invited it, so nobody can give it more rights before it has an owner.
             var isOpen = p.Owner == null && s.CanAllow;
-            if (isOpen) actions.Insert(0, new("Take It Over", () => Try(() => s.TakeOver(p))) { Details = "It is your agent then, and you can give it more rights in the panel Session" });
+            if (isOpen) actions.Insert(0, new("Take Ownership", () => Try(() => s.TakeOver(p))) { Details = "You become the owner and can extend its rights in the panel Session" });
             Notices.Tell(new(text, [.. actions]) { Kind = NoticeKind.Good, Topic = $"{AgentTopic}{p.Number}", Time = TimeSpan.FromSeconds(isOpen ? 30 : 12) });
         }
     }

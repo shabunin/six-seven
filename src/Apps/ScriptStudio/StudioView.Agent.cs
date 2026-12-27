@@ -13,7 +13,7 @@ public partial class StudioView
         if (_runner.ProjectPath is { } path) with.AddRange(["--folder", Path.GetDirectoryName(path)!]);
         AgentCommand.Text = $"claude mcp add knx -- {string.Join(' ', with.Prepend(AgentProgram.File).Select(AgentProgram.Quoted))}";
         AgentSettings.Text = AgentProgram.Settings(with);
-        AgentBus.Text = "It belongs to nobody then. Each change is a proposal that waits for your yes, and it does nothing on the bus. To give it more, take it over in the panel Session, or invite it from the menu Session in the first place.";
+        AgentBus.Text = "This agent has no owner. Its changes are proposals, and it has no access to the bus. For more rights take ownership in the panel Session, or invite the agent from the menu Session.";
         (CopyCommand.Content, CopySettings.Content) = ("Copy", "Copy");
         AgentPopup.IsOpen = true;
     }

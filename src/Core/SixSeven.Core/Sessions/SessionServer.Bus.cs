@@ -97,7 +97,7 @@ public sealed partial class SessionServer
         if (_questions.Exists(q => q.By == g)) return;
         var owner = code == null ? null : _agents.Find(a => a.Code == code)?.Owner;
         g.Line.Send(Message.Of(Say.Key, w => w.WriteOptional(null)));
-        AskPeople(new(new(++_lastQuestion, 0, $"{Clean(program)} ({owner ?? Person.NoOwner})", BusDeed.Look, "come into the session") { IsAtDoor = true, Owner = owner, Time = DateTime.UtcNow }, g, 0));
+        AskPeople(new(new(++_lastQuestion, 0, $"{Clean(program)} ({owner ?? Person.NoOwner})", BusDeed.Look, "join the session") { IsAtDoor = true, Owner = owner, Time = DateTime.UtcNow }, g, 0));
     }
 
     /// <summary>All people see it. Who of them is asked follows from who is there, see <see cref="Rights.Decides"/>.</summary>
@@ -135,19 +135,23 @@ public sealed partial class SessionServer
     /// <summary>All who are here now, as the others see them.</summary>
     private List<Person> Here => [.. Members.Select(PersonOf)];
 
+    /// <summary>The one who wants to decide something, among all who are here.</summary>
+    /// <exception cref="NotAllowedException">It is an app that an agent works in. It has a place here, but nobody asks it.</exception>
+    private static Person Decider(SessionStore.Seat p, List<Person> all) => all.Find(o => o.Number == p.Number) ?? throw new NotAllowedException("An app cannot decide this. A person does that in the window.");
+
     /// <param name="words">Why not, for the agent.</param>
     private void Answer(SessionStore.Seat p, int id, bool isYes, bool isForAll, string? password, string words)
     {
         // Somebody else may have been faster.
         if (_questions.Find(q => q.Question.Id == id) is not { } q) return;
         var all = Here;
-        if (Rights.WhyNotDecide(all.Find(o => o.Number == p.Number)!, q.Question, all) is { } not) throw new NotAllowedException(not);
+        if (Rights.WhyNotDecide(Decider(p, all), q.Question, all) is { } not) throw new NotAllowedException(not);
         words = words.Trim();
         if (!isYes) { Close(q, words.Length == 0 ? $"{p.Name} does not want that now." : $"{p.Name} does not want that: {words}"); return; }
         if (q.Question.IsAtDoor) { q.By.Line.Send(Message.Of(Say.Key, w => w.WriteOptional(password ?? ""))); Close(q); return; }
         if (!isForAll || q.Question.Deed != BusDeed.Load || q.By.Seat is not { } seat || NoteOf(seat) is not { } note) { Allow(q); return; }
         // That is more than one yes.
-        if (note.Owner != p.Own) throw new NotAllowedException($"Only {note.Owner} can allow all downloads of {note.FullName}. You can allow this one.");
+        if (note.Owner != p.Own) throw new NotAllowedException($"Only {note.Owner} can allow all downloads of {note.FullName}. This download can be allowed.");
         Allow(q);
         Put(note with { LoadsFreely = true });
         // Others of the same agent need no answer any more either.
@@ -161,7 +165,7 @@ public sealed partial class SessionServer
     private void CheckDecides(SessionStore.Seat p, string? owner, string what)
     {
         var all = Here;
-        if (Rights.WhyNotDecide(all.Find(o => o.Number == p.Number)!, owner, all, what) is { } why) throw new NotAllowedException(why);
+        if (Rights.WhyNotDecide(Decider(p, all), owner, all, what) is { } why) throw new NotAllowedException(why);
     }
 
     // ------------------------------------------------------------ the bus itself
@@ -173,7 +177,7 @@ public sealed partial class SessionServer
             case Say.BusAsk: Ask(g, p, r.ReadInt32(), r); break;
             case Say.BusFind: _ = Find(g, r.ReadInt32(), p.IsAgent ? g.IsApp ? WhyNotFromApp(BusDeed.Connect) : WhyNotOnBus(g, BusDeed.Connect) : null); break;
             case Say.BusOpen:
-                var way = JsonSerializer.Deserialize<BusWay>(r.ReadString())!;
+                var way = r.ReadJson<BusWay>();
                 // Who may not sees that nothing has changed.
                 if (WhyNotConnect(g, p, Rights.Connecting(way)) is { } why) g.Line.Send(StateOf(_bus.Info with { Error = why })); else _bus.Open(way, p.Name);
                 break;

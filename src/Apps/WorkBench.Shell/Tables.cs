@@ -152,7 +152,7 @@ public sealed class DeviceRow(Device d) : Row(d)
         new("Room", nameof(Room)),
         new("Description", nameof(Description), 1.0, true),
         new("Application Program", nameof(Application), 1.4),
-        new("Download", nameof(Loaded), 0) { Look = ColumnLook.Chips, Order = nameof(LoadedParts), Tip = "What of the project is in the device" },
+        new("Download", nameof(Loaded), 0) { Look = ColumnLook.Chips, Order = nameof(LoadedParts), Tip = "Loaded parts" },
         new("Manufacturer", nameof(Manufacturer)),
         new("Serial Number", nameof(SerialNumber)) { IsExtra = true, Look = ColumnLook.Code },
         new("Order Number", nameof(OrderNumber)),
@@ -204,11 +204,11 @@ public sealed class GroupAddressRow(GroupAddress g) : Row(g)
         new("Address", nameof(Address), 0.6, true) { Order = nameof(Number) },
         new("Name", nameof(Name), 1.6, true),
         new("Description", nameof(Description), 1, true),
-        Column.Sign("Central", nameof(Central), "Central address: copies of rooms keep it"),
-        Column.Sign("Pass", nameof(Unfiltered), "Passes through line couplers"),
+        Column.Sign("Central", nameof(Central), "Central address (not duplicated when rooms are copied)"),
+        Column.Sign("Pass", nameof(Unfiltered), "Pass through line couplers"),
         new("Data Type", nameof(Type)),
         new("Length", nameof(Size), 0.5),
-        new("Associations", nameof(Associations), 0.5) { Order = nameof(Count), Tip = "How many group objects are linked with it" },
+        new("Associations", nameof(Associations), 0.5) { Order = nameof(Count), Tip = "Number of linked group objects" },
         new("Last Value", nameof(Live), 0.8),
         new("Building Function", nameof(Function)) { IsExtra = true },
         new("Building Part", nameof(Part)) { IsExtra = true },
@@ -242,7 +242,7 @@ public sealed class GroupObjectRow(ComObjectInstanceRef o) : Row(o)
         new("Number", nameof(Number), 0.5),
         new("Name", nameof(Name), 1.5),
         new("Object Function", nameof(Function), 1.4),
-        new("Linked with", nameof(LinkedWith), 1.7) { Tip = "The function or the name of the group addresses" },
+        new("Linked with", nameof(LinkedWith), 1.7) { Tip = "Function or name of the group addresses" },
         new("Group Addresses", nameof(Groups), 1.2, true) { Look = ColumnLook.Links },
         new("Length", nameof(Size), 0.6),
         Column.Sign("C", nameof(C), "Communication"),
@@ -345,7 +345,7 @@ public sealed class TopologyRow(DomObject of) : Row(of)
 /// <summary>A main or a middle group.</summary>
 public sealed class GroupRangeRow(GroupRange r) : Row(r)
 {
-    public static readonly Column[] Columns = [new("Address", nameof(Address), 0.5) { Order = nameof(Number) }, new("Name", nameof(Name), 1.5, true), new("Description", nameof(Description), 1.5, true), Column.Sign("Pass", nameof(Unfiltered), "Passes through line couplers"), new("Group Addresses", nameof(Count), 0.7)];
+    public static readonly Column[] Columns = [new("Address", nameof(Address), 0.5) { Order = nameof(Number) }, new("Name", nameof(Name), 1.5, true), new("Description", nameof(Description), 1.5, true), Column.Sign("Pass", nameof(Unfiltered), "Pass through line couplers"), new("Group Addresses", nameof(Count), 0.7)];
     public int Number => r.RangeStart;
     public string Address => ProjectTree.NumberOf(r, r.Workspace().Project.GroupAddressStyle);
     public string Name { get => r.Name; set => Try(() => r.Name = value); }

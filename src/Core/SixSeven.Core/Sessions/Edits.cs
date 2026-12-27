@@ -54,8 +54,10 @@ public sealed record Batch(string Description, IReadOnlyList<Edit> Edits)
 
     internal static Batch Of(byte[] data)
     {
-        using var r = new BinaryReader(new MemoryStream(data, false));
-        return Read(r);
+        using var r = new MessageReader(data);
+        try { return Read(r); }
+        // Numbers that cannot be.
+        catch (Exception e) when (e is ArgumentException or FormatException) { throw new UnreadableException(e); }
     }
 
     private void Write(BinaryWriter w)
@@ -93,13 +95,22 @@ public sealed record Batch(string Description, IReadOnlyList<Edit> Edits)
         var edits = new List<Edit>();
         for (var n = r.ReadInt32(); n > 0; n--)
         {
-            var (kind, file, path) = ((EditKind)r.ReadByte(), r.ReadString(), new int[r.Read7BitEncodedInt()]);
-            for (var i = 0; i < path.Length; i++) path[i] = r.Read7BitEncodedInt();
-            edits.Add(new(kind, file, path, r.ReadString(), r.ReadOptional(), r.ReadData()));
+            var (kind, file, path) = ((EditKind)r.ReadByte(), r.ReadString(), new List<int>());
+            for (var i = r.Read7BitEncodedInt(); i > 0; i--) path.Add(r.Read7BitEncodedInt());
+            edits.Add(new(kind, file, [.. path], r.ReadString(), r.ReadOptional(), r.ReadData()));
+            // A new element is told with all that is in it, and an attribute with its name. The outermost element of a file stays, and so does the one that all the rest is in.
+            if (edits[^1] is { Kind: EditKind.Insert, Value: null } or { Kind: EditKind.Attribute, Name: "" } or { Kind: EditKind.Insert or EditKind.Text, Path: [] } or { Kind: EditKind.Remove, Path: [] or [_] }
+                || kind == EditKind.File && KnxProject.IsOfProject(file)) throw new UnreadableException();
         }
         // In older versions nothing came after that.
         if (r.BaseStream.Position == r.BaseStream.Length) return new(description, edits);
-        List<(int, int)> Names() => [.. Enumerable.Range(0, r.ReadInt32()).Select(_ => (r.ReadInt32(), r.ReadInt32()))];
+        List<(int, int)> Names()
+        {
+            // There may be fewer than is said, so no room is made for them before.
+            var names = new List<(int, int)>();
+            foreach (var _ in Enumerable.Range(0, r.ReadInt32())) names.Add((r.ReadInt32(), r.ReadInt32()));
+            return names;
+        }
         var batch = new Batch(description, edits) { Number = r.ReadInt32(), IsWork = r.ReadBoolean(), Back = Names(), Again = Names() };
         for (var n = r.ReadInt32(); n > 0; n--) { var i = r.ReadInt32(); edits[i] = edits[i] with { IsOver = true }; }
         var (rounds, round) = (Enumerable.Range(0, r.ReadInt32()).Select(_ => r.ReadInt32()).ToHashSet(), 0);
@@ -128,7 +139,7 @@ public sealed record Batch(string Description, IReadOnlyList<Edit> Edits)
             XElement At(ReadOnlySpan<int> path)
             {
                 var n = document.Root!;
-                foreach (var p in path) n = n.Elements().ElementAt(p);
+                foreach (var p in path) n = n.Elements().ElementAtOrDefault(p) ?? throw new InvalidDataException($"The element is missing in {e.File}.");
                 return n;
             }
             switch (e.Kind)

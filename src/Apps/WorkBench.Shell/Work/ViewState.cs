@@ -153,8 +153,9 @@ public sealed partial class ProjectView
         }
         else if (panel.Diagnostics is { } d)
         {
-            d.Monitor.Filter.Text = state.Filter;
             if (d.Has(state.Other)) d.Show(state.Other!);
+            // Each monitor has a filter of its own. This one is for that which is seen, or was seen last.
+            d.Monitor.Filter.Text = state.Filter;
         }
         else if (panel.Catalog is { } catalog) catalog.Find(state.Filter, state.Other);
         else if (panel.Search is { } search) search.Find(state.Filter, int.TryParse(state.Other, CultureInfo.InvariantCulture, out var scope) ? scope : SearchView.Everything);

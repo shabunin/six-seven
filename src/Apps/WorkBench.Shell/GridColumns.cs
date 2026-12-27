@@ -12,7 +12,8 @@ internal static class GridColumns
     /// <summary>A text of several lines shows its first one, so that all rows are of the same height.</summary>
     private static readonly Style OneLine = new(typeof(TextBlock)) { Setters = { new Setter(FrameworkElement.MaxHeightProperty, Named.By(Letters.LineHeight)), new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis) } };
     private static readonly Style InHex = new(typeof(TextBlock), OneLine) { Setters = { new Setter(TextBlock.FontFamilyProperty, Named.By(Letters.CodeFont)) } };
-    private static readonly Style InTheMiddle = MakeSign();
+    /// <summary>For signs: a tick is green, and a cross is red.</summary>
+    internal static readonly Style InTheMiddle = MakeSign();
 
     private static Style MakeSign()
     {
@@ -25,6 +26,7 @@ internal static class GridColumns
             style.Triggers.Add(trigger);
         }
         When("✓", Palette.Good, true);
+        When("×", Palette.Error, true);
         When("–", Palette.Faint, false);
         return style;
     }
@@ -181,7 +183,7 @@ internal static class GridColumns
             menu.Add(item);
         }
         menu.Add(new Separator());
-        var reset = new MenuItem { Header = "_Usual columns", StaysOpenOnClick = true };
+        var reset = new MenuItem { Header = "_Default columns", StaysOpenOnClick = true };
         reset.Click += (_, e) => { e.Handled = true; Preferences.Current.Reset(table); Renew(); changed(); };
         menu.Add(reset);
 

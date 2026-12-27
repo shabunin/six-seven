@@ -56,7 +56,7 @@ public sealed class RightsTests : SeveralPeople
         // All see it, and one is asked.
         Assert.Equal((true, false, false), (a.Client.IsAsked(Asked(a)), b.Client.IsAsked(q), c.Client.IsAsked(Asked(c))));
         b.Client.Answer(q, true);
-        b.Wait(() => b.Heard.Contains("refused: Anna is here, and decides on Claude Code (Anna)."));
+        b.Wait(() => b.Heard.Contains("refused: Anna is in the session and decides on Claude Code (Anna)."));
         Assert.False(knock.IsCompleted);
         a.Client.Answer(q, true);
         Assert.Equal("attic", await knock);
@@ -96,7 +96,7 @@ public sealed class RightsTests : SeveralPeople
 
     // ------------------------------------------------------------ the project
 
-    [Theory, InlineData(Right.Look, "You can only look in this session, and the project stays as it is."), InlineData(Right.Draft, "You work in drafts in this session, and cannot change the project itself.")]
+    [Theory, InlineData(Right.Look, "Read-only access to this session: the project cannot be changed."), InlineData(Right.Draft, "Drafts only: the project itself cannot be changed in this session.")]
     public void Who_may_not_change_the_project_does_not(Right right, string why)
     {
         var (a, b) = Two();
@@ -165,7 +165,7 @@ public sealed class RightsTests : SeveralPeople
         b.Client.ForgetRight();
         b.Device(0).Name = "Not allowed";
         b.Wait(() => !b.Client.IsOpen);
-        Assert.Contains("You may not change the project of the session house.", b.Heard);
+        Assert.Contains("Changing the project of session house requires full access.", b.Heard);
         a.Client.Pump();
         Assert.Equal("On its way", a.Device(0).Name);
     }
@@ -176,7 +176,7 @@ public sealed class RightsTests : SeveralPeople
         var (a, b) = Two();
         var agent = Invited(a, AgentLevel.Full);
         Know(a, b, agent);
-        Assert.Contains("Nobody can change what they may do themselves", Assert.Throws<NotAllowedException>(() => a.Client.Allow(a.Client.Me!, Right.Look)).Message);
+        Assert.Contains("Your own access can only be changed by another member", Assert.Throws<NotAllowedException>(() => a.Client.Allow(a.Client.Me!, Right.Look)).Message);
         // An agent gives no rights, and does not end the session, whatever it may do with the project.
         Assert.True(agent.Client.Me!.IsAgent);
         Assert.Throws<NotAllowedException>(() => agent.Client.Allow(Of(agent, b), Right.Look));
@@ -253,7 +253,7 @@ public sealed class RightsTests : SeveralPeople
         a.Client.Bus.Open(new(BusKind.Tunnel, "Lab") { Host = "127.0.0.1", Port = at.Port });
         b.Wait(() => b.Client.Bus.Info.IsOn);
         Give(a, b, Right.Look);
-        const string why = "You can only look in this session, and listen to the bus.";
+        const string why = "Read-only access to this session: only listening to the bus is possible.";
         Assert.Equal(why, (await Assert.ThrowsAsync<NotSentException>(() => b.Client.Bus.Link!.Send(Telegram.ToGroup(Service.GroupValueWrite, 0x0801, [0], true), Cancel))).Message);
         Assert.Equal(why, (await Assert.ThrowsAsync<BusException>(() => b.Client.Bus.Begin(BusDeed.Load, "Download 1.1.5", Cancel))).Message);
         b.Client.Bus.Close();
@@ -276,7 +276,7 @@ public sealed class RightsTests : SeveralPeople
         b.Client.Bus.Open(new(BusKind.Tunnel, "Lab") { Host = "127.0.0.1", Port = at.Port });
         b.Wait(() => b.Client.Bus.Info.IsOn);
         Assert.Equal([1], (await b.Client.Bus.Link!.ReadGroup(0x0801, cancel: Cancel))!.Value!);
-        const string why = "You work in drafts in this session. Only somebody who may change the project can load and restart devices.";
+        const string why = "Drafts only: loading and restarting devices requires full access to the project.";
         foreach (var deed in new[] { BusDeed.Load, BusDeed.Reset }) Assert.Equal(why, (await Assert.ThrowsAsync<BusException>(() => b.Client.Bus.Begin(deed, "1.1.5", Cancel))).Message);
         await using var d = new BusDevice(b.Client.Bus.Link!, 0x1105);
         Assert.Equal(why, (await Assert.ThrowsAsync<NotSentException>(() => d.Restart(Cancel))).Message);

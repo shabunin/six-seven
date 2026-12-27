@@ -187,6 +187,7 @@ internal sealed class Projects : IAsyncDisposable
         await _gate.WaitAsync(cancel);
         try
         {
+            _left.Token.ThrowIfCancellationRequested();
             name = await SessionOf(string.IsNullOrWhiteSpace(name) ? TheOnlyOne() : name.Trim(), cancel);
             return SessionStore.SessionOf(name) is not { } main ? await Enter(name, null, patience, cancel) : await Enter(name, await Enter(main, null, patience, cancel), patience, cancel);
         }
@@ -263,6 +264,7 @@ internal sealed class Projects : IAsyncDisposable
                 await Get(session, TimeSpan.Zero, _left.Token);
             }
         }
+        catch (OperationCanceledException) when (_left.IsCancellationRequested) { }
         // The first tool that needs the session says it to the agent.
         catch (Exception e) { Console.Error.WriteLine($"{session}: {e.Message}"); }
     }
@@ -276,10 +278,10 @@ internal sealed class Projects : IAsyncDisposable
     {
         string?[] known = [null, of?.Password, _keys.GetValueOrDefault(session) is { IsCompletedSuccessfully: true } given ? given.Result : null, Settings.ProjectPassword];
         foreach (var password in known.Where((p, i) => i == 0 || p is { Length: > 0 }).Distinct())
-            try { return await Task.Run(() => Join(session, of, password), cancel); }
+            try { return await Task.Run(() => Join(session, of, password, cancel), cancel); }
             catch (PasswordException) { }
         var key = await KeyOf(session, patience, cancel);
-        try { return await Task.Run(() => Join(session, of, key), cancel); }
+        try { return await Task.Run(() => Join(session, of, key, cancel), cancel); }
         catch (PasswordException) { throw new ScriptMistake($"The password of {session} has just changed. Try it again."); }
     }
 
@@ -296,10 +298,10 @@ internal sealed class Projects : IAsyncDisposable
         catch (IOException e) { throw new ScriptMistake($"The project of {session} has a password. {e.Message}"); }
     }
 
-    private OpenProject Join(string session, OpenProject? of, string? password)
+    private OpenProject Join(string session, OpenProject? of, string? password, CancellationToken cancel)
     {
         if (of != null && Computer == null && _sessions.Drafts(of.Session!).All(d => d.Name != session)) throw new ScriptMistake($"There is no draft or proposal {session}, or it is over.");
-        try { return OpenProject.Join(_sessions, session, Person, password, Library, _settings.Command == "mcp" ? "agent" : "script", _settings.Invitation, of, () => Products); }
+        try { return OpenProject.Join(_sessions, session, Person, password, Library, _settings.Command == "mcp" ? "agent" : "script", _settings.Invitation, of, () => Products, cancel); }
         catch (SessionOverException)
         {
             throw new ScriptMistake(Computer is { } there && of == null ? $"There is no session {session[..^(there.Length + 1)]} on {there}. SixSeven --sessions {there} shows those that there are." : $"The session {session} has ended.");
@@ -317,6 +319,8 @@ internal sealed class Projects : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _left.CancelAsync();
+        // Whoever is on the way into a session turns back now, or is there. Later nobody would take them out again.
+        if (await _gate.WaitAsync(TimeSpan.FromSeconds(5))) _gate.Release();
         // What a device has got must still be noted in its project.
         await Jobs.DisposeAsync();
         // An app may be open yet in a proposal, and nobody will say any more that it is done.

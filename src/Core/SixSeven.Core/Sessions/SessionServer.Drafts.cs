@@ -37,7 +37,7 @@ public sealed partial class SessionServer
     private readonly Dictionary<int, int> _keyless = [];
     private string? Key => _own is { } d ? _keys.GetValueOrDefault(d.Number) : null;
 
-    private string CannotAsk => $"The session {SessionStore.SessionOf(Name)} cannot be asked now who that is.";
+    private string CannotAsk => $"Session {SessionStore.SessionOf(Name)} is unavailable. Your access cannot be verified.";
     private const string NotYours = "You may not change this draft. An agent works in its own proposals and in the drafts of its owner.";
 
     /// <summary>Whether a draft is one of this session, and not of an older one with the same name.</summary>
@@ -75,20 +75,25 @@ public sealed partial class SessionServer
     {
         if (g.Seat is { } seat) return seat.There;
         using var r = m.Open();
-        if (r.ReadInt32() != Message.Version) return null;
-        var first = r.ReadString();
-        // Who comes back has a place here.
-        if (m.Kind == Say.Return) return _guests.Select(o => o.Seat!).Concat(_lost).FirstOrDefault(s => s.Token == first)?.There;
-        r.ReadString();
-        if (m.Kind == Say.Attach) r.ReadBoolean();
-        return r.ReadOptional();
+        try
+        {
+            if (r.ReadInt32() != Message.Version) return null;
+            var first = r.ReadString();
+            // Who comes back has a place here.
+            if (m.Kind == Say.Return) return _guests.Select(o => o.Seat!).Concat(_lost).FirstOrDefault(s => s.Token == first)?.There;
+            r.ReadString();
+            if (m.Kind == Say.Attach) r.ReadBoolean();
+            return r.ReadOptional();
+        }
+        // They hear of it when it is to be done.
+        catch (UnreadableException) { return null; }
     }
 
     private Known? Ask(string session, string token, int number)
     {
         using var line = _store.Reach(session);
         line.Send(Message.Of(Say.Who, w => { w.Write(token); w.Write(number); }));
-        if (line.Answer(TimeSpan.FromSeconds(20)) is not { Kind: Say.IsWho } m) throw new IOException($"The session {session} does not answer.");
+        if (line.Answer(TimeSpan.FromSeconds(20)) is not { Kind: Say.IsWho } m) throw new IOException($"Session {session} does not respond.");
         using var r = m.Open();
         return r.ReadBoolean() ? new(token, r.ReadString(), r.ReadString(), r.ReadString(), r.ReadOptional(), (Right)r.ReadByte(), r.ReadInt32(), r.ReadOptional(), r.ReadBoolean()) : null;
     }
@@ -120,13 +125,13 @@ public sealed partial class SessionServer
     {
         if (_own is not { } draft)
         {
-            if (!p.CanAllow) throw new NotAllowedException("Only somebody who may change the project can end the session.");
+            if (!p.CanAllow) throw new NotAllowedException("Ending the session requires full access to the project.");
             Finish(DraftState.Gone, $"{p.Name} has ended the session.");
             return;
         }
         // From in here only one's own is thrown away. For the rest the session has to know who is asked.
         var isOwn = g.Known is { } k && (k.Agent != 0 ? k.Agent == draft.Agent : k.Own == draft.Owner || draft.Agent == 0 && k.Right == Right.Work);
-        if (!isOwn) throw new NotAllowedException(g.IsAway ? CannotAsk : $"What becomes of this draft is said in the session {draft.Session}.");
+        if (!isOwn) throw new NotAllowedException(g.IsAway ? CannotAsk : $"This draft can only be merged or discarded in session {draft.Session}.");
         Finish(DraftState.Gone, WordsOf(draft, DraftState.Gone, p, ""));
     }
 
@@ -160,9 +165,9 @@ public sealed partial class SessionServer
     /// <summary>Somebody wants to make a draft, and has the project for it.</summary>
     private void Begin(Guest g, SessionStore.Seat p, string about)
     {
-        var why = _own != null ? "This is a draft already. Another one is made of the project itself."
-            : RightOf(p) == Right.Look ? "You can only look in this session."
-            : _drafts.Count >= MostDrafts ? $"There are {MostDrafts} drafts and proposals already. Decide on some of them first." : null;
+        var why = _own != null ? "This is already a draft. Drafts are created from the project."
+            : RightOf(p) == Right.Look ? "Read-only access to this session."
+            : _drafts.Count >= MostDrafts ? $"The limit of {MostDrafts} drafts and proposals is reached. Merge or discard some of them first." : null;
         Draft? draft = null;
         if (why == null)
         {
@@ -202,7 +207,7 @@ public sealed partial class SessionServer
 
     private Message AllDrafts => Message.Of(Say.Drafts, w => { w.Write(_drafts.Count + _over.Count); foreach (var d in _drafts.OrderBy(d => d.Number).Concat(_over)) w.WriteDraft(d); });
 
-    private Draft DraftOf(int number) => _drafts.Find(d => d.Number == number) ?? throw new NotAllowedException(_over.Find(d => d.Number == number) is { Words.Length: > 0 } over ? $"The draft {over.Name} is over. {over.Words}" : "The draft is over already.");
+    private Draft DraftOf(int number) => _drafts.Find(d => d.Number == number) ?? throw new NotAllowedException(_over.Find(d => d.Number == number) is { Words.Length: > 0 } over ? $"The draft {over.Name} is closed. {over.Words}" : "The draft is already closed.");
 
     /// <summary>Whether somebody may say what becomes of a draft.</summary>
     private void CheckDecides(SessionStore.Seat p, Draft d, DraftState state)
@@ -210,7 +215,7 @@ public sealed partial class SessionServer
         // Whoever has made it can take it away again, and so can the owner of an agent.
         if (state == DraftState.Gone && (p.IsAgent ? p.Agent == d.Agent : d.Owner == p.Own)) return;
         // What a person has made is for everybody to take over who may change the project.
-        CheckDecides(p, d.IsOfAgent ? d.Owner : null, $"what {d.By} proposes");
+        CheckDecides(p, d.IsOfAgent ? d.Owner : null, $"proposals of {d.By}");
     }
 
     /// <summary>Somebody looks at a draft to decide on it. Nothing more is done in it, until that is given back.</summary>
@@ -266,11 +271,11 @@ public sealed partial class SessionServer
         var more = words.Length > 0 ? $": {words}" : ".";
         return state switch
         {
-            DraftState.Taken => d.IsOfAgent ? $"{p.Name} has accepted it{more}" : $"{p.Name} has taken the draft over{more}",
-            DraftState.Gone when !d.IsOfAgent => $"{p.Name} has thrown the draft away{more}",
+            DraftState.Taken => d.IsOfAgent ? $"{p.Name} has accepted it{more}" : $"{p.Name} has merged the draft{more}",
+            DraftState.Gone when !d.IsOfAgent => $"{p.Name} has discarded the draft{more}",
             DraftState.Gone => p.IsAgent ? $"{p.Name} has withdrawn it{more}" : $"{p.Name} has rejected it{more}",
-            _ when d.IsOfAgent => $"{p.Name} has accepted what is wanted until now, and it goes on{more}",
-            _ => $"{p.Name} has taken over what is wanted until now, and it goes on{more}",
+            _ when d.IsOfAgent => $"{p.Name} has accepted it and left it open{more}",
+            _ => $"{p.Name} has merged the draft and left it open{more}",
         };
     }
 }

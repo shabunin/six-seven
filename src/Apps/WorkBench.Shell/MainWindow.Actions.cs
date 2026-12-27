@@ -37,14 +37,14 @@ public sealed partial class ProjectView
     {
         { CanSend: true } => null,
         { IsOn: false } => "Connect to the bus first",
-        { ListensOnly: true } => "The program only listens to the bus. Turn off Listen only in the menu Bus",
-        _ => "The interface only listens to the bus",
+        { ListensOnly: true } => "Listen only is on. Turn it off in the menu Bus",
+        _ => "Not possible in bus monitor mode",
     };
 
     private static string? NoOneProgram(Chosen c) => ProgramUpdate.CanUpdate(c.Things) ? null
-        : c.Things.Any(o => (o as Device)?.Hardware2Program?.ApplicationProgram == null) ? "The program of the device is not in the project" : "The devices have different programs";
+        : c.Things.Any(o => (o as Device)?.Hardware2Program?.ApplicationProgram == null) ? "The application program is not in the project" : "The devices have different application programs";
 
-    private static string? NotToDelete(Chosen c) => c.Things.All(o => Workbench.CanDelete(o) || o is ComObjectInstanceRef) ? null : "A line has at least one segment";
+    private static string? NotToDelete(Chosen c) => c.Things.All(o => Workbench.CanDelete(o) || o is ComObjectInstanceRef) ? null : "The last segment of a line cannot be removed";
 
     // ------------------------------------------------------------ the actions
 
@@ -57,7 +57,7 @@ public sealed partial class ProjectView
         new("_Open", OpenSelected, "Ctrl+G", Key.G, ModifierKeys.Control)
         {
             Of = Thing.Things, One = Thing.Things, Also = "show go into",
-            Lacks = c => IsChosen(c) && !_isTableUsed && Node is not { Children.Count: > 0 } ? "There is nothing in it" : null,
+            Lacks = c => IsChosen(c) && !_isTableUsed && Node is not { Children.Count: > 0 } ? "No contents" : null,
         },
         new("Edit Para_meters", EditParameters, "Ctrl+Shift+P", Key.P, ModifierKeys.Control | ModifierKeys.Shift)
         {
@@ -71,43 +71,43 @@ public sealed partial class ProjectView
         },
         _linkInOrder = new("Link in _Order", LinkInOrder, "Ctrl+Alt+L", Key.L, ModifierKeys.Control | ModifierKeys.Alt)
         {
-            Icon = Icons.Link, Changes = true, Of = Thing.GroupObject, Wants = "group objects", Lacks = _ => GroupsAtHand.Count == 0 ? "Choose group addresses in the sidebar first, or copy some" : null,
+            Icon = Icons.Link, Changes = true, Of = Thing.GroupObject, Wants = "group objects", Lacks = _ => GroupsAtHand.Count == 0 ? "Select group addresses in the sidebar or copy them first" : null,
             Tells = _ => GroupsAtHand is { Count: > 0 } groups ? $"with {Chosen.Count(groups)}" : null,
         },
-        new("Unlin_k", UnlinkObjects) { Changes = true, Of = Thing.GroupObject, Wants = "group objects", Also = "disconnect remove", Lacks = c => c.Things.All(o => ((ComObjectInstanceRef)o).Connectors.Count == 0) ? "There are no links" : null },
+        new("Unlin_k", UnlinkObjects) { Changes = true, Of = Thing.GroupObject, Wants = "group objects", Also = "disconnect remove", Lacks = c => c.Things.All(o => ((ComObjectInstanceRef)o).Connectors.Count == 0) ? "No links" : null },
         new("Put _into Room…", c => ShowStep(() => RoomStep(c))) { Icon = Icons.Room, Changes = true, Of = Thing.Device, Also = "assign move building", Asks = RoomStep },
         new("Mo_ve to…", c => ShowStep(() => MoveStep(c)))
         {
             Changes = true, Of = Thing.Line | Thing.Segment | Thing.Device | Thing.MiddleGroup | Thing.GroupRange | Thing.GroupAddress | Thing.BuildingPart | Thing.Function | Thing.Trade,
-            Wants = "something that can be elsewhere", Also = "line group place", Fits = CanMove, Asks = MoveStep, Lacks = NotToDelete,
+            Wants = "a movable object", Also = "line group place", Fits = CanMove, Asks = MoveStep, Lacks = NotToDelete,
         },
-        new("Par_k", Park) { Changes = true, Of = Thing.Device, Also = "remove from line", Lacks = c => c.Things.Any(o => o.Up<Line>() == null) ? "It is in no line" : null },
+        new("Par_k", Park) { Changes = true, Of = Thing.Device, Also = "remove from line", Lacks = c => c.Things.Any(o => o.Up<Line>() == null) ? "Not assigned to a line" : null },
         new("Update _Application Program…", c => ShowStep(() => UpdateStep(c))) { Changes = true, Of = Thing.Device, Also = "version", Lacks = NoOneProgram, Asks = UpdateStep },
         new("_Replace Device…", c => ShowStep(() => ReplaceStep(c))) { Changes = true, Of = Thing.Device, Also = "exchange swap product", Lacks = NoOneProgram, Asks = ReplaceStep },
         new("Add to Device _Templates…", c => KeepAsTemplates(c)) { Of = Thing.Device, Also = "save catalog", Lacks = c => c.Things.All(o => o is Device { Product: not null }) ? null : "The product of the device is not in the project" },
         new("Sp_lit Project…", SplitProject)
         {
-            Changes = true, Of = Thing.Area | Thing.Line | Thing.Segment | Thing.BuildingPart | Thing.Trade, Wants = "lines, or rooms, or trades", Fits = c => ProjectSplit.AreAlike(c.Things),
-            Lacks = _ => ProjectSplit.IsSplit(_model!.File) ? "This project is a split one itself" : null,
+            Changes = true, Of = Thing.Area | Thing.Line | Thing.Segment | Thing.BuildingPart | Thing.Trade, Wants = "lines, rooms or trades", Fits = c => ProjectSplit.AreAlike(c.Things),
+            Lacks = _ => ProjectSplit.IsSplit(_model!.File) ? "Already a split project" : null,
         },
         new("Preview _Filter Table…", c => DeviceSheets.Filter(Frame, _model!, (Device)c.Things[0]).ShowDialog())
         {
             Of = Thing.Device, One = Thing.Device, Wants = "a coupler", Fits = c => c.Things is [Device d] && FilterTable.IsCoupler(_model!.File, d.Element()),
         },
-        new("Print La_bels…", c => DeviceSheets.Labels(Frame, c.Devices).ShowDialog()) { Icon = Icons.Print, Of = Thing.WithDevices | Thing.GroupObject, Wants = "a device", Lacks = c => c.Devices.Count == 0 ? "There is no device in it" : null, Tells = c => TellOf(c.Devices, c) },
+        new("Print La_bels…", c => DeviceSheets.Labels(Frame, c.Devices).ShowDialog()) { Icon = Icons.Print, Of = Thing.WithDevices | Thing.GroupObject, Wants = "a device", Lacks = c => c.Devices.Count == 0 ? "No devices" : null, Tells = c => TellOf(c.Devices, c) },
         _readValue = new("Read _Value", c => ReadValues(GroupsIn(c)), "Ctrl+Shift+R", Key.R, ModifierKeys.Control | ModifierKeys.Shift)
         {
             Of = Thing.GroupAddress | Thing.Groups | Thing.GroupObject | Thing.Function | Thing.FunctionAddress, Wants = "a group address",
-            Lacks = c => NoBus ?? (GroupsIn(c).Count == 0 ? "There is no group address in it" : null),
+            Lacks = c => NoBus ?? (GroupsIn(c).Count == 0 ? "No group addresses" : null),
         },
         _writeValue = new("Write Val_ue…", c => ShowStep(() => WriteStep(c)))
         {
             Of = Thing.GroupAddress | Thing.GroupObject | Thing.Function | Thing.FunctionAddress, One = Thing.Things, Wants = "a group address", Also = "send set switch",
-            Lacks = c => NoBus ?? (GroupsIn(c).Count == 0 ? "There is no group address in it" : null), Asks = WriteStep,
+            Lacks = c => NoBus ?? (GroupsIn(c).Count == 0 ? "No group addresses" : null), Asks = WriteStep,
         },
-        new("Device I_nfo…", c => DeviceInfo((ushort)((Device)c.Things[0]).IndividualAddress!), "Ctrl+I", Key.I, ModifierKeys.Control)
+        new("Device I_nfo", c => DeviceInfo(ToLoad(c)), "Ctrl+I", Key.I, ModifierKeys.Control)
         {
-            Icon = Icons.Info, Of = Thing.Device, One = Thing.Device, Also = "read mask serial", Lacks = c => NoBus ?? (c.Things is [Device { IndividualAddress: not null }] ? null : "It has no address yet"),
+            Icon = Icons.Info, Of = Thing.Device, Also = "read mask serial", Lacks = c => NoBus ?? (ToLoad(c).Count > 0 ? null : c.Things.Count == 1 ? "No individual address" : "No individual addresses"),
         },
         null,
         _delete = new("_Delete", Delete, "Del", Key.Delete) { Icon = Icons.Delete, Changes = true, Of = Thing.Things, Also = "remove", Lacks = NotToDelete, Tells = c => c.Kinds == Thing.GroupObject ? "the links" : null },
@@ -117,7 +117,7 @@ public sealed partial class ProjectView
         _paste = new("_Paste", Paste, "Ctrl+V", Key.V, ModifierKeys.Control)
         {
             Changes = true, Of = Thing.Everything, Also = "insert", Tells = _ => _clip is { } clip ? Chosen.Count(clip.Objects) : null,
-            Lacks = c => _clip is not { } clip ? "Nothing is copied" : !clip.Objects.All(o => o.IsInProject()) ? "What was copied is not there any more" : CanLink(clip, c) || Workbench.CanPaste(clip.Objects, c.Target) ? null : $"{Fields.Title(clip.Objects)} cannot be put there",
+            Lacks = c => _clip is not { } clip ? "Nothing is copied" : !clip.Objects.All(o => o.IsInProject()) ? "The copied objects no longer exist" : CanLink(clip, c) || Workbench.CanPaste(clip.Objects, c.Target) ? null : $"{Fields.Title(clip.Objects)} cannot be pasted here",
         },
         new("Paste _Special…", c => Ask(() => Forms.PasteOnto((Device)_clip!.Objects[0], [.. c.Things.Cast<Device>()], t => Word.Text = t)), "Ctrl+Alt+V", Key.V, ModifierKeys.Control | ModifierKeys.Alt)
         {
@@ -125,14 +125,14 @@ public sealed partial class ProjectView
         },
         new("Paste E_xtended…", PasteExtended, "Ctrl+Shift+V", Key.V, ModifierKeys.Control | ModifierKeys.Shift)
         {
-            Changes = true, Of = Thing.Everything, Also = "copies many multiply", Lacks = c => ToCopyWide(c) is { Count: > 0 } all && all.All(ExtendedCopy.CanCopy) ? null : "Nothing is copied that can be there more than once",
+            Changes = true, Of = Thing.Everything, Also = "copies many multiply", Lacks = c => ToCopyWide(c) is { Count: > 0 } all && all.All(ExtendedCopy.CanCopy) ? null : "No objects that can be duplicated",
         },
         null,
         // The properties of the project are there too when nothing is chosen. Different things have none in common.
         new("Prop_erties", ShowProperties, "Alt+Enter", Key.Enter, ModifierKeys.Alt)
         {
             Icon = Icons.Properties, IsFree = true, Of = Thing.Things, Also = "name description",
-            Lacks = c => NoProject ?? (c.Things.Any(o => o.GetType() != c.Things[0].GetType()) ? "Different things have none in common" : null),
+            Lacks = c => NoProject ?? (c.Things.Any(o => o.GetType() != c.Things[0].GetType()) ? "No common properties" : null),
         },
     ];
 
@@ -225,7 +225,7 @@ public sealed partial class ProjectView
         var parts = new List<List<Act?>> { new() };
         foreach (var a in _loading) if (a == null) parts.Add([]); else parts[^1].Add(a);
         Act?[] Those(params string[] headers) => [.. headers.Select(h => _acts.Single(a => a?.Header == h))];
-        const string info = "Device I_nfo…", filter = "Preview _Filter Table…", labels = "Print La_bels…";
+        const string info = "Device I_nfo", filter = "Preview _Filter Table…", labels = "Print La_bels…";
         var load = Sub("Do_wnload", Icons.Download, parts[0]);
         var unload = Sub("Unloa_d", null, parts[1]);
         var about = Sub("_Info", Icons.Info, [.. Those(info), .. parts[3]]);

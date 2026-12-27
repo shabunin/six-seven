@@ -79,7 +79,7 @@ public sealed partial class SessionClient : IDisposable
     private const int MostDone = 10_000;
     /// <summary>How long it waits each time before it tries to reach the session again.</summary>
     private static readonly double[] Pauses = [0.2, 1, 2, 5];
-    private const string Gone = "The session cannot be reached now.";
+    private const string Gone = "The session is unavailable.";
 
     /// <summary>Something that was done here, and that the session does not have yet.</summary>
     private sealed class Step(HistoryMove move, byte[] data)
@@ -148,7 +148,8 @@ public sealed partial class SessionClient : IDisposable
         for (var n = r.ReadInt32(); n > 0; n--)
         {
             _first.Add(new(r.ReadData()!));
-            Apply(_first[^1]);
+            try { Apply(_first[^1]); }
+            catch (Exception e) when (IsUnfit(e)) { throw new InvalidDataException($"Session {name} cannot be opened: {e.Message}", e); }
         }
         if (r.ReadBoolean()) (Draft, _before) = (r.ReadDraft().On(Computer), project); else _first = [];
         Mark(isChanged, path);
@@ -212,9 +213,9 @@ public sealed partial class SessionClient : IDisposable
     public AgentLevel May { get; private set; } = AgentLevel.Full;
     /// <summary>Why nothing may be changed here; null when it may.</summary>
     public string? Forbidden => IsOpen ? Right switch { Right.Look => OnlyLooks, Right.Draft => OnlyDrafts, _ => null } : null;
-    private const string OnlyLooks = "You can only look in this session, and the project stays as it is.";
+    private const string OnlyLooks = "Read-only access to this session: the project cannot be changed.";
     /// <summary>What <see cref="Forbidden"/> says to somebody who can make a draft instead.</summary>
-    public const string OnlyDrafts = "You work in drafts in this session, and cannot change the project itself.";
+    public const string OnlyDrafts = "Drafts only: the project itself cannot be changed in this session.";
     /// <summary>Why something may not be done on the bus; null when it may. An agent may have to ask first all the same.</summary>
     public string? ForbiddenOnBus(BusDeed deed) => !IsOpen ? null : _isAgent && Draft == null ? May.Bus == BusRight.None ? Rights.NoBus : null : Rights.OnBus(Right, deed, Draft != null);
     /// <summary>Whether this one may say what others may do, and decide on what agents want.</summary>
@@ -321,7 +322,7 @@ public sealed partial class SessionClient : IDisposable
             Line line;
             try { line = store.Reach(name, cancel); }
             // Who was never in it may have typed another name.
-            catch (SessionOverException) when (SessionStore.SessionOf(name) == null) { throw new SessionOverException($"There is no session {name}."); }
+            catch (SessionOverException) when (SessionStore.SessionOf(name) == null) { throw new SessionOverException($"Session {name} does not exist."); }
             try { return Come(line, store, name, ui, null, Message.Of(Say.Attach, w => { w.Write(Message.Version); w.Write(person); w.Write(ui); w.Write(password != null); w.WriteOptional(pass); }), password, cancel); }
             // Its process has ended just then, perhaps to make room for this version of the program. Another one is started now.
             catch (BrokenOffException) when (left > 0) { }
@@ -343,8 +344,8 @@ public sealed partial class SessionClient : IDisposable
                 { Kind: Say.Welcome } m => new(line, post => new(store, name, ui, line, post, brought, m, password)),
                 { Kind: Say.No } m => throw new IOException(m.Open().ReadString()),
                 { Kind: Say.Key } => throw new PasswordException(false),
-                null when line.IsOver => throw new BrokenOffException($"The session {name} does not answer."),
-                _ => throw new IOException($"The session {name} does not answer."),
+                null when line.IsOver => throw new BrokenOffException($"Session {name} does not respond."),
+                _ => throw new IOException($"Session {name} does not respond."),
             };
         }
         catch { Bye(line); throw; }
@@ -374,8 +375,8 @@ public sealed partial class SessionClient : IDisposable
     public void End()
     {
         if (!IsOpen) return;
-        if (Draft == null && !CanAllow) throw new NotAllowedException("Only somebody who may change the project can end the session.");
-        if (!Arrive() || _line is not { } line) throw new IOException($"{Gone} It can be ended when it is there again.");
+        if (Draft == null && !CanAllow) throw new NotAllowedException("Ending the session requires full access to the project.");
+        if (!Arrive() || _line is not { } line) throw new IOException($"{Gone} It can be ended after reconnection.");
         var done = Want(Say.End);
         // It says when it is over, so that nothing of it is there any more.
         for (var until = DateTime.UtcNow + Patience; Next(until, out var m) && m.Message is { Kind: not Say.Ended } other;)
@@ -405,8 +406,8 @@ public sealed partial class SessionClient : IDisposable
         }
         (_feed, _line, Away, File.Lane, Lost, File.PlaceElsewhere) = (null, null, null, null, _waiting.Count, null);
         _waiting.Clear();
-        NotWritten(new IOException("The session is over, and the project was not saved there."));
-        NotDone(new IOException("The session is over."));
+        NotWritten(new IOException("The session has ended. The project was not saved."));
+        NotDone(new IOException("The session has ended."));
         _seal?.Dispose();
         (People, Questions, May, Drafts, FormerDrafts, Apps) = ([], [], AgentLevel.Full, [], [], []);
         Bus.End();
@@ -462,8 +463,8 @@ public sealed partial class SessionClient : IDisposable
     {
         _line!.Dispose();
         (_line, _isOnWay, _until, _pause, Trouble, Away, AwayBecause) = (null, false, 0, null, null, DateTime.Now, null);
-        NotWritten(new IOException("The line to the session broke while the project was being saved there. Save it again when the session can be reached."));
-        NotDone(new IOException($"{Gone} It is not known whether that was done."));
+        NotWritten(new IOException("Connection to the session lost while saving. Save again after reconnection."));
+        NotDone(new IOException($"{Gone} It is unknown whether the action was completed."));
         Bus.End(Gone);
         if (Questions.Count > 0) { Questions = []; QuestionsChanged?.Invoke(); }
         // The session has closed those of this window by now.
@@ -565,8 +566,8 @@ public sealed partial class SessionClient : IDisposable
                 break;
             case Say.Missing:
                 var there = Computer == null ? "" : $" on {Computer}";
-                Missing = $"What was done in the session {Name} after {new DateTime(r.ReadInt64(), DateTimeKind.Utc).ToLocalTime():g} is missing, because its log is damaged. The damaged log is kept as {r.ReadString()}{there}." +
-                    (r.ReadOptional() is { } newer ? $" The project was saved after that, so {newer}{there} has more than the session." : "");
+                Missing = $"The log of session {Name} is damaged. Changes after {new DateTime(r.ReadInt64(), DateTimeKind.Utc).ToLocalTime():g} are lost. Damaged log: {r.ReadString()}{there}." +
+                    (r.ReadOptional() is { } newer ? $" {newer}{there} was saved later and contains more changes than the session." : "");
                 StateChanged?.Invoke();
                 break;
             case Say.Came:
@@ -638,6 +639,9 @@ public sealed partial class SessionClient : IDisposable
         }
     }
 
+    /// <summary>Whether a step cannot be done in this copy. The session does not know whether one fits to the project, and cannot look into a sealed one. What cannot be read is an IOException.</summary>
+    private static bool IsUnfit(Exception e) => e is IOException or InvalidDataException or FormatException or OverflowException or ArgumentException or InvalidOperationException or XmlException;
+
     /// <summary>The others have done something. What waits here is turned back for a moment, and done once more on top of that.</summary>
     private void TakeIn(List<Entry> all)
     {
@@ -648,12 +652,15 @@ public sealed partial class SessionClient : IDisposable
         try
         {
             if (_waiting.Count > 0) _feed!.Unseen(() => { for (var i = _waiting.Count - 1; i >= 0; i--) _waiting[i].Move.Back(); });
-            foreach (var e in all) { _feed!.Unseen(() => Apply(e)); news.Add(_steps[^1]); }
-            DoAgain();
+            // What was done here comes back also when a step of the others cannot be taken in. It stays in the copy that is left.
+            try { foreach (var e in all) { _feed!.Unseen(() => Apply(e)); news.Add(_steps[^1]); } }
+            finally { DoAgain(); }
         }
-        catch (Exception e) when (e is InvalidDataException or ArgumentException or InvalidOperationException or XmlException)
+        catch (Exception e) when (IsUnfit(e))
         {
-            Lose($"The project here is no longer the same as in the session: {e.Message}");
+            // The steps before that one may have left nothing of what was done here. That is told as always.
+            foreach (var one in met.ToList()) Met?.Invoke(one);
+            Lose($"The local project no longer matches the session: {e.Message}");
             return;
         }
         finally { _met = null; }
@@ -666,7 +673,7 @@ public sealed partial class SessionClient : IDisposable
         if (hasWaited && _waiting.Count == 0) StateChanged?.Invoke();
     }
 
-    private Batch Open(Entry e) => Batch.Of(e.Kind == EntryKind.Step ? e.Contents.ToArray() : (_seal ?? throw new InvalidDataException("A step is sealed, and the project has no password.")).Open(e.Contents));
+    private Batch Open(Entry e) => Batch.Of(e.Kind == EntryKind.Step ? e.Contents.ToArray() : (_seal ?? throw new InvalidDataException("A step is encrypted, but the project has no password.")).Open(e.Contents));
 
     /// <summary>Does here what somebody has done in the session.</summary>
     private void Apply(Entry e)
@@ -749,8 +756,8 @@ public sealed partial class SessionClient : IDisposable
         var all = steps.Where(s => s.Done != null && s.Description.Length > 0 && !s.IsWaiting).OrderByDescending(s => s.Number).ToList();
         var now = all.Where(s => s.CanTakeBack).ToList();
         if (now.Count == 0) return false;
-        var what = now.Count == 1 ? $"Take back “{now[0].Description}” of {now[0].By}"
-            : $"Take back {now.Count} steps{(now.Select(s => s.Person).Distinct().Count() == 1 ? $" of {now[0].By}" : "")}";
+        var what = now.Count == 1 ? $"Revert “{now[0].Description}” of {now[0].By}"
+            : $"Revert {now.Count} steps{(now.Select(s => s.Person).Distinct().Count() == 1 ? $" of {now[0].By}" : "")}";
         return File.History.TakeBack(what, () => [.. all.Select(s => s.Done!())], () => _steps.Select(s => s.Done?.Invoke()).OfType<Done>());
     }
 
@@ -864,6 +871,9 @@ public sealed partial class SessionClient : IDisposable
     /// <summary>Waits until all is here that was done in the session before that, by whomever.</summary>
     /// <exception cref="IOException">The session cannot be reached now.</exception>
     public void CatchUp() => Get(Want(Say.Sync));
+    /// <summary>The same, where one can go on meanwhile.</summary>
+    /// <exception cref="IOException">The session cannot be reached now.</exception>
+    public Task CatchingUp() => Want(Say.Sync);
 
     /// <summary>Saves the project for all, in a file on this computer. When it does not belong here, this makes a copy.</summary>
     public void Save(string path)
@@ -876,7 +886,7 @@ public sealed partial class SessionClient : IDisposable
         if (Right != Right.Work)
         {
             // A copy for oneself does not touch what the others have.
-            if (File.Path is { } own && string.Equals(path, Path.GetFullPath(own), StringComparison.OrdinalIgnoreCase)) throw new NotAllowedException($"{Forbidden} You can save a copy of it in another file.");
+            if (File.Path is { } own && string.Equals(path, Path.GetFullPath(own), StringComparison.OrdinalIgnoreCase)) throw new NotAllowedException($"{Forbidden} A copy can be saved in another file.");
             File.Archive.Save(path, false);
             return;
         }
@@ -907,7 +917,7 @@ public sealed partial class SessionClient : IDisposable
         if (Draft != null) throw new InvalidOperationException("A draft has no file.");
         if (Right != Right.Work) throw new NotAllowedException(Forbidden!);
         if (IsOpen) File.Stamp();
-        if (!Arrive() || _line is not { } line) throw new IOException($"{Gone} All that was done here goes there as soon as it can, and then the project can be saved.");
+        if (!Arrive() || _line is not { } line) throw new IOException($"{Gone} The project can be saved after reconnection.");
         var project = new MemoryStream();
         File.Archive.Save(project, CompressionLevel.Optimal);
         var done = new TaskCompletionSource<SavedThere>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -921,7 +931,7 @@ public sealed partial class SessionClient : IDisposable
     {
         var done = SavingThere(path, isReplacing, keepsBefore);
         TakeInUntil(() => done.IsCompleted);
-        return done.IsCompleted ? done.GetAwaiter().GetResult() : throw new IOException($"The session {Name} does not answer.");
+        return done.IsCompleted ? done.GetAwaiter().GetResult() : throw new IOException($"Session {Name} does not respond.");
     }
 
     /// <summary>Takes in what comes until something is so. It is waited for as long as anything goes over the line.</summary>
@@ -984,13 +994,13 @@ public sealed partial class SessionClient : IDisposable
     private string? Get(Task<string?> done)
     {
         TakeInUntil(() => done.IsCompleted);
-        return done.IsCompleted ? done.GetAwaiter().GetResult() : throw new IOException($"The session {Name} does not answer.");
+        return done.IsCompleted ? done.GetAwaiter().GetResult() : throw new IOException($"Session {Name} does not respond.");
     }
 
     // ------------------------------------------------------------ what one may do
 
     /// <summary>Why this one cannot say of somebody else that they may do that. Null when it can.</summary>
-    public string? WhyNotAllow(Person who, AgentLevel level, bool loadsFreely = false) => Draft != null ? "This is a draft. What somebody may do is said in its session."
+    public string? WhyNotAllow(Person who, AgentLevel level, bool loadsFreely = false) => Draft != null ? "Access is set in the session, not in a draft."
         : Me is { } me ? Rights.WhyNotAllow(me, who, level, loadsFreely && level.Bus == BusRight.Ask) : Gone;
 
     /// <summary>Says what somebody else may do.</summary>
@@ -1028,7 +1038,7 @@ public sealed partial class SessionClient : IDisposable
     /// <summary>Why this one cannot answer a question. Null when it is asked.</summary>
     public string? WhyNotDecide(SessionQuestion question) => Me is { } me ? Rights.WhyNotDecide(me, question, People) : Gone;
     /// <summary>Why this one cannot take over a draft, or accept a proposal. Null when it can.</summary>
-    public string? WhyNotDecide(Draft draft) => Me is { } me ? Rights.WhyNotDecide(me, draft.IsOfAgent ? draft.Owner : null, People, $"what {draft.By} proposes") : Gone;
+    public string? WhyNotDecide(Draft draft) => Me is { } me ? Rights.WhyNotDecide(me, draft.IsOfAgent ? draft.Owner : null, People, $"proposals of {draft.By}") : Gone;
     /// <summary>Whether this person can throw a draft away, or reject a proposal. One's own, and those of one's own agents, one always can.</summary>
     public bool MayThrowAway(Draft draft) => Me is { IsAgent: false } me && me.Own == draft.Owner || WhyNotDecide(draft) == null;
 
@@ -1051,7 +1061,7 @@ public sealed partial class SessionClient : IDisposable
     /// <exception cref="IOException">They do not want it.</exception>
     public static async Task<string> Knock(SessionStore store, string name, string person, string? pass = null, CancellationToken cancel = default)
     {
-        using var line = store.Connect(name) ?? throw new IOException($"The session {name} does not run.");
+        using var line = store.Connect(name) ?? throw new IOException($"Session {name} is not running.");
         line.Send(Message.Of(Say.Knock, w => { w.Write(Message.Version); w.Write(person); w.WriteOptional(pass); }));
         while (await line.Read().WaitAsync(cancel) is { } m)
         {
@@ -1059,7 +1069,7 @@ public sealed partial class SessionClient : IDisposable
             if (m.Kind == Say.No) throw new IOException(r.ReadString());
             if (m.Kind == Say.Key && r.ReadOptional() is { } password) return password;
         }
-        throw new IOException($"The session {name} does not answer.");
+        throw new IOException($"Session {name} does not respond.");
     }
 
     /// <summary>What was done before one could know that it is not wanted still arrives. The session is told when that is over.</summary>
@@ -1083,8 +1093,8 @@ public sealed partial class SessionClient : IDisposable
     /// <summary>The same in two parts: this one is done with the project, and what comes back on any thread.</summary>
     public Func<CancellationToken, Draft> BeginningDraft(string about)
     {
-        if (string.IsNullOrWhiteSpace(about)) throw new ValueException("Say in a few words what the draft is for.");
-        if (File.History.Current != null) throw new InvalidOperationException("Something is half done in the project.");
+        if (string.IsNullOrWhiteSpace(about)) throw new ValueException("A title is required.");
+        if (File.History.Current != null) throw new InvalidOperationException("A step is in progress in the project.");
         _made = null;
         _line?.Send(Message.Of(Say.NewDraft, w => w.Write(about.Trim())));
         for (var until = DateTime.UtcNow + Patience; _made == null && _line != null && Next(until, out var next);) Hear(next.Line, next.Message);
@@ -1105,7 +1115,7 @@ public sealed partial class SessionClient : IDisposable
     public void SetReady(bool isReady, string words)
     {
         if (Draft == null) throw new InvalidOperationException("This is not a draft.");
-        if (!Arrive()) throw new IOException($"{Gone} Say it again when it is there.");
+        if (!Arrive()) throw new IOException($"{Gone} Repeat after reconnection.");
         Get(Want(Say.Ready, w => { w.Write(isReady); w.Write(words.Trim()); }));
     }
 
@@ -1166,8 +1176,8 @@ public sealed partial class SessionClient : IDisposable
         var password = File.Password;
         // Nobody could open a draft any more that has the old one.
         var no = _isAgent ? "An agent has nothing to do with passwords. The user changes it in the window."
-            : Draft != null ? "The password is that of the project, and is changed there."
-            : Drafts.Count > 0 ? "There are drafts of the project. Take them over or throw them away before the password is changed." : Forbidden;
+            : Draft != null ? "The password is set in the project, not in a draft."
+            : Drafts.Count > 0 ? "Merge or discard all drafts before changing the password." : Forbidden;
         if (no != null) { File.Archive.Password = _password; throw new NotAllowedException(no); }
         var salt = password == null ? null : SessionSeal.NewSalt();
         var secret = Message.Of(Say.Lock, w => { w.WriteOptional(salt); w.WriteOptional(password); }).Data;
@@ -1176,7 +1186,7 @@ public sealed partial class SessionClient : IDisposable
             if (left == 0 || !Arrive())
             {
                 File.Archive.Password = _password;
-                throw new IOException(Trouble is { } trouble ? $"The password stays as it was. {trouble}" : $"{Gone} The password can be changed when it is there again.");
+                throw new IOException(Trouble is { } trouble ? $"Password not changed. {trouble}" : $"{Gone} The password can be changed after reconnection.");
             }
             // Somebody else may have changed it at the same moment.
             File.Archive.Password = password;

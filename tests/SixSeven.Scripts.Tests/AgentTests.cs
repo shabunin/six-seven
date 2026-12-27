@@ -265,7 +265,7 @@ public sealed partial class AgentTests : IDisposable
         await a.Hear("Merge", () => a.Do("changes"));
         var says = await a.Do("undo");
         Assert.True(says.StartsWith("Not taken back: Script: Remove", StringComparison.Ordinal), says);
-        Assert.Contains("has the identifier P-0001-0_GA-1 now", says);
+        Assert.Contains("The identifier P-0001-0_GA-1 is already in use.", says);
         Assert.Contains("the newest first: Script: Remove", await a.Do("describe_project"));
         Assert.Equal("From elsewhere", (string?)Assert.Single(file.Data.Descendants(), e => (string?)e.Attribute("Id") == "P-0001-0_GA-1").Attribute("Name"));
     }

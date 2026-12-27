@@ -61,6 +61,8 @@ internal sealed class Preferences
     public bool ListenOnly { get; set; }
     /// <summary>What the monitor writes for the time of a telegram: "Time", "Date", or how long it is since the "First" one or the one "Before".</summary>
     public string MonitorTime { get; set; } = "Time";
+    /// <summary>Show what each byte of the chosen telegram means. Null for wherever there is room for it.</summary>
+    public bool? MonitorDetails { get; set; }
     /// <summary>Ask before the monitor is emptied.</summary>
     public bool WarnOnClear { get; set; } = true;
     /// <summary>The folder where all that is heard is written down as it comes; empty for nothing.</summary>

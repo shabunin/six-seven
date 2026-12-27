@@ -13,17 +13,39 @@ SixSeven project.knxproj --bus 192.0.2.10:3681     another port
 
 | What | How |
 |---|---|
-| Connect | **Connect…** looks for interfaces in the network and at USB, and also shows those used before. An address can be typed by hand |
+| Connect | The button for the bus at the top of the window lists the interfaces that are known, plugged in, or answer in the network. A click on one of them connects, see [Connections](#connections) |
 | Only watch, and send nothing | **Listen only**, see [Reading and writing](#reading-and-writing) |
 | Watch telegrams | The panel **Diagnostics** (Ctrl+B): names of devices and groups from the project, values by their types. Search, stop, choice of columns, colours, statistics, a record into a folder. See the [Workbench guide](workbench.md#diagnostics-and-group-values) |
+| See every frame of the line with its acknowledgement | The page **Bus Monitor** (Ctrl+M). It has the interface for itself until you stop it |
 | Read a value | An address in the line above the list, or select addresses or objects in the project and press Ctrl+Shift+R |
-| Learn about a device | **Device info** (Ctrl+I): mask, manufacturer, serial number, program, state of the tables, group addresses |
-| Find devices | **Find devices**: a line `1.1`, part of a line `1.1.1 - 1.1.20`, an area `1` |
-| Who is in programming mode | **Devices in programming mode**, or the page **Programming Mode**, which goes on watching |
+| Learn about a device | **Device Info** (Ctrl+I) for the devices that are chosen, or **Device info by address…** in the menu **Bus**: mask, manufacturer, serial number, program, state of the tables. It is done in turn with the downloads, and what a device has told is found in the **History** of the [pending operations](workbench.md#the-sidebar). The page **Device Info** reads the group addresses too |
+| Find devices | **Find devices…** opens the page **Line Scan** with the line where you are. It takes a line `1.1`, part of a line `1.1.1 - 1.1.20` or an area `1`, and compares what it finds with the project, see the [Workbench guide](workbench.md#line-scan-and-commissioning) |
+| Who is in programming mode | **Devices in programming mode…** opens the page **Programming Mode**, which goes on watching until you stop it |
 | Is somebody at an address, and where is it | The page **Address Check**. The programming lamp of the device can flash |
 | Send telegrams again | **Replay…** in the monitor, for a file or for what was heard. It asks first |
 | Write a value | The address and the value in the line above the list, then **Write** |
-| Save telegrams | XML in the format of ETS (not checked in ETS itself) or a CSV table with names and values |
+| Save telegrams | **Save…** in the monitor, or **Save telegrams…** in the menu **Bus** for the monitor that is open. When none is open, it saves all of the one that was seen last, or else of the first that has telegrams. XML in the format of ETS (not checked in ETS itself) or a CSV table with names and values |
+
+### Connections
+
+The button at the top says how it is with the bus, such as **Bus offline** or **Bus connected**, and opens a list. First come the connections that are known, then the interfaces that have only answered now. The one in use has a tick. A click on another one changes to that one. While a device is loaded, the program asks first. The quick menu has the same list at **Connect…**, and there an address can be typed too.
+
+**Connection settings…** at the end of the list opens the window **Connections**. It is also in the menu **Bus**. In this window you can:
+
+- give a connection a name of your own and keep it with **Save**. It stays in the list until you remove it, also when it does not answer. Of the others, the program knows the last five that were used.
+- set up a connection that the search does not find. **New** empties the fields for it: the address, UDP or TCP, or routing with the address of its group.
+- type what a secure interface wants: the tunnel user, the password and the authentication code, or the backbone key for secure routing. **Keyring…** takes them out of a `.knxkeys` file.
+- see with **Test** whether an interface answers. The program connects for a moment, and no telegram goes out.
+
+**Remember the password on this computer** is on until you turn it off. The system keeps the password then, in the same place as [those of projects](workbench.md#passwords), and a click on the connection is enough. Without it the program asks each time. When you remove a connection, its password goes too.
+
+A USB interface is known by what it calls itself, so it can be plugged in at another port.
+
+Over UDP an interface has to know where to answer. The program tells it the address of this computer, if an answer arrives there. If none does, as from behind a router with NAT, it leaves the address out, and the answers come back the way that the questions went. There is nothing to set for that.
+
+Devices are loaded faster with long telegrams, and Data Secure needs them. When an interface has not told how long telegrams it takes, the program asks its management when it has opened a tunnel. An interface that does not say it gets short ones. A secure interface is not asked, because the password of a tunnel is not one for its management: choose it from those that were found, where it has told it.
+
+The interface has an address of its own, and devices answer to it. It has to be a free address of the line where the interface is connected. With another one it may work for the devices of that line, but couplers lead the answers of all others elsewhere, and these devices seem not to be there. When the address is in no line of the project, the program says so once, with the first operation on a device. The address of a USB interface is set with **Set USB address…** in the menu **Bus**. The addresses of the tunnels are among the settings of the IP interface.
 
 ### Reading and writing
 
@@ -31,7 +53,7 @@ A connection reads and writes from the start, for you, for apps and for everyone
 
 **Listen only** turns that off. Then telegrams are shown and recorded as always, but the program sends none: no values, no questions to devices, no downloads. Use it where you only want to look, for example in a building that is in use.
 
-- It is in the menu **Bus**, in the window **Connect to the bus**, and below the list of telegrams. The top bar then says **Listen only** instead of **Bus connected**.
+- It is in the list below the button for the bus, in the menu **Bus**, in the window **Connections**, and below the list of telegrams. The button then says **Listen only** instead of **Bus connected**.
 - It holds for the windows, the apps, the scripts and the agents, because the connection itself refuses to send. Who tries gets an error that says why.
 - It holds for all open projects. It stays on when the connection is lost or changed, and at the next start, until you turn it off.
 - In a session it holds for everyone, and everyone who may do more than look can turn it on or off. A session of another project is not changed.
@@ -39,7 +61,7 @@ A connection reads and writes from the start, for you, for apps and for everyone
 
 The program still talks with the interface, to keep the connection. That is not seen on the bus. The interface itself is a device like others and may acknowledge telegrams to its own address. That does not come from this program.
 
-The program itself asks before it replays telegrams, unloads a device, resets it, or downloads into more than one device. For one device it asks when a part of the download [was never tried on real devices](loading.md#what-protects-from-mistakes). The search for devices, **Device info** and **Compare** only read. The tests check that they send nothing that changes a device.
+The program itself asks before it replays telegrams, unloads a device, resets it, or downloads into more than one device. For one device it asks when a part of the download [was never tried on real devices](loading.md#what-protects-from-mistakes). The search for devices, **Device Info** and **Compare** only read. The tests check that they send nothing that changes a device.
 
 ### In a session
 
@@ -50,6 +72,8 @@ Interfaces are looked for on the computer of the session, also when your window 
 ### USB
 
 An interface at USB is found by the usage page of KNX, FFA0, or by "KNX" or "EIB" in its name. Not all of them say FFA0: the Zennio KNX-USB Interface says FF00.
+
+After the Bus Monitor the program starts such an interface again, with the reset of cEMI. That takes half a second. Without it the same Zennio lost the first telegram that came from the line, which can be the answer of a device. An interface that does not know this reset only gets its usual mode back.
 
 On Linux the program opens `/dev/hidraw*`, and by default only root may open it. Without a rule the program finds the interface and says that the system has to allow it. A udev rule lets the user at the desktop open it. `28c2` is the vendor of Zennio; `lsusb` shows that of another interface.
 
@@ -67,14 +91,14 @@ Then `sudo udevadm control --reload` and `sudo udevadm trigger --subsystem-match
 | KNXnet/IP tunnel, UDP and TCP | works | a real interface and a line with devices |
 | Secure tunnel (KNX IP Secure) | works | a real line through the knxgw gateway with a password, UDP and TCP, 2026-12-18; a virtual bus from tiny-knx-go and examples from the standard. On 2026-12-21 also with the password and the code from a `.knxkeys` file, and with a complete download over TCP. A wrong password, a wrong code and a connection without security are refused |
 | Routing | works | a real line through the knxgw gateway, from Linux, 2026-12-18 |
-| Secure routing (KNX IP Secure) | works | multicast `SecureWrapper` + `TimerNotify` sync + replay window; tested on loopback multicast |
+| Secure routing (KNX IP Secure) | works | multicast `SecureWrapper`, `TimerNotify` and a window against replays; tested on loopback multicast only. Whoever comes new asks for the time of the group, and neither sends nor hears anything before it is known. When nobody answers, this takes 3.2 times the latency tolerance (6.5 s with the usual 2000 ms) |
 | USB, Windows | works | a real interface, cEMI and the bus monitor; an imitation of an interface, the old and the new protocol |
 | USB, Linux | works | a Zennio KNX-USB Interface on Fedora 44, 2026-12-19: connect, telegrams of the lab line, interface info; 2026-12-21: compare and a complete download. Needs a udev rule, see [USB](#usb) |
 | USB, macOS | works | the same Zennio on macOS 15, 2026-12-19: found, opened, cEMI. Through IOKit |
 | Serial port (FT1.2, TP-UART) | no | |
 | Data Secure, `.knxkeys` files | works | `.knxkeys` files, secured group telegrams, secured talk with devices (also for apps). Matches the examples of the specification and recorded downloads of the original tool; not yet tested on hardware. Needs an interface that takes long telegrams |
 
-The passwords of tunnels and keyrings are not saved anywhere. Those of projects can be [remembered](workbench.md#passwords).
+The program writes no password into a file of its own. The system can keep those of [connections](#connections) and [projects](workbench.md#passwords). Those of keyrings are not kept anywhere.
 
 ## Checks on real devices
 
@@ -123,3 +147,4 @@ The library is built like tiny-knx-go. Tests run on a virtual bus inside the pro
 
 1. Check Data Secure and Secure Routing on real hardware.
 2. Try line couplers on real hardware (`0912`, `091A`, `2920`), and the IP settings of a router. Try secure routing with the key that we write into it.
+3. Read in the specification how long an interface keeps a secure session that says nothing, and whether something of the session has to be sent for that. While a secure tunnel is silent, we only ask for the state of the connection, every 60 seconds, and send nothing of the session itself. Our gateway and the virtual bus end no session for silence, so it did not show whether a real interface does.

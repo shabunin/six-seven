@@ -11,7 +11,7 @@ namespace SixSeven.Host;
 internal sealed record Taste(string Skin = "", string Shade = "", string Accent = "", string Font = "", string CodeFont = "", string TextSize = "")
 {
     internal const string Light = "", Dark = "dark", AsSystem = "system";
-    internal static readonly Choice[] Shades = [new(Light, "Light"), new(Dark, "Dark"), new(AsSystem, "As the system")];
+    internal static readonly Choice[] Shades = [new(Light, "Light"), new(Dark, "Dark"), new(AsSystem, "System")];
     internal static readonly Choice[] Sizes = [new("small", "Small"), new("", "Normal"), new("large", "Large")];
     internal double Scale => TextSize switch { "small" => 0.92, "large" => 1.25, _ => 1 };
 }

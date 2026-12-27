@@ -293,6 +293,7 @@ public sealed unsafe partial class Window
         ToHost(show, hide, (place.Flags & SWP.NoActivate) == 0);
         (place.X, place.Y, place.Width, place.Height) = (Bounds.Left, Bounds.Top, Bounds.Width, Bounds.Height);
         Send(WM.WindowPosChanged, 0, (nint)(&place));
+        if (Bounds.Left != old.Left || Bounds.Top != old.Top) Mouse.Carried(this);
         if (show && (place.Flags & SWP.NoActivate) == 0) Activate();
         if (hide) Leave();
         if (IsChild) Root.Redraw();
@@ -550,6 +551,9 @@ public sealed unsafe partial class Window
     public void Destroy()
     {
         if (IsDestroyed) return;
+        // A window goes on its own thread, as in Windows: it may belong to a window of another one, and goes with that. Only
+        // there its procedure hears of it. When its thread is gone, nobody is left to hear, and the window is only taken away.
+        if (Queue != MessageQueue.Current && Queue.DoFromOutside(() => { Destroy(); return 1; }) != 0) return;
         foreach (var w in All.Values.Where(w => w.Owner == this || w.Parent == this).ToArray()) w.Destroy();
         if (IsDestroyed) return;
         if ((Style & WS.Visible) != 0) SetPlace(0, 0, 0, 0, 0, SWP.HideWindow | SWP.NoMove | SWP.NoSize | SWP.NoZOrder | SWP.NoActivate);

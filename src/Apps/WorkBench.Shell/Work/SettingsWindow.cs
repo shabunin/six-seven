@@ -147,23 +147,23 @@ internal sealed class SettingsWindow : DialogWindow
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException or PlatformNotSupportedException)
         {
-            MessageBox.Show(this, $"The folder is {folder}", "Open the folder", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, $"The folder cannot be opened: {folder}", "Open Folder", MessageBoxButton.OK, MessageBoxImage.Information);
         }
     }
 
     // ------------------------------------------------------------ the pages
 
     private ScrollViewer Presentation() => Pack(
-        Title_("At the start"),
-        Check("Open the projects again that were open last", P.ReopenLast, v => P.ReopenLast = v),
-        Row("Order of the projects in the overview", Choose([new("", "Last used"), new("Name", "Name"), new("Modified", "Modified")], P.ProjectOrder, v => P.ProjectOrder = v)),
-        Row("Show the projects as", Choose([new("", "Cards"), new("rows", "A list")], P.ProjectRows ? "rows" : "", v => P.ProjectRows = v.Length > 0)),
-        Title_("In a project"),
-        Check("Ask before several things are deleted at once", P.WarnOnDelete, v => P.WarnOnDelete = v, "Undo brings back what was deleted, with the question or without"),
-        Check("Show the main and the middle group of linked addresses", P.ShowGroupsOfLinks, v => P.ShowGroupsOfLinks = v, "In the column \"Linked with\" of the group objects"),
+        Title_("Startup"),
+        Check("Reopen the last open projects", P.ReopenLast, v => P.ReopenLast = v),
+        Row("Sort projects by", Choose([new("", "Last used"), new("Name", "Name"), new("Modified", "Modified")], P.ProjectOrder, v => P.ProjectOrder = v)),
+        Row("Project view", Choose([new("", "Cards"), new("rows", "List")], P.ProjectRows ? "rows" : "", v => P.ProjectRows = v.Length > 0)),
+        Title_("Project"),
+        Check("Confirm before deleting multiple items", P.WarnOnDelete, v => P.WarnOnDelete = v, "Deleted items can be restored with Undo"),
+        Check("Show main and middle group of linked group addresses", P.ShowGroupsOfLinks, v => P.ShowGroupsOfLinks = v, "In the column \"Linked with\" of the group objects"),
         Title_("Tables"),
-        Say(P.Columns.Count == 0 ? "All tables have their usual columns. A right click on the head of a table changes them." : $"{P.Columns.Count} {(P.Columns.Count == 1 ? "table has" : "tables have")} other columns than usual."),
-        Buttons(("Usual Columns for All Tables", () => { P.Columns.Clear(); P.Save(); Again(); })));
+        Say(P.Columns.Count == 0 ? "All tables have the default columns. Right-click a column header to change them." : $"{P.Columns.Count} {(P.Columns.Count == 1 ? "table has" : "tables have")} custom columns."),
+        Buttons(("Restore Default Columns", () => { P.Columns.Clear(); P.Save(); Again(); })));
 
     // ------------------------------------------------------------ how it looks
 
@@ -217,13 +217,13 @@ internal sealed class SettingsWindow : DialogWindow
             catch (Exception e) when (e is IOException or NotSupportedException or ArgumentException or InvalidOperationException) { return false; }
         }
         var names = System.Windows.Media.Fonts.SystemFontFamilies.Where(f => !f.Source.StartsWith('.') && (!forCode || IsEven(f))).Select(f => f.Source).Append(now).Where(n => n.Length > 0).Distinct().Order(StringComparer.CurrentCultureIgnoreCase);
-        return [new("", "Usual"), .. names.Select(n => new Choice(n, n))];
+        return [new("", "Default"), .. names.Select(n => new Choice(n, n))];
     }
 
     /// <summary>All fonts are looked up only when the list is opened.</summary>
     private ComboBox FontBox(string name, bool forCode, string value, Action<string> set)
     {
-        Choice[] first = value.Length == 0 ? [new("", "Usual")] : [new("", "Usual"), new(value, value)];
+        Choice[] first = value.Length == 0 ? [new("", "Default")] : [new("", "Default"), new(value, value)];
         var box = Looks_(name, first, value, set);
         var isFilled = false;
         box.PreviewMouseDown += (_, _) => Fill();
@@ -262,7 +262,7 @@ internal sealed class SettingsWindow : DialogWindow
         foreach (var (name, color) in skin.Choices)
         {
             var isNow = now == color;
-            var says = color == skin.OwnAccent ? "The own colour of " + skin.Name : name;
+            var says = color == skin.OwnAccent ? "Default colour of " + skin.Name : name;
             var b = new Button
             {
                 Name = "Accent" + name.Replace(" ", ""), ToolTip = says, Width = Looks.Grow(30), Height = Looks.Grow(24), Margin = new(0, 0, 5, 4), Padding = new(0),
@@ -279,9 +279,9 @@ internal sealed class SettingsWindow : DialogWindow
             b.Click += (_, _) => Look(() => P.Accent = color == skin.OwnAccent ? "" : Theme.Write(color));
             accents.Children.Add(b);
         }
-        var own = new TextBox { Name = "OwnAccent", Text = Theme.Write(now), Width = Looks.Grow(80), VerticalContentAlignment = VerticalAlignment.Center, Margin = new(0, 0, 0, 4), MaxLength = 7, ToolTip = "A colour of your own, as #RRGGBB. Enter takes it" };
+        var own = new TextBox { Name = "OwnAccent", Text = Theme.Write(now), Width = Looks.Grow(80), VerticalContentAlignment = VerticalAlignment.Center, Margin = new(0, 0, 0, 4), MaxLength = 7, ToolTip = "Custom colour (#RRGGBB), Enter to apply" };
         own.SetResourceReference(FontFamilyProperty, Letters.CodeFont);
-        var wrong = new TextBlock { Name = "WrongAccent", Text = "⚠ Six digits are needed, such as #1F66B5", Ink = Palette.Error, Margin = new(8, 0, 0, 4), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+        var wrong = new TextBlock { Name = "WrongAccent", Text = "⚠ Not a valid colour (example: #1F66B5)", Ink = Palette.Error, Margin = new(8, 0, 0, 4), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
         void Take()
         {
             if (Theme.Read(own.Text) is not { } mine) { own.Rim = Palette.Error; wrong.Visibility = Visibility.Visible; return; }
@@ -295,18 +295,18 @@ internal sealed class SettingsWindow : DialogWindow
         var parts = new List<UIElement>
         {
             Title_("Theme"), themes, Say(skin.About + "."),
-            Row("Light or dark", Looks_("Shade", Taste.Shades, P.Shade, v => P.Shade = v)),
+            Row("Colour mode", Looks_("Shade", Taste.Shades, P.Shade, v => P.Shade = v)),
             Row("Accent colour", accents),
             Title_("Text"),
             Row("Size", Looks_("TextSize", Taste.Sizes, P.TextSize, v => P.TextSize = v)),
             Row("Font", FontBox("FontOfAll", false, P.Font, v => P.Font = v)),
             Row("Font for code, telegrams and hex", FontBox("FontOfCode", true, P.CodeFont, v => P.CodeFont = v)),
-            Say("Letters that a font lacks are taken from the usual fonts.")
+            Say("Characters missing in the font are shown in the default font.")
         };
         if (_source.Apps.Count > 0)
         {
-            parts.Add(Title_("Apps that stay light"));
-            parts.Add(Say("An app may have set colours of its own that cannot be read on a dark ground. It can stay light then."));
+            parts.Add(Title_("Apps in light mode"));
+            parts.Add(Say("For apps with fixed colours that are not readable in dark mode."));
             foreach (var app in _source.Apps.DistinctBy(a => a.AppId))
                 parts.Add(Check(app.Name, P.LightApps.Contains(app.AppId), v => { if (v) P.LightApps.Add(app.AppId); else P.LightApps.Remove(app.AppId); }));
         }
@@ -315,29 +315,29 @@ internal sealed class SettingsWindow : DialogWindow
 
     private static ScrollViewer Downloads() => Pack(
         Title_("Individual address"),
-        Check("Find a device by its serial number first", P.UseSerialNumbers, v => P.UseSerialNumbers = v),
-        Say("When the project knows the serial number of a device, nobody has to press its programming button. The button is asked for when no device with this number answers."));
+        Check("Address devices by serial number", P.UseSerialNumbers, v => P.UseSerialNumbers = v),
+        Say("Devices with a known serial number are addressed without the programming button. The button is only needed if the device does not respond."));
 
     private ScrollViewer Storage() => Pack(
-        Title_("Changes that are not saved"),
-        Check("Keep a copy of them while you work", P.KeepUnsaved, v => P.KeepUnsaved = v),
-        Row("Every so many minutes", Number([1, 2, 5, 10], P.KeepEvery, v => P.KeepEvery = v)),
-        Say("The project file is not touched. When the program ends before you have saved, the next start offers the copy."),
-        Title_("The signature of ETS"),
-        Check("Ask before a project loses it", P.WarnOnSignature, v => P.WarnOnSignature = v, "The program cannot sign projects, and ETS may refuse to import one without a signature"),
+        Title_("Unsaved changes"),
+        Check("Keep a recovery copy", P.KeepUnsaved, v => P.KeepUnsaved = v),
+        Row("Interval (minutes)", Number([1, 2, 5, 10], P.KeepEvery, v => P.KeepEvery = v)),
+        Say("The project file is not changed. After an unexpected exit the copy is offered at the next start."),
+        Title_("ETS signature"),
+        Check("Warn before saving without the signature", P.WarnOnSignature, v => P.WarnOnSignature = v, "Changed projects are saved without a signature. ETS may reject them on import."),
         Title_("Restore points"),
-        Check("Keep what a project file was before it is saved", P.KeepRestorePoints, v => P.KeepRestorePoints = v),
-        Row("So many of the last ones for each project", Number([4, 8, 16, 32], P.RestorePoints, v => P.RestorePoints = v)),
-        Say("Besides these, the last one of each of the last 7 days stays, and of each of the last 4 weeks before them. All are in the details of a project on the start page. From there an older state can be opened or written back."),
+        Check("Create a restore point before each save", P.KeepRestorePoints, v => P.KeepRestorePoints = v),
+        Row("Restore points per project", Number([4, 8, 16, 32], P.RestorePoints, v => P.RestorePoints = v)),
+        Say("Also kept: the last restore point of each of the last 7 days and of each of the 4 weeks before. Restore points are listed under Details of the project on the start page."),
         Title_("Archive"),
         Row("Folder", new TextBox { Text = _source.ArchiveFolder, IsReadOnly = true, TextWrapping = TextWrapping.Wrap }, 90),
-        Buttons(("Choose…", ChooseArchive), ("Usual Folder", () => { P.ArchiveFolder = ""; P.Save(); Again(); }), ("Open Folder", () => Open(_source.ArchiveFolder))),
-        Check("Put an archived project into the archive again when it is closed", P.ArchiveOnClose, v => P.ArchiveOnClose = v, "Only when the file has changed"),
-        Row("So many of the last copies of each project", Number([5, 10, 20, 50], P.ArchiveVersions, v => P.ArchiveVersions = v)),
-        Say("Older ones stay for the same days and weeks as restore points. Copies with a comment stay and are not counted. Files in a folder that was used before are not moved."),
+        Buttons(("Browse…", ChooseArchive), ("Default Folder", () => { P.ArchiveFolder = ""; P.Save(); Again(); }), ("Open Folder", () => Open(_source.ArchiveFolder))),
+        Check("Update archived projects on closing", P.ArchiveOnClose, v => P.ArchiveOnClose = v, "Only if the file has changed"),
+        Row("Copies per project", Number([5, 10, 20, 50], P.ArchiveVersions, v => P.ArchiveVersions = v)),
+        Say("Older copies are kept for the same days and weeks as restore points. Copies with a comment are always kept and not counted. Existing files are not moved when the folder is changed."),
         Title_("Product databases"),
-        Say(_source.ProductPlaces.Count == 0 ? "None were added yet. The catalog has a menu for them." : string.Join("\n", _source.ProductPlaces)),
-        Title_("All other data"),
+        Say(_source.ProductPlaces.Count == 0 ? "None. Product databases are added in the catalog under Sources." : string.Join("\n", _source.ProductPlaces)),
+        Title_("Program data"),
         Row("Folder", new TextBox { Text = _source.DataFolder, IsReadOnly = true, TextWrapping = TextWrapping.Wrap }, 90),
         Buttons(("Open Folder", () => Open(_source.DataFolder))));
 
@@ -353,23 +353,23 @@ internal sealed class SettingsWindow : DialogWindow
         void Forget(IEnumerable<RememberedPassword> some)
         {
             try { foreach (var p in some.ToList()) all.Forget(p); }
-            catch (IOException e) { MessageBox.Show(this, e.Message, "Still remembered", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (IOException e) { MessageBox.Show(this, e.Message, "Password not removed", MessageBoxButton.OK, MessageBoxImage.Warning); }
             Again();
         }
         return Pack(
-            Title_("Passwords of projects"),
+            Title_("Project passwords"),
             Say(all.Vault.IsAvailable
-                ? $"When a protected project is opened, its password can be remembered. {char.ToUpperInvariant(all.Vault.Name[0])}{all.Vault.Name[1..]} keeps it, for you on this computer only. Whoever can use your account can open these projects."
-                : OperatingSystem.IsWindows() ? "Passwords cannot be remembered here. Windows keeps and gives them only for somebody who has signed in at the computer itself, and not over ssh."
-                : "Passwords cannot be remembered here: the system has no place for them that we can use. On Linux the program secret-tool is needed."),
+                ? $"Remembered passwords are stored in {all.Vault.Name}, for this user account only. Anyone with access to the account can open these projects."
+                : OperatingSystem.IsWindows() ? "Passwords cannot be remembered: the Windows Credential Manager is not available in an ssh session."
+                : "Passwords cannot be remembered: no keyring available. Linux requires the program secret-tool."),
             list,
             Buttons(("Forget", () => Forget(list.SelectedItems.Cast<RememberedPassword>())), ("Forget All", () => Forget(all.All))),
-            Say("Forgetting a password does not change the project. It is asked for again the next time."));
+            Say("The project is not changed. The password is requested the next time."));
     }
 
     private void ChooseArchive()
     {
-        var ask = new OpenFolderDialog { Title = "Choose the folder of the archive" };
+        var ask = new OpenFolderDialog { Title = "Archive Folder" };
         if (ask.ShowDialog(this) != true) return;
         P.ArchiveFolder = Path.GetFullPath(ask.FolderName);
         P.Save();
@@ -378,10 +378,10 @@ internal sealed class SettingsWindow : DialogWindow
 
     private ScrollViewer Diagnostics() => Pack(
         Title_("Monitor"),
-        Row("Time of a telegram", Choose([new("Time", "The time"), new("Date", "The date and the time"), new("First", "Since the first telegram"), new("Before", "Since the telegram before")], P.MonitorTime, v => P.MonitorTime = v)),
-        Check("Ask before telegrams are cleared that are in no file", P.WarnOnClear, v => P.WarnOnClear = v),
-        Title_("Record"),
-        Say(P.RecordFolder.Length == 0 ? "What is heard is not written down. The options of the monitor begin a record." : $"All that is heard is written to {P.RecordFolder}"));
+        Row("Telegram time", Choose([new("Time", "Time of day"), new("Date", "Date and time"), new("First", "Relative to the first telegram"), new("Before", "Relative to the previous telegram")], P.MonitorTime, v => P.MonitorTime = v)),
+        Check("Warn before deleting unsaved telegrams", P.WarnOnClear, v => P.WarnOnClear = v),
+        Title_("Recording"),
+        Say(P.RecordFolder.Length == 0 ? "Off. The folder is set in the options of the monitors." : $"Folder: {P.RecordFolder}"));
 
     private sealed record AppLine(AppPackage App)
     {
@@ -393,10 +393,10 @@ internal sealed class SettingsWindow : DialogWindow
     private DockPanel Apps()
     {
         var view = new GridView();
-        foreach (var (header, property, width) in new[] { ("App", nameof(AppLine.Name), 210.0), ("At the start", nameof(AppLine.AtStart), 80), ("From", nameof(AppLine.Source), 250) })
+        foreach (var (header, property, width) in new[] { ("App", nameof(AppLine.Name), 210.0), ("At Startup", nameof(AppLine.AtStart), 80), ("Source", nameof(AppLine.Source), 250) })
             view.Columns.Add(new() { Header = header, Width = Looks.Grow(width), DisplayMemberBinding = new Binding(property) });
         var list = new ListView { View = view, SelectionMode = SelectionMode.Single, ItemsSource = _source.Apps.Select(a => new AppLine(a)).ToArray() };
-        return Pack("Apps", "Installed apps are loaded again each time the program starts. An app that is removed goes at the next start.",
+        return Pack("Apps", "Installed apps are loaded at startup. Removed apps stay loaded until the program is closed.",
             Buttons(("Install App…", () => { _source.InstallApp(); Again(); }), ("Remove", () => { if (list.SelectedItem is AppLine a) { _source.ForgetApp(a.App); Again(); } })), list);
     }
 
@@ -417,7 +417,7 @@ internal sealed class SettingsWindow : DialogWindow
     {
         var all = _source.Keys;
         var view = new GridView();
-        foreach (var (header, property, width) in new[] { ("Where", nameof(KeyLine.Group), 120.0), ("What it does", nameof(KeyLine.What), 270), ("Keys", nameof(KeyLine.Keys), 150) })
+        foreach (var (header, property, width) in new[] { ("Context", nameof(KeyLine.Group), 120.0), ("Command", nameof(KeyLine.What), 270), ("Keys", nameof(KeyLine.Keys), 150) })
             view.Columns.Add(new() { Header = header, Width = Looks.Grow(width), DisplayMemberBinding = new Binding(property) });
         var list = new ListView { View = view, ItemsSource = all };
         var search = new SearchBox { Hint = "Search shortcuts", MinHeight = Looks.Grow(28), Margin = new(0, 0, 0, 8) };
@@ -426,7 +426,7 @@ internal sealed class SettingsWindow : DialogWindow
             var words = search.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             list.ItemsSource = all.Where(k => words.All(w => $"{k.Group} {k.What} {k.Keys}".Contains(w, StringComparison.CurrentCultureIgnoreCase))).ToArray();
         };
-        return Pack("Shortcuts", "The keys are fixed.", search, list);
+        return Pack("Shortcuts", "Shortcuts cannot be changed.", search, list);
     }
 
     private static ScrollViewer About() => Pack([.. AboutWindow.Parts(), Buttons(("Copy", () => Clipboard.SetText(AboutWindow.Facts)))]);

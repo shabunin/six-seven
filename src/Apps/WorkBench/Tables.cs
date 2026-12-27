@@ -117,7 +117,7 @@ public sealed class Row
     {
         var current = new Row(Item);
         if (current.Name != Name || current.Description != Description || current.Address != Address)
-            throw new InvalidOperationException("The project changed. Refresh before editing.");
+            throw new InvalidOperationException("The project has changed. Refresh the table first.");
         using var marker = project.UndoManager.OpenMarker("Edit " + Address);
         if (Item is Device d)
         {
@@ -139,10 +139,10 @@ public sealed class Row
         var parts = address.Trim().Split('.').Select(p =>
             byte.TryParse(p, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? (int)n : -1).ToArray();
         if (parts.Length is not (1 or 3) || parts.Contains(-1) || parts.Length == 3 && (parts[0] > 15 || parts[1] > 15))
-            throw new ArgumentException("Enter a device number or a full address such as 1.1.5.");
+            throw new ArgumentException("The address must be a device number or a full address, for example 1.1.5.");
         var line = parts.Length == 1 ? device.Line : device.Installation.Areas.OfType<Area>().FirstOrDefault(a => a.Address == parts[0])
             ?.Lines.OfType<Line>().FirstOrDefault(l => l.Address == parts[1]);
-        if (line == null) throw new ArgumentException("Choose an existing line with a full address.");
+        if (line == null) throw new ArgumentException(parts.Length == 1 ? "The device is not assigned to a line. Enter the full address, for example 1.1.5." : "The line of this address does not exist.");
         var number = (ushort)parts.Last();
         if (line.AllDevicesInLine.OfType<Device>().Any(d => d != device && d.Address == number))
             throw new ArgumentException($"{line.AddressString}.{number} is already in use.");

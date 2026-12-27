@@ -122,11 +122,7 @@ internal sealed class LineApi(Scope scope, Line dom) : ApiObject<Line>(scope, do
     public DeviceApi AddDevice(ProductApi product, DeviceOptions? options = null)
     {
         options ??= new();
-        if (options.Number is { } n)
-        {
-            if (n is < 0 or > 255) throw new ScriptMistake($"{n} is no number of a device: they go from 0 to 255.");
-            if (Scope.Devices.TryGetValue($"{Dom.AddressString}.{n}", out var taken)) throw new ScriptMistake($"{Dom.AddressString}.{n} is in use: {Scope.Of(taken)!.Label}.");
-        }
+        if (options.Number is { } n) DeviceApi.CheckNumber(Scope, Dom, n);
         var made = Scope.Installation.AllDevices.Add(Dom, product.Dom, 1, options.Number == null ? AddressAllocations.FirstFree : AddressAllocations.StartWith, (ushort)(options.Number ?? 0)).First();
         if (options.Name is { } name) made.Name = Named(name);
         if (options.Description is { } text) made.Description = text;

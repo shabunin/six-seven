@@ -16,7 +16,7 @@ public sealed partial class KnxProject
     {
         using var reader = new MemoryStream(master);
         var root = XDocument.Load(reader).Root!;
-        if (root.Element(root.Name.Namespace + "MasterData") == null) throw new InvalidDataException("This is no master data of KNX.");
+        if (root.Element(root.Name.Namespace + "MasterData") == null) throw new InvalidDataException("The file contains no KNX master data.");
         var archive = KnxArchive.New();
         archive.Write("knx_master.xml", master);
         var p = Empty(archive, root.Name.Namespace, name, style);
@@ -45,7 +45,7 @@ public sealed partial class KnxProject
     public static KnxProject Around(KnxArchive products)
     {
         if (products.Names.Any(n => n.StartsWith("P-", StringComparison.OrdinalIgnoreCase) && n.EndsWith("/0.xml", StringComparison.OrdinalIgnoreCase))) return new KnxProject(products);
-        var root = products.Document("knx_master.xml")?.Root ?? throw new InvalidDataException("There is no master data of KNX in this file.");
+        var root = products.Document("knx_master.xml")?.Root ?? throw new InvalidDataException("The file contains no KNX master data.");
         return Empty(products, root.Name.Namespace, "Products", "ThreeLevel");
     }
 
@@ -73,7 +73,7 @@ public sealed partial class KnxProject
         var id = item.Split('_')[0];
         XDocument Other(string name) => from.Document($"{id}/{name}") ?? throw new InvalidDataException($"The file {name} is missing in the product database.");
         var (catalog, hardware) = (Other("Catalog.xml"), Other("Hardware.xml"));
-        var wanted = catalog.Descendants().FirstOrDefault(e => e.Name.LocalName == "CatalogItem" && (string?)e.Attribute("Id") == item) ?? throw new InvalidDataException($"The product database does not have {item}.");
+        var wanted = catalog.Descendants().FirstOrDefault(e => e.Name.LocalName == "CatalogItem" && (string?)e.Attribute("Id") == item) ?? throw new InvalidDataException($"{item} is missing in the product database.");
         XElement Part(string attribute) => hardware.Descendants().FirstOrDefault(e => (string?)e.Attribute("Id") == (string?)wanted.Attribute(attribute)) ?? throw new InvalidDataException($"The hardware of {item} is missing in the product database.");
         var parts = new List<XElement> { Part("ProductRefId") };
         if (wanted.Attribute("Hardware2ProgramRefId") != null) parts.Add(Part("Hardware2ProgramRefId"));
@@ -87,7 +87,7 @@ public sealed partial class KnxProject
         var id = hardware.Split('_')[0];
         var all = from.Document($"{id}/Hardware.xml");
         var parts = all?.Descendants().FirstOrDefault(e => e.Name.LocalName == "Hardware" && (string?)e.Attribute("Id") == hardware)?.Descendants().Where(e => e.Name.LocalName is "Product" or "Hardware2Program").ToList();
-        if (parts is not { Count: > 0 }) throw new InvalidDataException($"There is no hardware {hardware}.");
+        if (parts is not { Count: > 0 }) throw new InvalidDataException($"Hardware {hardware} does not exist.");
         if (parts.All(p => FindProduct((string?)p.Attribute("Id")) != null)) return;
         var ids = parts.Select(p => (string?)p.Attribute("Id")).ToHashSet();
         var catalog = from.Document($"{id}/Catalog.xml");
@@ -164,6 +164,9 @@ public sealed partial class KnxProject
     /// <summary>Whether a file belongs to the products, or to KNX itself, and not to the project.</summary>
     internal static bool IsOfProducts(string file) => file.StartsWith("M-", StringComparison.OrdinalIgnoreCase) || file == "knx_master.xml";
 
+    /// <summary>Whether a file is the project itself, as P-0001/0.xml. Such a one changes by its parts, and never as a whole. What a user has added lies deeper.</summary>
+    internal static bool IsOfProject(string file) => file.StartsWith("P-", StringComparison.OrdinalIgnoreCase) && file.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) && file.AsSpan().Count('/') == 1;
+
     /// <summary>Brings a file of the products again, after somebody else may have brought it too. What is there stays.</summary>
     internal void Bring(string file, byte[] data)
     {
@@ -231,7 +234,7 @@ public sealed partial class KnxProject
         var missing = masks.Append(manufacturer).Where(i => FindMaster(i) == null).ToList();
         if (missing.Count == 0) return;
         if (from.Document("knx_master.xml") is not { } other || !missing.All(i => other.Descendants().Any(e => (string?)e.Attribute("Id") == i)) || (int?)other.Root!.Elements().First().Attribute("Version") <= (int?)Master.Attribute("Version"))
-            throw new InvalidDataException($"The master data of the project do not know {string.Join(", ", missing)}.");
+            throw new InvalidDataException($"Missing in the master data of the project: {string.Join(", ", missing)}.");
         var renamed = new XDocument(other);
         foreach (var e in renamed.Descendants()) e.Name = Ns + e.Name.LocalName;
         SetFile("knx_master.xml", Bytes(renamed));

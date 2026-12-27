@@ -212,6 +212,7 @@
             <Border x:Name="Frame" Margin="{e:Theme TopRoom}" CornerRadius="{e:Theme RadiusTop}" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
               <DockPanel HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
                 <e:Glyph x:Name="Picture" DockPanel.Dock="Left" Source="{TemplateBinding Icon}" Width="15" Height="15" Margin="0,0,5,0" VerticalAlignment="Center" />
+                <e:Glyph x:Name="Arrow" DockPanel.Dock="Right" Source="{x:Static e:Icons.ChevronDownLight}" Width="8" Height="8" Margin="5,1,0,0" VerticalAlignment="Center" Visibility="Collapsed" />
                 <ContentPresenter x:Name="Word" VerticalAlignment="Center" RecognizesAccessKey="True" />
               </DockPanel>
             </Border>
@@ -219,6 +220,7 @@
           <ControlTemplate.Triggers>
             <Trigger Property="Icon" Value="{x:Null}"><Setter TargetName="Picture" Property="Visibility" Value="Collapsed" /></Trigger>
             <Trigger Property="HasContent" Value="False"><Setter TargetName="Picture" Property="Margin" Value="0" /></Trigger>
+            <Trigger Property="HasList" Value="True"><Setter TargetName="Arrow" Property="Visibility" Value="Visible" /></Trigger>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme TopOver}" /></Trigger>
             <Trigger Property="IsOn" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme TopDown}" /></Trigger>
             <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme TopDown}" /></Trigger>
@@ -318,11 +320,13 @@
           <Border x:Name="Frame" Margin="{e:Theme RowRoom}" CornerRadius="{e:Theme RadiusRow}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
             <DockPanel HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
               <e:Glyph x:Name="Picture" DockPanel.Dock="Left" Source="{TemplateBinding Icon}" Width="15" Height="15" Margin="0,0,7,0" VerticalAlignment="Center" />
+              <e:Glyph x:Name="Sign" DockPanel.Dock="Right" Source="{TemplateBinding Sign}" Width="11" Height="11" Margin="7,0,0,0" VerticalAlignment="Center" />
               <ContentPresenter x:Name="Word" VerticalAlignment="Center" RecognizesAccessKey="True" />
             </DockPanel>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="Icon" Value="{x:Null}"><Setter TargetName="Picture" Property="Visibility" Value="Collapsed" /></Trigger>
+            <Trigger Property="Sign" Value="{x:Null}"><Setter TargetName="Sign" Property="Visibility" Value="Collapsed" /></Trigger>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="{e:Theme Strip}" /></Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{e:Theme AccentLine}" /></Trigger>
             <Trigger Property="IsOn" Value="True">
@@ -492,9 +496,9 @@
               <!-- The tab of the page that is seen may lie over this line. -->
               <Border x:Name="Line" Height="1" VerticalAlignment="Bottom" Background="{e:Theme PageStripLine}" />
               <DockPanel>
-                <e:ToolButton x:Name="PART_Back" DockPanel.Dock="Left" Style="{StaticResource PageArrow}" Icon="{x:Static e:Icons.Expand}" ToolTip="Earlier pages" />
+                <e:ToolButton x:Name="PART_Back" DockPanel.Dock="Left" Style="{StaticResource PageArrow}" Icon="{x:Static e:Icons.Expand}" ToolTip="Previous tabs" />
                 <ContentPresenter DockPanel.Dock="Right" Content="{TemplateBinding Tools}" Margin="0,0,4,0" VerticalAlignment="Center" />
-                <e:ToolButton x:Name="PART_On" DockPanel.Dock="Right" Style="{StaticResource PageArrow}" Icon="{x:Static e:Icons.ChevronRight}" ToolTip="More pages" />
+                <e:ToolButton x:Name="PART_On" DockPanel.Dock="Right" Style="{StaticResource PageArrow}" Icon="{x:Static e:Icons.ChevronRight}" ToolTip="More tabs" />
                 <ScrollViewer x:Name="PART_Strip" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
                   <e:Relief HorizontalAlignment="Left" Bevel="0" Cast="{e:Theme ToolCast}" CastSize="{e:Theme CastThin}" Margin="{e:Theme StripRoom}" Padding="{e:Theme TrackRoom}" Background="{e:Theme TabTrack}" BorderBrush="{e:Theme TabTrackEdge}" BorderThickness="{e:Theme TrackEdges}" CornerRadius="{e:Theme RadiusTrack}" CutsCorners="{e:Theme IsTrackCut}">
                     <StackPanel x:Name="HeaderPanel" IsItemsHost="True" Orientation="Horizontal" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Cycle" />
@@ -908,16 +912,16 @@
                   <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /><ColumnDefinition /></Grid.ColumnDefinitions>
                   <Border x:Name="PART_FindToolBarHost" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed" />
                   <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <e:ToolButton Icon="{x:Static e:Icons.Back}" Command="NavigationCommands.PreviousPage" IsEnabled="{TemplateBinding CanGoToPreviousPage}" ToolTip="The page before (Page Up)" Focusable="False" />
+                    <e:ToolButton Icon="{x:Static e:Icons.Back}" Command="NavigationCommands.PreviousPage" IsEnabled="{TemplateBinding CanGoToPreviousPage}" ToolTip="Previous page (Page Up)" Focusable="False" />
                     <TextBlock VerticalAlignment="Center" Margin="8,0"><Run Text="{Binding MasterPageNumber, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}" /> of <Run Text="{Binding PageCount, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}" /></TextBlock>
-                    <e:ToolButton Icon="{x:Static e:Icons.Forward}" Command="NavigationCommands.NextPage" IsEnabled="{TemplateBinding CanGoToNextPage}" ToolTip="The page after (Page Down)" Focusable="False" />
+                    <e:ToolButton Icon="{x:Static e:Icons.Forward}" Command="NavigationCommands.NextPage" IsEnabled="{TemplateBinding CanGoToNextPage}" ToolTip="Next page (Page Down)" Focusable="False" />
                   </StackPanel>
                   <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
-                    <e:ToolButton Icon="{x:Static e:Icons.ZoomOut}" Command="NavigationCommands.DecreaseZoom" IsEnabled="{TemplateBinding CanDecreaseZoom}" ToolTip="Smaller" Focusable="False" />
-                    <Slider Width="110" Margin="4,0" VerticalAlignment="Center" Focusable="False" ToolTip="The size of the pages"
+                    <e:ToolButton Icon="{x:Static e:Icons.ZoomOut}" Command="NavigationCommands.DecreaseZoom" IsEnabled="{TemplateBinding CanDecreaseZoom}" ToolTip="Zoom out" Focusable="False" />
+                    <Slider Width="110" Margin="4,0" VerticalAlignment="Center" Focusable="False" ToolTip="Zoom"
                             Value="{Binding Zoom, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" Minimum="{TemplateBinding MinZoom}" Maximum="{TemplateBinding MaxZoom}"
                             SmallChange="{TemplateBinding ZoomIncrement}" LargeChange="{TemplateBinding ZoomIncrement}" />
-                    <e:ToolButton Icon="{x:Static e:Icons.ZoomIn}" Command="NavigationCommands.IncreaseZoom" IsEnabled="{TemplateBinding CanIncreaseZoom}" ToolTip="Larger" Focusable="False" />
+                    <e:ToolButton Icon="{x:Static e:Icons.ZoomIn}" Command="NavigationCommands.IncreaseZoom" IsEnabled="{TemplateBinding CanIncreaseZoom}" ToolTip="Zoom in" Focusable="False" />
                   </StackPanel>
                 </Grid>
               </e:Band>
@@ -1122,7 +1126,7 @@
                   </DockPanel>
                 </e:Band>
                 <ListBox x:Name="PART_Lines" MaxHeight="{e:Size 520}" Padding="0,2,0,6" BorderThickness="0" Background="Transparent" Focusable="False" e:Marked.IsLed="True" ItemContainerStyle="{StaticResource QuickRow}"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="What was found" />
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Results" />
               </DockPanel>
             </e:Flyout>
           </Grid>
@@ -1169,7 +1173,7 @@
                   </DockPanel>
                 </e:Band>
                 <ListBox x:Name="PART_Lines" MaxHeight="512" Padding="0" Margin="0,0,0,16" BorderThickness="0" Background="Transparent" Focusable="False" e:Marked.IsLed="True" ItemContainerStyle="{StaticResource QuickRowInCells}"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="What was found" />
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Results" />
               </DockPanel>
             </e:Flyout>
           </Grid>

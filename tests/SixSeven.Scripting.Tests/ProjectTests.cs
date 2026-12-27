@@ -62,11 +62,37 @@ public sealed class ProjectTests : IDisposable
     [InlineData("const t = project.addTrade('A'); t.moveTo(t)", "into itself")]
     [InlineData("project.line('1.1').extraAddresses = ['x']", "is no group address")]
     [InlineData("project.line('1.1').segments[0].remove()", "")]
+    [InlineData("project.device('1.1.2').moveTo(project.line('1.1'), 300)", "300 is no number of a device")]
+    [InlineData("project.device('1.1.2').moveTo(project.line('1.1'), -1)", "-1 is no number of a device")]
+    [InlineData("project.device('1.1.2').moveTo(project.addArea(7, 'Seven').addLine(4, 'Four'), 256)", "256 is no number of a device")]
     public void Says_what_is_wrong(string code, string message)
     {
         var before = _desk.Text;
         Assert.Contains(message, _desk.Error(code));
         Assert.Equal(before, _desk.Text);
+    }
+
+    /// <summary>What a script reads as the value that the manufacturer gave is what it can write. So a parameter goes back to it, of whatever kind it is.</summary>
+    [Theory]
+    [InlineData("<TypeColor Space=\"RGB\" />", "#FF8000", "#0000FF")]
+    [InlineData("<TypeRawData MaxSize=\"4\" />", "AQID", "0A0B")]
+    [InlineData("<TypeText SizeInBit=\"64\" />", "Hall", "Bath")]
+    public void A_parameter_goes_back_to_what_its_maker_gave_it(string type, string given, string other)
+    {
+        using var desk = new Desk(Sample.Program
+            .Replace("<TypeNumber SizeInBit=\"8\" Type=\"unsignedInt\" minInclusive=\"0\" maxInclusive=\"60\" />", type, StringComparison.Ordinal)
+            .Replace("SuffixText=\"s\" Value=\"5\"", $"Value=\"{given}\"", StringComparison.Ordinal));
+        Assert.Equal("[true, true, true, true]", desk.Value($"""
+            const d = project.device('1.1.2'), p = d.parameter('delay'), was = p.value;
+            p.value = '{other}';
+            const changed = !p.isDefault && p.value != was;
+            p.reset();
+            const back = p.isDefault && p.value == was;
+            p.value = '{other}';
+            [changed, back, d.resetParameters() > 0, p.isDefault && p.value == was]
+            """));
+        // The project holds only the values that are not those of the manufacturer.
+        Assert.DoesNotContain(desk.Model.File.Data.Descendants(desk.Model.Ns + "ParameterInstanceRef"), e => ((string?)e.Attribute("RefId"))?.EndsWith("P-2_R-2", StringComparison.Ordinal) == true);
     }
 
     /// <summary>What a script brings in it can use at once. All of it is one step.</summary>

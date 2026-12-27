@@ -179,6 +179,7 @@ internal sealed class SecureWire : Wire
     private SecureWire(Wire wire, byte[] key, ushort session) => (_wire, _key, _session) = (wire, key, session);
 
     public override bool IsTcp => _wire.IsTcp;
+    public override byte[] Here => _wire.Here;
 
     /// <param name="code">The authentication code of the interface; without one it is not checked that it is the right one.</param>
     public static async Task<SecureWire> Open(Wire wire, byte user, string password, string? code, CancellationToken cancel)
@@ -189,30 +190,33 @@ internal sealed class SecureWire : Wire
         {
             var own = RandomNumberGenerator.GetBytes(32);
             var shown = IpSecure.PublicOf(own);
-            await wire.Send(Packet.Make(IpService.SessionRequest, Packet.Endpoint(wire.IsTcp), shown), over.Token);
+            await wire.Send(Packet.Make(IpService.SessionRequest, wire.Here, shown), over.Token);
             byte[] answer;
             while (true)
             {
-                if (await wire.Read(over.Token) is not { } p) throw new BusException("The interface has closed the connection: it may have no secure tunnels.") { IsNoBus = true };
+                if (await wire.Read(over.Token) is not { } p) throw new BusException("The interface closed the connection. It may not support KNX IP Secure.") { IsNoBus = true };
                 if (p.Service == IpService.SessionResponse) { answer = p.Body; break; }
             }
-            var session = BinaryPrimitives.ReadUInt16BigEndian(answer);
-            if (session == 0 || answer.Length < 50) throw new BusException("The interface has no free secure session.") { IsNoBus = true };
+            // An answer that is too short has no session either.
+            var session = answer.Length < 50 ? (ushort)0 : BinaryPrimitives.ReadUInt16BigEndian(answer);
+            if (session == 0) throw new BusException("All secure sessions of the interface are in use.") { IsNoBus = true };
             var other = answer[2..34];
             var both = shown.Zip(other, (a, b) => (byte)(a ^ b)).ToArray();
             if (code != null && !CryptographicOperations.FixedTimeEquals(answer.AsSpan(34, 16), IpSecure.Prove(IpSecure.DeviceKey(code), [6, 0x10, 9, 0x52, 0, 0x38, answer[0], answer[1], .. both])))
-                throw new BusException("The authentication code is not that of this interface.") { IsNoBus = true };
+                throw new BusException("The authentication code does not match this interface.") { IsNoBus = true };
             var made = new SecureWire(wire, SHA256.HashData(IpSecure.Share(own, other))[..16], session);
             await made.Send(Packet.Make(IpService.SessionAuthenticate, [0, user], IpSecure.Prove(IpSecure.UserKey(password), [6, 0x10, 9, 0x53, 0, 0x18, 0, user, .. both])), over.Token);
             while (true)
                 switch (await made.Read(over.Token))
                 {
-                    case null: throw new BusException("The interface has closed the connection.") { IsNoBus = true };
+                    case null: throw new BusException("The interface closed the connection.") { IsNoBus = true };
                     case { Service: IpService.SessionStatus, Body: [0, ..] }: return made;
-                    case { Service: IpService.SessionStatus }: throw new BusException($"The password is not that of user {user} of this interface.") { IsNoBus = true };
+                    case { Service: IpService.SessionStatus }: throw new BusException($"The password of user {user} of this interface is wrong.") { IsNoBus = true };
                 }
         }
-        catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new BusException("The interface does not answer: it may have no secure tunnels.") { IsNoBus = true }; }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new BusException("The interface does not respond. It may not support KNX IP Secure.") { IsNoBus = true }; }
+        // Over TCP it is the stream that tells of the network.
+        catch (IOException e) when (e is not BusException) { throw new BusException($"The interface closed the connection: {(e.InnerException ?? e).Message}", e) { IsNoBus = true }; }
     }
 
     private byte[] About(int length)

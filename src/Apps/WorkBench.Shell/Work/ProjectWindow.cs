@@ -10,7 +10,7 @@ namespace SixSeven.Host;
 internal sealed record CopyLine(ProjectArchive.Entry Entry, ProjectArchive.Copy Copy, bool IsArchive)
 {
     public string When => Copy.Time.ToString("G", CultureInfo.CurrentCulture);
-    public string Kind => IsArchive ? "Archive" : "Before it was saved";
+    public string Kind => IsArchive ? "Archive" : "Restore point";
     public string Comment => Copy.Comment;
     public string Devices => Copy.Devices > 0 ? $"{Copy.Devices}" : "";
     public string Size => ProjectArchive.SizeOf(Copy.Size);
@@ -20,7 +20,7 @@ internal sealed record CopyLine(ProjectArchive.Entry Entry, ProjectArchive.Copy 
 internal sealed class ProjectWindow : DialogWindow
 {
     private readonly Func<(ProjectArchive.Entry? Archive, ProjectArchive.Entry? Points)> _read;
-    private readonly TextBlock _none = new() { Text = "There are no copies of this project yet.", Margin = new(4, 8, 4, 8), Ink = Palette.Dim };
+    private readonly TextBlock _none = new() { Text = "No copies", Margin = new(4, 8, 4, 8), Ink = Palette.Dim };
 
     /// <param name="facts">Lines about the file.</param>
     /// <param name="read">Reads which copies there are now.</param>
@@ -112,9 +112,9 @@ internal sealed class ProjectWindow : DialogWindow
     private void DeleteCopy()
     {
         if (Chosen is not { } c) return;
-        if (MessageBox.Show(this, $"Delete the copy of {c.When}{(c.Comment.Length > 0 ? $" ({c.Comment})" : "")}? The project file stays. The copy cannot be brought back.", "Delete a copy", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+        if (MessageBox.Show(this, $"The copy of {c.When}{(c.Comment.Length > 0 ? $" ({c.Comment})" : "")} will be deleted. This cannot be undone.", "Delete Copy", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
         try { ProjectArchive.Delete(c.Entry, c.Copy); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MessageBox.Show(this, e.Message, "The copy was not deleted", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MessageBox.Show(this, e.Message, "Copy not deleted", MessageBoxButton.OK, MessageBoxImage.Error); }
         Fill();
     }
 }

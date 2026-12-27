@@ -29,17 +29,17 @@ internal sealed unsafe partial class MacHid : IReports
 
     public MacHid(string path)
     {
-        if (!path.StartsWith(Prefix, StringComparison.Ordinal) || !ulong.TryParse(path.AsSpan(Prefix.Length), out var id)) throw new IOException($"{path} is no USB device of this system.");
+        if (!path.StartsWith(Prefix, StringComparison.Ordinal) || !ulong.TryParse(path.AsSpan(Prefix.Length), out var id)) throw new IOException($"USB device {path} not found.");
         // The dictionary is taken over by the call.
         var service = IOServiceGetMatchingService(0, IORegistryEntryIDMatching(id));
-        if (service == 0) throw new IOException("The device is not plugged in any more.");
+        if (service == 0) throw new IOException("The device is no longer connected.");
         _device = IOHIDDeviceCreate(0, service);
         IOObjectRelease(service);
         if (_device == 0) throw new IOException("The device cannot be opened.");
         if (IOHIDDeviceOpen(_device, 0) is var error and not 0)
         {
             CFRelease(_device);
-            throw new IOException($"The device cannot be opened (error {error:X8}): another program may use it.");
+            throw new IOException($"The device cannot be opened (error {error:X8}). It may be in use by another program.");
         }
         var size = Math.Max(64, Number(_device, "MaxInputReportSize"));
         _buffer = (byte*)NativeMemory.AllocZeroed((nuint)size);
@@ -98,7 +98,7 @@ internal sealed unsafe partial class MacHid : IReports
         int error;
         // The first byte is the number of the report, and it is sent along.
         fixed (byte* p = report) error = IOHIDDeviceSetReport(_device, 1, report[0], p, report.Length);
-        return error == 0 ? default : throw new IOException($"The device has not taken a report (error {error:X8}).");
+        return error == 0 ? default : throw new IOException($"The device refused a report (error {error:X8}).");
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

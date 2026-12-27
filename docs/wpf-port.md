@@ -257,7 +257,7 @@ Reading the archive and unpacking LZX are written from descriptions of the forma
 
 ## The registry outside Windows
 
-Apps read the version of .NET Framework from the registry and keep their settings there. Outside Windows a JSON file stands in for it: `SixSeven/registry.json` in the data folder of the user, or, with `--data`, in that folder. The code is in `src/Compat/Microsoft.Win32.Registry`. `Registry`, `RegistryKey` and all kinds of values work. The answers are checked against the real registry: the test `Keeps_things_in_the_registry` goes to it on Windows and to the file on Linux, and expects the same. There are no access rights, and no other computers.
+Apps read the version of .NET Framework from the registry and keep their settings there. Outside Windows a JSON file stands in for it: `SixSeven/registry.json` in the data folder of the user, or, with `--data`, in that folder. The code is in `src/Compat/Microsoft.Win32.Registry`. `Registry`, `RegistryKey` and all kinds of values work. What an app writes for the whole computer (`HKEY_LOCAL_MACHINE`, `HKEY_CLASSES_ROOT`) is kept in the same file as what it writes for the user; only the key with the version of .NET Framework is made anew each time. The answers are checked against the real registry: the test `Keeps_things_in_the_registry` goes to it on Windows and to the file on Linux, and expects the same. There are no access rights, and no other computers.
 
 ## Printing
 

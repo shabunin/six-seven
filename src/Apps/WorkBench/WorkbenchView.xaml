@@ -10,7 +10,7 @@
         <TextBlock x:Name="Count" DockPanel.Dock="Right" Margin="12,0" Foreground="{e:Theme TextSoft}" VerticalAlignment="Center"/>
         <e:SearchBox x:Name="Search" DockPanel.Dock="Right" Hint="Find in the table" MinWidth="90" MaxWidth="220" TextChanged="Filter"/>
         <e:ToolButton x:Name="Reload" DockPanel.Dock="Right" Icon="{x:Static e:Icons.Refresh}" Content="Refresh" Margin="8,0,0,0"
-                      ToolTip="Read the project again" Click="Refresh"/>
+                      ToolTip="Reload the project data" Click="Refresh"/>
       </e:ToolRow>
     </e:Band>
     <e:Band DockPanel.Dock="Bottom" Kind="Status" Padding="12,4">

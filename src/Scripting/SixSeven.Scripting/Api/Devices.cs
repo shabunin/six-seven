@@ -34,10 +34,17 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
         get => Dom.Address;
         set
         {
-            if (value is < 0 or > 255) throw new ScriptMistake($"{value} is no number of a device: they go from 0 to 255.");
-            if (value is { } n && Dom.Line is { } line && Scope.Devices.TryGetValue($"{line.AddressString}.{n}", out var taken) && taken != Dom) throw new ScriptMistake($"{line.AddressString}.{n} is in use: {Scope.Of(taken)!.Label}.");
+            if (value is { } n) CheckNumber(Scope, Dom.Line, n, Dom);
             Change("number", (int?)Dom.Address, value, () => { Dom.Address = (ushort?)value; Scope.DevicesChanged(); });
         }
+    }
+
+    /// <summary>Makes sure that a device can have a number: they go from 0 to 255, and in a line each belongs to one device.</summary>
+    /// <param name="but">The device that gets the number, which may have it already.</param>
+    internal static void CheckNumber(Scope scope, Line? line, int number, Device? but = null)
+    {
+        if (number is < 0 or > 255) throw new ScriptMistake($"{number} is no number of a device: they go from 0 to 255.");
+        if (line != null && scope.Devices.TryGetValue($"{line.AddressString}.{number}", out var taken) && taken != but) throw new ScriptMistake($"{line.AddressString}.{number} is in use: {scope.Of(taken)!.Label}.");
     }
     [Doc("The name; many devices have none.")]
     public string Name { get => Dom.Name; set => Change("name", Dom.Name, Named(value), () => Dom.Name = value); }
@@ -240,10 +247,10 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
     public void MoveTo(LineApi line, int? number = null)
     {
         var target = line.Dom;
-        if (number is { } n && Scope.Devices.TryGetValue($"{target.AddressString}.{n}", out var taken) && taken != Dom) throw new ScriptMistake($"{target.AddressString}.{n} is in use: {Scope.Of(taken)!.Label}.");
+        if (number is { } n) CheckNumber(Scope, target, n, Dom);
         var label = Label;
         if (Dom.Line != target) target.Link([Dom]);
-        if (number is { } to) Dom.Address = checked((ushort)to);
+        if (number is { } to) Dom.Address = (ushort)to;
         Scope.DevicesChanged();
         Scope.Note(ChangeKind.Move, label, $"to {Address}");
     }
@@ -541,5 +548,5 @@ internal sealed class ParameterApi(Scope scope, ParameterInstanceRef dom) : ApiO
     public bool IsActive => Dom.IsShown;
 
     [Doc("Sets it back to the value that the manufacturer gave it.")]
-    public void Reset() { if (!Dom.IsDefault && Dom.ParameterRef?.DefaultValue is { } value) Value = value; }
+    public void Reset() { if (!Dom.IsDefault && Default is { } value) Value = value; }
 }

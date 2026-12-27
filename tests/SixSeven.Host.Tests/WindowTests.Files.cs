@@ -33,7 +33,7 @@ public sealed partial class WindowTests
             Assert.Contains("a.knxproj is protected by a password.", Text);
             Type("wrong");
             Press(Enter);
-            Assert.Contains("not the password", Text);
+            Assert.Contains("password is wrong", Text);
         });
         Assert.Null(_window.Model);
         InWindow<FormWindow>(() => Assert.True(_window.Open(path)), w => { Type("secret"); Press(Enter); });
@@ -43,9 +43,9 @@ public sealed partial class WindowTests
         InWindow<FormWindow>(() => Menu("File", "_Password…"), w =>
         {
             Answer(w, "secret", "another", "other");
-            Assert.Contains("not the same", Text);
+            Assert.Contains("do not match", Text);
             Answer(w, "other", "another", "another");
-            Assert.Contains("not the password", Text);
+            Assert.Contains("password is wrong", Text);
             Answer(w, "secret", "another", "another");
         });
         Assert.Equal("another", _window.Model.File.Password);

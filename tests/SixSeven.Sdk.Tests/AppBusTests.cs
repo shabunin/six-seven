@@ -212,7 +212,7 @@ public sealed class AppBusTests : IDisposable
         d.CompareProperty(3, 51, PropType.PDT_GENERIC_01, 1, 2, [1, 2], null!);
         Assert.Contains("3.51", Assert.Throws<OnlineManagementException>(() => d.CompareProperty(3, 51, PropType.PDT_GENERIC_01, 1, 2, [1, 3], null!)).Message);
         var gone = Assert.Throws<OnlineManagementException>(() => d.ReadProperty(3, 99, PropType.PDT_GENERIC_01, 1, 1, 1));
-        Assert.Equal(("1.1.1 does not give property 99 of object 3.", false), (gone.Message, gone.IsBusAccessException));
+        Assert.Equal(("1.1.1 returned no value for property 99 of object 3.", false), (gone.Message, gone.IsBusAccessException));
         Assert.Throws<OnlineManagementException>(() => d.LocateObject(77, 0));
         d.Disconnect();
         Assert.Empty(_bus.Changes);
@@ -314,7 +314,7 @@ public sealed class AppBusTests : IDisposable
         _bus.Devices.Add(secure);
         // Secured telegrams are long: an interface that takes only short ones is of no use, and says so.
         await using (var dm = await Root.CreateDeviceManagementAsync(0x110A, toolKey, uint.MaxValue, false))
-            Assert.Contains("long telegrams", (await Assert.ThrowsAsync<OnlineManagementException>(() => dm.ConnectAsync(Cancel))).Message);
+            Assert.Contains("extended frames", (await Assert.ThrowsAsync<OnlineManagementException>(() => dm.ConnectAsync(Cancel))).Message);
         _station.Open(new(BusKind.Tunnel, "Lab") { Host = "127.0.0.1", Port = _interface.Port, MaxApdu = 220 });
         Assert.True(SpinWait.SpinUntil(() => _station.Info is { IsOn: true, MaxApdu: 220 }, 5000));
 

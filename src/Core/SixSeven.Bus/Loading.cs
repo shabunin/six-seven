@@ -18,7 +18,7 @@ public abstract record LoadStep
     public ushort? Kind { get; init; }
     /// <summary>Which one of the objects of this kind, counted from 1.</summary>
     public int Occurrence { get; init; } = 1;
-    private protected string Of(byte index) => Kind is { } k ? $"an object of the kind {k}" : $"object {index}";
+    private protected string Of(byte index) => Kind is { } k ? $"object type {k}" : $"object {index}";
     public virtual int Size => 8;
     public abstract string Text { get; }
 }
@@ -38,7 +38,7 @@ public sealed record MachineStep(byte Machine, LoadEvent Event, byte[] Data) : L
 {
     /// <summary>What the machine is there for.</summary>
     public string Name { get; init; } = LoadPart.NameOf(Machine);
-    public override string Text => $"{Event switch { LoadEvent.Load => "Begin to load", LoadEvent.Completed => "Complete", LoadEvent.Unload => "Unload", _ => "Make room for" }} {Name}";
+    public override string Text => $"{Event switch { LoadEvent.Load => "Start loading", LoadEvent.Completed => "Finish loading", LoadEvent.Unload => "Unload", _ => "Allocate memory for" }} {Name}";
 }
 
 /// <summary>Writes memory, within the room of an object or at an address of the device.</summary>
@@ -47,6 +47,8 @@ public sealed record MemoryStep(byte? Object, uint Address, byte[] Data, bool Is
 {
     /// <summary>It belongs to the program itself, and is left out when the device has this version of it.</summary>
     public bool IsProgram { get; init; }
+    /// <summary>What the device has put everywhere in this place itself, so that it needs no writing. Null when it has not.</summary>
+    public byte? Fill { get; init; }
     public override int Size => Data.Length;
     public override string Text => $"Write {Name}";
 }
@@ -68,7 +70,12 @@ public sealed record RouterMemoryStep(bool IsFilter, ushort Address, byte[] Data
     public override string Text => $"Write {Name}";
 }
 
-public sealed record PropertyStep(byte Object, byte Property, int Start, byte[] Data, bool IsChecked) : LoadStep { public override string Text => $"Write property {Property} of {Of(Object)}"; }
+public sealed record PropertyStep(byte Object, byte Property, int Start, byte[] Data, bool IsChecked) : LoadStep
+{
+    /// <summary>How many elements the data are.</summary>
+    public int Count { get; init; } = 1;
+    public override string Text => $"Write property {Property} of {Of(Object)}";
+}
 /// <summary>Reads a property, to compare with it later.</summary>
 public sealed record KeepStep(byte Object, byte Property, int Start, int Count) : LoadStep { public override string Text => $"Read property {Property} of object {Object}"; }
 /// <summary>Compares a property with what it has to be.</summary>
@@ -81,9 +88,9 @@ public sealed record ComparePropertyStep(byte Object, byte Property, int Start, 
     /// <summary>How long it may take until it is so, and how often to look.</summary>
     public TimeSpan Patience { get; init; }
     public TimeSpan Pause { get; init; }
-    public override string Text => Data == null ? "Compare with what was there" : "Is it the right device?";
+    public override string Text => Data == null ? "Check the stored value" : "Check the device type";
 }
-public sealed record CompareMemoryStep(uint Address, byte[] Data, byte[]? Mask = null) : LoadStep { public override string Text => "Is it the right device?"; }
+public sealed record CompareMemoryStep(uint Address, byte[] Data, byte[]? Mask = null) : LoadStep { public override string Text => "Check the device type"; }
 
 /// <summary>A piece of what a device should have, to compare it.</summary>
 /// <param name="Object">The object whose room or property it is; null for an address.</param>
@@ -95,6 +102,10 @@ public sealed record LoadPart(string Name, byte? Object, byte Property, uint Add
     /// <summary>The kind of the object, where its place has to be looked up in the device.</summary>
     public ushort? Kind { get; init; }
     public int Occurrence { get; init; } = 1;
+    /// <summary>How many elements of a property it is.</summary>
+    public int Count { get; init; } = 1;
+    /// <summary>What the load state machine of the object says. When it does not say that the object is loaded, the rest of it means nothing.</summary>
+    public bool IsState { get; init; }
     /// <summary>For the IP settings, which are read in their own way.</summary>
     public IpSetting? Setting { get; init; }
     /// <summary>The machines have these places in every system; a fifth one is for a second program.</summary>
@@ -114,6 +125,10 @@ public sealed record LoaderOptions(ushort Mask)
 {
     /// <summary>The key of the project, null for one without.</summary>
     public uint? Key { get; init; }
+    /// <summary>More keys to try with a device that does not take that of the project.</summary>
+    public IReadOnlyList<uint> OtherKeys { get; init; } = [];
+    /// <summary>The last level of access that the system of the device has. Everybody gets it, and nobody can load a device with it.</summary>
+    public int LastLevel { get; init; } = 15;
     /// <summary>The load state machines are controlled in the memory, as in BIM M112.</summary>
     public bool IsMemoryMapped { get; init; }
     public bool HasExtendedMemory { get; init; }
@@ -130,6 +145,9 @@ public sealed record LoaderOptions(ushort Mask)
 /// <param name="Done">How much of <paramref name="All"/> is done.</param>
 public sealed record LoadProgress(long Done, long All, string Text) { public int Percent => All == 0 ? 0 : (int)(Done * 100 / All); }
 
+/// <summary>The device is closed with a key, and none that is known opens it.</summary>
+public sealed class ClosedException(string message) : BusException(message);
+
 /// <summary>The memory of the device is not where it was: its parameters cannot be loaded alone.</summary>
 public sealed class MovedException(string message) : BusException(message);
 
@@ -144,11 +162,15 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
     private const uint Control = 0x0104, States = 0xB6EA;
     private readonly Dictionary<(byte, byte), byte[]?> _kept = [];
     private readonly Dictionary<(ushort, int), byte> _places = [];
-    private bool _isConnected, _isLeft;
+    /// <summary>Where the rooms of the objects are, as long as nothing is told to a load state machine.</summary>
+    private readonly Dictionary<byte, uint> _rooms = [];
+    private bool _isConnected, _isLeft, _isStarting;
     private bool? _hasProgram;
     private bool _needsProgram;
     /// <summary>True since something in the device was changed: from then on it is not what it was, and not yet what it should be.</summary>
     public bool HasBegun { get; private set; }
+    /// <summary>What else is done with the device before the program hangs up. It goes on without it when that fails.</summary>
+    public Func<CancellationToken, Task>? BeforeLeaving { get; init; }
 
     private string Who => KnxAddress.Individual(device.Address);
 
@@ -185,14 +207,14 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
             await Connect(cancel);
             // Asked now, before it is unloaded.
             if (_needsProgram || options.IsPartial) _hasProgram ??= await HasProgram(cancel);
-            if (options.IsPartial && _hasProgram != true) throw new MovedException($"{Who} does not have this program: it has to be loaded completely.");
-            if (options.CanVerify && !options.HasExtendedMemory) try { await device.Verify(true, cancel); } catch (RefusedException) { }
+            if (options.IsPartial && _hasProgram != true) throw new MovedException($"{Who} is not loaded with this application program. A complete download is required.");
+            await Verify(cancel);
             return;
         }
         if (step is DelayStep wait) { await Task.Delay(wait.Time, cancel); return; }
         if (step is NoteStep) return;
-        // The program may hang up and go on later.
-        if (_isLeft && step is not DisconnectStep and not RestartStep) await Connect(cancel);
+        // The program may hang up and go on later, or reset the device and go on.
+        if (_isLeft && step is not DisconnectStep and not RestartStep) await Return(cancel);
         // Some have steps behind the restart that were for other devices.
         if (!_isConnected) return;
         if (step.Kind is { } kind) step = At(step, await Place(kind, step.Occurrence, cancel));
@@ -200,6 +222,7 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
         {
             case DisconnectStep when _needsRestart: await Do(new RestartStep(), progress, cancel); break;
             case DisconnectStep:
+                if (BeforeLeaving is { } last) try { await last(cancel); } catch (BusException e) when (!e.IsNoBus) { }
                 try { await device.Verify(false, cancel); } catch (BusException e) when (!e.IsNoBus) { }
                 await device.Close();
                 (_isConnected, _isLeft) = (false, true);
@@ -214,12 +237,15 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
                 break;
             case MachineStep s:
                 HasBegun = true;
+                _rooms.Clear();
                 await Tell(s, cancel);
                 break;
             case MemoryStep { IsProgram: true } when _hasProgram == true: break;
             case MemoryStep s:
                 HasBegun = true;
-                await device.WriteMemory((s.Object is { } o ? await Room(o, cancel) : 0) + s.Address, s.Data, s.IsChecked, progress, cancel);
+                var start = (s.Object is { } o ? await Room(o, cancel) : 0) + s.Address;
+                if (s.Fill is { } fill) await device.WriteFilled(start, s.Data, fill, s.IsChecked, progress, cancel);
+                else await device.WriteMemory(start, s.Data, s.IsChecked, progress, cancel);
                 break;
             case ClearFilterStep s:
                 HasBegun = true;
@@ -227,23 +253,22 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
                 var router = await Place(Router, options.FilterObject ?? 1, cancel);
                 if (s.IsAgain && (await device.FunctionState(router, RouteTableControl, [0, 1], cancel)).Code == 0) break;
                 var cleared = (await device.Function(router, RouteTableControl, [0, 1], cancel)).Code;
-                if (cleared != 0) throw new BusException($"{Who} does not clear its filter table{(cleared is { } code ? $" (error {code:X2})" : "")}.");
+                if (cleared != 0) throw new BusException($"{Who} did not clear its filter table{(cleared is { } code ? $" (error {code:X2})" : "")}.");
                 break;
             case ResetStep s:
                 HasBegun = true;
-                var time = await device.Reset(s.What, s.Channel, cancel);
-                await device.Close();
-                _isConnected = false;
-                // It tells how long it takes; nobody waits for hours when that is nonsense.
-                await Task.Delay(time < Patience ? time : Patience, cancel);
+                _rooms.Clear();
+                await device.Reset(s.What, s.Channel, cancel);
+                // It starts again for that, so the steps behind it need another connection.
+                (_isConnected, _isLeft, _isStarting) = (false, true, true);
                 break;
             case RouterMemoryStep s: HasBegun = true; await device.WriteRouterMemory(s.IsFilter, s.Address, s.Data, s.IsChecked, progress, cancel); break;
             case PropertyStep s:
                 HasBegun = true;
                 try
                 {
-                    var got = await device.WriteProperty(s.Object, s.Property, s.Start, 1, s.Data, cancel);
-                    if (s.IsChecked && !got.AsSpan().SequenceEqual(s.Data)) throw new BusException($"{Who} has {Convert.ToHexString(got)} in property {s.Property} of object {s.Object} after {Convert.ToHexString(s.Data)} was written.");
+                    var got = await device.WriteProperty(s.Object, s.Property, s.Start, s.Count, s.Data, cancel);
+                    if (s.IsChecked && !got.AsSpan().SequenceEqual(s.Data)) throw new BusException($"Verification failed: property {s.Property} of object {s.Object} of {Who} is {Convert.ToHexString(got)} instead of {Convert.ToHexString(s.Data)}.");
                 }
                 // Some answer so when they have taken it, and the manufacturer does not want to know.
                 catch (RefusedException) when (!s.IsChecked && s.Missing == null) { }
@@ -255,7 +280,7 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
                 break;
             case ComparePropertyStep { Data: null } s:
                 if (_kept.GetValueOrDefault((s.Object, s.Property)) is { } was && !(await device.Property(s.Object, s.Property, s.Start, 1, null, cancel)).AsSpan().SequenceEqual(was))
-                    throw new MovedException($"The memory of {Who} is somewhere else now: it has to be loaded completely.");
+                    throw new MovedException($"The memory allocation of {Who} has changed. A complete download is required.");
                 break;
             case ComparePropertyStep s: await Compare(s, cancel); break;
             case FunctionStep s:
@@ -263,8 +288,8 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
                 // What the code means only the manufacturer knows; a device without the function gives none.
                 if ((await device.Function(s.Object, s.Property, s.Data, cancel)).Code == null) throw new RefusedException($"{Who} has no function {s.Property} in object {s.Object}.");
                 break;
-            case CompareMemoryStep s: Compare(await device.Memory(s.Address, s.Data.Length, null, cancel), s.Data, s.Mask, $"its memory at {s.Address:X4}"); break;
-            default: throw new BusException($"{step.Text}: this is not possible yet.");
+            case CompareMemoryStep s: Compare(await device.Memory(s.Address, s.Data.Length, null, cancel), s.Data, s.Mask, $"memory at {s.Address:X4}"); break;
+            default: throw new BusException($"{step.Text}: not supported yet.");
         }
     }
 
@@ -277,7 +302,7 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
 
     private void Compare(byte[] got, byte[] wanted, byte[]? mask, string where)
     {
-        if (!IsSame(got, wanted, mask)) throw new BusException($"{Who} is another kind of device than the one in the project: it has {Convert.ToHexString(got)} in {where}, and the program is for {Convert.ToHexString(wanted)}.");
+        if (!IsSame(got, wanted, mask)) throw new BusException($"{Who} does not match the device type in the project ({where}: {Convert.ToHexString(got)} instead of {Convert.ToHexString(wanted)}).");
     }
 
     private async Task Compare(ComparePropertyStep s, CancellationToken cancel)
@@ -289,7 +314,7 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
             if (IsSame(got, s.Data!, s.Mask) != s.IsInverted) return;
             if (watch.Elapsed >= s.Patience)
             {
-                if (s.Patience > TimeSpan.Zero || s.IsInverted) throw new BusException($"{Who} still has {Convert.ToHexString(got)} in property {s.Property} of object {s.Object}.");
+                if (s.Patience > TimeSpan.Zero || s.IsInverted) throw new BusException($"Property {s.Property} of object {s.Object} of {Who} is still {Convert.ToHexString(got)}.");
                 Compare(got, s.Data!, s.Mask, $"property {s.Property} of object {s.Object}");
             }
             await Task.Delay(s.Pause, cancel);
@@ -300,7 +325,7 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
     private async Task<byte> Place(ushort kind, int occurrence, CancellationToken cancel)
     {
         if (!_places.TryGetValue((kind, occurrence), out var at))
-            _places[(kind, occurrence)] = at = await device.Locate(kind, occurrence, cancel) ?? throw new RefusedException($"{Who} has no object of the kind {kind}.");
+            _places[(kind, occurrence)] = at = await device.Locate(kind, occurrence, cancel) ?? throw new RefusedException($"{Who} has no object of type {kind}.");
         return at;
     }
 
@@ -315,16 +340,40 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
         _ => step,
     };
 
-    private async Task Connect(CancellationToken cancel)
+    /// <summary>Connects once more. A device that was reset may need longer than it has told.</summary>
+    private async Task Return(CancellationToken cancel)
+    {
+        for (var watch = System.Diagnostics.Stopwatch.StartNew(); ; await Task.Delay(1000, cancel))
+            try { await Connect(cancel); break; }
+            catch (SilentException) when (_isStarting && watch.Elapsed < Patience) { }
+        _isStarting = false;
+        await Verify(cancel);
+    }
+
+    /// <summary>Lets the device tell what it has whenever something is written, where it can.</summary>
+    private async Task Verify(CancellationToken cancel)
+    {
+        if (options.CanVerify && !options.HasExtendedMemory) try { await device.Verify(true, cancel); } catch (RefusedException) { }
+    }
+
+    /// <summary>Why the device takes nothing from us, when it is closed with a key.</summary>
+    private string? _closed;
+
+    /// <param name="isToWrite">Without the key a device can still be read, or it says what it does not tell.</param>
+    private async Task Connect(CancellationToken cancel, bool isToWrite = true)
     {
         await device.Open(cancel);
         (_isConnected, _isLeft) = (true, false);
-        if (await device.Descriptor(cancel) is var mask && mask != options.Mask) throw new BusException($"{Who} has the mask version {mask:X4}, and its program in the project is for {options.Mask:X4}: it is another device.");
-        var key = options.Key ?? uint.MaxValue;
-        int? level = null;
-        // Those that know no keys do not answer, or say so.
-        try { level = await device.Authorize(key, cancel); } catch (BusException e) when (!e.IsNoBus) { }
-        if (level > 3) throw new BusException(options.Key == null ? $"{Who} is closed with a key that the project does not have." : $"{Who} does not take the key of the project.");
+        if (await device.Descriptor(cancel) is var mask && mask != options.Mask) throw new BusException($"{Who} does not match the device type in the project (mask version: {mask:X4} instead of {options.Mask:X4}).");
+        foreach (var key in options.OtherKeys.Prepend(options.Key ?? uint.MaxValue))
+        {
+            int? level = null;
+            // Those that know no keys do not answer, or say so.
+            try { level = await device.Authorize(key, cancel); } catch (BusException e) when (!e.IsNoBus) { }
+            _closed = !(level > 3) && level != options.LastLevel ? null : options.Key == null ? $"{Who} is protected with a BCU key that is not in the project." : $"{Who} refused the BCU key of the project.";
+            if (_closed == null) break;
+        }
+        if (isToWrite && _closed != null) throw new ClosedException(_closed);
         device.HasExtendedMemory = options.HasExtendedMemory;
     }
 
@@ -337,13 +386,18 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
     /// <summary>Where the room of an object is.</summary>
     private async Task<uint> Room(byte index, CancellationToken cancel)
     {
+        if (_rooms.TryGetValue(index, out var known)) return known;
         var at = (await device.Property(index, TableReference, 1, 1, null, cancel)).Aggregate(0u, (n, b) => n << 8 | b);
-        return at != 0 ? at : throw new BusException($"{Who} has no room for {LoadPart.NameOf(index)}.");
+        return _rooms[index] = at != 0 ? at : throw new BusException($"{Who} has no memory allocated for {LoadPart.NameOf(index)}.");
     }
 
     // ------------------------------------------------------------ the load state machines
 
-    private static readonly string[] Names = ["unloaded", "loaded", "loading", "in error", "unloading", "being completed"];
+    /// <summary>The state in which an object is used.</summary>
+    public const byte Loaded = 1;
+    private static readonly string[] Names = ["unloaded", "loaded", "loading", "error", "unloading", "load completing"];
+    /// <summary>What a load state machine says, in words.</summary>
+    public static string NameOf(byte state) => state < Names.Length ? Names[state] : $"{state}";
 
     private async Task Tell(MachineStep s, CancellationToken cancel)
     {
@@ -351,7 +405,7 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
         byte state;
         if (options.IsMemoryMapped)
         {
-            if (s.Machine is < 1 or > 4) throw new RefusedException($"{Who} has no part {s.Machine}.");
+            if (s.Machine is < 1 or > 4) throw new RefusedException($"{Who} has no load state machine {s.Machine}.");
             // Which machine and what, the type, one that is not used, and the fields.
             var record = new byte[11];
             record[0] = (byte)(s.Machine << 4 | (int)s.Event);
@@ -373,7 +427,7 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
             await Task.Delay(pause, cancel);
             state = await State();
         }
-        if (state != wanted) throw new BusException($"{Who} does not do it: {s.Name} should be {Names[wanted]} now, and is {(state < Names.Length ? Names[state] : $"{state}")}.");
+        if (state != wanted) throw new BusException($"{Who}: load state of {s.Name} is “{NameOf(state)}” instead of “{NameOf(wanted)}”.");
 
         async Task<byte> State() => options.IsMemoryMapped ? (await device.Memory(States + s.Machine - 1, 1, null, cancel))[0] : (await device.Property(s.Machine, StateControl, 1, 1, null, cancel))[0];
     }
@@ -383,10 +437,10 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
     /// <summary>Looks what of it the device has otherwise. Nothing is changed.</summary>
     public async Task<IReadOnlyList<LoadDifference>> Compare(IReadOnlyList<LoadPart> parts, IProgress<LoadProgress>? progress = null, CancellationToken cancel = default)
     {
-        await Connect(cancel);
+        await Connect(cancel, isToWrite: false);
         var all = new List<LoadDifference>();
         long done = 0, size = parts.Sum(p => (long)p.Data.Length);
-        var rooms = new Dictionary<byte, uint>();
+        var unloaded = new HashSet<byte>();
         foreach (var part in parts)
         {
             var (p, before) = (part, done);
@@ -400,15 +454,22 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
                     continue;
                 }
                 if (p.Kind is { } kind) p = p with { Object = await Place(kind, p.Occurrence, cancel) };
+                if (p.IsState)
+                {
+                    // One that does not tell it is not judged by it.
+                    if (await device.TryProperty(p.Object!.Value, StateControl, 1, 1, cancel) is [not Loaded and var now, ..] && unloaded.Add(p.Object.Value)) all.Add(new(p, [now], null));
+                    done += p.Data.Length;
+                    continue;
+                }
+                if (p.Object is { } o && unloaded.Contains(o)) { done += p.Data.Length; continue; }
                 // Reading begins with opening it, and that alone would make an unloaded one a loaded one.
-                if (p.IsRouterFilter && await FilterState(options.FilterObject ?? 1, cancel) is { } state and not 1) throw new RefusedException($"{Who} has no filter table: it is {(state < Names.Length ? Names[state] : $"{state}")}.");
-                if (p.Object is { } o && p.Property == 0 && !rooms.ContainsKey(o)) rooms[o] = await Room(o, cancel);
+                if (p.IsRouterFilter && await FilterState(options.FilterObject ?? 1, cancel) is { } state and not Loaded) throw new RefusedException($"{Who} has no valid filter table (load state: {NameOf(state)}).");
                 var got = p.IsRouterFilter ? await device.RouterMemory(true, (ushort)p.Address, p.Data.Length, new Part(n => progress?.Report(new(before + (long)p.Data.Length * n / 100, size, $"Read {p.Name}"))), cancel)
-                    : p.Property != 0 ? await device.Property(p.Object!.Value, p.Property, 1, 1, null, cancel)
-                    : await device.Memory((p.Object is { } i ? rooms[i] : 0) + p.Address, p.Data.Length, new Part(n => progress?.Report(new(before + (long)p.Data.Length * n / 100, size, $"Read {p.Name}"))), cancel);
+                    : p.Property != 0 ? await device.Property(p.Object!.Value, p.Property, 1, p.Count, null, cancel)
+                    : await device.Memory((p.Object is { } i ? await Room(i, cancel) : 0) + p.Address, p.Data.Length, new Part(n => progress?.Report(new(before + (long)p.Data.Length * n / 100, size, $"Read {p.Name}"))), cancel);
                 if (!got.AsSpan().SequenceEqual(p.Data)) all.Add(new(p, got, null));
             }
-            catch (BusException e) when (!e.IsNoBus && device.IsOpen) { all.Add(new(p, [], e.Message)); }
+            catch (BusException e) when (!e.IsNoBus && device.IsOpen) { all.Add(new(p, [], e is RefusedException && _closed != null ? _closed : e.Message)); }
             done += p.Data.Length;
         }
         await device.Close();

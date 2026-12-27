@@ -75,7 +75,13 @@ public sealed partial class ProjectView
         internal FileStamp? OpenedFile;
         internal SessionClient? Session;
         internal BusWay? Way;
+        /// <summary>What was heard on the bus. It is the same in all windows.</summary>
+        internal readonly Monitors Monitors = new();
+        /// <summary>There was no connection before the Bus Monitor was started, so none is left when it is stopped.</summary>
+        internal bool HadNoBus;
         internal readonly NoticeList Notices = [];
+        /// <summary>The interface that the user has heard of because it is in no line of the project.</summary>
+        internal (ushort Address, BusWay Way)? InterfaceTold;
         /// <summary>The break of the line to the session that the user was told of last.</summary>
         internal DateTime? AwayTold;
         /// <summary>What was said to be missing in the session. Once is enough.</summary>
@@ -99,11 +105,36 @@ public sealed partial class ProjectView
         internal int KeptChanges;
         internal Task Keeping = Task.CompletedTask;
 
-        // What is done with devices: one thing after the other, for they are on the same bus.
+        /// <summary>The keys of closed devices that the user has entered. They are not written down.</summary>
+        internal readonly List<uint> Keys = [];
+        /// <summary>What is done with devices, as all windows show it.</summary>
+        internal readonly JobList Jobs = new();
+        // One thing is done after the other, for they are on the same bus. These wait for their turn.
         internal readonly List<Operation> Operations = [];
         internal Operation? Operating;
+        /// <summary>The window that does it.</summary>
         internal ProjectView? Operator;
         internal bool WantsSerials;
+
+        internal Together() => (Jobs.Stop, Jobs.Arrange) = (Stop, Arrange);
+
+        /// <summary>Ends what is done now, or takes out what waits.</summary>
+        internal void Stop(JobLine line)
+        {
+            if (Operating is { } now && now.Line == line) { ProjectView.Stop(now); return; }
+            if (Operations.Find(o => o.Line == line) is not { } waiting) return;
+            Operations.Remove(waiting);
+            End(waiting, Knx.Ets.Common.Types.OnlineOperationState.Canceled, "Not started");
+        }
+
+        /// <summary>Puts those that wait into another order. What has begun or was taken out in the meantime is left alone, and so is what has come since then.</summary>
+        private void Arrange(IReadOnlyList<JobLine> order)
+        {
+            var next = new Queue<Operation>(order.Distinct().Select(l => Operations.Find(o => o.Line == l)).OfType<Operation>());
+            var moved = next.Select(o => o.Line).ToHashSet();
+            for (var i = 0; i < Operations.Count; i++) if (moved.Contains(Operations[i].Line)) Operations[i] = next.Dequeue();
+            Jobs.Follow([.. Operations.Select(o => o.Line!)]);
+        }
     }
 
     private Together _together;
@@ -129,6 +160,7 @@ public sealed partial class ProjectView
         // Whoever is first now takes care of the copies.
         _together = new() { Views = { this } };
         NoticeBar.Notices = _together.Notices;
+        SidebarOperations.Show(Jobs);
         UseBus();
     }
 
@@ -172,6 +204,7 @@ public sealed partial class ProjectView
     {
         Frame = frame;
         foreach (var panel in _work.SelectMany(w => w.AllPanels)) if (panel.Floating is { } window) window.Owner = frame;
+        foreach (var (window, _) in _following) window.Owner = frame;
     }
 
     /// <summary>Closes the project in all windows.</summary>

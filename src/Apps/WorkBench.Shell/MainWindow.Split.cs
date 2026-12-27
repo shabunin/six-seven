@@ -13,13 +13,13 @@ public sealed partial class ProjectView
     {
         if (_model is not { } m) return;
         var parts = c.Things;
-        var (name, open) = (Form.Text("Name", ProjectSplit.NameFor(m.File)), Form.Check("Open it in another tab", false));
+        var (name, open) = (Form.Text("Name", ProjectSplit.NameFor(m.File)), Form.Check("Open in a new tab", false));
         var form = new Form("Split Project", "Next…",
         [
-            Form.Note($"This makes a second project for somebody who works on: {ProjectSplit.NamesOf(parts)}. Everything else is in it too, but should not be changed there."),
-            Form.Note("This project stays as it is. Do not change these parts here until the work is merged. File › Merge split project brings it back."),
+            Form.Note($"Creates a second project to work on: {ProjectSplit.NamesOf(parts)}. It includes all other parts, which should not be changed there."),
+            Form.Note("This project is not changed. Do not edit the selected parts here until the split project is merged (File › Merge split project…)."),
             name, open,
-        ], () => string.IsNullOrWhiteSpace(name.Value) ? throw new ValueException("The split project needs a name.") : []);
+        ], () => string.IsNullOrWhiteSpace(name.Value) ? throw new ValueException("A name is required.") : []);
         if (new FormWindow(Frame, form).ShowDialog() != true) return;
         var ask = new SaveFileDialog { Filter = "KNX project (*.knxproj)|*.knxproj", FileName = $"{name.Value.Trim()}.knxproj", InitialDirectory = Path.GetDirectoryName(m.File.Path) ?? "", Title = "Split project" };
         if (ask.ShowDialog(Frame) == true) Try(() => Split(parts, name.Value, ask.FileName, open.IsChecked == true));
@@ -28,7 +28,7 @@ public sealed partial class ProjectView
     internal void Split(IReadOnlyList<DomObject> parts, string name, string path, bool open)
     {
         path = Path.GetFullPath(path);
-        if (Frame.OpenAt(path) != null) throw new ValueException("This file is open in a project tab. Choose a different file.");
+        if (Frame.OpenAt(path) != null) throw new ValueException("This file is open in a project tab. Select another file.");
         ProjectSplit.Make(_model!, parts, name, path);
         Word.Text = $"{ProjectSplit.NamesOf(parts)}: split into {Path.GetFileName(path)}";
         Log.Write("Project", "INFO", $"Split project written to {path}");
@@ -47,7 +47,7 @@ public sealed partial class ProjectView
     {
         if (_model is not { } m) return;
         path = Path.GetFullPath(path);
-        if (Frame.OpenAt(path)?.Model?.File.IsChanged == true) throw new ValueException("This project is open in another tab and has changes that are not saved. Save it first.");
+        if (Frame.OpenAt(path)?.Model?.File.IsChanged == true) throw new ValueException("This project is open in another tab and has unsaved changes. Save it first.");
         if (Unlock(Path.GetFileName(path), password => KnxProject.Open(path, password), path) is not { } file) return;
         using (file)
         {
@@ -59,8 +59,8 @@ public sealed partial class ProjectView
             var words = merge.Do();
             var n = merge.Items.Count(i => i.Take != MergeTake.Nothing);
             foreach (var w in words) Log.Write("Merge", "INFO", w);
-            Word.Text = $"{n} {(n == 1 ? "change" : "changes")} taken over from {merge.Name}";
-            if (words.Count > 0) MessageBox.Show(Frame, string.Join("\n", words.Take(20)) + (words.Count > 20 ? $"\nand {words.Count - 20} more, in the messages" : ""), "Merge Split Project", MessageBoxButton.OK, MessageBoxImage.Information);
+            Word.Text = $"{n} {(n == 1 ? "change" : "changes")} merged from {merge.Name}";
+            if (words.Count > 0) MessageBox.Show(Frame, string.Join("\n", words.Take(20)) + (words.Count > 20 ? $"\nand {words.Count - 20} more, see Messages" : ""), "Merge Split Project", MessageBoxButton.OK, MessageBoxImage.Information);
         }
     });
 }

@@ -52,7 +52,7 @@ internal sealed class Report : Sheets
         Table([1, 4], null,
         [
             .. new[] { ("Project number", p.ProjectNumber), ("Contract number", p.ContractNumber), ("Comment", p.Comment) }.Where(l => !string.IsNullOrWhiteSpace(l.Item2)).Select(l => new[] { l.Item1, l.Item2 }),
-            ["Contents", $"{devices} devices, {addresses} group addresses"],
+            ["Contents", $"{Workbench.Some(devices, "device")}, {Workbench.Some(addresses, "group address", "group addresses")}"],
             ["Printed", DateTime.Now.ToString("g", CultureInfo.CurrentCulture)],
         ]);
     }
@@ -89,7 +89,7 @@ internal sealed class Report : Sheets
             foreach (var c in b.BuildingParts.Of<BuildingPart>()) Add(c, depth + 1);
         }
         foreach (var b in i.Buildings.Of<BuildingPart>()) Add(b, 0);
-        Table([2, 1.2, 3], ["Part", "Kind or address", "What is there"], rows, r => r[0].Length > 0);
+        Table([2, 1.2, 3], ["Part", "Type or address", "Contents"], rows, r => r[0].Length > 0);
     }
 
     private void Addresses(Installation i)
@@ -143,7 +143,7 @@ internal sealed class Report : Sheets
         }
         foreach (var p in pages) Add(p, "");
         Head(all ? "Parameters" : "Changed parameters", 3);
-        if (rows.Count == 0) Text(all ? "There are none." : "All are as the manufacturer has set them.", Grey);
+        if (rows.Count == 0) Text(all ? "None" : "All parameters have their default values.", Grey);
         else Table([3, 2], null, rows, r => !r[0].StartsWith(' '));
     }
 }

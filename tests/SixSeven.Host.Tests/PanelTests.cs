@@ -64,7 +64,9 @@ public sealed class PanelTests : Desk
         public string News { get { Rest(); return Get(() => _telling.Changes(Look())); } }
 
         /// <summary>One thing with all that it says.</summary>
-        public string Whole(int id) => Get(() => string.Join('\n', PanelReader.Whole(Look().SelectMany(p => p.Things).Single(t => t.Id == id).Element, _ids).Where(t => t.IsLine || t.Row == null).Select(t => t.Line)));
+        public string Whole(int id) => Get(() => PanelReader.Alone(_hand.Find(new(id, "", "")), _ids));
+        /// <summary>The rows of a list from one of them on, also those that the page does not tell.</summary>
+        public string Rows(int id, int from) => Get(() => string.Join('\n', PanelReader.Lines(PanelReader.Rows((ItemsControl)_hand.Find(new(id, "", "")).Element, from, _ids))));
 
         /// <summary>Does this one after the other, and tells what has changed.</summary>
         public string Act(params string[] actions)
@@ -268,6 +270,96 @@ public sealed class PanelTests : Desk
             Assert.EndsWith($"\n2 row {words}", play.Whole(2));
         });
     }
+
+    /// <summary>
+    /// What a field is called stands beside it or over its column, and so does whether it is for the user alone. A field
+    /// that is asked for by its number is the same field: it has the same name, and says no more of a secret than the page.
+    /// </summary>
+    [Fact]
+    public void What_is_for_the_user_alone_stays_so_when_it_is_read_by_itself()
+    {
+        var notes = string.Join(' ', Enumerable.Range(1, 80).Select(n => $"word{n}"));
+        static DockPanel Line(string name, UIElement field) => new() { Children = { new TextBlock { Text = name, Width = 120 }, field } };
+        With(() =>
+        {
+            var cell = (DataTemplate)System.Windows.Markup.XamlReader.Parse("""
+                <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBox Text="{Binding Value, Mode=OneWay}" Width="140" /></DataTemplate>
+                """);
+            var gateways = new ListView
+            {
+                View = new GridView { Columns = { new GridViewColumn { Header = "Gateway", Width = 120, DisplayMemberBinding = new System.Windows.Data.Binding("Key") }, new GridViewColumn { Header = "Password", Width = 160, CellTemplate = cell } } },
+                ItemsSource = new[] { new KeyValuePair<string, string>("Hall", "open sesame") },
+            };
+            return new StackPanel
+            {
+                Children =
+                {
+                    Line("Password:", new TextBox { Text = "open sesame" }), Line("Notes:", new TextBox { Text = notes }),
+                    Line("Tool key:", new ComboBox { ItemsSource = new[] { "open sesame", "close sesame" }, SelectedIndex = 0 }), gateways,
+                },
+            };
+        }, play =>
+        {
+            var lines = play.All.Split('\n');
+            Assert.Equal("1 field \"Password\" (filled, only the user fills it in)", lines[0]);
+            Assert.StartsWith("2 field \"Notes\" = word1 word2 ", lines[1]);
+            Assert.EndsWith("letters)", lines[1]);
+            Assert.Equal(["3 choice \"Tool key\" (filled, only the user fills it in)", "4 list, 1 row: Gateway | Password", "5 row Hall | 6 field (filled, only the user fills it in)"], lines[2..]);
+            // By itself each says what the page says of it, and all of what was cut off.
+            Assert.Equal(lines[0], play.Whole(1));
+            Assert.Equal($"2 field \"Notes\" = {notes}", play.Whole(2));
+            Assert.Equal(lines[2], play.Whole(3));
+            Assert.Equal("6 field \"Password\" (filled, only the user fills it in)", play.Whole(6));
+            Assert.Equal(string.Join('\n', lines[3..]), play.Whole(5));
+        });
+    }
+
+    /// <summary>
+    /// A window tells the first rows of a long list, and the others when they are asked for. A field in a row far down is
+    /// the same field when it is read by itself: it keeps its number, and the head of its column says what it is.
+    /// </summary>
+    [Fact]
+    public void A_field_far_down_in_a_list_is_the_same_by_itself() => With(() =>
+    {
+        var cell = (DataTemplate)System.Windows.Markup.XamlReader.Parse("""
+            <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBox Text="{Binding Value, Mode=OneWay}" Width="140" /></DataTemplate>
+            """);
+        var gateways = new ListView
+        {
+            View = new GridView { Columns = { new GridViewColumn { Header = "Gateway", Width = 120, DisplayMemberBinding = new System.Windows.Data.Binding("Key") }, new GridViewColumn { Header = "Password", Width = 160, CellTemplate = cell } } },
+            ItemsSource = Enumerable.Range(1, 40).Select(n => new KeyValuePair<string, string>($"Hall {n}", $"sesame {n}")).ToArray(),
+        };
+        // All rows are there at once, as in many apps.
+        VirtualizingPanel.SetIsVirtualizing(gateways, false);
+        return gateways;
+    }, play =>
+    {
+        Assert.Equal(["1 list, 40 rows, 1 to 25 here: Gateway | Password", "2 row Hall 1 | 3 field (filled, only the user fills it in)"], play.All.Split('\n')[..2]);
+        var last = play.Rows(1, 40);
+        Assert.Equal("1 list, 40 rows, 40 to 40 here: Gateway | Password\n52 row Hall 40 | 53 field (filled, only the user fills it in)", last);
+        Assert.Equal("53 field \"Password\" (filled, only the user fills it in)", play.Whole(53));
+        Assert.Equal(last, play.Whole(52));
+        Assert.StartsWith("Only the user can do that with ", Assert.Throws<ValueException>(() => play.Act("set 53 = open")).Message);
+    });
+
+    /// <summary>A line of a tree that is read by itself begins at the left edge, and has under it what the page has there.</summary>
+    [Fact]
+    public void A_line_of_a_tree_is_the_same_by_itself() => With(() => new TreeView
+    {
+        Items =
+        {
+            new TreeViewItem
+            {
+                Header = "Hall", IsExpanded = true,
+                Items = { new TreeViewItem { Header = "Lamp", IsExpanded = true, Items = { new TreeViewItem { Header = "Dimmer" } } }, new TreeViewItem { Header = "Blind" } },
+            },
+        },
+    }, play =>
+    {
+        Assert.Equal("1 list, 1 row\n2 branch \"Hall\" (open)\n  3 branch \"Lamp\" (open)\n    4 branch \"Dimmer\"\n  5 branch \"Blind\"", play.All);
+        Assert.Equal("1 list, 1 row\n3 branch \"Lamp\" (open)\n  4 branch \"Dimmer\"", play.Whole(3));
+        Assert.Equal("1 list, 1 row\n5 branch \"Blind\"", play.Whole(5));
+    });
 
     /// <summary>A field is left after something was written there, for many apps take the value only then. The key that comes next is meant for it all the same.</summary>
     [Fact]

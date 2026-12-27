@@ -522,7 +522,7 @@ public sealed partial class WindowTests : Desk, IDisposable
         Select("Buildings");
         // The button that adds buildings has the word too.
         Click(Below(_window.Tree).OfType<TextBlock>().First(b => b.Text == "Buildings"));
-        InWindow<FormWindow>(() => { Click(_window.AddList); Settle(300); Click("Part of a building…"); }, w =>
+        InWindow<FormWindow>(() => { Click(_window.AddList); Settle(300); Click("Building _part…"); }, w =>
         {
             w.Lines.Items.OfType<TextLine>().First(l => l.Label == "Name").Text = "Barn";
             w.Accept();
@@ -653,7 +653,7 @@ public sealed partial class WindowTests : Desk, IDisposable
         _window.StartSession = Serve;
         _window.Person = "Anna";
         var m = Open();
-        InWindow<FormWindow>(() => Menu("Session", "Begin a session with this project…"), w => { Assert.Contains("over ssh", Text); Press(Enter); });
+        InWindow<FormWindow>(() => Menu("Session", "Start a session…"), w => { Assert.Contains("over ssh", Text); Press(Enter); });
         Assert.Equal("sample", _window.Session?.Name);
         Assert.Contains("Session sample: only you", Text);
         try { using var other = Join("sample"); test(m, other); }
@@ -717,7 +717,7 @@ public sealed partial class WindowTests : Desk, IDisposable
         m.Project.DefaultInstallation.AllDevices.Of<Device>().First().Name = "Left";
         // Nothing is asked: it is all in the session.
         Assert.True(_window.CloseProject());
-        Assert.Contains("The session sample goes on", Text);
+        Assert.Contains("Detached from session sample. The session continues.", Text);
         Assert.Equal("sample", _window.LeftSession);
         var info = Assert.Single(_window.Sessions.All());
         Assert.Equal("running, not saved", MainWindow.StateOf(info));
