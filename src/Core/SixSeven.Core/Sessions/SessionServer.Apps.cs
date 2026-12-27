@@ -143,7 +143,7 @@ public sealed partial class SessionServer
                 var window = WindowOf(note);
                 Bid(window, null, o with { Deed = AppDeed.Find }, (why, value) =>
                 {
-                    try { if (why != null) Result(g, id, why); else Open(g, id, o, window, JsonSerializer.Deserialize<AppFound>(value!)!); }
+                    try { if (why != null) Result(g, id, why); else Open(g, id, o, window, Binary.JsonOf<AppFound>(value)); }
                     catch (NotAllowedException e) { Result(g, id, e.Message); }
                 });
                 break;
@@ -232,7 +232,7 @@ public sealed partial class SessionServer
     }
 
     /// <summary>What a window has told of an app, for the agent.</summary>
-    private static AppAnswer Told(App a, string? value) => (value == null ? new("") : AppAnswer.Of(value)) with { Number = a.Number, Name = $"{a.What}", WasOpen = true };
+    private static AppAnswer Told(App a, string? value) => (value == null ? new("") : Binary.JsonOf<AppAnswer>(value)) with { Number = a.Number, Name = $"{a.What}", WasOpen = true };
 
     private void Use(Guest g, int id, App a, SessionStore.AgentNote note, AppOrder o)
     {
@@ -282,7 +282,9 @@ public sealed partial class SessionServer
         if (!_orders.TryGetValue(id, out var order) || order.To != by) return;
         _orders.Remove(id);
         order.App?.Did = DateTime.UtcNow;
-        order.Then(why, value);
+        try { order.Then(why, value); }
+        // The agent waits for it too, and has to hear that nothing comes.
+        catch (UnreadableException) { order.Then("The window returned an unreadable answer.", null); throw; }
         SettleApps();
     }
 

@@ -594,6 +594,10 @@ public sealed class LevelTests : SeveralPeople
             ("a text that is longer than the message", Say.NewDraft, w => w.Write((byte)200)),
             ("a text without an end", Say.NewDraft, w => w.Write(new byte[] { 255, 255, 255, 255, 255, 255 })),
             ("no interface", Say.BusOpen, w => w.Write("{")),
+            ("an interface without an address", Say.BusOpen, w => w.Write("""{"Kind":0,"Name":"Lab","Host":null}""")),
+            ("an interface without a name", Say.BusOpen, w => w.Write("""{"Kind":0,"Host":"lab"}""")),
+            ("a project without anything in it", Say.Save, w => { w.Write(0L); w.Write("house.knxproj"); w.Write("House"); w.Write(""); w.WriteData(null); }),
+            ("a password without a project", Say.Lock, w => { w.Write(1); w.Write(0L); w.WriteOptional(null); w.Write(""); w.WriteData(null); w.WriteData(null); }),
             ("a step that is too short", Say.Submit, w => Steps(w, [5])),
             ("a new element without anything in it", Say.Submit, w => Steps(w, Step(new Edit(EditKind.Insert, Project, [0])))),
             ("an attribute without a name", Say.Submit, w => Steps(w, Step(new Edit(EditKind.Attribute, Project, [0], Value: "x")))),
@@ -620,6 +624,46 @@ public sealed class LevelTests : SeveralPeople
         // Whoever comes now does all steps that the session has.
         Assert.Equal("After it", Attach().Device(0).Name);
         Assert.Single(_servers);
+    }
+
+    /// <summary>There is no project yet, and the first one brings nothing that the session can open. The next one can begin in it all the same.</summary>
+    [Theory]
+    [InlineData("a project without anything in it")]
+    [InlineData("a new project of nothing")]
+    [InlineData("a file that cannot have such a name")]
+    public void Nor_does_it_end_a_session_that_waits_for_its_project(string what)
+    {
+        var server = Serve();
+        using (var line = _store.Connect("house", Cancel)!)
+        {
+            line.Send(what switch
+            {
+                "a project without anything in it" => Message.Of(Say.Begin, w =>
+                {
+                    w.Write(Message.Version); w.Write("Boris"); w.Write("window"); w.WriteOptional(null);
+                    w.Write("House"); w.WriteOptional(null); w.Write(false); w.Write(""); w.WriteOptional(null); w.WriteData(null); w.Write(false);
+                }),
+                "a new project of nothing" => Message.Of(Say.Make, w => { w.Write(Message.Version); w.Write("House"); w.Write("ThreeLevel"); w.Write("TP"); w.WriteOptional(null); w.WriteData(null); }),
+                _ => Message.Of(Say.Open, w => { w.Write(Message.Version); w.Write("\0"); w.WriteOptional(null); }),
+            });
+            Assert.Equal(Say.No, line.Answer(Soon)?.Kind);
+        }
+        Assert.False(server.End.IsCompleted);
+        Assert.True(Begin().Client.IsOpen);
+    }
+
+    /// <summary>A window says what has become of an app that an agent wants. When nobody can read that, the agent hears it too, and does not wait for ever.</summary>
+    [Theory, InlineData(null), InlineData("{}")]
+    public void An_agent_hears_that_an_answer_cannot_be_read(string? answer)
+    {
+        Serve();
+        var a = Begin();
+        a.Client.AppHost = _ => Task.FromResult(answer);
+        using var agent = new Raw(_store, "Claude", "agent", a.Client.Invite(AgentLevel.Full));
+        agent.Send(Say.App, w => { w.Write(1); w.Write(new AppOrder(AppDeed.Open) { App = "DALI" }.ToText()); });
+        a.Wait(() => !a.Client.IsOpen);
+        using var r = agent.Next(Say.Result).Open();
+        Assert.Equal((1, "The window returned an unreadable answer."), (r.ReadInt32(), r.ReadOptional()));
     }
 
     /// <summary>What a download has left in a device an agent may note, also when it only makes proposals. So the session looks into its steps then, and there can be anything in them.</summary>
