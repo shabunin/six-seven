@@ -66,7 +66,7 @@ public partial class DevicesView : UserControl
         DeviceStore? store;
         var copy = ProjectData.DevicesIn(_file);
         // A project that was made by another program may have no number.
-        try { store = _project.ProjectGuid == Guid.Empty ? DeviceStore.InMemory(copy) : DeviceStore.Open(DeviceStore.DefaultFolder, _project.ProjectGuid, copy); }
+        try { store = _project.ProjectGuid == Guid.Empty ? DeviceStore.InMemory(copy) : DeviceStore.Open(DeviceStore.DefaultFolder, _project.ProjectGuid, copy, !string.IsNullOrEmpty(_file.Password)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             store = DeviceStore.InMemory(copy);

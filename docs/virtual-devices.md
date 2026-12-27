@@ -90,6 +90,8 @@ When the app is open and the project is closed, the app comes back with the proj
 
 What is loaded stays when the app is closed. The next time the devices work at once. Each project has a folder for it, by its number, in `SixSeven/virtual-devices` where the system keeps settings, or in `virtual-devices` in the folder of `--data`. Values are not kept: after a start the lamps are off and the blinds are up.
 
+These files are not encrypted, so a project with a password has none. What is loaded is only in the project then, so save it after a download. When ETS has loaded the devices and nothing was changed here, there is nothing to save, and the next time they are as the project has them.
+
 The project has two things of the app, where the SDK has the data of all apps (`Project.AddinData`, under `LOCAL-VirtualDevices`):
 
 - `Settings`: rooms or devices, whether channels that are not linked are shown, the speed, and automatic programming mode. A change there is a change of the project, so it has to be saved. It is no step that can be undone.

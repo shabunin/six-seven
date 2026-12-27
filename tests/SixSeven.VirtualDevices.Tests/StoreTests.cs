@@ -54,6 +54,25 @@ public sealed class StoreTests : IDisposable
         Assert.StartsWith("The state of a device cannot be read: ", Assert.Single(said));
     }
 
+    [Fact]
+    public void Of_a_project_with_a_password_nothing_is_written_beside_it()
+    {
+        // It was used before it had one.
+        using (var store = DeviceStore.Open(_folder, Project)!) store.Write(4, "SW2", State(0x1101));
+        byte[]? saved;
+        using (var store = DeviceStore.Open(_folder, Project, isSecret: true)!)
+        {
+            store.Write(6, "SW2", State(0x1102));
+            Assert.Equal((0x1101, 0x1102), (store.Read(4, "SW2")!.Address, store.Read(6, "SW2")!.Address));
+            Assert.Null(DeviceStore.Open(_folder, Project, isSecret: true));
+            saved = store.Pack([(4, "SW2"), (6, "SW2")]);
+        }
+        Assert.Equal("lock", string.Join(" ", Directory.EnumerateFiles(Path.Combine(_folder, $"{Project}")).Select(Path.GetFileName)));
+        // Only the project has them now.
+        using var next = DeviceStore.Open(_folder, Project, saved, isSecret: true)!;
+        Assert.Equal((0x1101, 0x1102), (next.Read(4, "SW2")!.Address, next.Read(6, "SW2")!.Address));
+    }
+
     // ------------------------------------------------------------ the copy in the project
 
     private DeviceStore Open(string computer, byte[]? copy = null) => DeviceStore.Open(Path.Combine(_folder, computer), Project, copy)!;

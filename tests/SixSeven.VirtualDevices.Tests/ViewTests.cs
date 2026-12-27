@@ -454,6 +454,18 @@ public sealed class ViewTests : Desk, IDisposable
     });
 
     [Fact]
+    public void Only_the_project_has_what_is_loaded_when_it_has_a_password() => With(() =>
+    {
+        string[] Files() => [.. Directory.EnumerateFiles(_folder, "*.json", SearchOption.AllDirectories)];
+        Assert.NotEmpty(Files());
+        _view.Leave();
+        _model.File.Password = "secret";
+        Open();
+        Assert.Equal("Running", Row(House.Dimmer).State);
+        Assert.Empty(Files());
+    });
+
+    [Fact]
     public void The_project_keeps_how_the_window_was() => With(() =>
     {
         // Who only looks, and presses what is there, changes nothing in it.

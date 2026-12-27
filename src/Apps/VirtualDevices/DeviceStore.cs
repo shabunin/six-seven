@@ -7,7 +7,8 @@ namespace VirtualDevices;
 
 /// <summary>
 /// Keeps what is loaded into the virtual devices while nobody has their project open. Each project has a folder, and each device a file in
-/// it. Only one can use the folder at a time. A project that was saved has a copy of it all, for it can come from another computer.
+/// it. Only one can use the folder at a time. A project that was saved has a copy of it all, for it can come from another computer. Of a
+/// project with a password there is only that copy.
 /// </summary>
 internal sealed class DeviceStore : IDisposable
 {
@@ -35,17 +36,37 @@ internal sealed class DeviceStore : IDisposable
 
     /// <summary>Opens the folder of a project.</summary>
     /// <param name="copy">What the project has, see <see cref="Pack"/>.</param>
+    /// <param name="isSecret">The project has a password. So nothing is written into the folder, and what is there from before goes.</param>
     /// <returns>Null when somebody else uses it.</returns>
     /// <exception cref="IOException">There can be no such folder.</exception>
     /// <exception cref="UnauthorizedAccessException">The same.</exception>
-    public static DeviceStore? Open(string folder, Guid project, byte[]? copy = null)
+    public static DeviceStore? Open(string folder, Guid project, byte[]? copy = null, bool isSecret = false)
     {
         folder = Path.Combine(folder, project.ToString("D"));
         Directory.CreateDirectory(folder);
+        FileStream isMine;
         // The file stays there, and it says nothing. Only who has it open has the folder.
-        try { return new(folder, new(Path.Combine(folder, "lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None), copy); }
+        try { isMine = new(Path.Combine(folder, "lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None); }
         catch (IOException) { return null; }
+        var store = new DeviceStore(isSecret ? null : folder, isMine, copy);
+        if (isSecret) store.TakeAll(folder);
+        return store;
     }
+
+    /// <summary>Takes what a folder has out of it.</summary>
+    private void TakeAll(string folder)
+    {
+        foreach (var file in Directory.GetFiles(folder, "*.json*"))
+        {
+            try { if (int.TryParse(Path.GetFileNameWithoutExtension(file), out var id)) _known[id] = ReadFile(file); }
+            // Nobody could use it any more.
+            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { }
+            try { File.Delete(file); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    private static Kept? ReadFile(string file) => JsonSerializer.Deserialize<Kept>(File.ReadAllBytes(file), Form);
 
     /// <summary>A file cannot be read or written. It is told on any thread.</summary>
     public event Action<string>? Failed;
@@ -60,7 +81,7 @@ internal sealed class DeviceStore : IDisposable
         if (!_known.TryGetValue(id, out var kept))
         {
             if (_folder != null && File.Exists(FileOf(id)))
-                try { kept = JsonSerializer.Deserialize<Kept>(File.ReadAllBytes(FileOf(id)), Form); }
+                try { kept = ReadFile(FileOf(id)); }
                 catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { Failed?.Invoke($"The state of a device cannot be read: {e.Message}"); }
             _known[id] = kept;
         }
