@@ -124,7 +124,9 @@ public sealed class HiddenHost : Host
 
     /// <summary>Answers questions, where there is nobody to ask.</summary>
     public static Func<string, int?>? Answer { get; set; }
-    public override int? Ask(Window? owner, string text, string title, int kind) => Answer?.Invoke(text) ?? DefaultAnswer(kind);
+    /// <summary>Lets questions come up in a window, as where a user sees them. Somebody has to click there then.</summary>
+    public static bool ShowsQuestions { get; set; }
+    public override int? Ask(Window? owner, string text, string title, int kind) => ShowsQuestions ? null : Answer?.Invoke(text) ?? DefaultAnswer(kind);
     /// <summary>Chooses files in the place of a user.</summary>
     public static Func<Pick, string[]?>? Picker { get; set; }
     public override string[]? Pick(Window? owner, Pick what) => Picker?.Invoke(what) ?? [];
