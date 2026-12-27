@@ -666,6 +666,32 @@ public sealed class LevelTests : SeveralPeople
         Assert.Equal((1, "The window returned an unreadable answer."), (r.ReadInt32(), r.ReadOptional()));
     }
 
+    /// <summary>An app that an agent works in has a place in the session too, but it is none of those who are asked.</summary>
+    [Fact]
+    public void An_app_decides_nothing()
+    {
+        var a = Anna();
+        string? pass = null;
+        a.Client.AppHost = o =>
+        {
+            pass ??= o.Pass;
+            return Task.FromResult<string?>(o.Deed == AppDeed.Find ? System.Text.Json.JsonSerializer.Serialize(new AppFound("DALI", "DALI gateway")) : new AppAnswer("It is open.").ToText());
+        };
+        using var other = new Raw(_store, "Codex", "agent", a.Client.Invite(new(Right.Look, BusRight.Ask)));
+        Assert.Equal("asked", other.Ask(BusDeed.Load, new BusPart(Dimmer, false, "", "")));
+        var (question, draft) = (Asked(a).Id, a.Client.BeginDraft("Blinds").Number);
+        using var agent = new Raw(_store, "Claude", "agent", a.Client.Invite(AgentLevel.Full));
+        agent.Send(Say.App, w => { w.Write(1); w.Write(new AppOrder(AppDeed.Open) { App = "DALI" }.ToText()); });
+        a.Wait(() => pass != null);
+        using var app = new Raw(_store, "DALI", "agent", pass);
+        const string Not = "An app cannot decide this. A person does that in the window.";
+        Assert.Equal(Not, app.Want(Say.Answer, w => { w.Write(question); w.Write(true); w.Write(false); w.WriteOptional(null); w.Write(""); }));
+        Assert.Equal(Not, app.Want(Say.Hold, w => { w.Write(draft); w.Write(true); }));
+        Assert.Equal(Not, app.Want(Say.Decide, w => { w.Write(draft); w.Write((byte)DraftState.Taken); w.Write(""); }));
+        Assert.All(_servers, s => Assert.False(s.End.IsCompleted));
+        Assert.Single(a.Client.Questions);
+    }
+
     /// <summary>What a download has left in a device an agent may note, also when it only makes proposals. So the session looks into its steps then, and there can be anything in them.</summary>
     [Theory]
     // A length that is no number, more names than there can be, a change that is named and not there, and a new element without anything in it.
