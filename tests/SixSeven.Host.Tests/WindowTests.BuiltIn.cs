@@ -558,10 +558,12 @@ public sealed partial class WindowTests
         you.UntilSays("Differs from project: group addresses");
         Assert.Equal(results[2], Assert.Single(you.Download()));
         you.UntilRuns("1.1.16 6-fold Push Button");
+        // Ten times faster the three seconds are so short that nobody may see the lamp.
+        Click((Button)app.FindName("Slow"));
         you.Push("Lamp switch, up");
-        // The three seconds are short at this speed.
         you.UntilSays("Lamp\nOn");
         you.UntilSays("Lamp\nOff");
+        Click((Button)app.FindName("Fast"));
         you.See();
 
         // A new group address. With another function the device has another group object.
