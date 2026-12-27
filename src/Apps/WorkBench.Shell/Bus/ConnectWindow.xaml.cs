@@ -183,7 +183,7 @@ internal sealed partial class ConnectWindow : DialogWindow
         if (User.IsEnabled && (!byte.TryParse(User.Text.Trim(), out user) || user is < 1 or > 127)) throw new ValueException("The tunnel user must be between 1 and 127.");
         var typed = WayTo(host) with { Kind = IsRouting ? BusKind.Routing : BusKind.Tunnel };
         if (IsRouting && (!IPAddress.TryParse(typed.Host, out var group) || group.GetAddressBytes()[0] is < 224 or > 239)) throw new ValueException($"{typed.Host} is not a multicast address, e.g. {Routers}.");
-        var (password, code, key) = (Typed(Password), Typed(Code), Typed(Backbone));
+        var (password, code, key) = (Typed(Password), Typed(Code), Typed(Backbone, isKey: true));
         // Whoever types nothing but the address means the one that is known there.
         if (_shown == null && name.Length == 0 && Kind.SelectedIndex == 0 && user == 2 && password == null && _interfaces.Known.Meant(typed) is var known && known != typed) return _interfaces.Known.Whole(known);
         if (_shown is { Way: var way })
@@ -200,7 +200,8 @@ internal sealed partial class ConnectWindow : DialogWindow
             WasSecure = typed.Secret != null && Remembers,
         };
 
-        static string? Typed(PasswordBox box) => box.IsEnabled && box.Password.Trim() is { Length: > 0 } text ? text : null;
+        // The blanks of a password belong to it. Around a key they only come along when it is pasted.
+        static string? Typed(PasswordBox box, bool isKey = false) => box.IsEnabled && (isKey ? box.Password.Trim() : box.Password) is { Length: > 0 } text ? text : null;
         BusWay Named(BusWay way) => way with { Name = name.Length > 0 ? name : way.Kind switch { BusKind.Usb => way.Model, BusKind.Routing => $"Routing {way.Host}", _ => way.Host } };
     }
 

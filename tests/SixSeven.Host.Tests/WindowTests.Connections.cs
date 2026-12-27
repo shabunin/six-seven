@@ -329,6 +329,38 @@ public sealed partial class WindowTests
         InWindow<ConnectWindow>(() => TakeOffered("Vault"), w => Assert.Equal("", w.Password.Password));
     }, isOpen: false);
 
+    /// <summary>A password may begin or end with a blank. Without that it is another one, and the interface refuses it.</summary>
+    [Fact]
+    public void A_password_keeps_its_blanks() => WithBus((bus, _) =>
+    {
+        using var safe = new VirtualInterface(bus, " secret ");
+        Find(Answers("Vault", safe.TcpPort, true));
+        ShowInterfaces();
+        Until(() => Offered.Contains("Vault"));
+        InWindow<ConnectWindow>(() => TakeOffered("Vault"), w =>
+        {
+            w.Password.Password = " secret ";
+            Click(w.TestButton);
+            Until(() => w.TestButton.IsEnabled, 1000);
+            Assert.Equal(("Vault responds, individual address 1.1.250", ""), (w.State.Text, w.Error.Text));
+            w.Code.Password = " code ";
+            Click(w.SaveButton);
+        });
+        var kept = _window.Interfaces.Known.Whole(Assert.Single(_window.Interfaces.Known.All));
+        Assert.Equal((" secret ", " code "), (kept.Password, kept.Code));
+
+        // A key has none. They come along when it is pasted.
+        var key = Convert.ToBase64String(new byte[16]);
+        InWindow<ConnectWindow>(() => Menu("Bus", "_Connect…"), w =>
+        {
+            Click(w.NewButton);
+            w.Kind.SelectedIndex = 2;
+            (w.Called.Text, w.Backbone.Password) = ("Routers", $" {key} ");
+            Click(w.SaveButton);
+        });
+        Assert.Equal(key, _window.Interfaces.Known.Whole(_window.Interfaces.Known.All.Single(c => c.Name == "Routers")).BackboneKey);
+    }, isOpen: false);
+
     [Fact]
     public void What_is_set_up_stays_and_of_the_others_the_last_five()
     {
