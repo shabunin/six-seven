@@ -13,9 +13,35 @@ A fresh installation has the project **Virtual devices** on its start page. Open
 3. The program waits for the programming button of a device now. The app says which device that is. Press **Press** there, or **Prog** in the list.
 4. Press the button **Lamp** of 1.0.2. The lamp of 1.0.1 goes on. A click is a short press. For a long press, hold the button for half a second.
 
-The button **?** of the app opens its instructions, with pictures. They tell these steps and go on: load the other devices, link the second lamp, and unload everything to begin again.
+The button **?** of the app opens its instructions, with pictures and drawings. They go through these steps slowly, and then tell the rest: how it all works, what is in the project, what a download does from the first click to the last restart, what each command is for, and how to set up the devices, with examples that take a minute or two.
 
 The project was made with ETS, with the products of KNX Virtual. What you open is a copy of your own in the folder `projects`, beside the settings of the program. An installation that has a list of projects already does not get it. The original is in the folder `projects` beside the program.
+
+### What is in this project
+
+It has 17 devices on two lines, and 9 group addresses. Four devices are linked with each other, so there is something to see at once. 1.0.2 is a push button, and its first three channels are for these:
+
+| Button | Group addresses | What it is for |
+|---|---|---|
+| Lamp | 1/1/1 Lamp switch, 1/1/2 Lamp state | The first lamp of the switch actuator 1.0.1 |
+| Dimmer | 1/2/1 Dimmer switch, 1/2/2 Dimmer step, 1/2/3 Dimmer state | The first lamp of the dimming actuator 1.0.4 |
+| Blind | 1/3/1 Blind move, 1/3/2 Blind stop, 1/3/3 Blind state | The first blind of the blind actuator 1.0.3 |
+
+The order goes from the button to the actuator, and the state comes back to the light of the button. 1/1/3 Lamp 2 switch is linked with the second lamp of 1.0.1, but no button sends to it yet. The first steps end with that link.
+
+The others have no links: modules for scenes (1.0.10) and logic (1.0.17), a thermostat (1.1.5), controllers for rooms, heating and setpoints (1.1.6 to 1.1.9), a weather station (1.1.11), a binary input (1.1.12), a detector of movement (1.1.13), an alarm module (1.1.14), a valve actuator (1.1.15) and a push button with six channels (1.1.16). They can be loaded and linked as well. The instructions do that with some of them: a second button for the lamp, and a thermostat that opens a valve.
+
+### What happens in a download
+
+It is the same as with real devices, only faster:
+
+1. The program looks at the marks of the device in the project: address, application program, parameters and group addresses. What is marked is there already.
+2. A new device has no address, so somebody has to press its programming button. The program asks every 3 seconds who is in programming mode. When a device answers, it waits 3 seconds for others, gives the address to the device, and restarts it.
+3. It connects to the device by its address, and checks that it is the right one.
+4. It unloads the parts that it is going to write, reserves memory for them, writes them, and says that they are complete.
+5. It restarts the device, and sets the marks.
+
+A new device takes about ten seconds. The next download needs no button and loads only what has changed, in one or two seconds. The instructions tell for each step what the program and the app say meanwhile. [Loading devices](loading.md) has all commands, and what protects from mistakes.
 
 ### With a project of your own
 
@@ -165,7 +191,7 @@ The question for devices in programming mode does not say which device is meant.
 | `ProjectData.cs` | What the app has in the project: its settings, and that copy |
 | `Places.cs` | Finds a name and a room for each lamp |
 | `DevicesView.xaml`, `Tiles.cs`, `Drawings.cs` | The window |
-| `help` | The instructions, with their pictures. They are in the package, and the button **?** opens them |
+| `help` | The instructions, with their pictures and drawings. They are in the package, and the button **?** opens them |
 | `projects` | The project that comes with the program. `projects.json` tells how many devices it has, and with which panels it opens the first time |
 
 The program itself puts the project on the start page, see `BuiltInProjects.cs` in `src/Apps/WorkBench.Shell`.
@@ -196,7 +222,7 @@ It does some things otherwise than some devices:
 | | |
 |---|---|
 | `tests/SixSeven.Virtual.Tests` | The library. It turns the clock by hand and needs no patience. One class loads a device over the network with the loader of SixSeven, as in [loading.md](loading.md) |
-| `tests/SixSeven.VirtualDevices.Tests` | The app, with the project of a small house and with the one that comes with the program |
-| `tests/SixSeven.Host.Tests`, `tests/SixSeven.Terminal.Tests` | The app within the program: in a window, where its devices are loaded from the menu, and in a terminal. `The_first_steps_are_as_the_help_of_the_app_tells_them` does what the instructions tell. With a folder in the variable `SIXSEVEN_WORKBENCH_SHOTS` it writes their pictures there |
+| `tests/SixSeven.VirtualDevices.Tests` | The app, with the project of a small house and with the one that comes with the program. The tables of the instructions are compared with that project |
+| `tests/SixSeven.Host.Tests`, `tests/SixSeven.Terminal.Tests` | The app within the program: in a window, where its devices are loaded from the menu, and in a terminal. `The_first_steps_are_as_the_help_of_the_app_tells_them` and `Downloads_and_setup_are_as_the_help_of_the_app_tells_them` do what the instructions tell, and look for every word that these have from the window. With a folder in the variable `SIXSEVEN_WORKBENCH_SHOTS` they write the pictures there |
 
 On 27 December 2026 the 17 devices of a project with the products of KNX Virtual were loaded into the app, once by SixSeven and once by ETS 6.3. ETS compared them after that and found no differences. Buttons, lamps, blinds and a staircase light worked, and the group monitor of ETS saw what they said. The day before, ETS 6.3 had also done Download Application, a partial download after a changed parameter, Device Info, Restart Device and both ways to unload with 15 of them.
