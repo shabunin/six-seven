@@ -34,7 +34,12 @@ public sealed class VirtualDevicesApp : IDisposable
 
     public void Dispose()
     {
-        _terminal.Do(_frame.Close);
+        _terminal.Do(() =>
+        {
+            // The view is a setting that the project keeps, and nobody is there to be asked about saving it.
+            _frame.Current.Model!.File.Save(Path.Combine(_folder, "house.knxproj"));
+            _frame.Close();
+        });
         AppContext.SetData(Place, _before);
         _terminal.Screen.Resize(Terminal.Columns, Terminal.Rows);
         TestFolder.Delete(_folder);
