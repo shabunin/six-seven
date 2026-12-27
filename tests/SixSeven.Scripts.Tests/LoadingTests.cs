@@ -40,7 +40,7 @@ public sealed class LoadingTests : IDisposable
     }
 
     /// <summary>The project gets a key for 1.1.2. The device has not got it yet, and answers only without one.</summary>
-    private async Task<Agent> StartWithKey()
+    private async Task<Agent> StartWithKey(AgentLevel? level = null)
     {
         await _house.Connect(_way);
         var file = _house.Anna.File;
@@ -48,7 +48,7 @@ public sealed class LoadingTests : IDisposable
             .Add(new System.Xml.Linq.XElement(file.Ns + "Security", new System.Xml.Linq.XAttribute("ToolKey", Convert.ToBase64String(new byte[16]))));
         // The copy that the agent gets has it already.
         Assert.True(_house.Anna.Arrive(TimeSpan.FromSeconds(10)));
-        return await _house.Invite(AgentLevel.Full);
+        return await _house.Invite(level ?? AgentLevel.Full);
     }
 
     [Fact]
@@ -90,6 +90,22 @@ public sealed class LoadingTests : IDisposable
         Assert.Contains("answers, mask version 07B0", await Try(a, "1.1.3", "overwrite", "1.1.2"));
         Assert.Equal(0x1102, _two.Address);
         await a.Do("change_devices", new { devices = new[] { "1.1.3" }, what = "overwrite", from_address = "1.1.2" });
+        Assert.Equal(0x1103, _two.Address);
+    }
+
+    /// <summary>What goes to a secured device is protected. So it is asked nothing before somebody has allowed that, not even whether it is there.</summary>
+    [Fact]
+    public async Task Loads_a_secured_device_when_the_user_allows_it()
+    {
+        _way.MaxApdu = 55;
+        await using var a = await StartWithKey(AgentLevel.ProjectAndBus);
+        _two.ToolKey = new byte[16];
+        await a.Apply("project.device('1.1.2').number = 3");
+        Assert.Contains("; not asked yet whether it is there, because its telegrams are encrypted\n", await Try(a, "1.1.3", "overwrite", "1.1.2"));
+        Assert.DoesNotContain(_bus.All, t => t.Destination == 0x1102 && t.Service == Service.Secure);
+        var load = a.Do("change_devices", new { devices = new[] { "1.1.3" }, what = "overwrite", from_address = "1.1.2" });
+        await _house.Answer("Load: ", true);
+        Assert.StartsWith("1.1.3: ", await load);
         Assert.Equal(0x1103, _two.Address);
     }
 

@@ -178,7 +178,14 @@ internal static class Loading
     {
         if (d.Address == link.Address) return;
         var at = d.Task == DeviceTask.Overwrite && d.From is { } from ? from : d.Address;
-        var found = await link.Ping(at, cancel, d.Key);
+        FoundDevice? found;
+        try { found = await link.Ping(at, cancel, d.Key); }
+        // What is encrypted goes out only after somebody has said yes. That comes next, and the download looks again what is there.
+        catch (NotSentException e) when (!e.IsBusy && d.Key != null)
+        {
+            d.Answer = "not asked yet whether it is there, because its telegrams are encrypted";
+            return;
+        }
         var who = KnxAddress.Individual(at);
         d.Answer = found switch { null => "does not answer", { Mask: { } mask } => $"answers, mask version {mask:X4}", _ => $"is there: {found.Error}" };
         if (found == null)
