@@ -14,7 +14,7 @@ public abstract class WithProject : IDisposable
     protected const ushort Two = 0x1102;
     protected static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    protected readonly KnxProject _file = KnxProject.Open(Sample.Zip());
+    protected readonly KnxProject _file;
     private protected readonly ProjectDevices _project = new();
     protected readonly Device _source;
     private readonly LiveClock _clock = new();
@@ -23,8 +23,10 @@ public abstract class WithProject : IDisposable
     protected readonly VirtualDevice _device;
     private readonly List<Exception> _failed = [];
 
-    protected WithProject()
+    /// <param name="program">Another program than the usual one of the tests.</param>
+    protected WithProject(string? program = null)
     {
+        _file = KnxProject.Open(Sample.Zip(body: program));
         _clock.Failed += _failed.Add;
         _line = new(_clock);
         _source = new Model(_file).Project.Installations.Cast<Installation>().SelectMany(i => i.AllDevices.Cast<Device>()).Single(d => d.IndividualAddress == Two);
@@ -208,5 +210,32 @@ public sealed class UnloadedTests : WithProject
         await See(() => { _device.PressProgrammingButton(); return true; });
         await Do(link, DeviceTask.All);
         Assert.Equal((Two, true), await See(() => (_device.Address, _device.IsRunning)));
+    }
+}
+
+/// <summary>
+/// The memory of this program has more in it than parameters, and the device begins anew in the middle of each download. Many real
+/// programs are like that.
+/// </summary>
+public sealed class ProgramWithMoreThanParametersTests() : WithProject(Sample.Program
+    .Replace("Size=\"8\" LoadStateMachine=\"4\" />", "Size=\"8\" LoadStateMachine=\"4\"><Data>AQX///////8=</Data></RelativeSegment>", StringComparison.Ordinal)
+    .Replace("AppliesTo=\"par\" /></LoadProcedure>", "AppliesTo=\"par\" /><LdCtrlMasterReset EraseCode=\"4\" ChannelNumber=\"0\" /></LoadProcedure>", StringComparison.Ordinal))
+{
+    [Fact]
+    public async Task A_download_of_the_parameters_leaves_the_rest_as_it_is()
+    {
+        await using var link = await Open();
+        await Load(link);
+        Assert.Equal(Difference.None, await Differences());
+        var written = new List<int>();
+        _line.Said += (f, _) => { if (f.Service == Service.MemoryWrite) written.Add(f.Content[1] & 15); };
+        Element.Element(_file.Ns + "ParameterInstanceRefs")!.Add(new XElement(_file.Ns + "ParameterInstanceRef", new XAttribute("RefId", "M-00FA_A-0001-10-ABCD_P-2_R-2"), new XAttribute("Value", "9")));
+        Assert.Equal(Difference.Parameters, await Differences());
+        Assert.Equal("Parameters loaded", await Do(link, DeviceTask.Parameters));
+        // The two bytes with the parameters were written, as ETS does it too.
+        Assert.Equal("2", await See(() => string.Join(" ", written)));
+        Assert.Equal(DeviceMatch.Same, await Compare(link));
+        Assert.Equal(Difference.None, await Differences());
+        Assert.True(await See(() => _device.IsRunning));
     }
 }

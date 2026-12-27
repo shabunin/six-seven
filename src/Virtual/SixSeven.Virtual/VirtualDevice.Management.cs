@@ -24,15 +24,31 @@ public sealed partial class VirtualDevice
         /// <summary>How much of it was written since its room was given out.</summary>
         public int Written { get; set; }
 
+        // What was in the memory before it was unloaded. It is still there, until something else is written.
+        private byte[] _left = [];
+
+        /// <param name="fill">Null: it stays as it is. A download of the parameters counts on that, for it writes nothing but these.</param>
         public void Allocate(int size, byte? fill)
         {
-            var data = Data;
+            var data = Data.Length > 0 ? Data : _left;
             Array.Resize(ref data, size);
             if (fill is { } f) for (var i = 0; i < size; i++) data[i] = f;
             (Data, Written) = (data, 0);
         }
 
-        public void Unload() => (State, Data, Program, Written) = (LoadState.Unloaded, [], new byte[5], 0);
+        public void Unload()
+        {
+            if (Data.Length > 0) _left = Data;
+            (State, Data, Program, Written) = (LoadState.Unloaded, [], new byte[5], 0);
+        }
+
+        /// <summary>Makes it what it was in the box.</summary>
+        public void Clear()
+        {
+            Unload();
+            _left = [];
+        }
+
         public void Take(PartState s) => (State, Data, Program, Written) = (s.State, s.Data, s.Program, 0);
         public bool Has(int at, int count) => at >= Place && at + count <= Place + Data.Length;
     }
@@ -373,13 +389,17 @@ public sealed partial class VirtualDevice
             case 1: return true;
             case 2 or 7:
                 Stop();
-                foreach (var p in _parts) Unload(p);
+                foreach (var p in _parts)
+                {
+                    p.Clear();
+                    _loading.Remove(p);
+                }
                 for (var i = 0; i < _keys.Length; i++) _keys[i] = Open;
                 if (what == 2) Address = NoAddress;
                 return true;
             case 3: Address = NoAddress; return true;
-            // The program is in the middle of a download when this comes: it keeps its room and its state, and gets its data after that.
-            case 4 or 5: Empty(_parts[4]); return true;
+            // In the middle of a download the program only begins anew. The parameters are written after that, and the rest may be left out.
+            case 4 or 5: if (_parts[4].State == LoadState.Loaded) Empty(_parts[4]); return true;
             case 6: foreach (var p in _parts.Skip(1).Take(2)) Empty(p); return true;
             default: return false;
         }

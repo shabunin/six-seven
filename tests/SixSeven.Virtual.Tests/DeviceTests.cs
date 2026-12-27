@@ -200,6 +200,33 @@ public sealed class DeviceTests
     }
 
     [Fact]
+    public void What_was_in_the_memory_is_still_there_until_something_else_is_written()
+    {
+        var d = _bench.Load([new(1, "W", Percent, G1)], [1, 2, 3, 4]);
+        _bench.Connect();
+        var place = _bench.Place(4);
+        string Now() => Hex(_bench.Ask(Service.MemoryRead, 4, Two(place))![2..]);
+        void Give(int size, byte fills, byte with = 0) { _bench.Load(4, [4]); _bench.Load(4, [1]); _bench.Load(4, [3, 0x0B, 0, 0, .. Two(size), fills, with]); }
+        // A download of the parameters counts on that: it asks for the same room again, and writes nothing else.
+        Give(4, 0);
+        Assert.Equal("01 02 03 04", Now());
+        // Some programs begin anew in the middle of it.
+        _bench.Ask(Service.Restart, 1, [4, 0]);
+        Go(1);
+        _bench.Connect();
+        Assert.Equal((LoadState.Loading, "01 02 03 04"), (d.State(4), Now()));
+        // Whoever wants to have it filled says so.
+        Give(4, 1, 0xAA);
+        Assert.Equal("AA AA AA AA", Now());
+        // As it came out of the box it has nothing.
+        _bench.Ask(Service.Restart, 1, [7, 0]);
+        Go(1);
+        _bench.Connect();
+        Give(4, 0);
+        Assert.Equal("00 00 00 00", Now());
+    }
+
+    [Fact]
     public void A_large_program_lies_where_other_services_reach_it()
     {
         var d = _bench.Load([new(1, "W", Percent, G1)]);
