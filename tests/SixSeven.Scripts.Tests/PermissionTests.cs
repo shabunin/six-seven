@@ -128,7 +128,7 @@ public sealed class PermissionTests : IDisposable
         Assert.Contains("Serial number: 00FA", await a.Do("ask_devices", new { what = "info", devices = new[] { "1.1.2" } }));
         Assert.Contains("1 device answers", await a.Do("ask_devices", new { what = "scan", devices = new[] { "1.1.2" } }));
         Assert.Contains("Nothing was written yet.", await a.Do("change_devices", new { devices = new[] { "1.1.2" }, what = "program", @try = true }));
-        Assert.Contains("1 command would go to the bus", await a.Do("run_script", new { code = "bus.write('0/0/1', true)" }));
+        Assert.Contains("1 command for the bus, not sent", await a.Do("run_script", new { code = "bus.write('0/0/1', true)" }));
         Assert.Empty(_bus.Changes);
         Assert.Empty(Anna.Questions);
         foreach (var d in Deeds)
@@ -271,7 +271,7 @@ public sealed class PermissionTests : IDisposable
         var all = a.Do("run_script", new { code, mode = "apply", about = "Light test" });
         await _house.Answer("Write: Light test [0/0/1 Kitchen: On; 0/0/1 Kitchen: Off]", true);
         await _house.Answer("Reset: Light test [1.1.2 Two channels: restart]", true);
-        Assert.Contains("3 commands went to the bus. That cannot be taken back.", await all);
+        Assert.Contains("3 commands sent to the bus. This cannot be undone.", await all);
         Assert.Equal(3, Changed().Count(t => t.Service == Service.GroupValueWrite || t.Service == Service.Restart));
         // When one of them is refused, nothing at all is sent.
         Forget();
@@ -404,7 +404,7 @@ public sealed class PermissionTests : IDisposable
         await _house.Until(() => Anna.IsAsked(Anna.Questions[0]));
         Assert.Empty(_bus.Changes);
         await _house.Answer("Write: ", true);
-        Assert.Contains("1 command went to the bus", await b.Do("job", new { id = 1, wait_seconds = 20 }));
+        Assert.Contains("1 command sent to the bus", await b.Do("job", new { id = 1, wait_seconds = 20 }));
     }
 
     /// <summary>The line to the session breaks while the agent works. It goes on when it is back.</summary>

@@ -101,6 +101,6 @@ public sealed class OtherComputerTests : IDisposable
         Assert.Equal((0, ""), (code, errors));
         Assert.Contains("Blind drive", text);
         await Until(() => NameOf(_anna) == "Blind drive");
-        Assert.StartsWith("There is no session garage on there.", Assert.Throws<ScriptMistake>(() => _shop.Run(_shop.Script("rename.js", Rename), "--session", "garage@there", "--apply")).Message);
+        Assert.StartsWith("Session garage does not exist on there.", Assert.Throws<ScriptMistake>(() => _shop.Run(_shop.Script("rename.js", Rename), "--session", "garage@there", "--apply")).Message);
     }
 }

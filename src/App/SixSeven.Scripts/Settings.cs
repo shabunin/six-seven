@@ -14,50 +14,54 @@ internal sealed record Settings
 
         SixSeven.Scripts run <script> <project.knxproj> [options]
         SixSeven.Scripts run <script> --session <name> [options]
-            <script> is the name of a saved script, a file that ends with .js, or - for the standard input.
-            project:<name> is a script that is kept in the project, and global:<name> one that is not.
-            Without --apply or --to it is only a try, and shows what would change.
-              --apply                     makes the changes: in the file, of which a copy is kept, or in the session. There they are
-                                          a proposal, unless the script was invited to change the project itself
-              --to <file>                 makes the changes and saves the project as another file; one that is there needs --replace
-              --param <name>=<value>      a value for a parameter of the script; can be given more than once
-              --out <folder>              where the files of the script go (this folder, if it is not given)
-              --replace                   lets them write over files that are there; without it the new ones get a number
-              --check                     only a try, and the exit code is 3 when something would change
-              --json                      prints the result as JSON
-            For a project from a file:
-              --bus read|write            what the script may do on the bus (nothing, if it is not given):
-                                          read   listen, and ask devices
-                                          write  send values and restart devices too
-              --interface <address>       the way to the bus: 192.168.1.10, 192.168.1.10:3671, tcp:192.168.1.10, routing or usb
+            <script>: name of a saved script, a file with the extension .js, or - for the standard input.
+            project:<name> is a script of the project, global:<name> a global script.
+            Without --apply or --to the project is not changed, and the result lists the planned changes.
+              --apply                     apply the changes to the file (with a backup copy) or to the session
+                                          (as a proposal, unless the invitation allows direct changes)
+              --to <file>                 apply the changes and save the project to another file;
+                                          an existing file requires --replace
+              --param <name>=<value>      value of a script parameter; can be repeated
+              --out <folder>              folder for the files of the script (default: current folder)
+              --replace                   overwrite existing files (default: a number is added to the name)
+              --check                     change nothing; exit code 3 if there are planned changes
+              --json                      print the result as JSON
+            For a project file:
+              --bus read|write            bus access of the script (default: none)
+                                          read   receive telegrams, read values and devices
+                                          write  also send values and restart devices
+              --interface <address>       connection to the bus: 192.168.1.10, 192.168.1.10:3671, tcp:192.168.1.10,
+                                          routing or usb
 
-        SixSeven.Scripts list [project.knxproj]             the saved scripts, and those that are kept in the project
-        SixSeven.Scripts show <script> [project.knxproj]    the code of one. For both, --session can be in place of the file
-        SixSeven.Scripts api [type]                         what scripts can use, as TypeScript
-        SixSeven.Scripts sessions                           the projects that are open in sessions
+        SixSeven.Scripts list [project.knxproj]             list the saved scripts, and those of the project
+        SixSeven.Scripts show <script> [project.knxproj]    print the code of a script
+            list and show also accept --session <name> instead of a project file.
+        SixSeven.Scripts api [type]                         print the script API as TypeScript
+        SixSeven.Scripts sessions                           list the projects that are open in sessions
 
-        SixSeven.Scripts mcp [options]     a server for AI agents (Model Context Protocol, standard input and output).
-                                          The agent works in sessions of the program, and the user says there what it may do
-              --folder <folder>           where the agent finds projects and may save them (this folder, if it is not given)
-              --out <folder>              where the files of scripts go ("script files" in the folder, if it is not given)
-              --catalog <folder>          where the catalog of products is kept (that of the program, if it is not given)
-              --journal <folder>          where it is written down what was done on the bus
+        SixSeven.Scripts mcp [options]
+            Server for AI agents (Model Context Protocol, standard input and output). An agent works in the sessions
+            of the program, and its access is set there.
+              --folder <folder>           project folder, to open and save projects (default: current folder)
+              --out <folder>              folder for the files of scripts (default: "script files" in the project folder)
+              --catalog <folder>          folder of the product catalog (default: catalog of the program)
+              --journal <folder>          folder for the journal of bus operations
 
         For run and mcp:
-              --session <name>            only the project that is open in this session of the program, or a draft of it, as house+1.
-                                          One on another computer that ssh can reach is house@computer
-              --invitation <code>         what the window gives for an agent or a script that somebody invites. It belongs to them then,
-                                          and may do what they have said. Without it, it has no owner, and its changes are proposals
-              --as <name>                 what it is called in the session. An agent has the name of its program, if it is not given
-              --time <seconds>            how long a script may compute (60)
-              --scripts <folder>          where the saved scripts are
+              --session <name>            use only the project of this session, or a draft of it, for example house+1;
+                                          on another computer (ssh): house@computer
+              --invitation <code>         invitation of an agent or a script from the window; sets its owner and access
+                                          (default: no owner, changes are proposals)
+              --as <name>                 name shown in the session (default for an agent: name of its program)
+              --time <seconds>            maximum computing time of a script (default: 60)
+              --scripts <folder>          folder of the saved scripts
 
-        Secrets are read from the environment, so that they are in no list of processes and no agent sees them:
-              KNX_PROJECT_PASSWORD        the password of the project
+        Secrets are read from environment variables. They are not visible in the process list or to agents:
+              KNX_PROJECT_PASSWORD        password of the project
               KNX_BUS_USER, KNX_BUS_PASSWORD, KNX_BUS_CODE    for a secure interface; only for run
               KNX_BUS_BACKBONE_KEY        for secure routing (Base64); only for run
 
-        The exit code is 0 when all is well, 1 when the script or the project has failed, 2 for a wrong command line.
+        Exit codes: 0 success, 1 error, 2 invalid command line, 3 planned changes found with --check.
         """;
 
     public string Command { get; init; } = "";
@@ -96,12 +100,12 @@ internal sealed record Settings
         for (var i = 1; i < args.Length; i++)
         {
             var option = args[i];
-            string Next() => ++i < args.Length ? args[i] : throw new UsageException($"{option} needs a value.");
+            string Next() => ++i < args.Length ? args[i] : throw new UsageException($"{option} requires a value.");
             switch (option)
             {
                 case "--session": s = s with { Session = Next() }; break;
                 case "--invitation": s = s with { Invitation = Next() }; break;
-                case "--as": s = s with { Person = Next() is { } name && !string.IsNullOrWhiteSpace(name) ? name.Trim() : throw new UsageException("--as needs a name.") }; break;
+                case "--as": s = s with { Person = Next() is { } name && !string.IsNullOrWhiteSpace(name) ? name.Trim() : throw new UsageException("--as requires a name.") }; break;
                 case "--apply": s = s with { IsApplying = true }; break;
                 case "--to": s = s with { To = Path.GetFullPath(Next()) }; break;
                 case "--out": s = s with { Out = Path.GetFullPath(Next()) }; break;
@@ -115,29 +119,29 @@ internal sealed record Settings
                 case "--json": s = s with { IsJson = true }; break;
                 case "--param":
                     var pair = Next().Split('=', 2);
-                    if (pair.Length < 2 || pair[0].Length == 0) throw new UsageException("--param needs a name and a value, as line=1.1.");
+                    if (pair.Length < 2 || pair[0].Length == 0) throw new UsageException("--param requires a name and a value, for example line=1.1.");
                     s.Parameters[pair[0]] = pair[1];
                     break;
                 case "--bus":
                     var bus = Next();
                     s = s with { HasBus = true };
                     // An agent has nothing of it, so that is no mistake in the settings of its client.
-                    if (s.Command != "mcp") s = s with { Bus = bus switch { "read" => BusAccess.Read, "write" => BusAccess.Write, "none" => BusAccess.None, _ => throw new UsageException($"--bus is read or write, and not {bus}.") } };
+                    if (s.Command != "mcp") s = s with { Bus = bus switch { "read" => BusAccess.Read, "write" => BusAccess.Write, "none" => BusAccess.None, _ => throw new UsageException($"--bus must be read or write, not {bus}.") } };
                     break;
                 case "--interface": s = s with { Interface = Next(), HasBus = true }; break;
                 case "--time":
-                    if (!double.TryParse(Next(), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) || seconds is not (> 0 and <= 86_400)) throw new UsageException("--time is a number of seconds.");
+                    if (!double.TryParse(Next(), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) || seconds is not (> 0 and <= 86_400)) throw new UsageException("--time must be a number of seconds, maximum 86400.");
                     s = s with { Time = TimeSpan.FromSeconds(seconds) };
                     break;
-                case { Length: > 1 } when option[0] == '-': throw new UsageException($"There is no option {option}.");
+                case { Length: > 1 } when option[0] == '-': throw new UsageException($"Unknown option {option}.");
                 default: names.Add(option); break;
             }
         }
-        if (s is { HasBus: true, Session: not null, Command: "run" }) throw new UsageException("--bus and --interface are for a project from a file. In a session the user says what a script may do on the bus, and the session has the connection.");
-        if (s is { Bus: not BusAccess.None, Interface: null }) throw new UsageException("--bus needs --interface, which says how the bus is reached.");
+        if (s is { HasBus: true, Session: not null, Command: "run" }) throw new UsageException("--bus and --interface require a project file. In a session the connection and the bus access are set in the program.");
+        if (s is { Bus: not BusAccess.None, Interface: null }) throw new UsageException("--bus requires --interface.");
         // What is wrong is said before anything is done.
         if (s is { Command: "run", Interface: { } way and not "usb" }) WayTo(way);
-        if (s is { Invitation: not null, Session: null, Command: "run" }) throw new UsageException("--invitation needs --session.");
+        if (s is { Invitation: not null, Session: null, Command: "run" }) throw new UsageException("--invitation requires --session.");
         return s with { Names = names };
     }
 
@@ -145,11 +149,11 @@ internal sealed record Settings
     internal static BusWay WayTo(string text)
     {
         if (text == "routing") return new(BusKind.Routing, "Routing") { Host = "224.0.23.12" };
-        if (text == "usb") return UsbInterface.All().Select(BusWay.To).FirstOrDefault() ?? throw new UsageException("There is no KNX interface at a USB port.");
+        if (text == "usb") return UsbInterface.All().Select(BusWay.To).FirstOrDefault() ?? throw new UsageException("No KNX USB interface found.");
         var isTcp = text.StartsWith("tcp:", StringComparison.Ordinal);
         var parts = (isTcp ? text[4..] : text).Split(':');
         var port = 3671;
-        if (parts.Length > 2 || parts[0].Length == 0 || parts.Length == 2 && !(int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out port) && port is > 0 and < 65536)) throw new UsageException($"{text} is not the address of an interface.");
+        if (parts.Length > 2 || parts[0].Length == 0 || parts.Length == 2 && !(int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out port) && port is > 0 and < 65536)) throw new UsageException($"{text} is not a valid interface address.");
         return new(BusKind.Tunnel, parts[0]) { Host = parts[0], Port = port, IsTcp = isTcp };
     }
 
@@ -161,7 +165,7 @@ internal sealed record Settings
         BusKind.Tunnel => way with
         {
             Password = Secret("KNX_BUS_PASSWORD"), Code = Secret("KNX_BUS_CODE"),
-            User = Secret("KNX_BUS_USER") is { } user ? byte.TryParse(user, NumberStyles.None, CultureInfo.InvariantCulture, out var u) ? u : throw new UsageException("KNX_BUS_USER is a number, as 2.") : (byte)2,
+            User = Secret("KNX_BUS_USER") is { } user ? byte.TryParse(user, NumberStyles.None, CultureInfo.InvariantCulture, out var u) ? u : throw new UsageException("KNX_BUS_USER must be a number, for example 2.") : (byte)2,
         },
         BusKind.Routing => way with { BackboneKey = Secret("KNX_BUS_BACKBONE_KEY") },
         _ => way,
