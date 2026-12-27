@@ -295,6 +295,19 @@ public sealed partial class WindowTests
         Assert.Equal((2, "Reset to the ex-factory state, takes up to 5 s"), (two.LastReset.What, _window.Jobs.Lines[1].State));
     });
 
+    /// <summary>The project has a key for it that was not loaded yet, and it answers only without one.</summary>
+    [Theory]
+    [InlineData("Edit", "Device I_nfo", "Finished", 0)]
+    [InlineData("Download", "_Restart Device", "Device restarted", 1)]
+    [InlineData("Download", "Master R_eset…", "Reset to the ex-factory state, takes up to 5 s", 1)]
+    public void A_device_that_has_not_got_its_key_yet_is_reached_without_it(string menu, string item, string end, int restarts) => WithBus((bus, at) =>
+    {
+        _window.Bus.Security.SetToolKey(0x1101, new byte[16]);
+        Select("1.1.1");
+        Answer(true, () => { Menu(menu, item); UntilOver(1); });
+        Assert.Equal((end, restarts), (_window.Jobs.Lines[0].State, bus.Devices[0].Restarts));
+    });
+
     /// <summary>The device keeps what it was loaded with, and the project has something else again.</summary>
     [Fact]
     public void Taking_back_what_was_loaded_asks_for_a_download() => WithBus((bus, at) =>

@@ -128,9 +128,20 @@ internal sealed class House : IDisposable
     /// <summary>Somebody else comes to a window.</summary>
     public SessionClient Window(string person, string? password = null) => Add(SessionClient.Attach(Shop.Sessions, Name, person, "window", _ => { }, password));
 
-    /// <summary>An agent with an invitation. It is called "Claude (Anna)".</summary>
+    /// <summary>
+    /// An agent with an invitation. It is called "Claude (Anna)", and Anna sees it in the session already. Where the project has
+    /// a password, somebody has to let it in first: such a test uses <see cref="Enter"/>.
+    /// </summary>
     /// <param name="by">Who invites it, when that is not Anna.</param>
-    public Task<Agent> Invite(AgentLevel level, SessionClient? by = null) => Enter((by ?? Anna).Invite(level));
+    public async Task<Agent> Invite(AgentLevel level, SessionClient? by = null)
+    {
+        foreach (var w in _windows) w.Pump();
+        var known = Anna.Others.Select(p => p.Number).ToHashSet();
+        var agent = await Enter((by ?? Anna).Invite(level));
+        // It comes in beside its other work. On a busy computer the test, or the next agent, would be there before it.
+        await Until(() => Anna.Others.Any(p => p.IsAgent && !known.Contains(p.Number)));
+        return agent;
+    }
 
     /// <summary>An agent comes with an invitation that it has already, or without one.</summary>
     public Task<Agent> Enter(string? invitation = null, string program = "claude") =>

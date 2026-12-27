@@ -214,7 +214,7 @@ public sealed class AwayTests : SeveralPeople
     }
 
     [Fact]
-    public void Saving_while_the_session_is_away_is_for_the_file_only()
+    public async Task Saving_while_the_session_is_away_is_for_the_file_only()
     {
         var server = Serve();
         var (a, b) = (Begin(), Attach());
@@ -237,6 +237,7 @@ public sealed class AwayTests : SeveralPeople
         Same(a, b);
         a.Client.End();
         b.Wait(() => !b.Client.IsOpen);
+        await Gone();
         Assert.Empty(Directory.GetFiles(_store.Folder));
     }
 

@@ -788,6 +788,16 @@ public sealed partial class WindowTests
         return p;
     }
 
+    /// <summary>The project has a key for it that was not loaded yet, and it answers only without one.</summary>
+    [Fact]
+    public void The_lamp_of_a_device_that_has_not_got_its_key_yet_is_reached_without_it() => WithBus((bus, at) =>
+    {
+        _window.Bus.Security.SetToolKey(0x1101, new byte[16]);
+        Select("1.1.1");
+        // The project of the tests does not tell where such a device has its lamp. That is said only of one that has told what it is.
+        Assert.Equal("The programming mode of this device cannot be switched over the bus.", Asked("Address Check", "On").State);
+    });
+
     [Fact]
     public void Devices_are_asked_on_a_page_of_the_diagnostics() => WithBus((bus, at) =>
     {

@@ -327,7 +327,8 @@ public sealed class BusTests(ITestOutputHelper output) : IDisposable
         var lost = false;
         first.Lost += _ => lost = true;
         await at.Throw();
-        await Until(() => station.Info.IsOn && station.Link != first, () => $"{station.Info}");
+        // For a moment there is no link any more, and the state does not say so yet.
+        await Until(() => station.Link is { } now && now != first && station.Info.IsOn, () => $"{station.Info}");
         late.Set();
         await Until(() => lost, "Who waits for an answer over the first one was never told.");
         Assert.False(station.Link!.IsLost);
@@ -448,7 +449,7 @@ public sealed class BusTests(ITestOutputHelper output) : IDisposable
         var lost = false;
         first.Lost += _ => lost = true;
         await at.Throw();
-        await Until(() => lost && station.Info.IsOn && station.Link != first, () => $"Lost: {lost}. {string.Join(" ", states)}. {station.Info}");
+        await Until(() => lost && station.Link is { } now && now != first && station.Info.IsOn, () => $"Lost: {lost}. {string.Join(" ", states)}. {station.Info}");
         Assert.NotNull(await station.Link!.ReadGroup(0x0801, cancel: Cancel));
         station.Close();
         await Until(() => { lock (states) return states.Count == 5; }, string.Join(" ", states));

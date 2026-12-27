@@ -213,7 +213,7 @@ public sealed class OtherComputerTests : SeveralPeople
     }
 
     [Fact]
-    public void Drafts_can_be_made_and_taken_over_from_there()
+    public async Task Drafts_can_be_made_and_taken_over_from_there()
     {
         Serve();
         var (a, b) = (Begin(), Far());
@@ -254,6 +254,7 @@ public sealed class OtherComputerTests : SeveralPeople
         _servers[^1].Dispose();
         b.Client.ThrowAway(other);
         b.Wait(() => b.Client.FormerDrafts.Count == 2);
+        foreach (var name in new[] { "house+1", "house+2" }) await Gone(name);
         Assert.DoesNotContain(Directory.EnumerateFiles(_store.Folder), f => f.Contains('+', StringComparison.Ordinal));
 
         static string NameOf(KnxProject file) => new Model(file).Project.DefaultInstallation.AllDevices.Of<Device>().First().Name;

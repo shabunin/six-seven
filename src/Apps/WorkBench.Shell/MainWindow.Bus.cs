@@ -615,7 +615,7 @@ public sealed partial class ProjectView
         string List(IEnumerable<ushort> groups) => string.Join(", ", groups.Select(names.Text));
         return async (link, progress, cancel) =>
         {
-            await using var d = new BusDevice(link, address, toolKey: link.Security?.ToolKey(address));
+            await using var d = await link.Reach(address, cancel);
             if (key is { } those) await d.Authorize(those, cancel);
             var report = await DeviceReader.Report(file, d, isWithGroups, progress, cancel);
             if (!isWithGroups) return DeviceAnswer.Of(report, name, [], "");
@@ -649,7 +649,7 @@ public sealed partial class ProjectView
                 var found = await link.Ping(address, cancel);
                 return Say(found == null ? "No response" : found.Mask is { } mask ? $"Device found: {DeviceReader.NameOf(master, mask)}" : found.Error ?? "Device found");
             }
-            await using var d = new BusDevice(link, address, toolKey: link.Security?.ToolKey(address));
+            await using var d = await link.Reach(address, cancel);
             if (key is { } those) await d.Authorize(those, cancel);
             var reader = new DeviceReader(master!, d, await d.Descriptor(cancel));
             async Task Switch(bool isOn, CancellationToken until) { if (!await reader.SetProgramming(isOn, until)) throw new BusException("The programming mode of this device cannot be switched over the bus."); }

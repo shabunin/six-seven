@@ -54,8 +54,6 @@ public sealed partial class OpenProject : IDisposable
             Do(() =>
             {
                 var bus = Bus = open(this);
-                // Without the keys of the project nothing can be understood that is sent securely.
-                bus?.Security.Add(SecurityKeys.FromProject(_file));
                 var language = CultureInfo.CurrentUICulture;
                 _project = new Model(_file) { Language = new(language.Name.Length == 0 ? "en-US" : language.Name) }.Project;
                 _project.Root.Host = new Host(bus, products);
@@ -73,6 +71,8 @@ public sealed partial class OpenProject : IDisposable
     public static OpenProject Open(string path, string? password = null, ScriptLibrary? library = null, IBusStation? bus = null, Func<IReadOnlyList<CatalogEntry>>? products = null) => new(library, products, p =>
     {
         p._file = KnxProject.Open(path, password);
+        // Without the keys of the project nothing can be understood that is sent securely.
+        if (bus != null) p._file.Keys.Supply(bus.Security);
         return bus;
     });
 

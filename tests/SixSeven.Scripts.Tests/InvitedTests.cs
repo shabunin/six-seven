@@ -120,7 +120,7 @@ public sealed class InvitedTests : IDisposable
     public async Task Somebody_lets_an_agent_in_when_the_project_has_a_password()
     {
         UsePassword();
-        await using var agent = await _house.Invite(AgentLevel.ProjectOnly);
+        await using var agent = await _house.Enter(Anna.Invite(AgentLevel.ProjectOnly));
         var q = await _house.Question();
         Assert.Equal((true, 0, "Claude (Anna)", "join the session"), (q.IsAtDoor, q.Person, q.By, q.What));
         Assert.Equal("", _house.Others);
@@ -147,7 +147,7 @@ public sealed class InvitedTests : IDisposable
     public async Task Somebody_does_not_let_an_agent_in()
     {
         UsePassword();
-        var agent = await _house.Invite(AgentLevel.ProjectOnly);
+        var agent = await _house.Enter(Anna.Invite(AgentLevel.ProjectOnly));
         await _house.Answer("", false);
         // It is asked anew when the agent tries it again, and then it stays with the answer.
         var asked = agent.Fail("describe_project");

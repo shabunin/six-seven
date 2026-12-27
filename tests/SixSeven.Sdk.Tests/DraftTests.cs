@@ -40,7 +40,7 @@ public sealed class DraftTests : SeveralPeople
     private string[] Files(string name) => [.. Directory.EnumerateFiles(_store.Folder, name + ".*").Select(f => Path.GetFileName(f)!)];
 
     [Fact]
-    public void A_draft_leaves_the_project_as_it_is()
+    public async Task A_draft_leaves_the_project_as_it_is()
     {
         var (a, c) = Two();
         var changed = new List<Draft>();
@@ -91,6 +91,7 @@ public sealed class DraftTests : SeveralPeople
         Assert.Contains("Anna has accepted it: all 2 changes.", d.Heard);
         var over = Only(a, DraftState.Taken);
         Assert.Equal(("Anna has accepted it: all 2 changes.", 0), (over.Words, a.Client.Drafts.Count));
+        await Gone("house+1");
         Assert.Empty(Files("house+1"));
         Assert.Null(_store.Find("house+1"));
         // What is in the project is up to those in it.
@@ -245,7 +246,7 @@ public sealed class DraftTests : SeveralPeople
     /// stays as it is, and it can be thrown away later.
     /// </summary>
     [Fact]
-    public void A_draft_that_cannot_be_removed_now_can_be_removed_later()
+    public async Task A_draft_that_cannot_be_removed_now_can_be_removed_later()
     {
         // Elsewhere a file that somebody has open can be removed.
         if (!OperatingSystem.IsWindows()) return;
@@ -256,6 +257,7 @@ public sealed class DraftTests : SeveralPeople
         Assert.Contains(draft.Name + ".session", Files(draft.Name));
         c.Client.ThrowAway(draft);
         Assert.Equal("Claude (Anna) has withdrawn it.", Only(a, DraftState.Gone).Words);
+        await Gone(draft.Name);
         Assert.Empty(Files(draft.Name));
     }
 
@@ -467,7 +469,7 @@ public sealed class DraftTests : SeveralPeople
         a.Client.End();
         d.Wait(() => !d.Client.IsOpen);
         Assert.Contains("Anna has ended the session.", d.Heard);
-        await _servers[0].End.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        foreach (var name in new[] { "house", "house+1", "house+2" }) await Gone(name);
         Assert.Equal([], Directory.EnumerateFiles(_store.Folder).Select(Path.GetFileName));
         // What somebody has open stays with them.
         Assert.Equal("Lost", d.Device(0).Name);

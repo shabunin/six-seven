@@ -336,6 +336,68 @@ public sealed class SecurityRing
         }
     }
 
+    /// <summary>
+    /// Whoever has given these keys has others now. What has come from elsewhere since then stays, as long as there is nothing new for it.
+    /// </summary>
+    public void Change(Keyring before, Keyring now)
+    {
+        lock (_lock)
+        {
+            if (!IsSame(before.Backbone, now.Backbone) && (now.Backbone != null || IsSame(Backbone, before.Backbone))) Backbone = now.Backbone;
+            Change(_groupKeys, before.GroupAddresses, now.GroupAddresses);
+            Change(_fdsks, KeysOf(before, d => d.Fdsk), KeysOf(now, d => d.Fdsk));
+            // Another device may have the address now. Its numbers have nothing to do with those that were seen before.
+            foreach (var address in Change(_toolKeys, KeysOf(before, d => d.ToolKey), KeysOf(now, d => d.ToolKey)))
+            {
+                _seen.Remove((address, true));
+                _seen.Remove((address, false));
+            }
+        }
+    }
+
+    /// <returns>The addresses that have another key now, or none any more.</returns>
+    private static List<ushort> Change(Dictionary<ushort, byte[]> keys, IReadOnlyDictionary<ushort, byte[]> before, IReadOnlyDictionary<ushort, byte[]> now)
+    {
+        var changed = new List<ushort>();
+        foreach (var (address, key) in before)
+        {
+            if (now.ContainsKey(address) || !IsSame(keys.GetValueOrDefault(address), key)) continue;
+            keys.Remove(address);
+            changed.Add(address);
+        }
+        foreach (var (address, key) in now)
+        {
+            if (IsSame(before.GetValueOrDefault(address), key)) continue;
+            keys[address] = key.ToArray();
+            changed.Add(address);
+        }
+        return changed;
+    }
+
+    /// <summary>One kind of keys of the devices. Of several with one address the last one counts, as in <see cref="Add"/>.</summary>
+    private static Dictionary<ushort, byte[]> KeysOf(Keyring keyring, Func<KeyringDevice, byte[]?> which)
+    {
+        var all = new Dictionary<ushort, byte[]>();
+        foreach (var d in keyring.Devices) if (which(d) is { } key) all[d.Address] = key;
+        return all;
+    }
+
+    private static bool IsSame(byte[]? a, byte[]? b) => a == null || b == null ? a == b : a.AsSpan().SequenceEqual(b);
+    private static bool IsSame(KeyringBackbone? a, KeyringBackbone? b) => a == null || b == null ? a == b : a.Latency == b.Latency && a.Multicast.Equals(b.Multicast) && IsSame(a.Key, b.Key);
+
+    /// <summary>All that it knows, for another connection to the same installation.</summary>
+    public Keyring ToKeyring()
+    {
+        lock (_lock) return new()
+        {
+            Backbone = Backbone,
+            Interfaces = Interfaces,
+            GroupAddresses = new Dictionary<ushort, byte[]>(_groupKeys),
+            Devices = [.. _toolKeys.Keys.Union(_fdsks.Keys).Union(_seen.Keys.Where(s => !s.IsTool).Select(s => s.Sender))
+                .Select(a => new KeyringDevice(a, _toolKeys.GetValueOrDefault(a), _fdsks.GetValueOrDefault(a), SequenceNumber: _seen.TryGetValue((a, false), out var last) ? last + 1 : 0))],
+        };
+    }
+
     public void Clear()
     {
         lock (_lock)

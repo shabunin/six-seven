@@ -12,7 +12,8 @@ public static class SecurityKeys
     public static Keyring FromProject(KnxProject file)
     {
         var ns = file.Ns;
-        var installation = file.Data.Element(ns + "Installations")?.Elements(ns + "Installation").FirstOrDefault();
+        var installations = file.Data.Elements(ns + "Installations").Elements(ns + "Installation").ToList();
+        var installation = installations.FirstOrDefault();
 
         KeyringBackbone? backbone = null;
         if (installation != null && TryKey((string?)installation.Attribute("IPRoutingBackboneKey")) is { } bk)
@@ -23,7 +24,7 @@ public static class SecurityKeys
         }
 
         var groups = new Dictionary<ushort, byte[]>();
-        foreach (var g in file.Data.Descendants(ns + "GroupAddress"))
+        foreach (var g in installations.Elements(ns + "GroupAddresses").Descendants(ns + "GroupAddress"))
             if (ushort.TryParse((string?)g.Attribute("Address"), CultureInfo.InvariantCulture, out var ga) && TryKey((string?)g.Attribute("Key")) is { } key)
                 groups[ga] = key;
 
@@ -31,13 +32,14 @@ public static class SecurityKeys
         var fdskBySerial = SecurityPlan.FdsksOf(file);
 
         var devices = new List<KeyringDevice>();
-        foreach (var area in file.Data.Descendants(ns + "Area"))
+        foreach (var area in installations.Elements(ns + "Topology").Elements(ns + "Area"))
         {
             if (!byte.TryParse((string?)area.Attribute("Address"), CultureInfo.InvariantCulture, out var a)) continue;
             foreach (var line in area.Elements(ns + "Line"))
             {
                 if (!byte.TryParse((string?)line.Attribute("Address"), CultureInfo.InvariantCulture, out var l)) continue;
-                foreach (var dev in line.Descendants(ns + "DeviceInstance"))
+                // What is in the devices is most of a project, and it is read after each change that has to do with keys.
+                foreach (var dev in line.Elements(ns + "Segment").Prepend(line).Elements(ns + "DeviceInstance"))
                 {
                     if (!byte.TryParse((string?)dev.Attribute("Address"), CultureInfo.InvariantCulture, out var d)) continue;
                     var sec = dev.Element(ns + "Security");

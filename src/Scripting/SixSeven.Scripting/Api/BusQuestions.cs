@@ -46,10 +46,11 @@ internal static class BusQuestions
 
     public static ushort Device(string text) => KnxAddress.TryIndividual(text, out var a) ? a : throw new ScriptMistake($"\"{text}\" is not a valid individual address, for example \"1.1.5\".");
 
-    /// <summary>Asks a device something, with the key of the project when it has one.</summary>
+    /// <summary>Asks a device something, with the tool key of the project when the device has it.</summary>
+    /// <param name="key">The key of the project for what its devices keep closed.</param>
     public static async Task<T> With<T>(BusLink link, ushort address, uint? key, Func<BusDevice, CancellationToken, Task<T>> what, CancellationToken cancel)
     {
-        await using var d = new BusDevice(link, address, toolKey: link.Security?.ToolKey(address));
+        await using var d = await link.Reach(address, cancel);
         if (key is { } k) await d.Authorize(k, cancel);
         return await what(d, cancel);
     }

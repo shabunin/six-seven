@@ -18,7 +18,7 @@ public abstract class BusLink : IAsyncDisposable
 
     /// <summary>When a device has last answered to a sync of KNX Data Secure: for a second after that it says nothing to another one.</summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ushort, long> _synced = new();
-    internal void NoteSync(ushort device) => _synced[device] = Environment.TickCount64;
+    internal void NoteSync(ushort device) { _synced[device] = Environment.TickCount64; WithoutKey.TryRemove(device, out _); }
     internal Task BeforeSync(ushort device, CancellationToken cancel) =>
         _synced.TryGetValue(device, out var at) && at + 1100 - Environment.TickCount64 is > 0 and var rest ? Task.Delay((int)rest, cancel) : Task.CompletedTask;
 
@@ -29,6 +29,9 @@ public abstract class BusLink : IAsyncDisposable
     internal void NoteStart(ushort device, TimeSpan time) => _starting[device] = Environment.TickCount64 + (long)time.TotalMilliseconds;
     internal Task BeforeStart(ushort device, CancellationToken cancel) =>
         _starting.TryGetValue(device, out var until) && until - Environment.TickCount64 is > 0 and var rest ? Task.Delay((int)rest, cancel) : Task.CompletedTask;
+
+    /// <summary>Who has answered only without the key that is known for it. It takes seconds until that is found out, so the next time it is asked without the key first.</summary>
+    internal System.Collections.Concurrent.ConcurrentDictionary<ushort, bool> WithoutKey { get; } = new();
 
     /// <summary>What it is called for people.</summary>
     public string Name { get; init; } = "";

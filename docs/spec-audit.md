@@ -85,6 +85,7 @@ What to know:
 
 - The load state of the security object is told as a function (Application Layer, 3.4.8.4), as in the recordings. If a device refuses that, it is written as a property.
 - A device is secured only when the project has a tool key for it.
+- A device that does not answer to its key is asked for its serial number without one. In the master data this property has the access policy `3FF/0CC`: while a device is not secured everybody may read it, and afterwards only those who have a key. So a device that tells it takes the other questions without a key too. The mask does not show this: the data do not say whether a secured device still tells it to everybody.
 - Our own sequence number begins with the time since 5 January 2018, so nothing has to be kept between two runs.
 
 Found with vKNX and repaired:

@@ -85,6 +85,8 @@ public abstract class Desk
             if (milliseconds > 0) Thread.Sleep(5);
         }
         while (Environment.TickCount64 < until);
+        // On a busy computer the last sleep can take long. What has become due in it happens now.
+        if (milliseconds > 0) Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
     }
 
     protected static Window Show(string title, UserControl page)

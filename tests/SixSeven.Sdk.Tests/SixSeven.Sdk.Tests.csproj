@@ -3,6 +3,9 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
+    <!-- In these tests several people and their session all run in one process, and many of them hold a thread while they wait
+         for another. On a busy computer new threads come one by one, and all tests stand still for seconds. -->
+    <ThreadPoolMinThreads>64</ThreadPoolMinThreads>
   </PropertyGroup>
 
   <ItemGroup>
