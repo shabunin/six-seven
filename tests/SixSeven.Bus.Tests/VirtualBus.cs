@@ -431,16 +431,24 @@ internal sealed class VirtualLink : BusLink
     /// <summary>How long a device thinks before it answers. It acknowledges at once.</summary>
     public TimeSpan AnswerTime { get; init; }
 
+    // One after the other, as over an interface. Nobody waits for an acknowledgement, and it must not come after what is sent later.
+    private readonly SemaphoreSlim _order = new(1);
+
     protected override async Task<bool> Transmit(Telegram t, CancellationToken cancel)
     {
-        await Task.Yield();
-        lock (_bus)
+        await _order.WaitAsync(cancel);
+        try
         {
-            var (heard, answers) = _bus.Hear(t.AsSent(Address, false));
-            Tell(t.AsSent(Address, !heard && !IsRouting));
-            foreach (var a in answers) if (AnswerTime == default || a.Service == null) Tell(a); else _ = Later(a);
-            return heard || IsRouting;
+            await Task.Yield();
+            lock (_bus)
+            {
+                var (heard, answers) = _bus.Hear(t.AsSent(Address, false));
+                Tell(t.AsSent(Address, !heard && !IsRouting));
+                foreach (var a in answers) if (AnswerTime == default || a.Service == null) Tell(a); else _ = Later(a);
+                return heard || IsRouting;
+            }
         }
+        finally { _order.Release(); }
     }
 
     private async Task Later(Telegram t) { await Task.Delay(AnswerTime); Tell(t); }
