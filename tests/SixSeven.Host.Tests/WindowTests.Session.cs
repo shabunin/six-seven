@@ -177,7 +177,7 @@ public sealed partial class WindowTests
         Ask();
         // To ask for the menu chooses nobody.
         Assert.Equal(4, view.Steps.Items.Count);
-        Click("Revert all 3 steps");
+        Click("Revert all 3 steps of Boris");
         Settle();
         Assert.Equal(("Mine", "Two channels", "", "Kitchen"), (DeviceOf(m, 0).Name, DeviceOf(m, 1).Name, DeviceOf(m, 1).Description, GroupOf(m, 0).Name));
         Until(() => view.Steps.Items.Count == 5);
@@ -187,7 +187,7 @@ public sealed partial class WindowTests
         // There is nothing left of theirs.
         Ask();
         var menu = view.Folk.ContextMenu!;
-        Assert.Equal(["_Go to selection: False", "Show _only these steps: True", "_Revert all 0 steps: False"], menu.Items.Cast<MenuItem>().Select(i => $"{i.Header}: {i.IsEnabled}"));
+        Assert.Equal(["_Go to selection: False", "Show _only steps of Boris: True", "_Revert all 0 steps of Boris: False"], menu.Items.Cast<MenuItem>().Select(i => $"{i.Header}: {i.IsEnabled}"));
         menu.IsOpen = false;
         Settle();
     });
@@ -316,7 +316,7 @@ public sealed partial class WindowTests
             seen(_frame, "draft");
             // The way to another computer, which takes some time and has failed.
             InWindow<WaitWindow>(() => new WaitWindow(_frame, "Connecting to building…", new TaskCompletionSource().Task).ShowDialog(), w => { seen(w, "wait"); Press(27); });
-            using var place = new OtherPlace { Trouble = "building requires a password. Sign-in with a key is required: create one with “ssh-keygen” and copy it with “ssh-copy-id building”." };
+            using var place = new OtherPlace { Trouble = "building did not accept the sign-in. A password cannot be entered here. Set up sign-in with a key: create one with “ssh-keygen” and copy it with “ssh-copy-id building”." };
             _window.Sessions.Road = SessionStore.UsualRoad;
             Preferences.Current.Computers.AddRange(["building", "garage.local"]);
             AttachLines();

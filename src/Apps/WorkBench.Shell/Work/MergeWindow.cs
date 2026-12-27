@@ -143,7 +143,7 @@ internal sealed class MergeWindow : DialogWindow
         var n = Merge.Items.Count(i => i.Take != MergeTake.Nothing);
         var all = Merge.Items.Count;
         _count.Text = all == 0 ? "No differences to the project"
-            : _forbidden ?? $"{n} of {all} selected";
+            : _forbidden ?? $"{n} of {all} will be {(_isProposal ? "accepted" : "merged")}{(Merge.Items.Any(i => i is { Take: MergeTake.Ours, Rival: null }) ? ", except conflicts" : "")}";
         // The button says how much that is.
         if (_isProposal) Ok.Content = all == 0 || Merge.Items.Any(i => i.Take == MergeTake.Ours) ? "_Accept" : n == all ? "_Accept All" : $"_Accept {n} of {all}";
         // Who wants nothing of a draft throws it away.

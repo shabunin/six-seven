@@ -164,7 +164,7 @@ public sealed partial class ProjectView
     internal Form RejectForm(Draft d)
     {
         var why = Form.Text("Reason", "", $"Sent to {d.By}", true);
-        return new("Reject Proposal", "Reject", [Form.Note($"The proposal “{d.About}” of {d.By} will be closed. The project is not changed."), why], () =>
+        return new("Reject Proposal", "Reject", [Form.Note($"The changes of the proposal “{d.About}” of {d.By} will be deleted. The project is not changed."), why], () =>
         {
             TabOf(d.Name)?.LeaveSession();
             _session?.ThrowAway(d, why.Value.Trim());

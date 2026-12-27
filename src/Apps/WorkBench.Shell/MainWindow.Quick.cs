@@ -336,7 +336,7 @@ public sealed partial class ProjectView
         yield return To("Group Editor", () => ShowTool("Group Editor"), "assign link matrix");
         yield return To(JobsKind, () => ShowTool(JobsKind), "downloads jobs", "Ctrl+Shift+F7");
         yield return To("Project Tracing", () => ShowTool("Project Tracing"), "history changes");
-        yield return To(SessionKind, () => ShowTool(SessionKind), "people who history steps take back agent together");
+        yield return To(SessionKind, () => ShowTool(SessionKind), "members people who history steps revert take back agent together");
         yield return To(MessagesKind, () => ShowMessages(this, new()), "log errors warnings", isFree: true);
         yield return To("Diagnostics", () => ShowBus(this, new()), "bus", "Ctrl+B", true);
         foreach (var (page, also, keys, isFree) in new[]

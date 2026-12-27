@@ -255,13 +255,13 @@ internal sealed class ProjectMerge
     private MergeChoice[] ChoicesOf(MergeItem i) => i switch
     {
         // Whoever looks at a draft of an agent does not think of two sides.
-        { Rival: null, IsConflict: true, IsWhole: false, Kind: MergeKind.Changed } when Base is { Parts: null } => [new("Accept", MergeTake.Theirs), new("Accept without conflicts", MergeTake.Ours), new("Skip", MergeTake.Nothing)],
+        { Rival: null, IsConflict: true, IsWhole: false, Kind: MergeKind.Changed } when Base is { Parts: null } => [new("Accept", MergeTake.Theirs), new("Accept except conflicts", MergeTake.Ours), new("Skip", MergeTake.Nothing)],
         { Rival: null, Kind: MergeKind.Changed } when Base is { Parts: null } => [new("Accept", MergeTake.Theirs), new("Skip", MergeTake.Nothing)],
         { Rival: not null } => [new("Accept with a free address", MergeTake.Theirs), new("Use the existing one", MergeTake.Ours), new("Skip", MergeTake.Nothing)],
         { Kind: MergeKind.New } => [new("Accept", MergeTake.Theirs), new("Skip", MergeTake.Nothing)],
         { Kind: MergeKind.Gone } => [new("Delete", MergeTake.Theirs), new("Keep", MergeTake.Nothing)],
         { Kind: MergeKind.Back } => [new("Restore", MergeTake.Theirs), new("Keep deleted", MergeTake.Nothing)],
-        { IsConflict: true, IsWhole: false } => [new("Accept", MergeTake.Theirs), new("Accept without conflicts", MergeTake.Ours), new("Keep project value", MergeTake.Nothing)],
+        { IsConflict: true, IsWhole: false } => [new("Accept", MergeTake.Theirs), new("Accept except conflicts", MergeTake.Ours), new("Keep project value", MergeTake.Nothing)],
         _ => [new("Accept", MergeTake.Theirs), new("Keep project value", MergeTake.Nothing)],
     };
 

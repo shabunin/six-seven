@@ -397,7 +397,7 @@ public sealed class DraftTests : SeveralPeople
         Assert.Equal(Right.Work, again.Client.Right);
         using (a.Client.Hold(draft)) a.Client.HasTaken(draft, "1 of 2 changes.", false);
         c.Wait(() => c.Client.Drafts is [{ State: DraftState.Open }]);
-        Assert.Equal("Anna has accepted it in part, it stays open: 1 of 2 changes.", c.Client.Drafts[0].Words);
+        Assert.Equal("Anna has accepted it and left it open: 1 of 2 changes.", c.Client.Drafts[0].Words);
     }
 
     [Theory, InlineData(false), InlineData(true)]

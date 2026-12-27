@@ -37,7 +37,7 @@ public sealed partial class SessionServer
     private readonly Dictionary<int, int> _keyless = [];
     private string? Key => _own is { } d ? _keys.GetValueOrDefault(d.Number) : null;
 
-    private string CannotAsk => $"Session {SessionStore.SessionOf(Name)} is unavailable. The member cannot be identified.";
+    private string CannotAsk => $"Session {SessionStore.SessionOf(Name)} is unavailable. Your access cannot be verified.";
     private const string NotYours = "You may not change this draft. An agent works in its own proposals and in the drafts of its owner.";
 
     /// <summary>Whether a draft is one of this session, and not of an older one with the same name.</summary>
@@ -131,7 +131,7 @@ public sealed partial class SessionServer
         }
         // From in here only one's own is thrown away. For the rest the session has to know who is asked.
         var isOwn = g.Known is { } k && (k.Agent != 0 ? k.Agent == draft.Agent : k.Own == draft.Owner || draft.Agent == 0 && k.Right == Right.Work);
-        if (!isOwn) throw new NotAllowedException(g.IsAway ? CannotAsk : $"This draft is merged or discarded in session {draft.Session}.");
+        if (!isOwn) throw new NotAllowedException(g.IsAway ? CannotAsk : $"This draft can only be merged or discarded in session {draft.Session}.");
         Finish(DraftState.Gone, WordsOf(draft, DraftState.Gone, p, ""));
     }
 
@@ -274,8 +274,8 @@ public sealed partial class SessionServer
             DraftState.Taken => d.IsOfAgent ? $"{p.Name} has accepted it{more}" : $"{p.Name} has merged the draft{more}",
             DraftState.Gone when !d.IsOfAgent => $"{p.Name} has discarded the draft{more}",
             DraftState.Gone => p.IsAgent ? $"{p.Name} has withdrawn it{more}" : $"{p.Name} has rejected it{more}",
-            _ when d.IsOfAgent => $"{p.Name} has accepted it in part, it stays open{more}",
-            _ => $"{p.Name} has merged it in part, it stays open{more}",
+            _ when d.IsOfAgent => $"{p.Name} has accepted it and left it open{more}",
+            _ => $"{p.Name} has merged the draft and left it open{more}",
         };
     }
 }

@@ -33,8 +33,8 @@ public sealed partial class WindowTests
     {
         var view = SessionPanel();
         // Nobody changes their own.
-        Assert.Equal(["(Go to selection)", "Show only these steps", "(Revert all 0 steps)"], MenuOf(view, "Anna"));
-        Assert.Equal(["(Go to selection)", "Show only these steps", "(Revert all 0 steps)", "✓ Full access", "Drafts only", "Read-only"], MenuOf(view, "Boris"));
+        Assert.Equal(["(Go to selection)", "Show only steps of Anna", "(Revert all 0 steps of Anna)"], MenuOf(view, "Anna"));
+        Assert.Equal(["(Go to selection)", "Show only steps of Boris", "(Revert all 0 steps of Boris)", "✓ Full access", "Drafts only", "Read-only"], MenuOf(view, "Boris"));
         Pick(view, "Read-only");
         Until(() => Folk(view)[2] == "Boris, terminal, read-only");
         Arrive(other, () => other.Right == Right.Look);

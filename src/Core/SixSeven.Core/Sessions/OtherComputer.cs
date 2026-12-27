@@ -141,7 +141,7 @@ internal static class OtherComputer
         if (Says("IDENTIFICATION HAS CHANGED")) return $"The host key of {computer} has changed. The computer was set up again, or it is a different computer. Run {hand} in a terminal for details.";
         if (Says("Host key verification failed")) return $"The host key of {computer} is unknown. Run {hand} in a terminal once and verify the key.";
         if (Says("Permission denied") || Says("Too many authentication failures"))
-            return $"{computer} requires a password. Sign-in with a key is required: {(OperatingSystem.IsWindows() ? "create one with “ssh-keygen” and add its public part to .ssh/authorized_keys there" : $"create one with “ssh-keygen” and copy it with “ssh-copy-id {computer}”")}. Add a key with a passphrase to the agent with “ssh-add”. {hand} must connect in a terminal without a prompt.";
+            return $"{computer} did not accept the sign-in. A password cannot be entered here. Set up sign-in with a key: {(OperatingSystem.IsWindows() ? "create one with “ssh-keygen” and add its public part to .ssh/authorized_keys there" : $"create one with “ssh-keygen” and copy it with “ssh-copy-id {computer}”")}. Add a key with a passphrase to ssh-agent with “ssh-add”. {hand} must connect in a terminal without a prompt.";
         if (Says("Could not resolve hostname")) return $"{computer} was not found in the network. Check the name and whether the computer is switched on.";
         // On macOS and Windows nothing listens for ssh until one wants it.
         const string Server = "“Remote Login” in the settings of macOS, the optional feature “OpenSSH Server” on Windows, sshd on Linux";
