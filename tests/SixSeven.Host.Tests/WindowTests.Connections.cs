@@ -37,16 +37,16 @@ public sealed partial class WindowTests
         // It is a list to choose from, and takes nobody to the diagnostics.
         Assert.Empty(_window.WorkPanels);
         TakeOffered("Lab");
-        Until(() => _window.Bus.Info.IsOn);
-        Assert.Equal("Bus connected", _window.BusQuick.Content);
+        Until(() => _window.BusQuick.Content is "Bus connected");
+        Assert.True(_window.Bus.Info.IsOn);
         Assert.Empty(_window.WorkPanels);
 
         // Now it tells which one is used, and ends the connection.
         ShowInterfaces();
         Assert.Equal(["✓ Lab", "-", "Disconnect", "Listen only", "-", "Connection settings…"], Offered);
         TakeOffered("Disconnect");
-        Until(() => _window.Bus.Info.State == BusState.Off);
-        Assert.Equal("Bus offline", _window.BusQuick.Content);
+        Until(() => _window.BusQuick.Content is "Bus offline");
+        Assert.Equal(BusState.Off, _window.Bus.Info.State);
 
         // The one that is known is there at once, also when nothing answers any more.
         Find();

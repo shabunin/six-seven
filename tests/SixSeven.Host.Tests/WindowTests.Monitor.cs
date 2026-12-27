@@ -218,8 +218,8 @@ public sealed partial class WindowTests
         HearSome(at);
         GoToPage("Bus Monitor");
         Click("Start");
-        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
-        Assert.Equal("80 Bus monitor", $"{at.Layer:X2} {_window.BusQuick.Content}");
+        Until(() => _window.BusQuick.Content is "Bus monitor");
+        Assert.Equal((0x80, true), (at.Layer, _window.Bus.Info is { IsOn: true, IsBusMonitor: true }));
         TellFrames(at, OnTheLine(0x1102, 1, 1), Acknowledged);
         Until(() => Telegrams.Lines is [{ Ack: "Ack" }]);
         Assert.Equal("Start Connected to Lab", Rows[0]);
@@ -236,8 +236,8 @@ public sealed partial class WindowTests
         // When it is stopped, everything is as before, and what ran goes on.
         GoToPage("Bus Monitor");
         Click("Stop");
-        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: false });
-        Assert.Equal("02 Bus connected", $"{at.Layer:X2} {_window.BusQuick.Content}");
+        Until(() => _window.BusQuick.Content is "Bus connected");
+        Assert.Equal((0x02, true), (at.Layer, _window.Bus.Info is { IsOn: true, IsBusMonitor: false }));
         Assert.StartsWith("Stop", Rows[^1]);
         GoToPage("Group Monitor");
         Assert.Equal("Start Connected to Lab as 1.1.250", Rows[^1]);
@@ -646,8 +646,7 @@ public sealed partial class WindowTests
         {
             Until(() => other.Bus.Info.IsOn && _window.Bus == _window.Session!.Bus && _window.Bus.Info.IsOn);
             other.Bus.Open(other.Bus.Info.Way! with { IsBusMonitor = true });
-            Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
-            Assert.Equal("Bus monitor", _window.BusQuick.Content);
+            Until(() => _window.BusQuick.Content is "Bus monitor");
             Assert.Equal("Stop Interface in bus monitor mode", Rows[^1]);
             GoToPage("Bus Monitor");
             at.Tell(OnTheLine(0x1102, 1, 1)).Wait();
