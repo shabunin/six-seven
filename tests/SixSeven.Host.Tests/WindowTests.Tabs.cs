@@ -402,7 +402,7 @@ public sealed partial class WindowTests
         File.Delete(b);
         Launch();
         Assert.Equal(2, _frame.Desk.Windows.Count);
-        Assert.Contains("Could not restore 1 project", _frame.Desk.Windows[0].Current.Word.Text);
+        Assert.Contains("1 project could not be restored", _frame.Desk.Windows[0].Current.Word.Text);
         Assert.All(_frame.Desk.Tabs, t => Assert.Equal("Office", t.Model!.File.Name));
         _frame.Desk.Windows[0].CloseAll();
         Settle();
@@ -489,7 +489,7 @@ public sealed partial class WindowTests
         // The only tab of a window has one already.
         Assert.False(Menu(second.Strip[0]).Items.OfType<MenuItem>().Single(i => (string)i.Header == "Move to a new _window").IsEnabled);
         Press(27);
-        Do(second.Strip[0], $"Move to the window of {_frame.Current.Model!.File.Name}");
+        Do(second.Strip[0], $"Move to window: {_frame.Current.Model!.File.Name}");
         Assert.Single(_frame.Desk.Windows);
         Assert.Equal(["Office  (1)", "Workshop", "Office  (2)"], TabNames(_frame));
         _frame.Choose(workshop);

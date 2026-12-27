@@ -931,7 +931,7 @@ public sealed partial class ProjectView
     private void SplitSideways(bool sideways)
     {
         _splitsSideways = sideways;
-        Word.Text = sideways ? "New panels open beside the others." : "New panels open above the others.";
+        Word.Text = sideways ? "New panels are placed side by side." : "New panels are placed one above the other.";
     }
 
     /// <summary>The kinds that the menus have under All Panels.</summary>

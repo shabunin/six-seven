@@ -30,11 +30,11 @@ public sealed partial class MainWindow
             if (state.Active != null && _tabs.FirstOrDefault(t => t.Known is { } known && ProjectView.IsSamePath(known, state.Active)) is { } tab) Switch(tab);
             if (state.Windows is { Length: > 1 } windows) Spread(windows);
             // This window may have gone, when nothing of what it had is there any more.
-            if (missing > 0) Desk.Windows[0].Current.Word.Text = $"Could not restore {missing} project(s).";
+            if (missing > 0) Desk.Windows[0].Current.Word.Text = missing == 1 ? "1 project could not be restored." : $"{missing} projects could not be restored.";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
         {
-            Current.Word.Text = "Could not read the previous session.";
+            Current.Word.Text = "The previous session could not be read.";
         }
     }
 
@@ -89,7 +89,7 @@ public sealed partial class MainWindow
         if (Directory.Exists(own)) foreach (var path in Directory.GetFiles(own, "*.etsapp").Order(StringComparer.Ordinal)) Current.Add(path);
         foreach (var path in Preferences.Current.Apps.ToArray())
             if (File.Exists(path) || Directory.Exists(path)) Current.Add(path);
-            else Log.Write("Apps", "WARN", $"{path} is not there any more");
+            else Log.Write("Apps", "WARN", $"{path} no longer exists");
     }
 
     private static DesktopWindow Noted(WindowsLeft left, WindowsLeft.One window)

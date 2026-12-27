@@ -189,7 +189,7 @@ public sealed partial class WindowTests
         CaptureDemo(_frame, "sidebar-todo");
         Click(_window.SidebarTodo.WithDone);
         Settle();
-        Assert.Contains("All is done.", Text);
+        Assert.Contains("No open items", Text);
         Click(_window.SidebarTodo.WithDone);
         Settle();
         Click(Below(_window.SidebarTodo.List).OfType<Button>().Single());

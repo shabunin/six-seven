@@ -205,7 +205,7 @@ internal sealed class AppPage : IDisposable
         HasFailed = true;
         TakeOut();
         Log.Write(Package.Name, "ERROR", e.ToString());
-        _ui.Content = new TextBlock { Text = $"The app does not work here yet.\n\n{Log.Explain(e)}", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8), Ink = Palette.Error };
+        _ui.Content = new TextBlock { Text = $"The app failed to load.\n\n{Log.Explain(e)}", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8), Ink = Palette.Error };
     }
 
     private void ShowSidebar(FrameworkElement? e)

@@ -12,8 +12,8 @@
         <ComboBoxItem Content="Needs review" />
         <ComboBoxItem Content="Pending download" />
       </ComboBox>
-      <e:SearchBox x:Name="Query" Hint="Search the project by address, name, room, order number or datapoint type" MinHeight="{e:Size 28}" TextChanged="QueryChanged" KeyDown="KeyPressed"
-               ToolTip="Several words find what has all of them" />
+      <e:SearchBox x:Name="Query" Hint="Address, name, room, order number or datapoint type" MinHeight="{e:Size 28}" TextChanged="QueryChanged" KeyDown="KeyPressed"
+               ToolTip="All words must match" />
     </DockPanel></e:Band>
     <e:Band Kind="Status" DockPanel.Dock="Bottom" Padding="8,5"><DockPanel>
       <e:PushButton x:Name="VisitButton" DockPanel.Dock="Right" Content="Go to object" Click="VisitClick" IsEnabled="False" />

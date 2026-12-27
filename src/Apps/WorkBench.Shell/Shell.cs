@@ -24,7 +24,7 @@ public sealed class Shell : IEngineeringShell
         catch (OperationCanceledException) { return false; }
         catch (Exception e) when (e is IOException or ValueException or InvalidDataException or UnauthorizedAccessException)
         {
-            MessageBox.Show(window.Frame, e.Message, "The session", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(window.Frame, e.Message, "Session", MessageBoxButton.OK, MessageBoxImage.Error);
             return false;
         }
     }
@@ -38,7 +38,7 @@ public sealed class Shell : IEngineeringShell
             // Mostly an app that went wrong: that is no reason to lose the project.
             e.Handled = true;
             Log.Write("Program", "ERROR", e.Exception.ToString());
-            MessageBox.Show(Log.Explain(e.Exception), "Something went wrong", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(Log.Explain(e.Exception), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         };
         var frame = (MainWindow)CreateWindow(runtime);
         var window = frame.Current;
@@ -60,7 +60,7 @@ public sealed class Shell : IEngineeringShell
             if (options.Session == null) frame.OfferUnsaved();
         });
         var result = application.Run(frame);
-        if (options.Terminal && window.LeftSession != null) Console.WriteLine($"The session {window.LeftSession} goes on. To come back: SixSeven --attach {window.LeftSession}");
+        if (options.Terminal && window.LeftSession != null) Console.WriteLine($"Session {window.LeftSession} is still running. To attach: SixSeven --attach {window.LeftSession}");
         return result;
     }
 }

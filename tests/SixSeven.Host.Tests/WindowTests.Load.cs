@@ -246,7 +246,7 @@ public sealed partial class WindowTests
         Select("1.1  ");
         asked = Answer(text => !text.Contains("another installation"), () => Reset(2));
         Assert.Equal($"1 of 2 devices do not match the project.\n{differences}\n\nThey may belong to another installation. Reset all 2 devices anyway? Cancel resets none of them.", asked[1]);
-        Assert.Equal((2, 0, 0, "1.1.1 Stopped | 1.1.2 Not begun"), (asked.Count, bus.Devices[0].LastReset.What, other.LastReset.What, Ends(2)));
+        Assert.Equal((2, 0, 0, "1.1.1 Stopped | 1.1.2 Not started"), (asked.Count, bus.Devices[0].LastReset.What, other.LastReset.What, Ends(2)));
 
         // It is still possible, for somebody may want just that.
         asked = Answer(_ => true, () => Reset(2));
@@ -276,7 +276,7 @@ public sealed partial class WindowTests
             UntilOver(3);
         });
         Assert.StartsWith("1 of 2 devices do not match the project.\n1.1.2 Two channels: mask version 0012 instead of 07B0", asked[1]);
-        Assert.Equal(["Stopped", "Stopped", "Not begun"], _window.Jobs.Lines.Select(l => l.State));
+        Assert.Equal(["Stopped", "Stopped", "Not started"], _window.Jobs.Lines.Select(l => l.State));
         Assert.Equal((0, 0, 0), (bus.Devices[0].LastReset.What, other.LastReset.What, last.LastReset.What));
     });
 
@@ -364,7 +364,7 @@ public sealed partial class WindowTests
         Assert.Contains("1.1.2 Two channels | Download application | 0 | Waiting", Jobs);
         Click("Stop _all");
         UntilOver(3);
-        Assert.EndsWith("Download individual address | 0 | Stopped\n1.1.2 Two channels | Download application | 0 | Not begun", Jobs);
+        Assert.EndsWith("Download individual address | 0 | Stopped\n1.1.2 Two channels | Download application | 0 | Not started", Jobs);
 
         // The project is not closed in the middle without a question.
         Menu("Download", "Download _Individual Address");

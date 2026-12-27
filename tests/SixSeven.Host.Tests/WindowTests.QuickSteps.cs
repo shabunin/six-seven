@@ -694,7 +694,7 @@ public sealed partial class WindowTests
         Settle();
         Select("1.1.1");
         Step();
-        Assert.Equal("all is loaded", Told("Download").Details);
+        Assert.Equal("up to date", Told("Download").Details);
         CloseQuick();
     });
 
@@ -837,7 +837,7 @@ public sealed partial class WindowTests
         // The device goes with the line that it is in.
         m.File.History.Do("Somebody else", () => Workbench.Delete([Site.Areas.Of<Area>().Single().Lines.Of<Line>().First()]));
         Settle();
-        Assert.Equal("What was copied is not there any more", Told("Paste").Off);
+        Assert.Equal("The copied objects no longer exist", Told("Paste").Off);
         CloseQuick();
         _window.Tree.Focus();
         Press('V', true);

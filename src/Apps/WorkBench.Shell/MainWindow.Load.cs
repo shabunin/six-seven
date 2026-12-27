@@ -26,7 +26,7 @@ public sealed partial class ProjectView
             With("Download _All", d => Load(DeviceTask.All, d), "Ctrl+Shift+L", Key.L, ModifierKeys.Control | ModifierKeys.Shift),
             With("Download _Partial", d => Load(DeviceTask.Partial, d), "Ctrl+Shift+D", Key.D, ModifierKeys.Control | ModifierKeys.Shift),
             With("Download _Individual Address", d => Load(DeviceTask.Address, d), "Ctrl+Shift+I", Key.I, ModifierKeys.Control | ModifierKeys.Shift, also: "program button", isLoaded: d => d.IndividualAddressLoaded),
-            With("Individual Address by _Serial Number", d => Load(DeviceTask.AddressBySerial, d), also: "download", lacks: d => d.All(o => o.SerialNumber is { Length: 6 }) ? null : "The serial number is not known"),
+            With("Individual Address by _Serial Number", d => Load(DeviceTask.AddressBySerial, d), also: "download", lacks: d => d.All(o => o.SerialNumber is { Length: 6 }) ? null : "Serial number unknown"),
             With("_Overwrite Individual Address…", Overwrite, "Ctrl+Shift+Alt+I", Key.I, ModifierKeys.Control | ModifierKeys.Shift | ModifierKeys.Alt, also: "change", lacks: d => d.Count == 1 ? null : "Only for one device at a time"),
             With("Download Applica_tion", d => Load(DeviceTask.Program, d), "Ctrl+Shift+Alt+D", Key.D, ModifierKeys.Control | ModifierKeys.Shift | ModifierKeys.Alt, also: "program", isLoaded: d => d.ApplicationProgramLoaded),
             With("Download Para_meters", d => Load(DeviceTask.Parameters, d), isLoaded: d => d.ParametersLoaded),
@@ -42,7 +42,7 @@ public sealed partial class ProjectView
             _check = new("Chec_k Devices…", ShowReview)
             {
                 Icon = Icons.Check, Of = Thing.WithDevices | Thing.GroupObject | Thing.Topology | Thing.WithoutLine | Thing.DeviceFolder, Wants = "a device, line or room", Also = "review ready",
-                Lacks = c => c.Devices.Count == 0 ? "There is no device in it" : null, Tells = c => TellOf(c.Devices, c),
+                Lacks = c => c.Devices.Count == 0 ? "No devices" : null, Tells = c => TellOf(c.Devices, c),
             },
         ];
 
@@ -52,7 +52,7 @@ public sealed partial class ProjectView
             new(header, c => work(ToLoad(c)), gesture, key, modifiers)
             {
                 Icon = icon, Of = Thing.WithDevices | Thing.GroupObject, Wants = "a device", Also = also, IsLoaded = isLoaded,
-                Lacks = c => NoBusFor(deed) ?? (c.Devices.Count == 0 ? "There is no device in it" : ToLoad(c) is { Count: > 0 } some ? lacks?.Invoke(some) : c.Devices.Count == 1 ? "The device has no address yet" : "The devices have no address yet"),
+                Lacks = c => NoBusFor(deed) ?? (c.Devices.Count == 0 ? "No devices" : ToLoad(c) is { Count: > 0 } some ? lacks?.Invoke(some) : c.Devices.Count == 1 ? "No individual address" : "No individual addresses"),
                 Tells = c => TellOf(ToLoad(c), c),
             };
     }
@@ -69,8 +69,8 @@ public sealed partial class ProjectView
         if (a == _download)
         {
             if (devices is [var one])
-                return string.Join(", ", _loading.OfType<Act>().Where(l => l.IsLoaded?.Invoke(one) == false).Select(l => l.Name["Download ".Length..].ToLowerInvariant())) is { Length: > 0 } parts ? $"not loaded: {parts}" : ProjectTree.NeedsDownload(one) ? "not loaded" : "all is loaded";
-            return Some(ProjectTree.NeedsDownload) ?? "all is loaded";
+                return string.Join(", ", _loading.OfType<Act>().Where(l => l.IsLoaded?.Invoke(one) == false).Select(l => l.Name["Download ".Length..].ToLowerInvariant())) is { Length: > 0 } parts ? $"not loaded: {parts}" : ProjectTree.NeedsDownload(one) ? "not loaded" : "up to date";
+            return Some(ProjectTree.NeedsDownload) ?? "up to date";
         }
         return a.IsLoaded is { } isLoaded ? Some(d => !isLoaded(d)) : null;
         string? Some(Func<Device, bool> waits) => devices.Count(waits) switch { 0 => null, var n when n == devices.Count => "not loaded", var n => $"{n} of {devices.Count} not loaded" };
@@ -403,7 +403,7 @@ public sealed partial class ProjectView
         var link = Bus.Link ?? throw new BusException("No connection to the bus.");
         if (_model is not { } model || o.Device is not { } device || device.Workspace() != model || device.Element().Document == null) throw new BusException("The device is no longer in the project.");
         var line = o.Line!;
-        line.State = "Prepares";
+        line.State = "Preparing…";
         // It is seen before the program is looked through, which may take a moment.
         await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
         o.Over.Token.ThrowIfCancellationRequested();

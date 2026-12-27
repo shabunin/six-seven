@@ -70,7 +70,7 @@ public sealed partial class WindowTests
         // One column always stays.
         foreach (var c in now) { Fill(); Choose(c); }
         Assert.Single(ColumnsNow);
-        Choose("_Usual columns");
+        Choose("_Default columns");
         Assert.Equal(usual, ColumnsNow);
     });
 

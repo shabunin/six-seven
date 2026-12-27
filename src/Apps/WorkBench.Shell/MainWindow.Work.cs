@@ -58,7 +58,7 @@ public sealed partial class ProjectView
     private void Refuse(string why)
     {
         // What was asked before the last window was closed may still end.
-        if (Frame.Current == this && Frame.Desk.Windows is [var first, ..] && first == Frame) Dispatcher.BeginInvoke(() => MessageBox.Show(Frame, why, "That cannot be done", MessageBoxButton.OK, MessageBoxImage.Warning));
+        if (Frame.Current == this && Frame.Desk.Windows is [var first, ..] && first == Frame) Dispatcher.BeginInvoke(() => MessageBox.Show(Frame, why, "Not possible", MessageBoxButton.OK, MessageBoxImage.Warning));
     }
 
     /// <summary>Does something that may be refused.</summary>
@@ -303,7 +303,7 @@ public sealed partial class ProjectView
     private void Take(Chosen c, bool isCut)
     {
         _clip = new(isCut ? [.. c.Things.Where(Workbench.CanDelete)] : c.Things, isCut);
-        Word.Text = $"{Fields.Title(_clip.Objects)} {(isCut ? "will be moved with Paste" : "copied")}";
+        Word.Text = $"{Fields.Title(_clip.Objects)} {(isCut ? "cut" : "copied")}";
     }
 
     private static bool CanLink(Taken taken, Chosen with) => with.Kinds == Thing.GroupObject && taken.Objects.Count > 0 && taken.Objects.All(o => o is GroupAddress && o.IsInProject());
@@ -330,7 +330,7 @@ public sealed partial class ProjectView
         if (Preferences.Current.WarnOnDelete && devices + groups > 1 || Preferences.Current.WarnOnDelete && devices + groups > 0 && all[0] is not (Device or GroupAddress))
         {
             var what = string.Join(" and ", new[] { (devices, "device"), (groups, "group address") }.Where(w => w.Item1 > 0).Select(w => $"{w.Item1} {w.Item2}{(w.Item1 == 1 ? "" : w.Item2[^1] == 's' ? "es" : "s")}"));
-            if (MessageBox.Show(Frame, $"This deletes {what}. It can be undone.", "Delete", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+            if (MessageBox.Show(Frame, $"{what} will be deleted. This can be undone.", "Delete", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         }
         if (isChosen && _isTableUsed) { TakeRows(() => Try(() => Workbench.Delete(all))); return; }
         var next = isChosen ? Neighbour((ObservableCollection<ProjectNode>)Tree.ItemsSource!, null) : null;
@@ -415,7 +415,7 @@ public sealed partial class ProjectView
     private void KeepAsTemplates(Chosen c) => Try(() =>
     {
         var devices = c.Things.Cast<Device>().ToList();
-        if (new FormWindow(Frame, Forms.Template(devices, _templates)).ShowDialog() == true) Word.Text = $"{(devices.Count == 1 ? "The device is" : $"{devices.Count} devices are")} in the catalog now, under Device Templates.";
+        if (new FormWindow(Frame, Forms.Template(devices, _templates)).ShowDialog() == true) Word.Text = $"{(devices.Count == 1 ? "Device" : $"{devices.Count} devices")} added to Device Templates in the catalog.";
     });
 
     private static T Waiting<T>(Func<T> work)
@@ -440,11 +440,11 @@ public sealed partial class ProjectView
     {
         if (_library.Master is not { } master)
         {
-            MessageBox.Show(Frame, "A new project needs the data of KNX that every project and product database has in it. Choose any .knxproj or .knxprod file; that is needed only once.", "New project", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(Frame, "The KNX master data are required to create a project. Select any .knxproj or .knxprod file to load them. This is needed only once.", "New project", MessageBoxButton.OK, MessageBoxImage.Information);
             var ask = new OpenFileDialog { Filter = "Projects and product databases (*.knxproj, *.knxprod)|*.knxproj;*.knxprod" };
             if (ask.ShowDialog(Frame) != true) return;
             using (var from = KnxArchive.Open(ask.FileName)) _library.KeepMaster(from);
-            master = _library.Master ?? throw new ValueException("This file does not have the data of KNX.");
+            master = _library.Master ?? throw new ValueException("The file contains no KNX master data.");
         }
         new FormWindow(Frame, Forms.NewProject(master, file => { Frame.Destination().Show(new ProjectWorkspace(file)); })).ShowDialog();
     });

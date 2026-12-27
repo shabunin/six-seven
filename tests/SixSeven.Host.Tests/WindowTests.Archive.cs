@@ -293,7 +293,7 @@ public sealed partial class WindowTests
         File.Delete(app);
         Next();
         Assert.Empty(_window.Runtime.Packages);
-        Assert.Contains(Log.Lines, l => l.Text.Contains(app, StringComparison.Ordinal) && l.Text.Contains("not there any more", StringComparison.Ordinal));
+        Assert.Contains(Log.Lines, l => l.Text.Contains(app, StringComparison.Ordinal) && l.Text.Contains("no longer exists", StringComparison.Ordinal));
     });
 
     [Fact]

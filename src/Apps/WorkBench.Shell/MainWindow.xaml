@@ -87,10 +87,10 @@
             <MenuItem Header="_Back up to archive…" x:Name="BackUpItem" Click="BackUpProject" IsEnabled="False" />
             <MenuItem Header="_Import group addresses…" x:Name="ImportGroupsItem" Click="ImportGroups" IsEnabled="False" />
             <MenuItem Header="Export _group addresses…" x:Name="ExportGroupsItem" Click="ExportGroups" IsEnabled="False" />
-            <MenuItem Header="_Merge split project…" x:Name="MergeItem" Click="MergeProject" IsEnabled="False" ToolTip="Brings the work back that was done in a split project" />
+            <MenuItem Header="_Merge split project…" x:Name="MergeItem" Click="MergeProject" IsEnabled="False" ToolTip="Merge the changes made in a split project" />
             <MenuItem Header="P_rint…" x:Name="PrintItem" Click="PrintProject" InputGestureText="Ctrl+P" IsEnabled="False" />
             <MenuItem Header="_Password…" x:Name="PasswordItem" Click="ChangePassword" IsEnabled="False" />
-            <MenuItem Header="O_ther projects" x:Name="BesideMenu" ToolTip="Projects whose products apps can bring into this one" />
+            <MenuItem Header="O_ther projects" x:Name="BesideMenu" ToolTip="Projects that apps can import products from" />
             <Separator />
             <MenuItem Header="Se_ttings…" Click="ShowSettings" />
             <MenuItem Header="E_xit" Click="Exit" />
@@ -136,11 +136,11 @@
         <StackPanel x:Name="Actions" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
           <ComboBox x:Name="Site" DisplayMemberPath="Name" Width="{e:Size 124}" Margin="0,0,4,0" VerticalAlignment="Center" Visibility="Collapsed" ToolTip="Installation" SelectionChanged="SiteChanged" />
           <!-- Two buttons side by side: the first does the usual thing here, the arrow opens the whole list. -->
-          <e:ToolButton x:Name="AddQuick" Joins="Right" Icon="{x:Static e:Icons.Add}" Padding="8,4,5,4" Content="Add" Click="AddUsual" ToolTip="Add what is usual here (Ctrl+Shift+A)" />
-          <e:ToolButton x:Name="AddList" Joins="Left" Icon="{x:Static e:Icons.ChevronDown}" Padding="2,4" Margin="0,0,3,0" Click="ShowAddMenu" ToolTip="All that can be added (Ctrl+Alt+A)" />
+          <e:ToolButton x:Name="AddQuick" Joins="Right" Icon="{x:Static e:Icons.Add}" Padding="8,4,5,4" Content="Add" Click="AddUsual" ToolTip="Add (Ctrl+Shift+A)" />
+          <e:ToolButton x:Name="AddList" Joins="Left" Icon="{x:Static e:Icons.ChevronDown}" Padding="2,4" Margin="0,0,3,0" Click="ShowAddMenu" ToolTip="All object types (Ctrl+Alt+A)" />
           <e:ToolButton x:Name="DeleteQuick" Icon="{x:Static e:Icons.Delete}" Padding="7,4" Content="Delete" Click="DeleteSelected" ToolTip="Delete selected item (Del)" />
-          <e:ToolButton x:Name="DownloadQuick" Joins="Right" Icon="{x:Static e:Icons.Download}" Padding="8,4,5,4" Content="Download" Click="DownloadUsual" ToolTip="Download what the selected devices need (Ctrl+D)" />
-          <e:ToolButton x:Name="DownloadList" Joins="Left" Icon="{x:Static e:Icons.ChevronDown}" Padding="2,4" Margin="0,0,3,0" Click="ShowDownloadMenu" ToolTip="All downloads, unloading and device info" />
+          <e:ToolButton x:Name="DownloadQuick" Joins="Right" Icon="{x:Static e:Icons.Download}" Padding="8,4,5,4" Content="Download" Click="DownloadUsual" ToolTip="Download pending changes to the selected devices (Ctrl+D)" />
+          <e:ToolButton x:Name="DownloadList" Joins="Left" Icon="{x:Static e:Icons.ChevronDown}" Padding="2,4" Margin="0,0,3,0" Click="ShowDownloadMenu" ToolTip="All download commands, unload and device info" />
           <e:ToolButton x:Name="CheckQuick" Icon="{x:Static e:Icons.Check}" Padding="8,4" Content="Check" Click="ShowReview" ToolTip="Review selected devices before download" />
           <e:ToolButton x:Name="SaveQuick" Icon="{x:Static e:Icons.Save}" Padding="8,4" Content="Save" Click="SaveProject" ToolTip="Save project (Ctrl+S)" />
           <Separator Style="{DynamicResource {x:Static ToolBar.SeparatorStyleKey}}" />
@@ -205,8 +205,8 @@
         <!-- When the last panel is closed -->
         <Border x:Name="NoPanels" Background="{DynamicResource Theme.PanelBack}" Visibility="Collapsed" IsEnabled="{Binding IsEnabled, ElementName=DockRoot}">
           <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-            <TextBlock Text="No panel is open here" Style="{DynamicResource Theme.Title}" Foreground="{DynamicResource Theme.Text}" HorizontalAlignment="Center" />
-            <TextBlock Text="Open one of these. All others are under Panels in the toolbar." Foreground="{DynamicResource Theme.Dim}" Margin="0,6,0,14" TextWrapping="Wrap" HorizontalAlignment="Center" />
+            <TextBlock Text="No panels open" Style="{DynamicResource Theme.Title}" Foreground="{DynamicResource Theme.Text}" HorizontalAlignment="Center" />
+            <TextBlock Text="More panels are available under Panels in the toolbar." Foreground="{DynamicResource Theme.Dim}" Margin="0,6,0,14" TextWrapping="Wrap" HorizontalAlignment="Center" />
             <WrapPanel HorizontalAlignment="Center">
               <e:ToolButton x:Name="NoPanelProject" Icon="{x:Static e:Icons.Project}" Content="Project" Padding="9,5" Click="OpenKind" />
               <e:ToolButton Icon="{x:Static e:Icons.Topology}" Content="Topology" Padding="9,5" Click="OpenKind" />
@@ -264,8 +264,8 @@
                 <!-- The search of the table stands at the end of the row of tabs, where people look for it who know other KNX tools. -->
                 <StackPanel x:Name="TableTools" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,2,2,2" Visibility="Collapsed">
                   <Label Target="{Binding ElementName=FindRows}" Content="_Find" Visibility="Collapsed" />
-                  <e:SearchBox x:Name="FindRows" Hint="Search" Width="{e:Size 200}" TextChanged="FilterChanged" ToolTip="Show only the rows that have this text (Ctrl+F)" />
-                  <e:ToolButton x:Name="ClearRows" Icon="{x:Static e:Icons.Close}" Click="ClearFilter" Padding="4,3" Margin="2,0,0,0" Visibility="Collapsed" ToolTip="Show all rows again" />
+                  <e:SearchBox x:Name="FindRows" Hint="Search" Width="{e:Size 200}" TextChanged="FilterChanged" ToolTip="Filter rows (Ctrl+F)" />
+                  <e:ToolButton x:Name="ClearRows" Icon="{x:Static e:Icons.Close}" Click="ClearFilter" Padding="4,3" Margin="2,0,0,0" Visibility="Collapsed" ToolTip="Clear filter" />
                 </StackPanel>
               </e:PageTabs.Tools>
               <!-- Overview / Dashboard (when no project is open) -->
@@ -373,7 +373,7 @@
           <DockPanel>
             <WrapPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
               <e:PushButton x:Name="SidebarLinkBtn" Content="Link in Order" Icon="{x:Static e:Icons.Link}" Click="LinkSidebarInOrder" Margin="0,0,6,4"
-                      ToolTip="Links the chosen groups with the chosen group objects: the first with the first, the second with the second (Ctrl+Alt+L)" />
+                      ToolTip="Link the selected group addresses and group objects in order, one to one (Ctrl+Alt+L)" />
               <e:PushButton Content="Group Editor" Click="ShowGroupEditor" Margin="0,0,6,4" />
               <e:PushButton Content="Dock Panel" Click="OpenGroups" Margin="0,0,0,4" />
             </WrapPanel>

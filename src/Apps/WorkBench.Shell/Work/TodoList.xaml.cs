@@ -27,7 +27,7 @@ public partial class TodoList : UserControl
         _model = model;
         var all = model?.Project.ToDoItems.Of<ToDoItem>().Select(i => new TodoLine(i)).ToList() ?? [];
         List.ItemsSource = all.Where(l => WithDone.IsChecked == true || !l.IsDone).OrderBy(l => l.IsDone).ToList();
-        Empty.Text = List.Items.Count > 0 ? "" : all.Count > 0 ? "All is done." : "Write down what is still to be done in this project.";
+        Empty.Text = List.Items.Count > 0 ? "" : all.Count > 0 ? "No open items" : "No to-do items";
         AddButton.IsEnabled = What.IsEnabled = model != null;
     }
 

@@ -538,7 +538,7 @@ The row of tabs above the table holds only what belongs to the chosen thing. The
 | Trades or a trade | Devices, Trades |
 | A device | Group Objects, Parameters |
 
-Right-click the head of a table to choose its columns, or use **View** → **Table Columns**. Each table has its own choice. Some columns are hidden at first, such as the serial number or the last download of a device. **Usual columns** brings back the first choice.
+Right-click the head of a table to choose its columns, or use **View** → **Table Columns**. Each table has its own choice. Some columns are hidden at first, such as the serial number or the last download of a device. **Default columns** brings back the first choice.
 
 The **Download** column of devices has a chip for each part that is loaded: address (ADR), application program (PRG), parameters (PAR), group addresses (GRP) and medium configuration (CFG). Green means loaded, grey means not loaded. A click on the head of the column sorts by how much is loaded.
 

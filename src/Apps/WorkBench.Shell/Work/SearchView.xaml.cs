@@ -69,7 +69,7 @@ public sealed partial class SearchView : UserControl
         }).Where(row => terms.All(t => row.Terms.Contains(t, StringComparison.CurrentCultureIgnoreCase))).ToArray();
         Results.ItemsSource = matches;
         Results.SelectedItem = matches.FirstOrDefault(row => row.Target == previous) ?? matches.FirstOrDefault();
-        Found.Text = matches.Length == 0 ? "No matches. Try another scope or a shorter query." :
+        Found.Text = matches.Length == 0 ? "No matches" :
             $"{matches.Length} of {_all.Count} objects   /   {matches.Count(row => row.Review)} to review";
         VisitButton.IsEnabled = matches.Length > 0;
     }

@@ -182,7 +182,7 @@ public sealed partial class WindowTests
         Choose("Kitchen");
         Press(32, true);
         Type("copy addr");
-        Assert.Equal(("Copy Address", "Choose a line first"), (ChosenOf(QuickNow), QuickNow.Chosen!.Line!.Off));
+        Assert.Equal(("Copy Address", "Select a line first"), (ChosenOf(QuickNow), QuickNow.Chosen!.Line!.Off));
     });
 
     [Fact]

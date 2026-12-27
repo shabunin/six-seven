@@ -124,7 +124,7 @@ public sealed partial class ProjectView
             if (Operating is { } now && now.Line == line) { ProjectView.Stop(now); return; }
             if (Operations.Find(o => o.Line == line) is not { } waiting) return;
             Operations.Remove(waiting);
-            End(waiting, Knx.Ets.Common.Types.OnlineOperationState.Canceled, "Not begun");
+            End(waiting, Knx.Ets.Common.Types.OnlineOperationState.Canceled, "Not started");
         }
 
         /// <summary>Puts those that wait into another order. What has begun or was taken out in the meantime is left alone, and so is what has come since then.</summary>

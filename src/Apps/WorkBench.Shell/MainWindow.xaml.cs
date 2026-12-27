@@ -415,13 +415,13 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
     {
         if (_model == null)
         {
-            MessageBox.Show(Frame, "An app works with a project: open one first.", package.Name, MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(Frame, "Open a project first.", package.Name, MessageBoxButton.OK, MessageBoxImage.Information);
             return null;
         }
         if (_open.TryGetValue(package, out var page)) { GoToApp(page); return page; }
         if (package.IsForDevices && !Selection.OfType<Device>().Any())
         {
-            MessageBox.Show(Frame, "This app sets up devices: select one of them first.", package.Name, MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(Frame, "Select a device first.", package.Name, MessageBoxButton.OK, MessageBoxImage.Information);
             return null;
         }
         if (AgentIn(package) is { } agent) { if (!isQuiet) TellInTheWay(agent, package); return null; }
@@ -599,7 +599,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
     {
         var ask = new OpenFileDialog { Filter = "ETS app (*.etsapp)|*.etsapp" };
         if (ask.ShowDialog(Frame) != true) return;
-        if (Add(ask.FileName) is not { } package) MessageBox.Show(Frame, Log.Lines[^1].Text, "This is no app", MessageBoxButton.OK, MessageBoxImage.Error);
+        if (Add(ask.FileName) is not { } package) MessageBox.Show(Frame, Log.Lines[^1].Text, "Invalid app", MessageBoxButton.OK, MessageBoxImage.Error);
         else
         {
             if (!Preferences.Current.Apps.Contains(package.Source))
