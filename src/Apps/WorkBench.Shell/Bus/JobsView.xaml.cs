@@ -18,7 +18,7 @@ public sealed class JobLine(string address, string name, string what) : Observab
 {
     private string _state = "Waiting";
     private int _percent;
-    private bool _isRunning, _isFailed, _isOver, _waitsForButton, _isSerialPossible, _isOpen, _isHeld;
+    private bool _isRunning, _isFailed, _isCanceled, _isOver, _waitsForButton, _isSerialPossible, _isOpen, _isHeld;
     private DateTime? _begun, _ended;
     private DeviceAnswer? _answer;
 
@@ -30,6 +30,8 @@ public sealed class JobLine(string address, string name, string what) : Observab
     public int Percent { get => _percent; internal set => Set(ref _percent, value); }
     public bool IsRunning { get => _isRunning; internal set { if (value) _begun ??= DateTime.Now; if (Set(ref _isRunning, value)) { Raise(nameof(Details)); Raise(nameof(IsWaiting)); } } }
     public bool IsFailed { get => _isFailed; internal set => Set(ref _isFailed, value); }
+    /// <summary>It was stopped, or taken out before its turn. That is no failure.</summary>
+    public bool IsCanceled { get => _isCanceled; internal set => Set(ref _isCanceled, value); }
     public bool IsOver { get => _isOver; internal set { if (value) _ended ??= DateTime.Now; if (Set(ref _isOver, value)) { Raise(nameof(Details)); Raise(nameof(IsWaiting)); } } }
     /// <summary>Its turn has not come yet.</summary>
     public bool IsWaiting => !_isRunning && !_isOver;
@@ -150,12 +152,12 @@ public partial class JobsView : UserControl
         // The list hears of a new line after this one does.
         if (Lines.Count > _count) Dispatcher.BeginInvoke(() => { if (Lines.Count > 0) Jobs.ScrollIntoView(Lines[^1]); });
         _count = Lines.Count;
-        var (waiting, done, failed) = (Lines.Count(l => !l.IsOver), Lines.Count(l => l.IsOver && !l.IsFailed), Lines.Count(l => l.IsFailed));
+        var (waiting, done, failed, canceled) = (Lines.Count(l => !l.IsOver), Lines.Count(l => l is { IsOver: true, IsFailed: false, IsCanceled: false }), Lines.Count(l => l.IsFailed), Lines.Count(l => l.IsCanceled));
         AllButton.IsEnabled = waiting > 0;
         OneButton.IsEnabled = Wanted.Any();
-        ClearButton.IsEnabled = done + failed > 0;
+        ClearButton.IsEnabled = done + failed + canceled > 0;
         OpenButton.IsEnabled = Result != null;
-        About.Text = Lines.Count == 0 ? "No operations" : string.Join(", ", new[] { (waiting, "active"), (done, "finished"), (failed, "failed") }.Where(c => c.Item1 > 0).Select(c => $"{c.Item1} {c.Item2}"));
+        About.Text = Lines.Count == 0 ? "No operations" : string.Join(", ", new[] { (waiting, "active"), (done, "finished"), (failed, "failed"), (canceled, "canceled") }.Where(c => c.Item1 > 0).Select(c => $"{c.Item1} {c.Item2}"));
     }
 
     private IEnumerable<JobLine> Wanted => Jobs.SelectedItems.OfType<JobLine>().Where(l => !l.IsOver) is var chosen && chosen.Any() ? chosen : Lines.Where(l => l.IsRunning);

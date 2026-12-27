@@ -367,7 +367,7 @@ public sealed partial class ProjectView
         var line = o.Line!;
         // What was done to a device belongs to the log of its project, however it ended. To look at one is no work on the project.
         if (!o.IsOnlyLooking && o.Device is { } device && device.Element().Document != null) device.Workspace().File.Tracing.Note($"{line.What}: {line.Address} {line.Name}".TrimEnd(), text);
-        (line.IsRunning, line.IsFailed, line.State) = (false, state != OnlineOperationState.Finished, text);
+        (line.IsRunning, line.IsFailed, line.IsCanceled, line.State) = (false, state == OnlineOperationState.Failed, state == OnlineOperationState.Canceled, text);
         if (state == OnlineOperationState.Finished) { line.Percent = 100; o.Percent?.Invoke(100); }
         (line.WaitsForButton, line.IsSerialPossible) = (false, false);
         line.IsOver = true;

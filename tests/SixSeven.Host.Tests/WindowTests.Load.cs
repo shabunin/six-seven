@@ -367,6 +367,10 @@ public sealed partial class WindowTests
         UntilOver(3);
         Assert.EndsWith("Download individual address | 0 | Stopped\n1.1.2 Two channels | Download application | 0 | Not started", Jobs);
 
+        // The user wanted them to end. Nothing has failed.
+        Assert.Equal("1 finished, 2 canceled", Assert.Single(_window.WorkPanels, p => p.Kind == "Pending Operations").Jobs!.About.Text);
+        Assert.DoesNotContain(_window.Jobs.Lines, l => l.IsFailed);
+
         // The project is not closed in the middle without a question.
         Menu("Download", "Download _Individual Address");
         Until(() => _window.Jobs.Lines[^1].IsRunning);
