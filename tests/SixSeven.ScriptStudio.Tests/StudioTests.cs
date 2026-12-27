@@ -470,7 +470,7 @@ public sealed partial class StudioTests : Desk, IDisposable
         Assert.EndsWith("mcp", Part<TextBox>("AgentCommand").Text);
     });
 
-    /// <summary>The switch is not only for the eye: with it off the bus is closed to scripts, and in a try nothing is sent.</summary>
+    /// <summary>The switch is not only for the eye: with it off the bus is closed to scripts, and a try only reads.</summary>
     [Fact]
     public void The_switch_opens_the_bus() => With("bus.write('0/0/1', true)", () =>
     {
@@ -478,6 +478,8 @@ public sealed partial class StudioTests : Desk, IDisposable
         Assert.Contains("may not use the bus", Strip);
         Assert.False(Part<ListBox>("ChangeList").HasItems);
         Part<ComboBox>("BusMode").SelectedIndex = 2;
+        // What a script reads goes to the bus in a try too.
+        Assert.Contains(Console, l => l.EndsWith("Bus access of scripts: Write. Try only reads.", StringComparison.Ordinal));
         Click(Part<Button>("TryButton"));
         // It may write now, but there is no connection.
         Assert.Contains("no connection to the bus", Strip);

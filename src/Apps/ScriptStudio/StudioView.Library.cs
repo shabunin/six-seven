@@ -228,7 +228,7 @@ public partial class StudioView
     private void Delete(SavedScript s)
     {
         // What goes out of the project comes back with undo.
-        if (s.Place == ScriptPlace.Global && !IsYes("Delete", $"The global script “{s.Title}” will be deleted. Its previous versions are kept in the folder .history.")) return;
+        if (s.Place == ScriptPlace.Global && !IsYes("Delete", $"The global script “{s.Title}” will be deleted. A copy is kept in the folder .history.")) return;
         Change(s.Place, "Delete", () =>
         {
             var open = OpenOne(s);

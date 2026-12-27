@@ -298,7 +298,7 @@ public partial class StudioView : UserControl
     private BusAccess Access => (BusAccess)Math.Max(0, BusMode.SelectedIndex);
     private void ShowBus(object sender, SelectionChangedEventArgs e)
     {
-        if (sender is ComboBox { SelectedIndex: > 0 and var i }) Tell(RowKind.Info, i == 1 ? "Bus access of scripts: Read" : "Bus access of scripts: Write. Nothing is sent with Try.");
+        if (sender is ComboBox { SelectedIndex: > 0 and var i }) Tell(RowKind.Info, i == 1 ? "Bus access of scripts: Read" : "Bus access of scripts: Write. Try only reads.");
     }
 
     /// <summary>Lets the window draw itself and take a click on Stop while a script runs.</summary>

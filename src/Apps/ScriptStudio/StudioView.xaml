@@ -91,7 +91,7 @@
         <StackPanel x:Name="OtherCommands" DockPanel.Dock="Right" Orientation="Horizontal">
           <TextBlock Text="Bus" VerticalAlignment="Center" Margin="6,0,6,0" Foreground="{e:Theme TextSoft}" />
           <ComboBox x:Name="BusMode" SelectionChanged="ShowBus" SelectedIndex="0" VerticalAlignment="Center" MinWidth="{e:Size 76}" Margin="0,1,8,1" ToolTip="Bus access of scripts">
-            <ComboBoxItem Content="Off" /><ComboBoxItem Content="Read" ToolTip="Receive telegrams and read devices" /><ComboBoxItem Content="Write" ToolTip="Read, send values and restart devices. Nothing is sent with Try." />
+            <ComboBoxItem Content="Off" /><ComboBoxItem Content="Read" ToolTip="Receive telegrams and read devices" /><ComboBoxItem Content="Write" ToolTip="Read, send values and restart devices. Try only reads." />
           </ComboBox>
           <e:ToolButton x:Name="Agent" Click="ShowAgent" Icon="{x:Static e:Icons.Agent}" Content="AI agent" ToolTip="Connect an AI agent to this project" />
           <e:ToolButton x:Name="SideButton" Icon="{x:Static e:Icons.SideRight}" ToolTip="Show or hide parameters, reference and debugger" Click="SwitchSide" />
