@@ -147,7 +147,11 @@ internal class Recording(MonitorMode mode, BusNames names)
     protected static RecordEntry EntryOf(BusLine line) => line.Cut is { } c ? new(null, new(line.Heard.Time, c.IsStart, c.Connection, c.IsBusMonitor)) : new(line.Heard);
 
     /// <summary>All up to this one are in a file now.</summary>
-    public void HasSaved(BusLine last) => _saved = Math.Max(_saved, last.Number);
+    public void HasSaved(BusLine last)
+    {
+        // Another window may have cleared it while the file was chosen. Then the numbers begin at 1 again, and what has them now is in no file.
+        if (_lines.Contains(last)) _saved = Math.Max(_saved, last.Number);
+    }
 }
 
 /// <summary>How much of its time the line was taken lately.</summary>
@@ -250,8 +254,19 @@ internal sealed class Monitors
         Changed?.Invoke();
     }
 
+    /// <summary>The project is closed, and what was recorded goes with it. The connection stays for the next one.</summary>
+    public void EndProject()
+    {
+        // What has come so far belongs to it.
+        TakeSome(_new.Count);
+        // A monitor that was stopped records again for the next project. This adds a row Start, and Forget deletes it with all others.
+        foreach (var r in _all) { r.IsWanted = true; Fit(r, DateTime.Now); }
+        Forget();
+        Changed?.Invoke();
+    }
+
     /// <summary>Begins anew, for another project.</summary>
-    public void Forget()
+    private void Forget()
     {
         foreach (var r in _all) { r.Clear(); r.IsWanted = true; }
         _values.Clear();
@@ -286,7 +301,7 @@ internal sealed class Monitors
             r.Begin(time, name, _info.IsBusMonitor ? $"Connected to {name}" : $"Connected to {name} as {KnxAddress.Individual(_info.Address)}");
         else r.End(time, !r.IsWanted ? "By user" : _info switch
         {
-            { State: BusState.Lost } => $"Connection lost{(_info.Error is { } e ? $": {e}" : "")}",
+            { State: BusState.Lost } => (_info.Error ?? "Connection lost").TrimEnd('.'),
             { State: BusState.Off } => "Disconnected",
             { Way.IsBusMonitor: true } when r.Mode != MonitorMode.Bus => "Interface in bus monitor mode",
             { Way.IsBusMonitor: false } when r.Mode == MonitorMode.Bus => "Interface in normal mode",

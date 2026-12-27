@@ -120,7 +120,7 @@ public sealed class TracingView : UserControl
     private void Count()
     {
         var shown = List.Items.Count;
-        _count.Text = _lines.Count == 0 ? "" : shown == _lines.Count ? $"{shown} entries" : $"{shown} of {_lines.Count} entries";
+        _count.Text = _lines.Count == 0 ? "" : $"{(shown == _lines.Count ? "" : $"{shown} of ")}{Workbench.Some(_lines.Count, "entry", "entries")}";
         _none.Text = shown > 0 ? "" : _lines.Count > 0 ? "No matching entries" : _tracing.Level == TraceLevel.None ? "The log is off. When it is on, it records changes, users and downloads." : "No entries";
         (ExportButton.IsEnabled, ClearButton.IsEnabled) = (shown > 0, _lines.Count > 0);
     }
@@ -144,6 +144,6 @@ public sealed class TracingView : UserControl
 
     private void Empty()
     {
-        if (MessageBox.Show(Window.GetWindow(this)!, $"All {_lines.Count} log entries will be deleted. This cannot be undone.", "Project Tracing", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK) _tracing.Clear();
+        if (MessageBox.Show(Window.GetWindow(this)!, $"{(_lines.Count == 1 ? "The log entry" : $"All {_lines.Count} log entries")} will be deleted. This cannot be undone.", "Project Tracing", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK) _tracing.Clear();
     }
 }

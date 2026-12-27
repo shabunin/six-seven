@@ -24,7 +24,7 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
         {
             if (value == Address) return;
             if (value == null) { Number = null; return; }
-            var (line, number) = ProjectApi.Parts(value) is [var a, var l, var n] ? ($"{a}.{l}", n) : throw new ScriptMistake($"\"{value}\" is no individual address. Write it as \"1.1.5\".");
+            var (line, number) = ProjectApi.Parts(value) is [var a, var l, var n] ? ($"{a}.{l}", n) : throw new ScriptMistake($"\"{value}\" is not a valid individual address, for example \"1.1.5\".");
             if (Dom.Line is { } own && own.AddressString == line) Number = number; else MoveTo(Scope.Project.Line(line), number);
         }
     }
@@ -43,7 +43,7 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
     /// <param name="but">The device that gets the number, which may have it already.</param>
     internal static void CheckNumber(Scope scope, Line? line, int number, Device? but = null)
     {
-        if (number is < 0 or > 255) throw new ScriptMistake($"{number} is no number of a device: they go from 0 to 255.");
+        if (number is < 0 or > 255) throw new ScriptMistake($"The device number must be between 0 and 255, not {number}.");
         if (line != null && scope.Devices.TryGetValue($"{line.AddressString}.{number}", out var taken) && taken != but) throw new ScriptMistake($"{line.AddressString}.{number} is in use: {scope.Of(taken)!.Label}.");
     }
     [Doc("The name; many devices have none.")]
@@ -84,7 +84,7 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
         get => Dom.DeviceSecurityMode;
         set
         {
-            if (value && !IsSecure) throw new ScriptMistake($"{this} does not know KNX Secure.");
+            if (value && !IsSecure) throw new ScriptMistake($"{this} does not support KNX Secure.");
             Change("secure commissioning", Dom.DeviceSecurityMode, value, () => Dom.DeviceSecurityMode = value);
         }
     }
@@ -103,12 +103,12 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
     [Doc("Sets its address for IP. Without options it gets one by itself, from the router.")]
     public void SetIp(IpOptions? options = null)
     {
-        if (!HasIp) throw new ScriptMistake($"{this} is no device for IP.");
-        IPAddress Of(string? text, string what, bool isNeeded) => text is { Length: > 0 } ? IPAddress.TryParse(text, out var a) && a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && text.Count(c => c == '.') == 3 ? a : throw new ScriptMistake($"\"{text}\" is no {what} for IP.")
-            : isNeeded ? throw new ScriptMistake($"A fixed address needs {what} too: {{ address: \"192.168.1.20\", mask: \"255.255.255.0\", gateway: \"192.168.1.1\" }}.") : IPAddress.None;
+        if (!HasIp) throw new ScriptMistake($"{this} is not an IP device.");
+        IPAddress Of(string? text, string what, bool isNeeded) => text is { Length: > 0 } ? IPAddress.TryParse(text, out var a) && a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && text.Count(c => c == '.') == 3 ? a : throw new ScriptMistake($"\"{text}\" is not a valid {what}.")
+            : isNeeded ? throw new ScriptMistake("A fixed IP address requires address and mask: { address: \"192.168.1.20\", mask: \"255.255.255.0\", gateway: \"192.168.1.1\" }.") : IPAddress.None;
         var now = options == null ? new IPConfig(IpConfigAssignments.Auto, IPAddress.None, IPAddress.None, IPAddress.None, Dom.IpConfig.MacAddress)
-            : new(IpConfigAssignments.Fixed, Of(options.Address, "address", true), Of(options.Mask, "mask", true), Of(options.Gateway, "gateway", false), Dom.IpConfig.MacAddress);
-        static string Show(IPConfig c) => c.Assign == IpConfigAssignments.Fixed ? $"{Text(c.IpAddress)} / {Text(c.SubnetMask)}, {Text(c.DefaultGateway)}" : "by itself";
+            : new(IpConfigAssignments.Fixed, Of(options.Address, "IP address", true), Of(options.Mask, "subnet mask", true), Of(options.Gateway, "gateway address", false), Dom.IpConfig.MacAddress);
+        static string Show(IPConfig c) => c.Assign == IpConfigAssignments.Fixed ? $"{Text(c.IpAddress)} / {Text(c.SubnetMask)}, {Text(c.DefaultGateway)}" : "automatic";
         Change("IP address", Show(Dom.IpConfig), Show(now), () => Dom.IpConfig = now);
     }
 
@@ -162,12 +162,12 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
         {
             var known = Objects;
             return known.FirstOrDefault(o => o.Number == n) ?? throw new ScriptMistake(Dom.ComObjectInstanceRefs.Of<ComObjectInstanceRef>().Any(o => o.Number == n)
-                ? $"The group object {n} of {this} is there only with other parameters."
-                : $"{this} has no group object {n}. It has {Near.Some(known.Select(o => o.ToString()), 12)}.");
+                ? $"Group object {n} of {this} is not active with the current parameters."
+                : $"{this} has no group object {n}. Available: {Near.Some(known.Select(o => o.ToString()), 12)}.");
         }
         var text = Convert.ToString(number, CultureInfo.InvariantCulture)!;
         var found = Called(text);
-        return Scope.Only(found, "group object", text, () => Objects.SelectMany(o => new[] { o.Text, o.Function, o.Name }), $" {this} has {Near.Some(Objects.Select(o => o.ToString()), 12)}.");
+        return Scope.Only(found, "group object", text, () => Objects.SelectMany(o => new[] { o.Text, o.Function, o.Name }), $" Available in {this}: {Near.Some(Objects.Select(o => o.ToString()), 12)}.");
     }
 
     [Doc("The same, but null when there is none.", Type = "GroupObject | null")]
@@ -194,8 +194,8 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
     public ParameterApi Parameter(string name)
     {
         var found = Matching(name);
-        if (found.Length == 0 && AllParameters.Any(p => p.Is(name))) throw new ScriptMistake($"The parameter \"{name}\" of {this} is there only with other values of the parameters before it.");
-        if (found.Length > 1) throw new ScriptMistake($"{found.Length} parameters of {this} are called \"{name}\". Take the internal name or the identifier of one: {Near.Some(found.Select(p => $"{p.InternalName} ({p.Id}) = {p.Text}"))}.");
+        if (found.Length == 0 && AllParameters.Any(p => p.Is(name))) throw new ScriptMistake($"Parameter \"{name}\" of {this} is not active with the current parameters.");
+        if (found.Length > 1) throw new ScriptMistake($"{found.Length} parameters of {this} have the name \"{name}\". Specify the internal name or the identifier: {Near.Some(found.Select(p => $"{p.InternalName} ({p.Id}) = {p.Text}"))}.");
         return found.Length == 1 ? found[0] : throw new ScriptMistake($"{this} has no parameter \"{name}\".{Near.Suggest(name, Parameters.SelectMany(p => new[] { p.Name, p.InternalName }))}");
     }
 
@@ -228,7 +228,7 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
         if (device.Dom == Dom) return [];
         var (mine, theirs) = (Dom.Hardware2Program?.ApplicationProgram, device.Dom.Hardware2Program?.ApplicationProgram);
         if (mine is null || theirs is null || mine.ApplicationNumber != theirs.ApplicationNumber || mine.Manufacturer != theirs.Manufacturer)
-            throw new ScriptMistake($"{device} has the program {device.Program}, and {this} has {Program}. Only parameters of the same program can be taken over.");
+            throw new ScriptMistake($"Different application programs: {device} has {device.Program}, {this} has {Program}. Parameters can only be copied between devices with the same application program.");
         // The identifiers of one program differ only in the number of the device, and those of another version in that of the program too.
         static string Key(ParameterApi p) => p.Id[p.Id.IndexOf("_P-", StringComparison.Ordinal) is var at and >= 0 ? at.. : ..] + "|" + p.InternalName;
         var (own, odd) = (AllParameters.ToLookup(Key), new List<string>());
@@ -269,7 +269,7 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
     public DeviceApi[] Copy(CopyOptions? options = null)
     {
         options ??= new();
-        if (options.Count is < 1 or > 255) throw new ScriptMistake("count has to be from 1 to 255.");
+        if (options.Count is < 1 or > 255) throw new ScriptMistake("count must be between 1 and 255.");
         var strategy = options.Links switch
         {
             null => GroupAddressStrategy.DontCopy(),
@@ -278,7 +278,7 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
             var l when l.ToString() == "none" => GroupAddressStrategy.DontCopy(),
             var l => GroupAddressStrategy.CreateNewThisRange(Scope.Project.Group(l.ToString()).Dom, AddressAllocations.FirstFree),
         };
-        var target = options.Line?.Dom ?? Dom.Line ?? throw new ScriptMistake($"{this} is in no line: give one with {{ line: \"1.1\" }}.");
+        var target = options.Line?.Dom ?? Dom.Line ?? throw new ScriptMistake($"{this} is not assigned to a line. Specify one: {{ line: \"1.1\" }}.");
         var made = Scope.Installation.AllDevices.Copy([Dom], target, (ushort)options.Count, strategy, options.Number == null ? AddressAllocations.FirstFree : AddressAllocations.StartWith, (ushort)(options.Number ?? 0)).ToList();
         Scope.DevicesChanged();
         Scope.AddressesChanged();
@@ -389,7 +389,7 @@ internal sealed class GroupObjectApi(Scope scope, ComObjectInstanceRef dom) : Ap
         set
         {
             var type = string.IsNullOrEmpty(value) ? null : Scope.TypeOf(value);
-            if (type != null && GroupAddressApi.SizeOf(type) != Dom.ObjectSize) throw new ScriptMistake($"{Label} has {Size}, and {value} has {Scope.NameOf(GroupAddressApi.SizeOf(type))}.");
+            if (type != null && GroupAddressApi.SizeOf(type) != Dom.ObjectSize) throw new ScriptMistake($"Size mismatch: {Label} has {Size}, {value} has {Scope.NameOf(GroupAddressApi.SizeOf(type))}.");
             Change("type", string.Join(", ", Dpts), Scope.NameOf(type) ?? "", () =>
             {
                 Dom.DatapointTypes.Clear();
@@ -410,7 +410,7 @@ internal sealed class GroupObjectApi(Scope scope, ComObjectInstanceRef dom) : Ap
         set
         {
             var all = (value ?? "").ToUpperInvariant();
-            if (all.FirstOrDefault(c => !"CRWTUI- ".Contains(c, StringComparison.Ordinal)) is var odd and not '\0') throw new ScriptMistake($"There is no flag {odd}. The flags are C, R, W, T, U and I.");
+            if (all.FirstOrDefault(c => !"CRWTUI- ".Contains(c, StringComparison.Ordinal)) is var odd and not '\0') throw new ScriptMistake($"Unknown flag {odd}. Valid flags: C, R, W, T, U, I.");
             (Communication, Read, Write, Transmit, Update, ReadOnInit) = (all.Contains('C'), all.Contains('R'), all.Contains('W'), all.Contains('T'), all.Contains('U'), all.Contains('I'));
         }
     }
@@ -439,8 +439,8 @@ internal sealed class GroupObjectApi(Scope scope, ComObjectInstanceRef dom) : Ap
         get => (GroupAddressApi?)Scope.Of(Dom.SendingConnector?.GroupAddress);
         set
         {
-            if (value == null) throw new ScriptMistake("An object with links has a sending address always. Use unlink() to take links away.");
-            var to = Dom.Connectors.Of<Connector>().FirstOrDefault(c => c.GroupAddress == value.Dom) ?? throw new ScriptMistake($"{Label} is not linked to {value}: use link() first.");
+            if (value == null) throw new ScriptMistake("The sending address cannot be removed. Use unlink() to remove links.");
+            var to = Dom.Connectors.Of<Connector>().FirstOrDefault(c => c.GroupAddress == value.Dom) ?? throw new ScriptMistake($"{Label} is not linked to {value}. Use link() first.");
             Change("sending address", Sending?.Address, value.Address, () => to.Send = true);
         }
     }
@@ -452,7 +452,7 @@ internal sealed class GroupObjectApi(Scope scope, ComObjectInstanceRef dom) : Ap
         {
             if (!Dom.Connectors.Of<Connector>().Any(c => c.GroupAddress == a.Dom))
             {
-                if (a.Dom.ObjectSize is { } size && size != Dom.ObjectSize) throw new ScriptMistake($"{Label} has {Size}, and the group address {a} is for {Scope.NameOf(size)}. All objects of an address need the same size.");
+                if (a.Dom.ObjectSize is { } size && size != Dom.ObjectSize) throw new ScriptMistake($"Size mismatch: {Label} has {Size}, group address {a} has {Scope.NameOf(size)}. All objects of a group address must have the same size.");
                 Dom.Link(a.Dom);
                 Scope.Note(ChangeKind.Link, Label, $"to {a}");
             }
@@ -502,14 +502,14 @@ internal sealed class ParameterApi(Scope scope, ParameterInstanceRef dom) : ApiO
             {
                 var all = choice.Enumerations.Of<TypeRestrictionEnumeration>().ToList();
                 var one = all.Find(e => e.Value.ToString(CultureInfo.InvariantCulture) == given) ?? all.Find(e => e.Text.Equals(given, StringComparison.OrdinalIgnoreCase))
-                    ?? throw new ScriptMistake($"{Label} cannot be \"{given}\", only {Near.Some(all.Select(e => $"{e.Value} \"{e.Text}\""), 20)}.");
+                    ?? throw new ScriptMistake($"\"{given}\" is not a valid value of {Label}. Valid values: {Near.Some(all.Select(e => $"{e.Value} \"{e.Text}\""), 20)}.");
                 given = one.Value.ToString(CultureInfo.InvariantCulture);
             }
             var (label, before) = (Label, Text);
             if (Convert.ToString(Value, CultureInfo.InvariantCulture) == given) return;
             try { Dom.Value = Dom.Value switch { byte[] => Convert.FromHexString(given), string or System.Drawing.Color or null => given, var now => Convert.ChangeType(given, now.GetType(), CultureInfo.InvariantCulture) }; }
-            catch (Exception e) when (e is FormatException or OverflowException) { throw new ScriptMistake($"{label} cannot be {Show(given)}."); }
-            catch (ArgumentException e) { throw new ScriptMistake($"{label} cannot be {Show(given)}: {e.Message.Split(" (Parameter", 2)[0]}"); }
+            catch (Exception e) when (e is FormatException or OverflowException) { throw new ScriptMistake($"{Show(given)} is not a valid value of {label}."); }
+            catch (ArgumentException e) { throw new ScriptMistake($"{Show(given)} is not a valid value of {label}: {e.Message.Split(" (Parameter", 2)[0]}"); }
             Scope.Note(ChangeKind.Change, label, $"{before} → {Text}");
         }
     }

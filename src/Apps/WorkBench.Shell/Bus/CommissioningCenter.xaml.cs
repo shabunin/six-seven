@@ -307,7 +307,7 @@ public partial class CommissioningCenter : UserControl, IWorkingPage
             _found = found.ToDictionary(f => f.Address);
             Rebuild();
             var silent = await Identify(link, found, token);
-            return $"{range}    /    {_checked.Count} addresses checked    /    {found.Count} responded" + (silent.Count == 0 ? "" : $"    /    {silent.Count} without identification:  {string.Join("  /  ", silent.Take(3))}");
+            return $"{range}    /    {Workbench.Some(_checked.Count, "address", "addresses")} checked    /    {found.Count} responded" + (silent.Count == 0 ? "" : $"    /    {silent.Count} without identification:  {string.Join("  /  ", silent.Take(3))}");
         });
     }
 
@@ -369,7 +369,7 @@ public partial class CommissioningCenter : UserControl, IWorkingPage
                 Progress.Value++;
                 Rebuild();
             }
-            return $"Read {targets.Length - errors.Count} of {targets.Length} devices. " + string.Join("  /  ", errors.Take(3));
+            return $"Read {targets.Length - errors.Count} of {Workbench.Some(targets.Length, "device")}. " + string.Join("  /  ", errors.Take(3));
         });
     }
 

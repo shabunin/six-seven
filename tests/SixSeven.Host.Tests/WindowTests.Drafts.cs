@@ -186,8 +186,8 @@ public sealed partial class WindowTests
             Assert.Equal(("Of Anna", 4), (DeviceOf(m, 0).Name, m.Project.DefaultInstallation.AllGroupAddresses.Count));
             Assert.Equal(2, _frame.Desk.Tabs.Count());
             Until(() => draft.Notices.Any());
-            Assert.Equal("Anna has accepted it in part, it stays open: all 2 changes.", Assert.Single(draft.Notices).Text);
-            Assert.Equal("Anna has accepted it in part, it stays open: all 2 changes.", there.Draft!.Words is { Length: > 0 } words ? words : Heard());
+            Assert.Equal("Anna has accepted it and left it open: all 2 changes.", Assert.Single(draft.Notices).Text);
+            Assert.Equal("Anna has accepted it and left it open: all 2 changes.", there.Draft!.Words is { Length: > 0 } words ? words : Heard());
             string Heard() { Arrive(there, () => there.Draft!.Words.Length > 0); return there.Draft!.Words; }
 
             // What was taken is not new when more comes.
@@ -328,7 +328,7 @@ public sealed partial class WindowTests
             }, w =>
             {
                 Assert.Equal("Reject Proposal", w.Title);
-                Assert.Contains($"The proposal “{Blinds}” of {Claude} will be closed. The project is not changed.", Text);
+                Assert.Contains($"The changes of the proposal “{Blinds}” of {Claude} will be deleted. The project is not changed.", Text);
                 // Nothing is lost by a look at the question.
                 Press(27);
             });
@@ -367,6 +367,7 @@ public sealed partial class WindowTests
                 var crossed = w.Merge.Items.Single(i => i.IsConflict);
                 Assert.Contains("Corridor", crossed.Name);
                 Assert.Equal(2, w.Merge.Items.Count);
+                Assert.Contains("2 of 2 will be accepted, except conflicts", Text);
                 CaptureDemo(w, "conflict");
                 crossed.Take = MergeTake.Theirs;
                 Click(w.Ok);

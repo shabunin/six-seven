@@ -47,10 +47,10 @@ public sealed partial class WindowTests
             w.Conflicts.IsChecked = true;
             Settle();
             Assert.Single(w.List.Items);
-            Assert.Contains("2 of 2 selected", Text);
+            Assert.Contains("2 of 2 will be merged", Text);
             ((MergeItem)w.List.SelectedItem).Take = MergeTake.Nothing;
             Settle();
-            Assert.Contains("1 of 2 selected", Text);
+            Assert.Contains("1 of 2 will be merged", Text);
             Click(w.Ok);
         });
         Settle();

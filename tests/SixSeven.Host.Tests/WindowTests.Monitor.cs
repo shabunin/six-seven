@@ -79,7 +79,7 @@ public sealed partial class WindowTests
         Assert.Equal([LineMark.UnknownDestination], Telegrams.Lines[^1].Marks);
         // It is the same in a file, and in a window for this connection.
         var file = Path.Combine(_folder, "asked.xml");
-        _window.Save(file, _window.Monitors[MonitorMode.Groups].ForFile(Telegrams.Lines));
+        BusRecord.Save(file, _window.Monitors[MonitorMode.Groups].ForFile(Telegrams.Lines));
         var record = _window.ShowTelegrams(file);
         Settle();
         Assert.Equal(answers.Count, ((BusView)record.Content).Lines.Count(l => l.ToName == "(this connection)" && !l.Marks.Any()));
@@ -218,8 +218,8 @@ public sealed partial class WindowTests
         HearSome(at);
         GoToPage("Bus Monitor");
         Click("Start");
-        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
-        Assert.Equal("80 Bus monitor", $"{at.Layer:X2} {_window.BusQuick.Content}");
+        Until(() => _window.BusQuick.Content is "Bus monitor");
+        Assert.Equal((0x80, true), (at.Layer, _window.Bus.Info is { IsOn: true, IsBusMonitor: true }));
         TellFrames(at, OnTheLine(0x1102, 1, 1), Acknowledged);
         Until(() => Telegrams.Lines is [{ Ack: "Ack" }]);
         Assert.Equal("Start Connected to Lab", Rows[0]);
@@ -236,8 +236,8 @@ public sealed partial class WindowTests
         // When it is stopped, everything is as before, and what ran goes on.
         GoToPage("Bus Monitor");
         Click("Stop");
-        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: false });
-        Assert.Equal("02 Bus connected", $"{at.Layer:X2} {_window.BusQuick.Content}");
+        Until(() => _window.BusQuick.Content is "Bus connected");
+        Assert.Equal((0x02, true), (at.Layer, _window.Bus.Info is { IsOn: true, IsBusMonitor: false }));
         Assert.StartsWith("Stop", Rows[^1]);
         GoToPage("Group Monitor");
         Assert.Equal("Start Connected to Lab as 1.1.250", Rows[^1]);
@@ -313,6 +313,44 @@ public sealed partial class WindowTests
         Assert.Equal(["Start Lab", "1.1.2", "1.1.9", "1.1.2", "Stop"], Saved(7));
     });
 
+    /// <summary>The recording goes on while the user looks for a place for the file. What is in the file is saved then, and only what has come since is asked about.</summary>
+    [Fact]
+    public void Telegrams_are_saved_when_more_come_while_the_file_is_chosen() => WithBus((bus, at) =>
+    {
+        HearSome(at);
+        var file = Path.Combine(_folder, "meanwhile.xml");
+        void Hear(int all) { at.Tell(Group(0x1102, 1, 0, 0x81)).Wait(); Until(() => Telegrams.Lines.Count == all); }
+        void SaveWhile(Action what)
+        {
+            File.Delete(file);
+            Portable.Windows.HiddenHost.Picker = _ => { what(); return [file]; };
+            try { Click("Save…"); } finally { Portable.Windows.HiddenHost.Picker = null; }
+        }
+        SaveWhile(() => Hear(4));
+        Assert.Equal(3, BusRecord.Load(file).Count);
+        Assert.Contains("1 telegram is not saved", Answer(false, () => Click("Clear")));
+
+        // In another window of the project it can be cleared meanwhile. Then the numbers begin at 1 again, and what has come since is in no file.
+        SaveWhile(() => { _window.Monitors[MonitorMode.Groups].Clear(); Hear(1); });
+        Assert.Contains("1 telegram is not saved", Answer(false, () => Click("Clear")));
+    });
+
+    /// <summary>A full monitor loses its first telegram with each new one. Those that were chosen before the question are in the file all the same.</summary>
+    [Fact]
+    public void Chosen_telegrams_are_saved_when_a_full_monitor_loses_them_meanwhile() => WithBus((bus, at) =>
+    {
+        var number = 100_000;
+        void Hear(int count) { while (count-- > 0) _window.Monitors[MonitorMode.Groups].Add(new Heard(++number, DateTime.Now, new Telegram { Source = 0x1102, Destination = 1, IsGroup = true, Content = [0, 0x81] })); }
+        Hear(BusMemory.Most);
+        Watch();
+        foreach (var l in Telegrams.Lines.Take(2)) Telegrams.Telegrams.SelectedItems.Add(l);
+        var file = Path.Combine(_folder, "first.xml");
+        Portable.Windows.HiddenHost.Answer = _ => { Hear(5); return 6; };
+        Portable.Windows.HiddenHost.Picker = _ => [file];
+        try { Click("Save…"); } finally { (Portable.Windows.HiddenHost.Answer, Portable.Windows.HiddenHost.Picker) = (null, null); }
+        Assert.Equal(2, BusRecord.Load(file).Count);
+    });
+
     /// <summary>Whoever has started the Bus Monitor wants to know something, and it is not thrown away without a word.</summary>
     [Fact]
     public void Closing_the_project_asks_about_frames_that_are_in_no_file() => WithBus((bus, at) =>
@@ -329,6 +367,47 @@ public sealed partial class WindowTests
         Assert.NotNull(_window.Model);
         Click("Clear");
         Assert.DoesNotContain(Answer(_ => true, () => Assert.True(_window.CloseProject())), q => q.Contains("of the Bus Monitor"));
+    });
+
+    /// <summary>What was recorded goes with the project, as the question says, also when the window goes on with its connection. The next project begins with empty monitors that record.</summary>
+    [Fact]
+    public void The_recordings_go_with_the_project() => WithBus((bus, at) =>
+    {
+        HearSome(at);
+        Click("Stop");
+        GoToPage("Bus Monitor");
+        Click("Start");
+        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
+        TellFrames(at, OnTheLine(0x1102, 1, 1), Acknowledged);
+        Until(() => Telegrams.Lines.Count == 1);
+        Click("Stop");
+        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: false });
+        // One more telegram has come, and the window has not looked at it yet.
+        using var hasCome = new ManualResetEventSlim();
+        _window.Bus.Heard += _ => hasCome.Set();
+        at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
+        Assert.True(hasCome.Wait(TimeSpan.FromSeconds(10)));
+        Assert.Contains(Answer(_ => true, () => Assert.True(_window.CloseProject())), q => q.Contains("of the Bus Monitor is not saved and will be deleted", StringComparison.Ordinal));
+        Settle();
+        Assert.All(new[] { MonitorMode.Bus, MonitorMode.Groups, MonitorMode.Own }, m => Assert.Empty(_window.Monitors[m].Lines));
+        // The Group Monitor was stopped for the project that is closed now.
+        at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
+        Until(() => Telegrams.Lines.Count == 1);
+    });
+
+    /// <summary>The page that the window has without a project shows that its monitor records again.</summary>
+    [Fact]
+    public void A_monitor_that_was_stopped_records_again_after_the_project() => WithBus((bus, at) =>
+    {
+        _window.Diagnosis.Show(DiagnosticsView.GroupMonitor);
+        HearSome(at);
+        Click("Stop");
+        Settle();
+        var page = _window.Diagnosis.Monitor;
+        Assert.Equal((true, false), (page.StartButton.IsEnabled, page.StopButton.IsEnabled));
+        Assert.True(_window.CloseProject());
+        Settle();
+        Assert.Equal((false, true, "0 telegrams"), (page.StartButton.IsEnabled, page.StopButton.IsEnabled, page.Count.Text));
     });
 
     /// <summary>A line can carry about 50 of the shortest telegrams in a second, and then it is full.</summary>
@@ -405,6 +484,24 @@ public sealed partial class WindowTests
         Until(() => Telegrams.Lines.Count == 4);
     });
 
+    /// <summary>On another page nobody sees what is chosen in the monitor. So the menu saves all of it, and does not ask.</summary>
+    [Fact]
+    public void The_menu_saves_all_of_a_monitor_that_is_not_seen() => WithBus((bus, at) =>
+    {
+        Connect();
+        HearSome(at);
+        foreach (var l in Telegrams.Lines.Take(2)) Telegrams.Telegrams.SelectedItems.Add(l);
+        GoToPage("Device Info");
+        Assert.Equal(["1.1.2", "1.1.9", "1.1.2"], SavedByMenu());
+        // Nor does anybody see there what it searches for.
+        GoToPage("Group Monitor");
+        Telegrams.Filter.Text = "1.1.9";
+        Settle();
+        Assert.Equal(["1.1.9"], SavedByMenu());
+        GoToPage("Device Info");
+        Assert.Equal(["1.1.2", "1.1.9", "1.1.2"], SavedByMenu());
+    }, isOpen: false);
+
     /// <summary>Nobody has to connect first: whoever starts a monitor wants to see the bus.</summary>
     [Fact]
     public void A_monitor_connects_by_itself() => WithBus((bus, at) =>
@@ -438,6 +535,43 @@ public sealed partial class WindowTests
         Assert.Equal(BusState.Off, _window.Bus.Info.State);
     }, isOpen: false);
 
+    /// <summary>What "Save telegrams…" in the menu writes into a file: the senders of all telegrams in it.</summary>
+    private string[] SavedByMenu()
+    {
+        var file = Path.Combine(_folder, "menu.xml");
+        File.Delete(file);
+        Portable.Windows.HiddenHost.Picker = _ => [file];
+        try { Menu("Bus", "_Save telegrams…"); } finally { Portable.Windows.HiddenHost.Picker = null; }
+        return [.. BusRecord.Load(file).Select(h => KnxAddress.Individual(h.Telegram.Source))];
+    }
+
+    /// <summary>The menu saves the monitor that the user sees, and of that only what its search lets through. The page that the window has without a project is not meant.</summary>
+    [Fact]
+    public void The_menu_saves_the_monitor_that_is_seen() => WithBus((bus, at) =>
+    {
+        HearSome(at);
+        Telegrams.Filter.Text = "1.1.9";
+        Settle();
+        Assert.Equal(["1.1.9"], SavedByMenu());
+        // It is still the one that is seen when the user works in the project beside it.
+        _window.FocusPanel(null);
+        Settle();
+        Assert.True(Telegrams.IsVisible);
+        Assert.Equal(["1.1.9"], SavedByMenu());
+        GoToPage("Bus Monitor");
+        Click(Telegrams.StartButton);
+        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
+        TellFrames(at, OnTheLine(0x1101, 1, 1));
+        Until(() => Telegrams.Lines.Count == 1);
+        Assert.Equal(["1.1.1"], SavedByMenu());
+        // When no monitor is open it is the one that was seen last, or else the first that has telegrams.
+        _window.RemovePanel(_window.WorkPanels.Single(p => p.Diagnostics != null));
+        Settle();
+        Assert.Equal(["1.1.1"], SavedByMenu());
+        _window.Monitors[MonitorMode.Bus].Clear();
+        Assert.Equal(["1.1.2", "1.1.9", "1.1.2"], SavedByMenu());
+    });
+
     /// <summary>A panel only shows what is recorded. Whoever closes it has not stopped anything.</summary>
     [Fact]
     public void A_recording_outlives_the_panel_that_shows_it() => WithBus((bus, at) =>
@@ -466,6 +600,39 @@ public sealed partial class WindowTests
         Assert.Equal((1, 4), (Telegrams.Lines.Count, first.Lines.Count));
     });
 
+    /// <summary>A table has in the column Ack what the monitor shows there. It is not worked out anew from the few frames that are in the file.</summary>
+    [Fact]
+    public void A_table_has_the_acknowledgements_that_the_monitor_shows() => WithBus((bus, at) =>
+    {
+        _window.ShowDiagnostics(DiagnosticsView.BusMonitor);
+        Settle();
+        Click("Start");
+        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
+        var file = Path.Combine(_folder, "frames.csv");
+        string[] Saved()
+        {
+            File.Delete(file);
+            Portable.Windows.HiddenHost.Answer = _ => 6;
+            Portable.Windows.HiddenHost.Picker = _ => [file];
+            try { Click("Save…"); } finally { (Portable.Windows.HiddenHost.Answer, Portable.Windows.HiddenHost.Picker) = (null, null); }
+            return [.. File.ReadAllLines(file).Skip(1).Select(l => l.Split(';')[^1])];
+        }
+        // Nobody has acknowledged the second frame. What has followed it on the line is not in the file.
+        TellFrames(at, OnTheLine(0x1102, 1, 1), Acknowledged, OnTheLine(0x1102, 1, 0), OnTheLine(0x1102, 1, 1));
+        Until(() => Telegrams.Lines.Count == 3);
+        foreach (var l in Telegrams.Lines.Take(2)) Telegrams.Telegrams.SelectedItems.Add(l);
+        Assert.Equal(["Ack", "none"], Saved());
+
+        // The recording was cut off after the third one, so nobody knows what was answered to it.
+        var frames = _window.Monitors[MonitorMode.Bus];
+        frames.End(DateTime.Now, "Connection lost");
+        frames.Begin(DateTime.Now, "Lab", "Connected to Lab");
+        TellFrames(at, OnTheLine(0x1102, 1, 0));
+        Until(() => Telegrams.Lines.Count == 4);
+        Telegrams.Telegrams.UnselectAll();
+        Assert.Equal(["Ack", "none", "", ""], Saved());
+    });
+
     /// <summary>Everyone in a session has the same interface. When one of them starts the Bus Monitor, the others see why nothing else works.</summary>
     [Fact]
     public void All_in_a_session_see_the_bus_monitor() => WithBus((bus, at) =>
@@ -480,8 +647,7 @@ public sealed partial class WindowTests
         {
             Until(() => other.Bus.Info.IsOn && _window.Bus == _window.Session!.Bus && _window.Bus.Info.IsOn);
             other.Bus.Open(other.Bus.Info.Way! with { IsBusMonitor = true });
-            Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
-            Assert.Equal("Bus monitor", _window.BusQuick.Content);
+            Until(() => _window.BusQuick.Content is "Bus monitor");
             Assert.Equal("Stop Interface in bus monitor mode", Rows[^1]);
             GoToPage("Bus Monitor");
             at.Tell(OnTheLine(0x1102, 1, 1)).Wait();
@@ -535,6 +701,16 @@ public sealed partial class WindowTests
         Until(() => m.About.Text.Contains("(stopped)", StringComparison.Ordinal));
         Assert.Equal("_Write", m.WriteButton.Content);
     });
+
+    /// <summary>The error says already that the connection was lost. When it cannot be made again, the error says why.</summary>
+    [Fact]
+    public void A_lost_connection_is_told_once()
+    {
+        static string Told(string? error) => BusView.TextOf(new(BusState.Lost, new(BusKind.Tunnel, "Office"), Error: error));
+        Assert.Equal("Connection to Office lost: no response. Reconnecting…", Told("Connection to Office lost: no response."));
+        Assert.Equal("The interface has no free connection. Reconnecting…", Told("The interface has no free connection."));
+        Assert.Equal("Connection to Office lost. Reconnecting…", Told(null));
+    }
 
     [Fact]
     public void Telegrams_are_counted_replayed_and_recorded() => WithBus((bus, at) =>
@@ -658,7 +834,7 @@ public sealed partial class WindowTests
         // Why there is no answer is said where it was asked.
         ((TextBox)info.Tag).Text = "1.1.2";
         Asked("Device Info", "Read");
-        Assert.Equal("1.1.2 does not respond. The device is not connected or has no power.", info.State);
+        Assert.Equal("1.1.2 does not respond. The device is not connected, has no power or has another individual address.", info.State);
         Assert.Equal(["Device Info", "1.1.1 Switch 2-fold"], Entries());
         CaptureDemo(_frame, "diagnostics-device-silent");
 
@@ -704,7 +880,7 @@ public sealed partial class WindowTests
         Assert.Empty(pages.AllTold);
         // What comes now is shown in the window, and the panel that is gone does not hear of it.
         at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
-        Until(() => Telegrams.Lines.Count == seen + 1);
+        Until(() => Telegrams.Lines.Count == 1);
         Assert.NotSame(pages, Diagnosis);
         Assert.Equal(seen, pages.Monitor.Lines.Count);
     });

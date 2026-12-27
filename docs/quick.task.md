@@ -128,7 +128,7 @@ While the field is empty, the first lines are what can be done with the chosen t
 - [x] **Download…**: all, a part, the application, only the address. What would be downloaded is told before Enter. The questions that the program asks before a download stay.
 - [x] **Write…**: a value for a group address, by its data type.
 - [x] **Connect…**: the interfaces that are known, and those that are found while it is open.
-- [x] **Go to a view**, **Apps**, **Open project**, **Theme**, **Colour**, **Size of the text**.
+- [x] **Go to a view**, **Apps**, **Open project**, **Theme**, **Colour Mode**, **Accent Colour**, **Text Size**.
 
 ## 9. How fast
 

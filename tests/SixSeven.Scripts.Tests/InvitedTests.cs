@@ -82,7 +82,7 @@ public sealed class InvitedTests : IDisposable
 
         Anna.TakeOver(_house.Of("Claude Code (no owner)"));
         await _house.Until(() => _house.Others == "Claude Code (Anna)");
-        Assert.Contains("You belong to Anna now, and are called Claude Code (Anna).", await agent.Hear("News: "));
+        Assert.Contains("Your owner is now Anna, your name is Claude Code (Anna).", await agent.Hear("News: "));
         // That gives it no more rights by itself.
         Assert.Contains("Your level is “Minimal”", await agent.Do("describe_project"));
         await _house.Give("Claude Code (Anna)", AgentLevel.ProjectOnly);

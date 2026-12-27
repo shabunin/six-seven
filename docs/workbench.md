@@ -454,7 +454,7 @@ While you work in the panel of an app, the app gets the keys first. In Scripts C
 
 In the quick menu, type the name of a panel. Enter goes to the panel when it is open, and opens it when it is not.
 
-Press **Ctrl+Alt+G** to place Group Addresses above Topology. Select a device below and drag an address from the upper table onto one of its objects. Undo reverses the link in both views. **Ctrl+Alt+D** adds Diagnostics above the two tables. Both layouts keep the selected device in view. **Show full project tree** brings the other sections back. **Project only** closes all extra panels and brings the panel **Project** back.
+Press **Ctrl+Alt+G** to place Group Addresses above Topology. Select a device below and drag an address from the upper table onto one of its objects. Undo reverses the link in both views. **Ctrl+Alt+D** adds Diagnostics above the two tables. Both layouts keep the selected device in view. **All Panels** → **All sections** in the heading of the panel **Project**, or Ctrl+F11, brings the other sections back. **Project only** closes all extra panels and brings the panel **Project** back.
 
 | Keys | Action |
 | --- | --- |
@@ -618,7 +618,7 @@ This is our own way. Split projects of other KNX tools were not tried: we had no
 
 The panel **Project Tracing** writes down what is done to a project: each edit, each Undo and Redo, and each operation on a device, with the time and the user. **Log** turns it on. With details it also tells the new values, such as parameters and links. It never tells passwords and keys, nor what is made of them: the key that a device was made with (FDSK) and the hashes of passwords.
 
-**Find** filters the entries, **Export…** writes them as a table, and **Clear…** empties the log. The log is in the project file itself and cannot be undone. In a shared session all write into the same one. What was done in the session itself is also in the panel [Session](sessions.md#the-panel-session), without turning anything on.
+The search box filters the entries, **Export…** writes them as a table, and **Clear…** empties the log. The log is in the project file itself and cannot be undone. In a shared session all write into the same one. What was done in the session itself is also in the panel [Session](sessions.md#the-panel-session), without turning anything on.
 
 Other KNX tools have a log at the same place in the file. Some write their entries so that nobody else can read them. We show such an entry with its time and user only, and do not try to read it. Our entries are plain text. A password for the log is missing.
 
@@ -677,7 +677,7 @@ The three monitors are separate, and each has a list of its own. A small triangl
 - Without a connection **Start** connects through the interface that was used last. The button at the bottom has the same list of interfaces as the button for the bus in the header.
 - Rows in grey tell when a recording has begun and ended, and why.
 - In the Bus Monitor the column **Ack** has what the devices have answered on the line: Ack, Nack, Busy, or none. A frame that nobody has acknowledged gets a colour. **Bus load** at the bottom is the part of the last 10 seconds in which the line was taken.
-- The column **Info** has the value of a telegram to a group address. With a telegram to a device it is what it is about: the property or the place in the memory, and the data. Keys are not shown. A telegram that was secured is shown open when the project or a keyring has the key for it. When it brings keys to a device, it stays closed.
+- The column **Info** has the value of a telegram to a group address. With a telegram to a device it is what it is about: the property or the place in the memory, and the data. Keys are not shown. A telegram that was secured is shown open when the project or a keyring has the key for it. When it brings keys to a device, it stays closed. In a [session](sessions.md) all of them stay closed.
 - **Details** shows the selected telegram below the table: its fields as a tree, from the cEMI frame or the frame of the line down to the application layer, and its bytes beside them. A click on a field marks its bytes. A click on a byte finds its field, and there the arrow keys go from field to field. What is open stays open for the next telegram. Keys are hidden here too. A right click copies the field, the bytes or all of it. The details are there by themselves when the panel is high enough. After you have used the button, your choice is kept.
 - **Follow** in the menu of a telegram opens a window with all telegrams that belong to it. With a telegram of a connection these are the telegrams of both devices from T_Connect to T_Disconnect. An arrow shows the direction, and **Seq** is the sequence number. At the bottom stands who has closed the connection, and how long it was open. With a group telegram these are all telegrams to its group address. Connectionless telegrams of two devices, and broadcasts, can be followed too. The window goes on with the recording, and keeps its telegrams when the monitor is cleared. It is also there for the telegrams of a file.
 - All windows of a project show the same recordings. They go on when you close the panel. In a [session](sessions.md) everyone has recordings of their own, but the interface is the same for all: when one of them starts the Bus Monitor, it is there for the others too.
@@ -685,12 +685,12 @@ The three monitors are separate, and each has a list of its own. A small triangl
 The pages of the monitors have these tools:
 
 - The search box keeps the telegrams that have all of its words. A right click on the head of the table chooses the columns.
-- **Save…** and **Open…** write and read files with telegrams, in the form of ETS. Each frame is there as the interface has passed it on. When several telegrams are chosen, it asks whether to save only these. The file also has the places where the recording began and ended. An opened file gets a page of its own, and the bus goes on beside it.
-- **Clear** asks first when there are telegrams in no file. To close the project asks too, but only for the Bus Monitor, as the others record all the time. **Options…** turns both questions off.
+- **Save…** and **Open…** write and read files with telegrams, in the form of ETS. Each frame is there as the interface has passed it on, with one exception: a secured telegram that was opened with a key is there in plain, as in the table. A frame of the Bus Monitor stays as it was on the line. A CSV table has what the monitor shows: there the values of opened telegrams are in plain, also those of the Bus Monitor. When several telegrams are chosen, it asks whether to save only these. The file also has the places where the recording began and ended. An opened file gets a window of its own, and the bus goes on beside it.
+- **Clear** asks first when there are telegrams in no file. When you close the project, what the monitors have recorded is deleted. The program asks before that too, but only for the Bus Monitor, as the others record all the time. **Options…** turns both questions off.
 - **Print…** prints the chosen telegrams, or all that are shown.
 - **Statistics…** counts what is shown: who sends most, how often each address comes, which telegrams were repeated, and what the project has but nobody has heard of.
 - **Replay…** sends the group telegrams again with the same time between them. It asks first.
-- **Options…** sets the time, the colours of telegrams (errors, refused, not confirmed, repeated, unknown source or destination, secure) and a folder. When a folder is set, all that is heard is written into a file there while it comes.
+- **Options…** sets the time, the colours of telegrams (errors, refused, not confirmed, repeated, unknown source or destination, secure) and a folder. When a folder is set, all that is heard is written into a file there while it comes, in the same form.
 
 The **Last Value** column and **Group Values** show the latest observed group value. Choose **Watch live** in Group Editor to add an address to the watchlist. Watching adds no polling traffic. Changing the connection clears observations. A command on a group does not prove that the output changed.
 

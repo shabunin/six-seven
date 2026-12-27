@@ -143,8 +143,9 @@ public sealed partial class WindowTests
         Assert.Equal($"{Written}\n\n{twin}", Answer(false, () => Menu("Download", "Download _Group Addresses")));
         // The serial number came with the download. Without it nothing tells the two apart.
         _window.Model.File.History.Quietly(() => own.Xml.SetAttributeValue("SerialNumber", null));
-        Assert.Equal($"{Written}\n\n{twin} The device that responds is loaded.", Answer(false, () => Menu("Download", "Download _Group Addresses")));
-        Assert.EndsWith($"\n\n{twin} The device that responds is loaded.", Answer(false, () => Menu("Download", "_Unload Application")), StringComparison.Ordinal);
+        Assert.Equal($"{Written}\n\n{twin} The device that responds will be loaded.", Answer(false, () => Menu("Download", "Download _Group Addresses")));
+        foreach (var way in new[] { "_Unload Application…", "Unload Application a_nd Address…" })
+            Assert.EndsWith($"\n\n{twin} The device that responds will be unloaded.", Answer(false, () => Menu("Download", way)), StringComparison.Ordinal);
         Assert.Empty(bus.Said);
         Assert.Equal(2, _window.Jobs.Lines.Count);
     });
@@ -344,8 +345,8 @@ public sealed partial class WindowTests
         void Load(int count, Action<FormWindow> answer) => InWindow(() => { Menu("Download", "Download Applica_tion"); UntilOver(count); }, answer);
         void Enter(string key) { Press('A', true); Type(key); Press(EnterKey); Settle(); }
 
-        Load(1, w => { Assert.Contains("1.1.2 is protected with an access key", Text); CaptureDemo(w, "bcu-key"); Click("Cancel"); });
-        Assert.Equal((true, "1.1.2 is protected with an access key that is not in the project."), (_window.Jobs.Lines[0].IsFailed, _window.Jobs.Lines[0].State));
+        Load(1, w => { Assert.Contains("1.1.2 is protected with a BCU key", Text); CaptureDemo(w, "bcu-key"); Click("Cancel"); });
+        Assert.Equal((true, "1.1.2 is protected with a BCU key that is not in the project."), (_window.Jobs.Lines[0].IsFailed, _window.Jobs.Lines[0].State));
         Assert.Empty(bus.Changes);
 
         Load(2, _ =>
@@ -359,6 +360,15 @@ public sealed partial class WindowTests
         Menu("Download", "Download Applica_tion");
         UntilOver(3);
         Assert.Equal("Loaded", _window.Jobs.Lines[2].State);
+
+        // The next project may be of another house. Nothing is tried there that was typed for this one.
+        Portable.Windows.HiddenHost.Answer = _ => 7;
+        try { Assert.True(_window.CloseProject()); Settle(); }
+        finally { Portable.Windows.HiddenHost.Answer = null; }
+        Open();
+        Select("1.1.2");
+        Load(1, _ => { Assert.Contains("1.1.2 is protected with a BCU key", Text); Click("Cancel"); });
+        Assert.Equal("1.1.2 is protected with a BCU key that is not in the project.", _window.Jobs.Lines[0].State);
     });
 
     [Fact]
@@ -378,6 +388,10 @@ public sealed partial class WindowTests
         Click("Stop _all");
         UntilOver(3);
         Assert.EndsWith("Download individual address | 0 | Stopped\n1.1.2 Two channels | Download application | 0 | Not started", Jobs);
+
+        // The user wanted them to end. Nothing has failed.
+        Assert.Equal("1 finished, 2 canceled", Assert.Single(_window.WorkPanels, p => p.Kind == "Pending Operations").Jobs!.About.Text);
+        Assert.DoesNotContain(_window.Jobs.Lines, l => l.IsFailed);
 
         // The project is not closed in the middle without a question.
         Menu("Download", "Download _Individual Address");

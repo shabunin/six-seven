@@ -177,7 +177,7 @@ public sealed partial class WindowTests
     [Fact]
     public void It_says_why_another_computer_cannot_be_reached() => Elsewhere(there =>
     {
-        there.Trouble = "there requires a password. Sign-in with a key is required: create one with “ssh-keygen” and copy it with “ssh-copy-id there”.";
+        there.Trouble = "there did not accept the sign-in. A password cannot be entered here. Set up sign-in with a key: create one with “ssh-keygen” and copy it with “ssh-copy-id there”.";
         AttachLines();
         Press(Enter);
         Assert.Equal(["Enter a computer name. Requires ssh access with a key"], LinesOf(QuickNow));

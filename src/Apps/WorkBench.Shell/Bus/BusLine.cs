@@ -256,11 +256,11 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
         get
         {
             static string Yes(bool isSo) => isSo ? "Yes" : "No";
-            var all = new List<(string, string)> { ("Time", $"{heard.Time.ToString("d", CultureInfo.CurrentCulture)} {Time}"), ("Service", Direction), ("Raw data", Frame), ("Message code", heard.Monitor != null ? "L_Busmon.ind" : Telegram.IsOwn ? "L_Data.con" : "L_Data.ind") };
+            var all = new List<(string, string)> { ("Time", $"{heard.Time.ToString("d", CultureInfo.CurrentCulture)} {Time}"), ("Service", Direction), ("Raw data", Frame), ("Message code", Dissector.NameOfCode(heard.Frame[0])) };
             if (HasTelegram) all.AddRange(
             [
                 ("Source address", From), ("Source name", FromName), ("Destination address", To), ("Destination name", ToName), ("Function", Function), ("Building part", Room), ("Type", Telegram.Text),
-                ("Secure", Yes(Telegram.IsSecure)), ("Repeated", Yes(Telegram.IsRepeated)), ("Confirmed", Telegram.IsOwn ? Yes(!Telegram.IsFailed) : ""), ("Frame", Telegram.Content.Length <= 16 ? "Standard" : "Extended"),
+                ("Secure", Yes(Telegram.IsSecure)), ("Repeated", Yes(Telegram.IsRepeated)), ("Confirmed", heard.Frame[0] == Telegram.Confirmation ? Yes(!Telegram.IsFailed) : ""), ("Frame", Telegram.Content.Length <= 16 ? "Standard" : "Extended"),
                 ("Hop count", Hops), ("Priority", Priority), ("About", Telegram.IsGroupValue ? "" : Info), ("Raw value", Raw), ("Data type", DataType), ("Value", Value), ("Sent by", Who),
             ]);
             else all.Add(("Type", What));

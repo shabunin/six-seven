@@ -18,7 +18,7 @@ internal sealed class MergeWindow : DialogWindow
     private readonly TextBox _details = new() { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, BorderThickness = new(1), Padding = new(6) };
 
     /// <summary>Something has changed since the user has looked at it.</summary>
-    internal const string Again = "The project or the draft was changed in the meantime. Check the list again. Selections without differences are kept.";
+    internal const string Again = "The project or the draft was changed in the meantime. Check the list again. Your selection is kept for all entries that have not changed.";
 
     /// <summary>Somebody wanted all of a proposal, and that is not possible without a look at it.</summary>
     internal const string Crossed = "Conflicts with later changes of the project are marked red. Select which value to keep, then accept.";
@@ -143,7 +143,7 @@ internal sealed class MergeWindow : DialogWindow
         var n = Merge.Items.Count(i => i.Take != MergeTake.Nothing);
         var all = Merge.Items.Count;
         _count.Text = all == 0 ? "No differences to the project"
-            : _forbidden ?? $"{n} of {all} selected";
+            : _forbidden ?? $"{n} of {all} will be {(_isProposal ? "accepted" : "merged")}{(Merge.Items.Any(i => i is { Take: MergeTake.Ours, Rival: null }) ? ", except conflicts" : "")}";
         // The button says how much that is.
         if (_isProposal) Ok.Content = all == 0 || Merge.Items.Any(i => i.Take == MergeTake.Ours) ? "_Accept" : n == all ? "_Accept All" : $"_Accept {n} of {all}";
         // Who wants nothing of a draft throws it away.

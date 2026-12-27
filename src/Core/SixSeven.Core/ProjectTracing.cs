@@ -167,7 +167,7 @@ public sealed class ProjectTracing
         if (Called(owner, part, attribute) is not { } called) return "";
         if (called.Show == null) return $"{called.What} changed";
         var value = called.Show(part != owner && part.Document == null ? null : (string?)part.Attribute(attribute));
-        return attribute == "Links" ? $"{called.What} linked with {(value.Length > 0 ? value : "none")}" : $"{called.What} = {(value.Length > 0 ? value : "none")}";
+        return attribute == "Links" ? value.Length > 0 ? $"{called.What} linked with {value}" : $"{called.What} not linked" : $"{called.What} = {(value.Length > 0 ? value : "none")}";
     }
 
     /// <summary>The thing that a part belongs to, also when it was taken out of it. Null for what only follows from something else.</summary>
@@ -208,7 +208,7 @@ public sealed class ProjectTracing
                     // The number of an object of a module is only known when the whole device is worked out.
                     var o = program == null || reference.Contains("MD-", StringComparison.Ordinal) ? null : _file.FindProduct((string?)_file.FindProduct(program.Full(program.Short(reference)))?.Attribute("RefId"));
                     var name = o == null ? "Object" : $"Object {(string?)o.Attribute("Number")}";
-                    return attribute == "Links" ? (name, v => string.Join(", ", (v ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(id => (_file.Find(id) ?? find?.Invoke(id)) is { } g ? AddressOf(g) : "deleted")))
+                    return attribute == "Links" ? (name, v => string.Join(", ", (v ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(id => (_file.Find(id) ?? find?.Invoke(id)) is { } g ? AddressOf(g) : "(deleted address)")))
                         : ($"{name} {Words(attribute)}", v => v ?? "default");
                 }
                 if (part.Name.LocalName is "Send" or "Receive") return ("Links", null);

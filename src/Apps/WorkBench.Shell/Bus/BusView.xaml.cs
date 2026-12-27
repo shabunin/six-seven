@@ -105,8 +105,8 @@ public sealed partial class BusView : UserControl
     /// <summary>Does something with the bus, and shows what goes wrong with it.</summary>
     internal Action<Func<BusLink, Task>> Do { get; set; } = _ => { };
     internal Action? Opening { get; set; }
-    /// <summary>Asks for a file and writes telegrams into it. It gives false when the user did not want to.</summary>
-    internal Func<IReadOnlyList<RecordEntry>, bool>? Saving { get; set; }
+    /// <summary>Asks for a file and writes telegrams into it, or into a table the rows that show them. It gives false when the user did not want to.</summary>
+    internal Func<IReadOnlyList<RecordEntry>, IReadOnlyList<BusLine>, bool>? Saving { get; set; }
     /// <summary>Told when the user has chosen a telegram.</summary>
     internal Action? Picked { get; set; }
 
@@ -189,7 +189,7 @@ public sealed partial class BusView : UserControl
         {
             BusState.On => isOfBus ? "Connected (bus monitor mode)" : $"Connected as {KnxAddress.Individual(info.Address)}{(info.ListensOnly ? ", listen only" : "")}",
             BusState.Connecting => "Connecting…",
-            BusState.Lost => $"Connection lost, reconnecting{(info.Error is { } e ? $": {e}" : "")}",
+            BusState.Lost => LostText(info),
             _ => "No connection to the bus",
         };
         State.Ink = info.State == BusState.Lost ? Palette.Error : SystemColors.ControlTextBrushKey;
@@ -221,9 +221,12 @@ public sealed partial class BusView : UserControl
     {
         BusState.On => i.IsBusMonitor ? $"{i.Way?.Name} (bus monitor mode)" : $"{i.Way?.Name} as {KnxAddress.Individual(i.Address)}{(i.ListensOnly ? ", listen only" : "")}",
         BusState.Connecting => $"Connecting to {i.Way?.Name}…",
-        BusState.Lost => $"Connection to {i.Way?.Name} lost, reconnecting{(i.Error is { } e ? $": {e}" : "")}",
+        BusState.Lost => LostText(i),
         _ => "No connection to the bus",
     };
+
+    /// <summary>The error is a whole sentence: that the connection was lost, or why it could not be made again.</summary>
+    private static string LostText(BusInfo i) => $"{(i.Error ?? $"Connection to {i.Way?.Name} lost").TrimEnd('.')}. Reconnecting…";
 
     /// <summary>Shows the telegrams of a file, after those that are there already.</summary>
     internal void ShowRecord(IReadOnlyList<RecordEntry> all, ProjectWorkspace? model)
@@ -411,17 +414,21 @@ public sealed partial class BusView : UserControl
     /// <summary>Writes the telegrams that are shown into a file, or only those that are chosen when the user wants that.</summary>
     internal void Save()
     {
-        var (lines, chosen) = (Lines, Selected.Where(l => l.Cut == null).ToList());
+        // The menu can save from a page that is out of sight. What was searched or chosen there does not count then.
+        IReadOnlyList<BusLine> lines = IsVisible ? Lines : [.. _recording.Lines.Where(l => l.Cut == null)];
+        var chosen = IsVisible ? Selected.Where(l => l.Cut == null).ToList() : [];
         if (lines.Count == 0) return;
+        // The recording goes on while the user is asked, and a full one loses its first telegrams then.
+        var (isAll, all, some) = (lines.Count == _recording.Count, _recording.ForFile(lines), _recording.ForFile(chosen));
         // One is chosen soon, and only to look at it.
         if (chosen.Count > 1 && chosen.Count < lines.Count)
             switch (MessageBox.Show(Around!, $"Save only the {chosen.Count} selected telegrams? No saves all {lines.Count} that are shown.", "Save telegrams", MessageBoxButton.YesNoCancel, MessageBoxImage.Question))
             {
-                case MessageBoxResult.Yes: lines = chosen; break;
+                case MessageBoxResult.Yes: (lines, all, isAll) = (chosen, some, false); break;
                 case MessageBoxResult.No: break;
                 default: return;
             }
-        if (Saving?.Invoke(_recording.ForFile(lines)) == true && lines.Count == _recording.Count) _recording.HasSaved(lines[^1]);
+        if (Saving?.Invoke(all, lines) == true && isAll) _recording.HasSaved(lines[^1]);
     }
 
     /// <summary>What a table on paper can hold and still be read.</summary>

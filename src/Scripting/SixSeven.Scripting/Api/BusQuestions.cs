@@ -36,15 +36,15 @@ internal static class BusQuestions
 {
     /// <summary>The connection, when telegrams can be sent over it.</summary>
     /// <exception cref="ScriptMistake">There is none, or it only listens.</exception>
-    public static BusLink Sending(IBusStation? station) => station is not { Info.IsOn: true, Link: { } link } ? throw new ScriptMistake("There is no connection to the bus. The program has to be connected first.")
-        : station.Info.IsBusMonitor ? throw new ScriptMistake("The connection is a bus monitor, which only listens: nothing can be sent or asked over it. It has to be connected without the bus monitor.")
-        : station.Info.ListensOnly ? throw new ScriptMistake("The user has set the program to only listen to the bus: nothing can be sent or asked. Only the user can change that, with Listen only in the menu Bus.") : link;
+    public static BusLink Sending(IBusStation? station) => station is not { Info.IsOn: true, Link: { } link } ? throw new ScriptMistake("No connection to the bus. Connect the program first.")
+        : station.Info.IsBusMonitor ? throw new ScriptMistake("The connection is in bus monitor mode, which does not support sending. Connect without bus monitor mode.")
+        : station.Info.ListensOnly ? throw new ScriptMistake("Listen only is on, nothing can be sent. Only the user can turn it off in the menu Bus.") : link;
 
     /// <summary>All addresses of a line that is written as "1.1".</summary>
     public static IReadOnlyList<ushort> Line(string text) => ProjectApi.Parts(text) is [>= 0 and <= 15 and var a, >= 0 and <= 15 and var b] ? BusNetwork.Line(a, b)
-        : throw new ScriptMistake($"\"{text}\" is no address of a line. Write it as \"1.1\", or give a list of addresses.");
+        : throw new ScriptMistake($"\"{text}\" is not a valid line address, for example \"1.1\". A list of addresses is also possible.");
 
-    public static ushort Device(string text) => KnxAddress.TryIndividual(text, out var a) ? a : throw new ScriptMistake($"\"{text}\" is no individual address. Write it as \"1.1.5\".");
+    public static ushort Device(string text) => KnxAddress.TryIndividual(text, out var a) ? a : throw new ScriptMistake($"\"{text}\" is not a valid individual address, for example \"1.1.5\".");
 
     /// <summary>Asks a device something, with the tool key of the project when the device has it.</summary>
     /// <param name="key">The key of the project for what its devices keep closed.</param>

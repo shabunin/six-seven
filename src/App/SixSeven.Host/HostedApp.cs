@@ -81,7 +81,7 @@ internal sealed class HostedApp : IInitializationContext, IHostNotification, IRu
             foreach (var why in e.LoaderExceptions.OfType<Exception>().Select(Log.Explain).Distinct()) Log.Write(package.Name, "WARN", why);
         }
         var apps = types.OfType<Type>().Where(t => typeof(IEts4AddIn).IsAssignableFrom(t) && t is { IsAbstract: false, IsInterface: false }).ToList();
-        var type = apps.Find(t => t.GetCustomAttribute<AddInAttribute>() != null) ?? apps.FirstOrDefault() ?? throw new InvalidDataException($"There is no class with an app in {Path.GetFileName(package.Assembly)}.");
+        var type = apps.Find(t => t.GetCustomAttribute<AddInAttribute>() != null) ?? apps.FirstOrDefault() ?? throw new InvalidDataException($"{Path.GetFileName(package.Assembly)} contains no app class.");
         return (IEts4AddIn)Activator.CreateInstance(type)!;
     }
 
@@ -183,7 +183,7 @@ internal sealed class HostedApp : IInitializationContext, IHostNotification, IRu
     public event Action<string>? StatusChanged;
 
     public ToolbarItem Item(string id) => _items[id];
-    IAddInToolbarItem IHostNotification.GetToolbarItem(string id) => _items.TryGetValue(id, out var i) ? i : throw new KeyNotFoundException($"The manifest has no button {id}.");
+    IAddInToolbarItem IHostNotification.GetToolbarItem(string id) => _items.TryGetValue(id, out var i) ? i : throw new KeyNotFoundException($"The manifest contains no button {id}.");
     void IHostNotification.SelectionChanged(IEnumerable<object> selectedObjects)
     {
         var selected = selectedObjects?.ToList() ?? [];
@@ -222,7 +222,7 @@ internal sealed class HostedApp : IInitializationContext, IHostNotification, IRu
             }
         // Without a desktop there is nothing to open it with.
         if (Desktop.IsThere) try { Process.Start(new ProcessStartInfo(file) { UseShellExecute = true }); return; } catch (System.ComponentModel.Win32Exception) { }
-        DialogService.ShowMessageBox($"The help is in the file\n{file}", Package.Name, MessageBoxButton.OK, MessageBoxImage.Information, ModalScope.Panel);
+        DialogService.ShowMessageBox($"Help file:\n{file}", Package.Name, MessageBoxButton.OK, MessageBoxImage.Information, ModalScope.Panel);
     }
 }
 
@@ -252,7 +252,7 @@ internal sealed class DialogService(Func<Window?> owner, string title) : IDialog
             own.Owner ??= owner();
             return own.ShowDialog();
         }
-        var modal = dialog as IModalDialog ?? dialog.DataContext as IModalDialog ?? throw new ArgumentException("A modal dialog or its DataContext has to implement IModalDialog.", nameof(dialog));
+        var modal = dialog as IModalDialog ?? dialog.DataContext as IModalDialog ?? throw new ArgumentException("A modal dialog or its DataContext must implement IModalDialog.", nameof(dialog));
         var window = new Window { Content = dialog, Title = title, Owner = owner(), SizeToContent = SizeToContent.WidthAndHeight, UseLayoutRounding = true, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false };
         void End(object? sender, EventArgs e) => window.Close();
         modal.EndDialog += End;

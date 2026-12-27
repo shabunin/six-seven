@@ -131,7 +131,8 @@ public class SecureTests
         b.Received += t => { if (!t.IsOwn && t.Destination == 0x0805) gotB.TrySetResult(t); };
         wrong.Received += t => { if (!t.IsOwn && t.Destination == 0x0805) gotWrong = true; };
 
-        await Task.Delay(150, Cancel);
+        // Whoever does not know the time of the group yet believes no telegram.
+        foreach (var link in new[] { a, b, wrong }) await link.BeReady(Cancel);
         await a.Send(Telegram.ToGroup(Service.GroupValueWrite, 0x0805, [0x42]), Cancel);
         var heard = await gotB.Task.WaitAsync(TimeSpan.FromSeconds(30), Cancel);
         Assert.Equal((ushort)0x11FA, heard.Source);
@@ -504,7 +505,8 @@ public class SecureTests
         var bus = new VirtualBus { Devices = { device } };
         await using var link = new VirtualLink(bus, 220);
         await using var d = new BusDevice(link, 0x1105, patience: Patience.Short, toolKey: Key(0x99));
-        await Assert.ThrowsAsync<BusException>(() => d.Descriptor(Cancel));
+        var e = await Assert.ThrowsAsync<BusException>(() => d.Descriptor(Cancel));
+        Assert.Equal("1.1.5 does not respond to the synchronization request of Data Secure. The tool key may not match.", e.Message);
     }
 
     // ------------------------------------------------------------ router memory & L_Busmon

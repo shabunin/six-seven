@@ -316,7 +316,7 @@ public sealed partial class WindowTests
         HearSome(at);
         Hear(at, Asking);
         var (first, second) = (Path.Combine(_folder, "all.xml"), Path.Combine(_folder, "one.xml"));
-        _window.Save(first, _window.Monitors[MonitorMode.Groups].ForFile(Telegrams.Lines));
+        BusRecord.Save(first, _window.Monitors[MonitorMode.Groups].ForFile(Telegrams.Lines));
         var record = _window.ShowTelegrams(first);
         Settle();
         var all = (BusView)record.Content;

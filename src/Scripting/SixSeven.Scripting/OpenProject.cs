@@ -95,7 +95,7 @@ public sealed partial class OpenProject : IDisposable
         p._seen = p._counted = p._before = s.Steps.Count > 0 ? s.Steps[^1].Number : -1;
         s.Changed += _ => p.Come();
         s.AppsChanged += () => p.AppsChanged?.Invoke();
-        s.Saved += (who, path) => p.Note(() => $"{who} has saved the project as {path}.");
+        s.Saved += (who, path) => p.Note(() => $"{who} saved the project as {path}.");
         s.Met += news => p.Note(() => news.Text);
         s.Crossed += same => p.Note(() => same.Text);
         s.Refused += why => p._refused = why;
@@ -103,7 +103,7 @@ public sealed partial class OpenProject : IDisposable
         s.StateChanged += () => { if (s.Missing != missing) { missing = s.Missing; p.Note(() => s.Missing!); } };
         if (s.Draft == null)
         {
-            s.RightChanged += () => { var may = s.May; p.Note(() => $"What you may do has changed. {LevelOf(may)}"); };
+            s.RightChanged += () => { var may = s.May; p.Note(() => $"Access level changed. {LevelOf(may)}"); };
             var (isKnown, owner) = (s.Me != null, s.Me?.Owner);
             s.PeopleChanged += () =>
             {
@@ -111,12 +111,12 @@ public sealed partial class OpenProject : IDisposable
                 // Whose it is from the beginning is no news.
                 var isNew = isKnown && me.Owner != owner;
                 (isKnown, owner) = (true, me.Owner);
-                if (isNew) p.Note(() => $"You belong to {me.Owner} now, and are called {me.Name}.");
+                if (isNew) p.Note(() => $"Your owner is now {me.Owner}, your name is {me.Name}.");
             };
             p.HearOfDrafts(s);
         }
         if (of != null) of.AppsChanged += p.HearOfApps;
-        s.Ended += why => { (p._why, p.IsOver) = (why, true); p.Note(() => s.Lost == 0 ? why : $"{why} {Steps(s.Lost)} of yours had not arrived there, and {(s.Lost == 1 ? "is" : "are")} lost."); };
+        s.Ended += why => { (p._why, p.IsOver) = (why, true); p.Note(() => s.Lost == 0 ? why : $"{why} {Steps(s.Lost)} of yours {(s.Lost == 1 ? "was not transferred and is" : "were not transferred and are")} lost."); };
         return of?.Bus ?? s.Bus;
     });
 
@@ -171,7 +171,7 @@ public sealed partial class OpenProject : IDisposable
     public bool IsOver { get; private set; }
     private string _why = "";
     /// <summary>What there is to say about that; null as long as it is not so.</summary>
-    public string? WhyOver => !IsOver ? null : Draft is { } d ? $"The {(d.IsOfAgent ? "proposal" : "draft")} “{d.About}” is over. {(d.IsOver && d.Words.Length > 0 ? d.Words : _why)}" : $"The session {Session} has ended. {_why}";
+    public string? WhyOver => !IsOver ? null : Draft is { } d ? $"The {(d.IsOfAgent ? "proposal" : "draft")} “{d.About}” is closed. {(d.IsOver && d.Words.Length > 0 ? d.Words : _why)}" : $"The session {Session} has ended. {_why}";
 
     /// <summary>What this is a draft of, and how far it is. Null when it is the project itself.</summary>
     public Draft? Draft => _session?.Draft;
@@ -207,7 +207,7 @@ public sealed partial class OpenProject : IDisposable
         if (Since(Math.Max(_seen, _counted), false).ToList() is { Count: > 0 } steps)
         {
             _counted = steps[^1].Number;
-            all.Add($"{string.Join(" and ", steps.Select(s => s.By).Distinct().Take(3))} changed something: {(steps.Count == 1 ? $"step {steps[0].Number + 1}, {steps[0].Description}" : $"steps {steps[0].Number + 1} to {_counted + 1}")}.");
+            all.Add($"Changes by {string.Join(" and ", steps.Select(s => s.By).Distinct().Take(3))}: {(steps.Count == 1 ? $"step {steps[0].Number + 1}, {steps[0].Description}" : $"steps {steps[0].Number + 1} to {_counted + 1}")}.");
         }
         if (Trouble() is { } trouble) all.Add(trouble);
         return all;
@@ -251,8 +251,8 @@ public sealed partial class OpenProject : IDisposable
     private string? Trouble()
     {
         if (_session is not { IsOpen: true } s || s.IsConnected && s.Trouble == null) return null;
-        var waiting = s.Waiting == 0 ? "" : $" {Steps(s.Waiting)} of yours {(s.Waiting == 1 ? "waits" : "wait")} here, and {(s.Waiting == 1 ? "arrives" : "arrive")} there by {(s.Waiting == 1 ? "itself" : "themselves")} later.";
-        return s.Trouble is { } why ? $"The session does not take changes now: {why}{waiting}" : $"The session cannot be reached since {s.Away:t}.{(s.AwayBecause is { } because ? $" {because}" : "")} It is tried again and again.{waiting}";
+        var waiting = s.Waiting == 0 ? "" : $" {Steps(s.Waiting)} of yours {(s.Waiting == 1 ? "is" : "are")} pending and will be sent automatically.";
+        return s.Trouble is { } why ? $"The session does not accept changes: {why}{waiting}" : $"Session unavailable since {s.Away:t}.{(s.AwayBecause is { } because ? $" {because}" : "")} Reconnecting automatically.{waiting}";
     }
 
     /// <summary>Waits until what was done here is in the session, before all this is closed.</summary>
@@ -261,7 +261,7 @@ public sealed partial class OpenProject : IDisposable
     {
         for (var time = Stopwatch.StartNew(); ; await Task.Delay(100))
         {
-            var (isThere, why) = await Do(() => (Send(), _session is { Lost: > 0 } ? "The session has ended before all of it was there." : Trouble()));
+            var (isThere, why) = await Do(() => (Send(), _session is { Lost: > 0 } ? "The session ended before all changes were transferred." : Trouble()));
             if (isThere || IsOver || time.Elapsed > patience) return isThere ? null : why;
         }
     }
@@ -292,7 +292,7 @@ public sealed partial class OpenProject : IDisposable
         ScriptResult r;
         try { r = _runner.Run(request); } finally { Send(); }
         // Its rights may have changed while it ran. Then nothing of it stays, here either.
-        return _refused is { } why && r.IsOk ? r with { Error = new(ScriptErrorKind.Failed, $"The session has not taken the changes. {why}") } : r;
+        return _refused is { } why && r.IsOk ? r with { Error = new(ScriptErrorKind.Failed, $"The session refused the changes. {why}") } : r;
     }, request.Cancellation);
 
     /// <summary>What the user has selected in the window, for whoever wants to know what they mean. Null when that is nothing.</summary>
@@ -323,7 +323,7 @@ public sealed partial class OpenProject : IDisposable
         _refused = null;
         T made;
         try { made = what(_project, _file); } finally { Send(); }
-        return _refused is { } why ? throw new ScriptMistake($"The session has not taken the changes. {why}") : made;
+        return _refused is { } why ? throw new ScriptMistake($"The session refused the changes. {why}") : made;
     }, cancel);
 
     /// <summary>Does something with the saved scripts. Those that are kept in the project are among them.</summary>
@@ -350,7 +350,7 @@ public sealed partial class OpenProject : IDisposable
     public Task<Draft> BeginDraft(string about) => Do(() =>
     {
         Check();
-        return (_session ?? throw new ScriptMistake("Only a project that is open in a session can have drafts.")).BeginDraft(about);
+        return (_session ?? throw new ScriptMistake("Drafts require a session.")).BeginDraft(about);
     });
 
     /// <summary>So many steps of a proposal are named to whoever decides on it.</summary>
@@ -408,14 +408,15 @@ public sealed partial class OpenProject : IDisposable
         get
         {
             Check();
-            return _session is { Draft: not null } s ? s : throw new ScriptMistake("This is not a draft, but the project itself.");
+            return _session is { Draft: not null } s ? s : throw new ScriptMistake("This is the project, not a draft.");
         }
     }
 
     /// <summary>Why a project cannot be saved as this file. Null when nothing is known that speaks against it.</summary>
     public static string? WhyNotSaveAs(string path, bool isReplacing) =>
-        !isReplacing && File.Exists(path) ? $"There is a file {System.IO.Path.GetFileName(path)} already."
-        : System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path)) is { } folder && !Directory.Exists(folder) ? $"There is no folder {folder}." : null;
+        !isReplacing && File.Exists(path) ? $"File {System.IO.Path.GetFileName(path)} already exists."
+        : Directory.Exists(path) ? $"{path} is a folder."
+        : System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path)) is { } folder && !Directory.Exists(folder) ? $"Folder {folder} does not exist." : null;
 
     /// <summary>Saves the project; in a session for all.</summary>
     /// <param name="path">Another file, which the project belongs to from now on. Null for its own.</param>
@@ -423,8 +424,8 @@ public sealed partial class OpenProject : IDisposable
     public Task<SavedProject> Save(string? path = null, bool isReplacing = false) => Do(() =>
     {
         Check(true);
-        if (Draft != null) throw new ScriptMistake("A draft has no file. Who accepts it saves the project.");
-        path = path ?? FilePath ?? throw new ScriptMistake("The project has no file yet. Give it a name.");
+        if (Draft != null) throw new ScriptMistake("A draft has no file. The project is saved after the draft is merged.");
+        path = path ?? FilePath ?? throw new ScriptMistake("The project has no file yet. A file name is required.");
         var hasLostSignature = _file.LosesSignature;
         if (_session is { } s)
         {
@@ -486,7 +487,7 @@ public sealed partial class OpenProject : IDisposable
     /// <summary>What the project asks the program for. There is no window, so there is only the bus.</summary>
     private sealed class Host(IBusStation? bus, Func<IReadOnlyList<CatalogEntry>>? products) : IHost
     {
-        private const string Missing = "This needs the program with its windows.";
+        private const string Missing = "Not available without the main window.";
         public IBusStation? Bus => bus;
         public bool Navigate(DomObject to) => false;
         public void Operate(Device device, OnlineOperationType type, bool isWithGroups, DeviceTask? task, ushort? from, Action<OnlineOperationState, string?> state, Action<uint> percent) => throw new NotSupportedException(Missing);

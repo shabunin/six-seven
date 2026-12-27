@@ -451,6 +451,8 @@ public sealed partial class SessionServer : IDisposable
         // looked at who may give one. Only one that knows the project as it is now knows which of the two it is.
         var kind = book.Note.Salt == null ? EntryKind.Step : EntryKind.Sealed;
         if (Array.Exists(all, e => e.Kind != kind)) { No(g, $"Session {Name} does not accept a step of this kind."); return; }
+        // One that nobody can read would put all the others out, and nobody could come in any more. What is sealed cannot be looked into here.
+        if (kind == EntryKind.Step) foreach (var e in all) Batch.Of(e.Contents.ToArray());
         _store.Writing?.Invoke();
         book.Add(all);
         g.Lates = 0;
@@ -568,7 +570,7 @@ public sealed partial class SessionServer : IDisposable
         var (name, ui) = (r.ReadString(), r.ReadString());
         r.ReadOptional();
         var note = new BookNote(r.ReadString(), r.ReadOptional(), r.ReadBoolean(), r.ReadString(), r.ReadOptional());
-        var project = r.ReadData()!;
+        var project = r.ReadSome();
         var draft = r.ReadBoolean() ? r.ReadDraft() : null;
         // Whatever an agent brings here, nobody would know where it comes from.
         if (draft == null && Person.IsAgentAt(ui)) { No(g, "An agent cannot bring a project. The session opens the file itself."); return; }

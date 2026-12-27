@@ -54,7 +54,7 @@ public sealed class ProposalTests : IDisposable
         Anna.HasTaken(d, "All of it.");
         var news = await a.Hear("News: ");
         Assert.Contains($"Your proposal “{Blinds}” ({Proposal}): Anna has accepted it: All of it.", news);
-        Assert.Contains($"The proposal “{Blinds}” is over. Anna has accepted it: All of it.", await a.Fail("run_script", new { code = Rename, mode = "apply", project = Proposal }));
+        Assert.Contains($"The proposal “{Blinds}” is closed. Anna has accepted it: All of it.", await a.Fail("run_script", new { code = Rename, mode = "apply", project = Proposal }));
         // The next one has another number.
         Assert.Contains("house+2", await Propose(a, Rename, "Again"));
     }
@@ -78,7 +78,7 @@ public sealed class ProposalTests : IDisposable
         await using var a = await Start();
         await Propose(a, Rename);
         Anna.HasTaken(await Waits(Blinds), "1 of 2 changes. Not taken: Device 1.1.1.", false);
-        await a.Hear($"News: Your proposal “{Blinds}” ({Proposal}): Anna has accepted it in part, it stays open: 1 of 2 changes. Not taken: Device 1.1.1.");
+        await a.Hear($"News: Your proposal “{Blinds}” ({Proposal}): Anna has accepted it and left it open: 1 of 2 changes. Not taken: Device 1.1.1.");
         await Propose(a, "project.device('1.1.1').name = 'Lamp'", "The lamp in another way");
         await Waits($"{Blinds}; The lamp in another way");
     }
@@ -88,7 +88,7 @@ public sealed class ProposalTests : IDisposable
     {
         await using var a = await Start();
         // For what cannot be kept no proposal begins.
-        Assert.Contains("cannot be the name", await a.Fail("saved_scripts", new { name = "project:a/b", code = "log(1)" }));
+        Assert.Contains("is not a valid script name", await a.Fail("saved_scripts", new { name = "project:a/b", code = "log(1)" }));
         Assert.Contains("cannot be read", await a.Fail("saved_scripts", new { name = "project:rooms", code = "let = ;" }));
         Assert.Equal(1, _house.Shop.Starts);
         var said = await a.Do("saved_scripts", new { name = "project:rooms", code = "log('Rooms')" });

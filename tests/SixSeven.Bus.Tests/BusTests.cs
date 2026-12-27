@@ -202,7 +202,7 @@ public class BusTests
         device.Deaf = 9;
         Assert.Equal("1.1.5 stopped responding. Last request: Device descriptor read, type 0.", (await Assert.ThrowsAsync<SilentException>(() => d.Descriptor(Cancel))).Message);
         await using (var none = new BusDevice(link, 0x1109))
-            Assert.Equal("1.1.9 does not respond. The device is not connected or has no power.", (await Assert.ThrowsAsync<SilentException>(() => none.Descriptor(Cancel))).Message);
+            Assert.Equal("1.1.9 does not respond. The device is not connected, has no power or has another individual address.", (await Assert.ThrowsAsync<SilentException>(() => none.Descriptor(Cancel))).Message);
         // It tells where something was written, but not what: that may be a key.
         Assert.Equal("1.1.5 stopped responding. Last request: Property value write, object 4, property 13 (program version).", (await Assert.ThrowsAsync<SilentException>(() => d.WriteProperty(4, 13, 1, 1, [0, 0xFA, 0, 1, 0x10], Cancel))).Message);
         // And it is there again later.
@@ -475,6 +475,21 @@ public class BusTests
         at.RefuseStates = 100;
         Assert.Contains("connection ID no longer valid", (await lost.Task.WaitAsync(Long, Cancel))!.Message);
         Assert.True(await Soon(() => at.IsClosed));
+    }
+
+    /// <summary>The interface has said what is wrong. Whoever looks for the reason needs that, and not another one.</summary>
+    [Theory]
+    [InlineData(0x26, "the interface reports an error of its data connection")]
+    [InlineData(0x27, "the interface is not connected to the bus")]
+    [InlineData(0x29, "the interface reports error 29")]
+    public async Task A_lost_connection_has_the_reason_of_the_interface(byte error, string why)
+    {
+        var (bus, _) = House();
+        using var at = new VirtualInterface(bus) { RefuseStates = 100, StateError = error };
+        await using var link = await TunnelLink.Open(new("127.0.0.1", at.Port) { StateEach = TimeSpan.FromMilliseconds(100) }, Cancel);
+        var lost = new TaskCompletionSource<BusException?>();
+        link.Lost += lost.SetResult;
+        Assert.Equal($"Connection to {link.Name} lost: {why}.", (await lost.Task.WaitAsync(Long, Cancel))!.Message);
     }
 
     /// <summary>One interface opens a connection only when it is told where to answer, and from behind a router no answer comes to our address.</summary>
@@ -779,6 +794,22 @@ public class BusTests
         Assert.Equal(isOld ? "0102 A91E123456789A" : "0103 F600080134100101", reports.Said[^1]);
     }
 
+    /// <summary>The bus can go before anybody listens to the link: while that is still being opened, as with a loose plug. Whoever listens then is told too, and does not take it for a good one for ever.</summary>
+    [Fact]
+    public async Task A_link_says_that_it_is_lost_also_to_those_who_listen_later()
+    {
+        var (bus, _) = House();
+        var reports = new FakeReports(bus, isOld: true);
+        await using var link = new UsbLink(reports) { Name = "USB" };
+        await link.Begin(Cancel);
+        // The interface tells by itself that it has no bus.
+        reports.Inject(0x0F, 4, [3, 0]);
+        Assert.True(await Soon(() => link.IsLost));
+        BusException? why = null;
+        link.Lost += e => why = e;
+        Assert.Equal("Connection to USB lost: bus disconnected.", why?.Message);
+    }
+
     /// <summary>However the listening ends, the link says that it is lost. One that hears nothing more and seems to live is worse than none.</summary>
     [Fact]
     public async Task A_link_that_cannot_listen_any_more_says_so()
@@ -971,7 +1002,7 @@ public class BusTests
         await using var link = new VirtualLink(bus);
         await using var d = new BusDevice(link, 0x1105) { HasExtendedMemory = true };
         var writing = d.WriteMemory(0x4000, [.. Enumerable.Repeat((byte)9, 20)], true, null, Cancel);
-        if (code >= 0x80) Assert.Contains("(error F1)", (await Assert.ThrowsAsync<RefusedException>(() => writing)).Message, StringComparison.Ordinal);
+        if (code >= 0x80) Assert.Equal("1.1.5 did not accept the data for memory at 004000 (error F1).", (await Assert.ThrowsAsync<RefusedException>(() => writing)).Message);
         else
         {
             await writing;

@@ -319,4 +319,9 @@ public sealed class WorkTests : IDisposable
         await library.Forget();
         Assert.Empty(library.Entries);
     }
+
+    [Fact]
+    public void One_thing_is_told_in_the_singular() =>
+        Assert.Equal("0 devices, 1 device, 2 devices, 1 entry, 2 entries", string.Join(", ", Workbench.Some(0, "device"), Workbench.Some(1, "device"), Workbench.Some(2, "device"),
+            Workbench.Some(1, "entry", "entries"), Workbench.Some(2, "entry", "entries")));
 }

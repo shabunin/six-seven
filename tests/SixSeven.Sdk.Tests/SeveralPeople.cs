@@ -195,6 +195,9 @@ public abstract class SeveralPeople : IDisposable
 
     protected string At(string name) => Path.Combine(_folder, name);
 
+    /// <summary>Has a file of a session open, as another program would. The session may just be writing it anew, so this is tried again.</summary>
+    protected static FileStream Hold(string path, FileShare share = FileShare.ReadWrite) => SharedFile.Try(() => new FileStream(path, FileMode.Open, FileAccess.Read, share));
+
     /// <summary>Waits until the session knows that everyone has left. Whoever comes next may be faster than that.</summary>
     private protected void Empty(string name = "house")
     {

@@ -15,7 +15,7 @@ internal abstract class ApiObject(Scope scope)
 
     internal static string Show(object? value) => value switch
     {
-        null => "nothing",
+        null => "none",
         string s => $"\"{Near.Short(s, 80)}\"",
         bool b => b ? "yes" : "no",
         IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
@@ -34,7 +34,7 @@ internal abstract class ApiObject(Scope scope)
     protected static string Named(string? text)
     {
         text ??= "";
-        return text.Length <= 255 ? text : throw new ScriptMistake($"A name has at most 255 letters, and this one has {text.Length}: {Near.Short(text, 40)}");
+        return text.Length <= 255 ? text : throw new ScriptMistake($"The name must not exceed 255 characters, it has {text.Length}: {Near.Short(text, 40)}");
     }
 }
 

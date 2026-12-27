@@ -42,7 +42,7 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
     public string Installation
     {
         get => Here.ToString()!;
-        set => Scope.Installation = Dom.Installations.Of<Installation>().FirstOrDefault(i => i.ToString() == value) ?? throw new ScriptMistake($"There is no installation \"{value}\", only {Near.Some(Installations)}.");
+        set => Scope.Installation = Dom.Installations.Of<Installation>().FirstOrDefault(i => i.ToString() == value) ?? throw new ScriptMistake($"Installation \"{value}\" does not exist. Available: {Near.Some(Installations)}.");
     }
 
     [Doc("The multicast address of its IP backbone: \"224.0.23.12\".")]
@@ -66,11 +66,11 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
     public ProductApi[] Products => Scope.All<ProductApi>(Scope.ProductsOf(Dom).Union(Scope.Brought));
 
     [Doc("An area by its number or name.")]
-    public AreaApi Area([Accepts("string | number")] string address) => FindArea(address) ?? throw new ScriptMistake($"There is no area \"{address}\". There are {Near.Some(Areas.Select(a => a.ToString()))}.");
+    public AreaApi Area([Accepts("string | number")] string address) => FindArea(address) ?? throw new ScriptMistake($"Area \"{address}\" does not exist. Available: {Near.Some(Areas.Select(a => a.ToString()))}.");
     [Doc("The same, but null when there is none.")]
     public AreaApi? FindArea([Accepts("string | number")] string address) => Areas.FirstOrDefault(a => a.Address == address) ?? Areas.FirstOrDefault(a => a.Name.Length > 0 && a.Name.Equals(address, StringComparison.OrdinalIgnoreCase));
     [Doc("A line by its address \"1.1\" or its name.")]
-    public LineApi Line(string address) => FindLine(address) ?? throw new ScriptMistake($"There is no line \"{address}\". There are {Near.Some(Lines.Select(l => l.ToString()), 12)}.");
+    public LineApi Line(string address) => FindLine(address) ?? throw new ScriptMistake($"Line \"{address}\" does not exist. Available: {Near.Some(Lines.Select(l => l.ToString()), 12)}.");
     [Doc("The same, but null when there is none.")]
     public LineApi? FindLine(string address) => Lines.FirstOrDefault(l => l.Address == address) ?? Lines.FirstOrDefault(l => l.Name.Length > 0 && l.Name.Equals(address, StringComparison.OrdinalIgnoreCase));
     [Doc("A device by its address \"1.1.5\", or by its name when only one has it.")]
@@ -78,7 +78,7 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
     {
         if (Scope.Devices.TryGetValue(address, out var d)) return Scope.Of<DeviceApi>(d);
         if (Parts(address) is [var a, var l, _])
-            throw new ScriptMistake(FindLine($"{a}.{l}") is { } line ? $"There is no device {address}. The line {line} has {Near.Some(line.Devices.Select(o => o.ToString()), 12)}." : $"There is no device {address}, and no line {a}.{l}.");
+            throw new ScriptMistake(FindLine($"{a}.{l}") is { } line ? $"Device {address} does not exist. Devices on line {line}: {Near.Some(line.Devices.Select(o => o.ToString()), 12)}." : $"Device {address} and line {a}.{l} do not exist.");
         return Scope.Only([.. Devices.Where(o => o.Name.Equals(address, StringComparison.OrdinalIgnoreCase) || o.Id == address)], "device", address, () => Devices.Select(o => o.Name));
     }
     [Doc("The same, but null when there is none.")]
@@ -99,7 +99,7 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
     public LineApi EnsureLine(string address, string name = "", string? medium = null)
     {
         if (Lines.FirstOrDefault(l => l.Address == address) is { } known) return known;
-        if (Parts(address) is not [var a, var l]) throw new ScriptMistake($"\"{address}\" is no address of a line. Write it as \"1.1\".");
+        if (Parts(address) is not [var a, var l]) throw new ScriptMistake($"\"{address}\" is not a valid line address, for example \"1.1\".");
         return (Areas.FirstOrDefault(o => o.Number == a) ?? AddArea(a, "")).AddLine(l, name, medium);
     }
 
@@ -115,7 +115,7 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
         [var one] => one,
         // The same product may be there with several versions of its program.
         [var first, ..] all when all.All(p => p.OrderNumber == first.OrderNumber) => all.OrderByDescending(p => p.ProgramVersion, StringComparer.Ordinal).First(),
-        var all => Scope.Only(all, "product", name, () => Products.SelectMany(p => new[] { p.Name, p.OrderNumber }), " These are the products that the project has. addProduct brings another one in from the catalog of the program."),
+        var all => Scope.Only(all, "product", name, () => Products.SelectMany(p => new[] { p.Name, p.OrderNumber }), " Only products of the project are searched. Use addProduct() to add one from the catalog."),
     };
     [Doc("Brings a product from the catalog of the program into the project, by its order number or its id there. Nothing happens when the project has it already.")]
     public ProductApi AddProduct(string name)
@@ -128,13 +128,13 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
         var entry = fits switch
         {
             [var one] => one,
-            [] => throw new ScriptMistake($"There is no product \"{name}\" in the catalog of the program."),
-            _ => throw new ScriptMistake($"There are {fits.Count} products with the order number {name}. Name one of them by its id: {string.Join(", ", fits.Take(8).Select(e => $"{e.Id} ({e.Name}, program {e.Program})"))}."),
+            [] => throw new ScriptMistake($"Product \"{name}\" is missing in the catalog."),
+            _ => throw new ScriptMistake($"{fits.Count} products have the order number {name}. Specify the id: {string.Join(", ", fits.Take(8).Select(e => $"{e.Id} ({e.Name}, program {e.Program})"))}."),
         };
         if (Inside.Product(Dom, entry.Id) is { } there) return Scope.Of<ProductApi>(there);
-        if (!File.Exists(entry.File)) throw new ScriptMistake($"The file {Path.GetFileName(entry.File)} with {entry.Name} is not there any more.");
+        if (!File.Exists(entry.File)) throw new ScriptMistake($"The file {Path.GetFileName(entry.File)} of {entry.Name} no longer exists.");
         Inside.Import(Dom, entry);
-        var made = Inside.Product(Dom, entry.Id) ?? throw new ScriptMistake($"{entry.Name} could not be brought into the project.");
+        var made = Inside.Product(Dom, entry.Id) ?? throw new ScriptMistake($"{entry.Name} could not be added to the project.");
         Scope.Brought.Add(made);
         Scope.Note(ChangeKind.Add, $"Product {entry.Name}", $"{entry.Manufacturer} {entry.OrderNumber}");
         return Scope.Of<ProductApi>(made);
@@ -150,7 +150,7 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
     public GroupAddressApi[] Addresses => Scope.All<GroupAddressApi>(Here.AllGroupAddresses);
 
     [Doc("A group by its address \"2\" or \"2/1\", or by its path \"Light/Switching\".")]
-    public GroupApi Group(string address) => FindGroup(address) ?? throw new ScriptMistake($"There is no group \"{address}\".{Near.Suggest(address, AllGroups.SelectMany(g => new[] { g.Path, g.Name }))} There are {Near.Some(Groups.Select(g => g.ToString()), 12)}.");
+    public GroupApi Group(string address) => FindGroup(address) ?? throw new ScriptMistake($"Group \"{address}\" does not exist.{Near.Suggest(address, AllGroups.SelectMany(g => new[] { g.Path, g.Name }))} Available: {Near.Some(Groups.Select(g => g.ToString()), 12)}.");
     [Doc("The same, but null when there is none.")]
     public GroupApi? FindGroup(string address) => AllGroups.FirstOrDefault(g => g.Address == address) ?? AllGroups.FirstOrDefault(g => g.Path.Equals(address, StringComparison.OrdinalIgnoreCase)) ?? AllGroups.FirstOrDefault(g => g.Id == address);
     [Doc("Adds a main group. null takes the first free number.")]
@@ -159,12 +159,12 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
     public GroupApi EnsureGroup(string address, string name = "")
     {
         if (AllGroups.FirstOrDefault(g => g.Address == address) is { } known) return known;
-        if (Dom.GroupAddressStyle == GroupAddressStyle.Free) throw new ScriptMistake("Groups have no addresses in this project: its style is Free. Use addGroup().");
+        if (Dom.GroupAddressStyle == GroupAddressStyle.Free) throw new ScriptMistake("Groups have no addresses in a project with the group address style Free. Use addGroup().");
         return Parts(address) switch
         {
             [var main] => AddGroup(main, name),
             [var main, var middle] when Dom.GroupAddressStyle == GroupAddressStyle.ThreeLevel => EnsureGroup($"{main}").AddGroup(middle, name),
-            _ => throw new ScriptMistake($"\"{address}\" is no address of a group{(Dom.GroupAddressStyle == GroupAddressStyle.TwoLevel ? ": this project has main groups only" : ". Write it as \"2\" or \"2/1\"")}."),
+            _ => throw new ScriptMistake($"\"{address}\" is not a valid group{(Dom.GroupAddressStyle == GroupAddressStyle.TwoLevel ? ": the project has main groups only" : ", for example \"2\" or \"2/1\"")}."),
         };
     }
 
@@ -173,14 +173,14 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
     {
         GroupAddressStyle.ThreeLevel => EnsureGroup($"{address >> 11}/{address >> 8 & 7}"),
         GroupAddressStyle.TwoLevel => EnsureGroup($"{address >> 11}"),
-        _ => AllGroups.Where(g => g.Start <= address && g.End >= address).OrderBy(g => g.End - g.Start).FirstOrDefault() ?? throw new ScriptMistake($"There is no group for the address {address}."),
+        _ => AllGroups.Where(g => g.Start <= address && g.End >= address).OrderBy(g => g.End - g.Start).FirstOrDefault() ?? throw new ScriptMistake($"No group contains the address {address}."),
     };
 
     [Doc("A group address: \"2/1/5\", or its name when only one has it.")]
     public GroupAddressApi Address(string address)
     {
         if (Scope.AddressOf(address) is { } n)
-            return Scope.Addresses.TryGetValue(n, out var g) ? Scope.Of<GroupAddressApi>(g) : throw new ScriptMistake($"There is no group address {address}. Use project.ensureAddress(\"{address}\", name, dpt) to make it.");
+            return Scope.Addresses.TryGetValue(n, out var g) ? Scope.Of<GroupAddressApi>(g) : throw new ScriptMistake($"Group address {address} does not exist. Use project.ensureAddress(\"{address}\", name, dpt) to create it.");
         return Scope.Only([.. Addresses.Where(g => g.Name.Equals(address, StringComparison.OrdinalIgnoreCase) || g.Id == address)], "group address", address, () => Addresses.Select(g => g.Name));
     }
     [Doc("The same, but null when there is none.")]
@@ -189,13 +189,13 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
     [Doc("Adds a group address, with its groups when they are not there. It stops the script when the address exists.")]
     public GroupAddressApi AddAddress(string address, string name, string? dpt = null)
     {
-        var n = Scope.AddressOf(address) ?? throw new ScriptMistake($"\"{address}\" is no group address.");
-        if (Scope.Addresses.TryGetValue(n, out var taken)) throw new ScriptMistake($"The group address {Scope.Text(n)} exists already: \"{taken.Name}\". Use project.ensureAddress() to take it as it is.");
+        var n = Scope.AddressOf(address) ?? throw new ScriptMistake($"\"{address}\" is not a valid group address.");
+        if (Scope.Addresses.TryGetValue(n, out var taken)) throw new ScriptMistake($"Group address {Scope.Text(n)} already exists: \"{taken.Name}\". Use project.ensureAddress() to get the existing one.");
         var group = GroupFor(n);
         return group.Add(Dom.GroupAddressStyle == GroupAddressStyle.Free ? n : n - group.Start / 256 * 256, name, dpt);
     }
     [Doc("The group address, made with this name and type when it is not there. One that is there stays as it is.")]
-    public GroupAddressApi EnsureAddress(string address, string name = "", string? dpt = null) => FindAddress(Scope.AddressOf(address) is { } ? address : throw new ScriptMistake($"\"{address}\" is no group address.")) ?? AddAddress(address, name, dpt);
+    public GroupAddressApi EnsureAddress(string address, string name = "", string? dpt = null) => FindAddress(Scope.AddressOf(address) is { } ? address : throw new ScriptMistake($"\"{address}\" is not a valid group address.")) ?? AddAddress(address, name, dpt);
 
     [Doc("All datapoint types, or those with this text in the number, the name or the description.")]
     public DatapointTypeApi[] DatapointTypes(string? text = null) => [.. Scope.All<DatapointTypeApi>(Scope.Master.DatapointTypes.Of<Knx.Ets.Sdk.MasterData.DatapointType>().SelectMany(t => t.DatapointSubtypes.Of<DomObject>().Prepend(t)))
@@ -225,7 +225,7 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
     {
         SpaceApi? at = null;
         var names = path.Split('/', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        if (names.Length == 0) throw new ScriptMistake("A space needs a name.");
+        if (names.Length == 0) throw new ScriptMistake("A name is required.");
         for (var i = 0; i < names.Length; i++)
         {
             var known = (at?.Spaces ?? Spaces).FirstOrDefault(s => s.Name.Equals(names[i], StringComparison.OrdinalIgnoreCase));
@@ -236,7 +236,7 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
     }
     private IEnumerable<TradeApi> AllTrades(TradeApi[] from) => from.SelectMany(t => AllTrades(t.Trades).Prepend(t));
     [Doc("A trade by its path or name.")]
-    public TradeApi Trade(string path) => FindTrade(path) ?? throw new ScriptMistake($"There is no trade \"{path}\". There are {Near.Some(AllTrades(Trades).Select(t => t.Path))}.");
+    public TradeApi Trade(string path) => FindTrade(path) ?? throw new ScriptMistake($"Trade \"{path}\" does not exist. Available: {Near.Some(AllTrades(Trades).Select(t => t.Path))}.");
     [Doc("The same, but null when there is none.")]
     public TradeApi? FindTrade(string path) => AllTrades(Trades).FirstOrDefault(t => t.Path.Equals(path, StringComparison.OrdinalIgnoreCase)) ?? AllTrades(Trades).FirstOrDefault(t => t.Name.Equals(path, StringComparison.OrdinalIgnoreCase));
     [Doc("Adds a trade at the top.")]
@@ -269,7 +269,7 @@ internal sealed class ProjectApi(Scope scope, Project dom) : ApiObject<Project>(
     public void AddTag(string text, string color = "#808080")
     {
         if (Tags.Contains(text)) return;
-        if (color is not ['#', _, _, _, _, _, _] || !int.TryParse(color.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgb)) throw new ScriptMistake($"\"{color}\" is no color. Write it as \"#FF8800\".");
+        if (color is not ['#', _, _, _, _, _, _] || !int.TryParse(color.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgb)) throw new ScriptMistake($"\"{color}\" is not a valid color, for example \"#FF8800\".");
         Dom.Tags.Add(text, System.Drawing.Color.FromArgb(rgb >> 16, rgb >> 8 & 255, rgb & 255));
         Scope.Note(ChangeKind.Add, $"Tag {text}");
     }

@@ -146,7 +146,7 @@ public sealed class BusDevice : IAsyncDisposable
         var (peerSeq, expectedOwn) = (0UL, 0UL);
         var req = DataSecure.MakeSyncRequest(key, _link.Address, Address, isGroup: false, Ring.OwnSequence, challenge, isTool: true, numberedSequence: seq);
         // What is not signed with the key may come from anybody.
-        await AskInternal(req, t => DataSecure.TryOpenSyncResponse(key, t, challenge, out peerSeq, out expectedOwn), cancel, raw: true, "The tool key may not match.");
+        await AskInternal(req, t => DataSecure.TryOpenSyncResponse(key, t, challenge, out peerSeq, out expectedOwn), cancel, raw: true, "does not respond to the synchronization request of Data Secure. The tool key may not match.");
         _link.NoteSync(Address);
         // It tells what it uses next.
         _peerSeq = peerSeq == 0 ? 0 : peerSeq - 1;
@@ -177,7 +177,7 @@ public sealed class BusDevice : IAsyncDisposable
     /// <summary>The kind of the interface object that has the keys.</summary>
     public const ushort SecurityObject = 17;
 
-    private SilentException Absent() => new($"{Who} does not respond. The device is not connected or has no power.");
+    private SilentException Absent() => new($"{Who} does not respond. The device is not connected, has no power or has another individual address.");
     /// <summary>One that has answered before is there, and what it was told last may be the reason: another device than the one of the project, for example.</summary>
     private SilentException Absent(Telegram told) => Last == null ? Absent() : new($"{Who} stopped responding. Last request: {told.Text}{(DeviceTalk.PlaceOf(told) is { Length: > 0 } place ? $", {place}" : "")}.");
 
@@ -337,7 +337,7 @@ public sealed class BusDevice : IAsyncDisposable
 
     private Task<Telegram> AskNow(Telegram t, Func<Telegram, bool> isAnswer, CancellationToken cancel) => AskInternal(t, isAnswer, cancel, raw: false);
 
-    private async Task<Telegram> AskInternal(Telegram t, Func<Telegram, bool> isAnswer, CancellationToken cancel, bool raw, string hint = "")
+    private async Task<Telegram> AskInternal(Telegram t, Func<Telegram, bool> isAnswer, CancellationToken cancel, bool raw, string? silent = null)
     {
         var tries = IsConnectionless ? 1 + _patience.Repeats : 1;
         var answer = new TaskCompletionSource<Telegram>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -353,7 +353,7 @@ public sealed class BusDevice : IAsyncDisposable
                 {
                     // It says nothing to a number that it does not expect: the next time they are told anew.
                     _isSynced = false;
-                    throw new BusException($"{Who} does not respond to {t.Text}.{(hint.Length > 0 ? " " + hint : "")}");
+                    throw new BusException($"{Who} {silent ?? $"does not respond to {t.Text}."}");
                 }
             }
         }
@@ -422,7 +422,7 @@ public sealed class BusDevice : IAsyncDisposable
     /// <summary>Elements of a property, in as many telegrams as it takes. Element 0 is how many there are.</summary>
     public async Task<byte[]> Property(byte index, byte id, int start = 1, int count = 1, IProgress<int>? progress = null, CancellationToken cancel = default)
     {
-        var refused = $"{Who} refused read access to property {id} of object {index}.";
+        var refused = $"{Who} returned no value for property {id} of object {index}.";
         // The first tells how long one is.
         var first = await TryProperty(index, id, start, 1, cancel) ?? throw new RefusedException(refused);
         if (count <= 1 || first.Length == 0) return first;
@@ -486,7 +486,7 @@ public sealed class BusDevice : IAsyncDisposable
         {
             var n = all.Count == 0 ? 1 : Math.Clamp((await MaxApdu(cancel) - 9) / Math.Max(1, all.Count / at), 1, count - at);
             var d = (await Ask(Service.PropertyExtValueRead, 0, [.. where, (byte)n, (byte)(start + at >> 8), (byte)(start + at)], Service.PropertyExtValueResponse, t => IsSame(t, where, 3), cancel)).Data.ToArray();
-            if (d[5] == 0) throw new RefusedException($"{Who} refused read access to property {id} of object {kind}/{occurrence}.");
+            if (d[5] == 0) throw new RefusedException($"{Who} returned no value for property {id} of object {kind}/{occurrence}.");
             all.AddRange(d[8..]);
             at += n;
             progress?.Report(at * 100 / count);
@@ -518,7 +518,7 @@ public sealed class BusDevice : IAsyncDisposable
                 var a = await Ask(Service.MemoryRead, n, place, Service.MemoryResponse, t => t.Data.Length >= 2 && t.Data[..2].SequenceEqual(place), cancel);
                 got = a.Short == 0 ? [] : a.Data[2..].ToArray();
             }
-            if (got.Length == 0 || got.Length > count - at) throw new RefusedException($"{Who} refused read access to memory at {from:X4}.");
+            if (got.Length == 0 || got.Length > count - at) throw new RefusedException($"{Who} returned no valid data for memory at {from:X4}.");
             got.CopyTo(all, at);
             at += got.Length;
             progress?.Report(at * 100 / count);
@@ -536,7 +536,7 @@ public sealed class BusDevice : IAsyncDisposable
             var n = Math.Min(Math.Min(await MaxApdu(cancel) - 4, 15), count - at);
             byte[] place = [(byte)((from >> 12 & 0xF0) | (uint)n), (byte)(from >> 8), (byte)from];
             var d = (await Ask(Service.UserMemoryRead, 0, place, Service.UserMemoryResponse, t => t.Data.Length >= 3 && t.Data[0] >> 4 == place[0] >> 4 && t.Data[1..3].SequenceEqual(place.AsSpan(1)), cancel)).Data.ToArray();
-            if ((d[0] & 15) == 0 || d.Length - 3 is 0 || d.Length - 3 > count - at) throw new RefusedException($"{Who} refused read access to user memory at {from:X5}.");
+            if ((d[0] & 15) == 0 || d.Length - 3 is 0 || d.Length - 3 > count - at) throw new RefusedException($"{Who} returned no valid data for user memory at {from:X5}.");
             d.AsSpan(3).CopyTo(all.AsSpan(at));
             at += d.Length - 3;
             progress?.Report(at * 100 / count);
@@ -559,7 +559,7 @@ public sealed class BusDevice : IAsyncDisposable
             var n = Math.Min(await MaxApdu(cancel) - 4, count - at);
             byte[] place = [(byte)(from >> 8), (byte)from];
             var d = (await Ask(question, 0, [(byte)n, .. place], answer, t => t.Data.Length >= 3 && t.Data[1..3].SequenceEqual(place), cancel)).Data.ToArray();
-            if (d[0] == 0 || d.Length - 3 is 0 || d.Length - 3 > count - at) throw new RefusedException($"{Who} refused read access to the {(isFilter ? "filter table" : "router memory")} at {from:X4}.");
+            if (d[0] == 0 || d.Length - 3 is 0 || d.Length - 3 > count - at) throw new RefusedException($"{Who} returned no valid data for the {(isFilter ? "filter table" : "router memory")} at {from:X4}.");
             d.AsSpan(3).CopyTo(all.AsSpan(at));
             at += d.Length - 3;
             progress?.Report(at * 100 / count);
@@ -592,14 +592,14 @@ public sealed class BusDevice : IAsyncDisposable
     public async Task<byte[]> WriteProperty(byte index, byte id, int start, int count, byte[] data, CancellationToken cancel = default)
     {
         var a = await Ask(Service.PropertyValueWrite, 0, [.. Where(index, id, start, count), .. data], Service.PropertyValueResponse, t => t.Data.Length >= 4 && t.Data[0] == index && t.Data[1] == id, cancel);
-        return a.Data[2] >> 4 == 0 ? throw new RefusedException($"{Who} refused write access to property {id} of object {index}.") : a.Data[4..].ToArray();
+        return a.Data[2] >> 4 == 0 ? throw new RefusedException($"{Who} did not accept the value for property {id} of object {index}.") : a.Data[4..].ToArray();
     }
 
     public async Task WritePropertyOf(ushort kind, int occurrence, int id, int start, int count, byte[] data, CancellationToken cancel = default)
     {
         var where = Where(kind, occurrence, id);
         var d = (await Ask(Service.PropertyExtValueWriteConfirmed, 0, [.. where, (byte)count, (byte)(start >> 8), (byte)start, .. data], Service.PropertyExtValueWriteResponse, t => IsSame(t, where, 4), cancel)).Data.ToArray();
-        if (d[8] >= 0x80) throw new RefusedException($"{Who} refused write access to property {id} of object {kind}/{occurrence} (error {d[8]:X2}).");
+        if (d[8] >= 0x80) throw new RefusedException($"{Who} did not accept the value for property {id} of object {kind}/{occurrence} (error {d[8]:X2}).");
     }
 
     /// <summary>How many bytes of the same kind in a row cost less time in a telegram than another telegram without them.</summary>
@@ -639,7 +639,7 @@ public sealed class BusDevice : IAsyncDisposable
             {
                 byte[] place = [(byte)(from >> 16), (byte)(from >> 8), (byte)from];
                 var d = (await Ask(Service.MemoryExtWrite, 0, [(byte)part.Length, .. place, .. part], Service.MemoryExtWriteResponse, t => t.Data.Length >= 4 && t.Data[1..4].SequenceEqual(place), cancel)).Data.ToArray();
-                if (d[0] >= 0x80) throw new RefusedException($"{Who} refused write access to memory at {from:X6} (error {d[0]:X2}).");
+                if (d[0] >= 0x80) throw new RefusedException($"{Who} did not accept the data for memory at {from:X6} (error {d[0]:X2}).");
                 // 0 says that it is written, and 1 the same with a checksum. To read all of it again takes as long as to write it.
                 isSame = d[0] <= 1;
             }

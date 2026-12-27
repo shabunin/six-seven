@@ -30,8 +30,8 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
     {
         get
         {
-            if (run.Bus == BusAccess.None) throw new ScriptMistake(run.WhyNoBus ?? "The script may not use the bus. The user can allow it: with the switch \"Bus\" above the editor, or with --bus read where the program is started.");
-            return Station is { Info.IsOn: true, Link: not null } s ? s : throw new ScriptMistake("There is no connection to the bus. The program has to be connected first.");
+            if (run.Bus == BusAccess.None) throw new ScriptMistake(run.WhyNoBus ?? "The script has no access to the bus. The user can allow it with the switch \"Bus\" above the editor, or with the option --bus read.");
+            return Station is { Info.IsOn: true, Link: not null } s ? s : throw new ScriptMistake("No connection to the bus. Connect the program first.");
         }
     }
     private BusLink Link { get { _ = On; return BusQuestions.Sending(Station); } }
@@ -45,7 +45,7 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
     private bool May(BusDeed deed, string thing, BusPart part, string what)
     {
         var station = On;
-        if (run.Bus < BusAccess.Write && !run.IsTrial) throw new ScriptMistake("The script may only read from the bus. The user can allow writing: with the switch \"Bus\" above the editor, or with --bus write where the program is started.");
+        if (run.Bus < BusAccess.Write && !run.IsTrial) throw new ScriptMistake("The script has read-only access to the bus. The user can allow writing with the switch \"Bus\" above the editor, or with the option --bus write.");
         var wish = new BusWish(deed, part);
         Scope.Sent(thing, wish);
         if (run.IsTrial) return false;
@@ -60,8 +60,8 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
     private T Look<T>(ushort n, Func<CancellationToken, Task<T>> what)
     {
         if (!run.HasToAsk || Station?.Security.ToolKey(n) == null) return run.Wait(what);
-        var (station, words) = (On, $"Read {Named(n)}, which is protected");
-        run.Ask(station, new(BusDeed.Look, PartOf(n, "is only read")), words);
+        var (station, words) = (On, $"Read {Named(n)} (KNX Data Secure)");
+        run.Ask(station, new(BusDeed.Look, PartOf(n, "read only")), words);
         return run.Wait(async c => { using var turn = await station.Begin(BusDeed.Look, words, [n], c); return await what(c); });
     }
 
@@ -70,7 +70,7 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
     private (ushort Number, GroupAddressApi? Known) GroupOf(JsValue v)
     {
         if (v is Face { Target: GroupAddressApi g }) return ((ushort)g.Number, g);
-        if (!v.IsString()) throw new ScriptMistake($"A group address is needed, not {Shown.Text(v)}.");
+        if (!v.IsString()) throw new ScriptMistake($"A group address is required, not {Shown.Text(v)}.");
         return Scope.AddressOf(v.AsString()) is { } n ? (n, Known(n)) : Scope.Project.Address(v.AsString()) is var named ? ((ushort)named.Number, named) : default;
     }
     private GroupAddressApi? Known(ushort n) => _values.GroupAt(n);
@@ -78,7 +78,7 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
 
     private ushort DeviceOf(JsValue v)
     {
-        var text = v is Face { Target: DeviceApi d } ? d.Address ?? throw new ScriptMistake($"{d.Label} has no individual address.") : v.IsString() ? v.AsString() : throw new ScriptMistake($"A device is needed, not {Shown.Text(v)}.");
+        var text = v is Face { Target: DeviceApi d } ? d.Address ?? throw new ScriptMistake($"{d.Label} has no individual address.") : v.IsString() ? v.AsString() : throw new ScriptMistake($"A device is required, not {Shown.Text(v)}.");
         return KnxAddress.TryIndividual(text, out var a) ? a : DeviceOf(Scope.Project.Device(text).Face as JsValue ?? run.Converter.FaceOf(Scope.Project.Device(text)));
     }
 
@@ -90,7 +90,7 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
         var (n, known) = GroupOf(address);
         var link = Link;
         // The question of an agent goes out protected too, and only the address can be seen of it.
-        if (run.HasToAsk && Station?.Security.GroupKey(n) != null) run.Ask(On, new(BusDeed.Write, new(n, true, known?.Name ?? "", "is only asked for its value")), $"Ask for the value of {known?.ToString() ?? Scope.Text(n)}, which is protected");
+        if (run.HasToAsk && Station?.Security.GroupKey(n) != null) run.Ask(On, new(BusDeed.Write, new(n, true, known?.Name ?? "", "read only")), $"Read the value of {known?.ToString() ?? Scope.Text(n)} (KNX Data Secure)");
         return run.Wait(c => link.ReadGroup(n, cancel: c)) is { } answer ? _values.ValueOf(answer).Value : null;
     }
 
@@ -98,22 +98,22 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
     public void Write([Accepts("GroupAddress | string")] JsValue address, [Accepts("boolean | number | string")] JsValue value, string? dpt = null)
     {
         var (n, known) = GroupOf(address);
-        var text = value.IsBoolean() ? value.AsBoolean() ? "1" : "0" : value.IsNumber() ? value.AsNumber().ToString("R", CultureInfo.InvariantCulture) : value.IsString() ? value.AsString() : throw new ScriptMistake($"The value has to be true or false, a number or a text, not {Shown.Text(value)}.");
+        var text = value.IsBoolean() ? value.AsBoolean() ? "1" : "0" : value.IsNumber() ? value.AsNumber().ToString("R", CultureInfo.InvariantCulture) : value.IsString() ? value.AsString() : throw new ScriptMistake($"The value must be true or false, a number or a text, not {Shown.Text(value)}.");
         var type = dpt == null ? _values.TypeOf(known) : Scope.TypeOf(dpt).Id;
         (byte[] Bytes, bool IsShort) made;
         try { made = _values.Read(v => v.Value(type, text)); }
-        catch (ValueException e) { throw new ScriptMistake($"{known?.ToString() ?? Scope.Text(n)} cannot get {Shown.Text(value)}: {e.Message}{(type == null ? " Name its type as the third value: \"9.001\"." : "")}"); }
+        catch (ValueException e) { throw new ScriptMistake($"{Shown.Text(value)} is not a valid value for {known?.ToString() ?? Scope.Text(n)}: {e.Message}{(type == null ? " Specify the data type as the third argument, for example \"9.001\"." : "")}"); }
         var part = new BusPart(n, true, known?.Name ?? "", _values.Read(v => v.Text(type, made.Bytes, made.IsShort))) { Value = made.Bytes, IsShort = made.IsShort };
         if (!May(BusDeed.Write, $"GroupAddress {known?.ToString() ?? Scope.Text(n)}", part, $"Send {part.Text} to {known?.ToString() ?? Scope.Text(n)}")) return;
         var link = Link;
-        if (!run.Wait(c => link.Send(Telegram.ToGroup(Service.GroupValueWrite, n, made.Bytes, made.IsShort), c))) throw new ScriptMistake($"Nobody has acknowledged the telegram to {Scope.Text(n)}.");
+        if (!run.Wait(c => link.Send(Telegram.ToGroup(Service.GroupValueWrite, n, made.Bytes, made.IsShort), c))) throw new ScriptMistake($"The telegram to {Scope.Text(n)} was not acknowledged.");
     }
 
     [Doc("Listens to the bus for some seconds and gives all telegrams. A function gets each one at once, and ends the listening with false.")]
     public TelegramApi[] Listen(double seconds, [Accepts("(telegram: Telegram) => any")] JsValue? each = null)
     {
-        if (each is { } f && !f.IsNull() && !f.IsCallable()) throw new ScriptMistake("The second value of listen() is a function, as in bus.listen(10, t => log(t)).");
-        if (seconds is not (> 0 and <= 3600)) throw new ScriptMistake("listen() takes from 0 to 3600 seconds.");
+        if (each is { } f && !f.IsNull() && !f.IsCallable()) throw new ScriptMistake("The second argument of listen() must be a function, for example bus.listen(10, t => log(t)).");
+        if (seconds is not (> 0 and <= 3600)) throw new ScriptMistake("The time of listen() must be between 0 and 3600 seconds.");
         var all = new List<TelegramApi>();
         Hear(seconds, t =>
         {
@@ -150,7 +150,7 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
                     catch (OperationCanceledException) when (!c.IsCancellationRequested) { return null; }
                 });
                 if (next != null && !each(new(_values, next))) return;
-                if (next == null && !station.Info.IsOn) throw new ScriptMistake("The connection to the bus was lost.");
+                if (next == null && !station.Info.IsOn) throw new ScriptMistake("Bus connection lost.");
             }
         }
         finally { station.Heard -= Take; }
@@ -187,7 +187,7 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
         byte[] number;
         try { number = Convert.FromHexString(serial.Replace(":", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal)); }
         catch (FormatException) { number = []; }
-        if (number.Length != 6) throw new ScriptMistake($"\"{serial}\" is no serial number: it has 12 hexadecimal digits.");
+        if (number.Length != 6) throw new ScriptMistake($"\"{serial}\" is not a valid serial number (12 hexadecimal digits).");
         var link = Link;
         return run.Wait(c => link.BySerialNumber(number, c)) is { } a ? KnxAddress.Individual(a) : null;
     }
@@ -238,13 +238,13 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
     [Doc("Reads a property of a device, as hexadecimal digits; null when it does not have it. index is the number of the interface object.")]
     public string? ReadProperty([Accepts("Device | string")] JsValue device, int index, int id, int start = 1, int count = 1)
     {
-        if (index is < 0 or > 255 || id is < 0 or > 255 || start is < 0 or > 4095 || count is < 1 or > 4095) throw new ScriptMistake("index and id go from 0 to 255, start from 0 and count from 1 to 4095.");
+        if (index is < 0 or > 255 || id is < 0 or > 255 || start is < 0 or > 4095 || count is < 1 or > 4095) throw new ScriptMistake("index and id must be between 0 and 255, start between 0 and 4095, count between 1 and 4095.");
         return With(device, (d, c) => d.TryProperty((byte)index, (byte)id, start, count, c)) is { } b ? Convert.ToHexString(b) : null;
     }
     [Doc("Reads the memory of a device, as hexadecimal digits.")]
     public string ReadMemory([Accepts("Device | string")] JsValue device, int address, int count)
     {
-        if (address < 0 || count is < 1 or > 65536) throw new ScriptMistake("count goes from 1 to 65536.");
+        if (address < 0 || count is < 1 or > 65536) throw new ScriptMistake("count must be between 1 and 65536.");
         return Convert.ToHexString(With(device, (d, c) => d.Memory((uint)address, count, null, c)));
     }
 
@@ -254,7 +254,7 @@ internal sealed class BusApi(Scope scope, ScriptRunner.Work run) : ApiObject(sco
     public void SetProgrammingMode([Accepts("Device | string")] JsValue device, bool on)
     {
         var state = $"programming mode {(on ? "on" : "off")}";
-        if (!Change(device, state, $"Turn {state} in", async (d, c) => await Inside.Reader(Scope.Dom, d, await d.Descriptor(c)).SetProgramming(on, c))) throw new ScriptMistake($"{Named(DeviceOf(device))} does not let its programming mode be switched over the bus.");
+        if (!Change(device, state, $"Turn {(on ? "on" : "off")} programming mode of", async (d, c) => await Inside.Reader(Scope.Dom, d, await d.Descriptor(c)).SetProgramming(on, c))) throw new ScriptMistake($"Programming mode of {Named(DeviceOf(device))} cannot be changed remotely.");
     }
     private string Named(ushort n) => DeviceAt(n)?.ToString() ?? KnxAddress.Individual(n);
     /// <summary>The device for whoever is asked. One without a name is called what its product is called.</summary>

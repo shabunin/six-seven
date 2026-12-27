@@ -193,9 +193,11 @@ public static class BusNetwork
             await link.Send(write(), cancel);
             // It may have to write it down first, and hears nothing in that time.
             await Task.Delay(100, cancel);
-            if (await ask() == address) return;
+            var now = await ask();
+            if (now == address) return;
             // Some are not in programming mode any more when they have got an address, and do not answer to that question then.
-            if (await link.IsTaken(address, cancel)) return;
+            // New devices may be at 15.15.255 too. So there the old address tells it: nobody is at it any more.
+            if (address == NoAddress ? now == null && await link.Ping(was, cancel) == null : await link.IsTaken(address, cancel)) return;
         }
         throw new BusException($"Device {KnxAddress.Individual(was)} did not accept the individual address {KnxAddress.Individual(address)}.");
     }

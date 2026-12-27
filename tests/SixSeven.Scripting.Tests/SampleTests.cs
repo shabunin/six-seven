@@ -45,7 +45,7 @@ public sealed class SampleTests : IDisposable
     {
         _desk.Model.File.Master.Descendants(_desk.Model.File.Ns + "FunctionTypes").Remove();
         Assert.Equal("[]", _desk.Value("project.functionTypes"));
-        Assert.Contains("Leave the type out", _desk.Error("project.addSpace('building', 'B').addFunction('Light', 'switchable light')"));
+        Assert.Contains("Omit the type", _desk.Error("project.addSpace('building', 'B').addFunction('Light', 'switchable light')"));
         Assert.True(Run("rooms").ChangeCount > 30);
         Assert.Equal("[null, 2]", _desk.Value("const f = project.space('House/Ground floor/Kitchen').functions[0]; [f.type, f.addresses.length]"));
         Assert.Equal(0, Run("rooms").ChangeCount);
@@ -54,7 +54,7 @@ public sealed class SampleTests : IDisposable
     [Fact]
     public void Lists_are_written()
     {
-        Assert.Equal("1 of 3 group objects are linked to nothing.", Run("unlinked-objects").Value);
+        Assert.Equal("1 of 3 group objects are not linked.", Run("unlinked-objects").Value);
         Assert.Contains("1.1.2;Two channels", Run("unlinked-objects").Files[0].Text.Replace(',', ';'));
         Assert.Equal("Sample.md", Run("project-report").Files[0].Name);
         var table = Run("addresses-to-csv").Files[0].Text;
@@ -70,6 +70,6 @@ public sealed class SampleTests : IDisposable
     [Fact]
     public void Types_come_from_the_objects()
     {
-        Assert.Equal(["change GroupAddress 0/0/2 Hall: type: nothing → \"1.001\"", "change GroupAddress 2/1/1 Everything off: type: nothing → \"1.001\""], Run("address-types").Changes.Select(c => c.ToString()));
+        Assert.Equal(["change GroupAddress 0/0/2 Hall: type: none → \"1.001\"", "change GroupAddress 2/1/1 Everything off: type: none → \"1.001\""], Run("address-types").Changes.Select(c => c.ToString()));
     }
 }

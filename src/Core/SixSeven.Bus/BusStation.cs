@@ -57,7 +57,7 @@ public sealed record BusWay(BusKind Kind, string Name)
     {
         BusKind.Tunnel => await TunnelLink.Open(new(Host, Port) { IsTcp = IsTcp || !string.IsNullOrEmpty(Password), User = User, Password = Password, Code = Code, Tunnel = Address, MaxApdu = MaxApdu, Name = Name, IsBusMonitor = IsBusMonitor }, cancel),
         BusKind.Routing => IsBusMonitor ? throw new BusException("KNXnet/IP Routing does not support bus monitor mode. Select a USB or tunneling interface.") { IsNoBus = true } : await Route(cancel),
-        _ => await UsbLink.Open(UsbInterface.All().FirstOrDefault(u => u.Path == Path) ?? UsbInterface.All().FirstOrDefault(u => u.Name == Model) ?? throw new BusException($"{Name} is not connected.") { IsNoBus = true }, IsBusMonitor, cancel),
+        _ => await UsbLink.Open(UsbInterface.All().FirstOrDefault(u => u.Path == Path) ?? UsbInterface.All().FirstOrDefault(u => u.Name == Model) ?? throw new BusException($"{Name} is not plugged in.") { IsNoBus = true }, IsBusMonitor, cancel),
     };
 
     private async Task<RoutingLink> Route(CancellationToken cancel)
@@ -431,7 +431,7 @@ public sealed class BusStation : BusMemory, IBusStation, IAsyncDisposable
     public Task<IDisposable> Begin(BusDeed deed, string what, IReadOnlyList<ushort> devices, CancellationToken cancel = default)
     {
         var turn = Interlocked.Increment(ref _turns);
-        return Take(0, turn, new(Who ?? "This program", what)) is { } other ? throw new BusException($"{other}") : Task.FromResult<IDisposable>(new BusTurn(() => Rest(0, turn)));
+        return Take(0, turn, new(Who ?? "this program", what)) is { } other ? throw new BusException($"{other}") : Task.FromResult<IDisposable>(new BusTurn(() => Rest(0, turn)));
     }
 
     /// <summary>Gives the devices to one of those who are here.</summary>

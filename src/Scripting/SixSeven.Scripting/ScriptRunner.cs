@@ -109,7 +109,7 @@ public sealed partial class ScriptRunner(Project project, ScriptLibrary? library
         public void Write(LineKind kind, string text)
         {
             if (_lines.Count > _request.Limits.Lines) return;
-            var line = _lines.Count == _request.Limits.Lines ? new ScriptLine(LineKind.Warning, "The log is full: what follows is left out.") : new(kind, text);
+            var line = _lines.Count == _request.Limits.Lines ? new ScriptLine(LineKind.Warning, "The log is full. Further lines are omitted.") : new(kind, text);
             _lines.Add(line);
             _request.Written?.Invoke(line);
         }
@@ -123,9 +123,9 @@ public sealed partial class ScriptRunner(Project project, ScriptLibrary? library
         public void Save(string name, JsValue content)
         {
             // Where it goes is for the user to say.
-            if (name.Trim().Length == 0 || name.AsSpan().IndexOfAny("/\\:*?\"<>|") >= 0 || name.Any(char.IsControl) || name.Trim('.', ' ').Length == 0) throw new ScriptMistake($"\"{name}\" is no name of a file. Give a name without a folder.");
+            if (name.Trim().Length == 0 || name.AsSpan().IndexOfAny("/\\:*?\"<>|") >= 0 || name.Any(char.IsControl) || name.Trim('.', ' ').Length == 0) throw new ScriptMistake($"\"{name}\" is not a valid file name. Use a name without a folder.");
             var text = content.IsString() ? content.AsString() : Json(content, true) ?? "";
-            if ((_letters += text.Length) > _request.Limits.Files) throw new ScriptMistake("The files of the script are too large.");
+            if ((_letters += text.Length) > _request.Limits.Files) throw new ScriptMistake("The files of the script exceed the maximum size.");
             _files.RemoveAll(f => f.Name == name);
             _files.Add(new(name, text));
         }
@@ -195,7 +195,7 @@ public sealed partial class ScriptRunner(Project project, ScriptLibrary? library
             try
             {
                 foreach (var name in _request.Parameters.Keys)
-                    if (header.Parameters.All(p => p.Name != name)) throw new ScriptMistake(header.Parameters.Count == 0 ? $"The script has no parameters, so it cannot take {name}. Its header has to name them with @param." : $"The script has no parameter {name}.{Near.Suggest(name, header.Parameters.Select(p => p.Name))}");
+                    if (header.Parameters.All(p => p.Name != name)) throw new ScriptMistake(header.Parameters.Count == 0 ? $"Unknown parameter {name}: the script has no parameters. Declare parameters in the header with @param." : $"The script has no parameter {name}.{Near.Suggest(name, header.Parameters.Select(p => p.Name))}");
                 var values = new JsObject(_engine);
                 foreach (var p in header.Parameters) values.FastSetDataProperty(p.Name, Converter.ToJs(p.Read(_request.Parameters.GetValueOrDefault(p.Name))));
                 Parameters = values;
@@ -297,7 +297,7 @@ public sealed partial class ScriptRunner(Project project, ScriptLibrary? library
                 _engine.SetValue(Say, new ClrFunction(_engine, Say, (_, a) => { Write(LineKind.Info, $"line {a[0]}: {Shown.Text(a[1])}"); return JsBoolean.False; }));
                 _engine.SetValue(Bad, new ClrFunction(_engine, Bad, (_, a) =>
                 {
-                    if (_told.Add((int)a[0].AsNumber())) Write(LineKind.Warning, $"What was asked at line {a[0]} did not work: {Shown.Text(a[1])}");
+                    if (_told.Add((int)a[0].AsNumber())) Write(LineKind.Warning, $"Breakpoint expression at line {a[0]} failed: {Shown.Text(a[1])}");
                     return JsBoolean.False;
                 }));
             }
@@ -313,7 +313,7 @@ public sealed partial class ScriptRunner(Project project, ScriptLibrary? library
                     try { new Acornima.Parser().ParseScript(asked); }
                     catch (Acornima.ParseErrorException e)
                     {
-                        if (_told.Add(at.Line)) Write(LineKind.Warning, $"What was asked at line {at.Line} cannot be read: {e.Error?.Description ?? e.Message}");
+                        if (_told.Add(at.Line)) Write(LineKind.Warning, $"Breakpoint expression at line {at.Line} is not valid: {e.Error?.Description ?? e.Message}");
                         continue;
                     }
                 }
@@ -346,7 +346,7 @@ public sealed partial class ScriptRunner(Project project, ScriptLibrary? library
         /// <summary>The value of an expression at the place where the script has stopped.</summary>
         internal ScriptValue Look(string expression)
         {
-            if (_pause == null) return ScriptValue.Error("", "The script is not at this place any more.");
+            if (_pause == null) return ScriptValue.Error("", "The script is no longer at this position.");
             _until = _time.Elapsed + TimeSpan.FromSeconds(2);
             try { return ScriptValue.Of("", _engine.Debugger.Evaluate(Entered(expression), Preparation.ParsingOptions), Converter); }
             catch (Exception e) when (ErrorOf(e is DebugEvaluationException { InnerException: { } inner } ? inner : e) is { } known) { return ScriptValue.Error("", known.Message); }
@@ -400,7 +400,7 @@ public sealed partial class ScriptRunner(Project project, ScriptLibrary? library
             });
         }
 
-        private ScriptStop TooLong() => new(ScriptErrorKind.Limit, $"The script was stopped, as it has waited for more than {_request.Limits.Waiting.TotalMinutes:0.#} minutes.");
+        private ScriptStop TooLong() => new(ScriptErrorKind.Limit, $"The script was stopped: maximum waiting time of {_request.Limits.Waiting.TotalMinutes:0.#} minutes exceeded.");
 
         // ------------------------------------------------------------ errors
 
@@ -411,10 +411,10 @@ public sealed partial class ScriptRunner(Project project, ScriptLibrary? library
             JavaScriptException j => Of(j.Error.IsObject() && j.Error.Get("name").ToString() == "SyntaxError" && _scope.ChangeCount == 0 && _lines.Count == 0 ? ScriptErrorKind.Syntax : ScriptErrorKind.Failed, MessageOf(j.Error, j.Message), j.Location),
             Acornima.ParseErrorException p => SyntaxError(p, _request.Code),
             PromiseRejectedException p => new(ScriptErrorKind.Failed, MessageOf(p.RejectedValue, p.Message)),
-            RecursionDepthOverflowException => new(ScriptErrorKind.Limit, "The functions of the script call each other without an end."),
+            RecursionDepthOverflowException => new(ScriptErrorKind.Limit, "Infinite recursion: maximum call depth exceeded."),
             OperationCanceledException or ExecutionCanceledException => new(ScriptErrorKind.Stopped, "The script was stopped."),
-            RegexMatchTimeoutException => new(ScriptErrorKind.Limit, "A regular expression took too long."),
-            InsufficientExecutionStackException => new(ScriptErrorKind.Limit, "The functions of the script lie too deep in each other."),
+            RegexMatchTimeoutException => new(ScriptErrorKind.Limit, "Regular expression timeout."),
+            InsufficientExecutionStackException => new(ScriptErrorKind.Limit, "Too many nested function calls."),
             JintException j => new(ScriptErrorKind.Failed, j.Message),
             _ => null,
         };
@@ -445,7 +445,7 @@ public sealed partial class ScriptRunner(Project project, ScriptLibrary? library
             var p = e as Acornima.ParseErrorException ?? e.InnerException as Acornima.ParseErrorException;
             var (line, column) = p?.Error?.Position is { } at ? (at.Line, at.Column) : e is JavaScriptException j ? (j.Location.Start.Line, j.Location.Start.Column) : (0, 0);
             var message = p?.Error?.Description ?? e.Message;
-            if (message.Contains("await", StringComparison.Ordinal)) message += " Nothing here has to be awaited: all functions are done when they return.";
+            if (message.Contains("await", StringComparison.Ordinal)) message += " await is not required: all functions are synchronous.";
             return new(ScriptErrorKind.Syntax, "SyntaxError: " + message, null, line, column + 1, Excerpt(code, line, column));
         }
 
@@ -473,16 +473,16 @@ public sealed partial class ScriptRunner(Project project, ScriptLibrary? library
                 var now = run._time.Elapsed;
                 if (run._until is { } until)
                 {
-                    if (now > until) throw new ScriptStop(ScriptErrorKind.Limit, "This takes too long.");
+                    if (now > until) throw new ScriptStop(ScriptErrorKind.Limit, "Evaluation timeout.");
                     return;
                 }
                 if (run._request.Cancellation.IsCancellationRequested) throw new ScriptStop(ScriptErrorKind.Stopped, "The script was stopped.");
-                if (now - run._waited > run._request.Limits.Time) throw new ScriptStop(ScriptErrorKind.Limit, $"The script was stopped after {run._request.Limits.Time.TotalSeconds:0.#} seconds, which is as long as it may take. Is there a loop without an end?");
+                if (now - run._waited > run._request.Limits.Time) throw new ScriptStop(ScriptErrorKind.Limit, $"The script was stopped: maximum run time of {run._request.Limits.Time.TotalSeconds:0.#} seconds exceeded. Check for an infinite loop.");
                 if (now - _look > TimeSpan.FromMilliseconds(20))
                 {
                     _look = now;
                     if (GC.GetTotalMemory(false) - _memory > run._request.Limits.Memory && GC.GetTotalMemory(true) - _memory > run._request.Limits.Memory)
-                        throw new ScriptStop(ScriptErrorKind.Limit, $"The script was stopped, as it took more than {run._request.Limits.Memory >> 20} MB of memory.");
+                        throw new ScriptStop(ScriptErrorKind.Limit, $"The script was stopped: maximum memory of {run._request.Limits.Memory >> 20} MB exceeded.");
                 }
                 if (run._request.Pulse is { } pulse && now - _pulse > TimeSpan.FromMilliseconds(50))
                 {
@@ -501,8 +501,8 @@ public sealed partial class ScriptRunner(Project project, ScriptLibrary? library
                 var (scripts, asker) = (run._scripts, FileOf(referencing) is { } file ? run._scripts.At(file)?.Place : run._request.Place);
                 if (scripts.Find(request.Specifier, asker) is { } found) return new(request, found.Key, null, SpecifierType.Bare);
                 var (place, name) = SavedScripts.Read(request.Specifier);
-                throw new ScriptMistake($"There is no saved script \"{request.Specifier}\" to import.{(place == null && scripts.At(ScriptPlace.Project, name) is { } other
-                    ? $" The project has one. A global script has to say that it means that: \"{other.Key}\"." : Near.Suggest(name, scripts.All().Select(s => place == null ? s.Name : s.Key)))}");
+                throw new ScriptMistake($"Script \"{request.Specifier}\" to import does not exist.{(place == null && scripts.At(ScriptPlace.Project, name) is { } other
+                    ? $" A script with this name exists in the project. Import it as \"{other.Key}\"." : Near.Suggest(name, scripts.All().Select(s => place == null ? s.Name : s.Key)))}");
             }
 
             protected override string LoadModuleContents(Engine engine, ResolvedSpecifier resolved) => run._scripts.At(resolved.Key)!.Code;

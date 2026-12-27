@@ -142,12 +142,10 @@ public sealed class DraftTests : SeveralPeople
         d.Device(0).Name = "Nobody reads this";
         Same(d);
         foreach (var file in Directory.EnumerateFiles(_store.Folder, "house+1.*").Where(f => !f.EndsWith(".sock", StringComparison.Ordinal) && !f.EndsWith(".lock", StringComparison.Ordinal)))
-            Assert.DoesNotContain("Nobody reads this", Text(file));
+            Assert.DoesNotContain("Nobody reads this", SharedFile.ReadText(file));
         Assert.Throws<PasswordException>(() => SessionClient.Look(_store, draft, "Anna", "window", cancel: TestContext.Current.CancellationToken));
         using var copy = SessionClient.Look(_store, draft, "Anna", "window", "secret", cancel: TestContext.Current.CancellationToken);
         Assert.Equal("Nobody reads this", new Model(copy.Now).Project.DefaultInstallation.AllDevices.Of<Device>().First().Name);
-
-        static string Text(string file) { using var f = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), System.Text.Encoding.UTF8); return f.ReadToEnd(); }
     }
 
     [Fact]
@@ -253,7 +251,7 @@ public sealed class DraftTests : SeveralPeople
         if (!OperatingSystem.IsWindows()) return;
         var (a, c) = Two();
         var draft = c.Client.BeginDraft("Heating");
-        using (new FileStream(Path.Combine(_store.Folder, draft.Name + ".session"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        using (Hold(Path.Combine(_store.Folder, draft.Name + ".session")))
             Assert.Throws<NotAllowedException>(() => c.Client.ThrowAway(draft));
         Assert.Contains(draft.Name + ".session", Files(draft.Name));
         c.Client.ThrowAway(draft);
@@ -399,7 +397,7 @@ public sealed class DraftTests : SeveralPeople
         Assert.Equal(Right.Work, again.Client.Right);
         using (a.Client.Hold(draft)) a.Client.HasTaken(draft, "1 of 2 changes.", false);
         c.Wait(() => c.Client.Drafts is [{ State: DraftState.Open }]);
-        Assert.Equal("Anna has accepted it in part, it stays open: 1 of 2 changes.", c.Client.Drafts[0].Words);
+        Assert.Equal("Anna has accepted it and left it open: 1 of 2 changes.", c.Client.Drafts[0].Words);
     }
 
     [Theory, InlineData(false), InlineData(true)]
@@ -439,14 +437,14 @@ public sealed class DraftTests : SeveralPeople
         var d = Into(c, c.Client.BeginDraft("Blinds"));
         var note = Path.Combine(_store.Folder, d.Client.Name + ".session");
         Task<string[]> found;
-        using (new FileStream(note, FileMode.Open, FileAccess.Read, FileShare.None))
+        using (Hold(note, FileShare.None))
         {
             found = Task.Run(() => _store.Drafts("house").Select(x => x.About).ToArray(), TestContext.Current.CancellationToken);
             await Task.Delay(200, TestContext.Current.CancellationToken);
         }
         Assert.Equal(["Blinds"], await found);
         Task said;
-        using (new FileStream(note, FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (Hold(note, FileShare.Read))
         {
             said = Task.Run(() => d.Client.SetReady(true, "Done"), TestContext.Current.CancellationToken);
             await Task.Delay(200, TestContext.Current.CancellationToken);

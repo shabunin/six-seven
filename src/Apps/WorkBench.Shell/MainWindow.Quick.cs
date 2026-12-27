@@ -290,7 +290,7 @@ public sealed partial class ProjectView
             new("Only the Topology in the Tree", _ => SetTreePart(Part.Topology)) { Lacks = _ => NoProject ?? (_treePart == Part.Topology ? "Already shown" : null) },
             new("Save Workspace", _ => SaveLayout()) { Lacks = _ => NoProject, Also = "layout panels keep" },
             new("Restore Workspace", _ => LoadLayout()) { Lacks = _ => NoProject ?? (File.Exists(LayoutFile) ? null : "No saved workspace"), Also = "layout panels" },
-            new("Project Overview", _ => SetOverview(true)) { Lacks = _ => NoProject, Also = "home start" },
+            new("Overview of Projects", _ => SetOverview(true)) { Lacks = _ => NoProject, Also = "home start" },
             // For another program, such as a list or a mail.
             new("Copy Address", c => Clipboard.SetText(string.Join(Environment.NewLine, c.Things.Select(AddressOf))))
             {
@@ -336,7 +336,7 @@ public sealed partial class ProjectView
         yield return To("Group Editor", () => ShowTool("Group Editor"), "assign link matrix");
         yield return To(JobsKind, () => ShowTool(JobsKind), "downloads jobs", "Ctrl+Shift+F7");
         yield return To("Project Tracing", () => ShowTool("Project Tracing"), "history changes");
-        yield return To(SessionKind, () => ShowTool(SessionKind), "people who history steps take back agent together");
+        yield return To(SessionKind, () => ShowTool(SessionKind), "members people who history steps revert take back agent together");
         yield return To(MessagesKind, () => ShowMessages(this, new()), "log errors warnings", isFree: true);
         yield return To("Diagnostics", () => ShowBus(this, new()), "bus", "Ctrl+B", true);
         foreach (var (page, also, keys, isFree) in new[]

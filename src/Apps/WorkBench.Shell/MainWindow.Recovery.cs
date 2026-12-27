@@ -133,7 +133,7 @@ public sealed partial class MainWindow
             var n = slot.Note;
             var text = string.Create(CultureInfo.CurrentCulture, $"{n.Name} was not saved before the program closed. Recovery copy: {n.Time:g}.\n\n") +
                 (n.Path != null ? $"File: {n.Path}" : n.CopyOf != null ? $"Working copy of {n.CopyOf}" : "Not saved to a file yet") +
-                "\n\nOpen it? No deletes the copy, Cancel keeps it until the next start.";
+                "\n\nOpen it? No deletes the copy. Cancel keeps it and asks again at the next start.";
             var answer = MessageBox.Show(this, text, "Unsaved Changes", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (answer == MessageBoxResult.Yes && Current.Recover(slot)) continue;
             if (answer == MessageBoxResult.No) slot.Drop();

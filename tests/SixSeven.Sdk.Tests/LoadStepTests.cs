@@ -234,6 +234,9 @@ public sealed partial class LoadStepTests
         none.Device.Set(6, 71, 18, 2, 9, 9, 9, 9, 9, 9);
         Assert.Equal("Loaded", await none.Do(DeviceTask.Program));
         Assert.Equal("090909090909", none.Data(6, 71));
+        // One that cannot be written is told with its name.
+        using var wrong = new Bench(Steps, parameters: Parameter("?"), types: Type);
+        Assert.StartsWith("Parameter P-3 (wanted), value “?”: ", (await Assert.ThrowsAsync<DownloadException>(() => wrong.Do(DeviceTask.Program))).Message, StringComparison.Ordinal);
     }
 
     /// <summary>

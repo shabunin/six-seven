@@ -37,16 +37,16 @@ public sealed partial class WindowTests
         // It is a list to choose from, and takes nobody to the diagnostics.
         Assert.Empty(_window.WorkPanels);
         TakeOffered("Lab");
-        Until(() => _window.Bus.Info.IsOn);
-        Assert.Equal("Bus connected", _window.BusQuick.Content);
+        Until(() => _window.BusQuick.Content is "Bus connected");
+        Assert.True(_window.Bus.Info.IsOn);
         Assert.Empty(_window.WorkPanels);
 
         // Now it tells which one is used, and ends the connection.
         ShowInterfaces();
         Assert.Equal(["✓ Lab", "-", "Disconnect", "Listen only", "-", "Connection settings…"], Offered);
         TakeOffered("Disconnect");
-        Until(() => _window.Bus.Info.State == BusState.Off);
-        Assert.Equal("Bus offline", _window.BusQuick.Content);
+        Until(() => _window.BusQuick.Content is "Bus offline");
+        Assert.Equal(BusState.Off, _window.Bus.Info.State);
 
         // The one that is known is there at once, also when nothing answers any more.
         Find();
@@ -200,6 +200,47 @@ public sealed partial class WindowTests
         Assert.Equal(["✓ Workshop, first floor", "-"], Offered.Take(2));
     }, isOpen: false);
 
+    /// <summary>The window is open for an interface that needs its password. When that is saved there, it does not stay in the list as it was before.</summary>
+    [Fact]
+    public void An_interface_that_is_saved_stands_in_the_list_once() => WithBus((_, _) =>
+    {
+        Find(Answers("Vault", 1, true));
+        // First it has only answered. Then it is set up, and gets another name.
+        foreach (var name in new[] { "Vault", "Safe" })
+        {
+            ShowInterfaces();
+            Until(() => Offered.Contains("Vault"));
+            InWindow<ConnectWindow>(() => TakeOffered("Vault"), w =>
+            {
+                w.Called.Text = name;
+                Click(w.SaveButton);
+                Settle();
+                Assert.Equal([name], w.Found.Items.Cast<BusChoice>().Select(c => c.Name));
+            });
+        }
+    }, isOpen: false);
+
+    /// <summary>The window is open for an interface that does not answer just now. What is done with another connection there does not take it out of the list.</summary>
+    [Fact]
+    public void What_the_window_is_open_for_stays_in_the_list() => WithBus((_, _) =>
+    {
+        Find(Answers("Vault", 1, true));
+        ShowInterfaces();
+        Until(() => Offered.Contains("Vault"));
+        Find();
+        InWindow<ConnectWindow>(() => TakeOffered("Vault"), w =>
+        {
+            string[] Names() => [.. w.Found.Items.Cast<BusChoice>().Select(c => c.Name)];
+            Until(() => !_window.Interfaces.IsSearching);
+            Click(w.NewButton);
+            (w.Called.Text, w.Host.Text) = ("Office", "10.0.0.7");
+            Click(w.SaveButton);
+            Assert.Equal(["Vault", "Office"], Names());
+            Answer(true, () => Click(w.RemoveButton));
+            Assert.Equal(["Vault"], Names());
+        });
+    }, isOpen: false);
+
     [Fact]
     public void What_is_wrong_with_a_connection_is_told_in_its_window() => WithBus((_, _) =>
     {
@@ -286,6 +327,38 @@ public sealed partial class WindowTests
         Assert.Empty(_vault.Kept);
         ShowInterfaces();
         InWindow<ConnectWindow>(() => TakeOffered("Vault"), w => Assert.Equal("", w.Password.Password));
+    }, isOpen: false);
+
+    /// <summary>A password may begin or end with a blank. Without that it is another one, and the interface refuses it.</summary>
+    [Fact]
+    public void A_password_keeps_its_blanks() => WithBus((bus, _) =>
+    {
+        using var safe = new VirtualInterface(bus, " secret ");
+        Find(Answers("Vault", safe.TcpPort, true));
+        ShowInterfaces();
+        Until(() => Offered.Contains("Vault"));
+        InWindow<ConnectWindow>(() => TakeOffered("Vault"), w =>
+        {
+            w.Password.Password = " secret ";
+            Click(w.TestButton);
+            Until(() => w.TestButton.IsEnabled, 1000);
+            Assert.Equal(("Vault responds, individual address 1.1.250", ""), (w.State.Text, w.Error.Text));
+            w.Code.Password = " code ";
+            Click(w.SaveButton);
+        });
+        var kept = _window.Interfaces.Known.Whole(Assert.Single(_window.Interfaces.Known.All));
+        Assert.Equal((" secret ", " code "), (kept.Password, kept.Code));
+
+        // A key has none. They come along when it is pasted.
+        var key = Convert.ToBase64String(new byte[16]);
+        InWindow<ConnectWindow>(() => Menu("Bus", "_Connect…"), w =>
+        {
+            Click(w.NewButton);
+            w.Kind.SelectedIndex = 2;
+            (w.Called.Text, w.Backbone.Password) = ("Routers", $" {key} ");
+            Click(w.SaveButton);
+        });
+        Assert.Equal(key, _window.Interfaces.Known.Whole(_window.Interfaces.Known.All.Single(c => c.Name == "Routers")).BackboneKey);
     }, isOpen: false);
 
     [Fact]

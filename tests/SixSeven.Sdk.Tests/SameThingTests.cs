@@ -371,6 +371,11 @@ public sealed class SameThingTests : SeveralPeople
             s.All.GroupRanges.At<GroupRange>(0).GroupRanges.Add($"Middle group of {who}", 1);
         }
         Same(a, b);
+        // Whoever comes second hears what is called otherwise now. It is the earlier number that was in use, not the new one.
+        void Heard(string text) => Assert.Contains(b.Heard, h => h.Contains(text, StringComparison.Ordinal));
+        Heard("Device 1.1.3 Switch 2-fold is now Device 1.1.4 Switch 2-fold. The previous address is already in use.");
+        Heard("Line 1.2 Line of Boris is now Line 1.3 Line of Boris. The previous number is already in use.");
+        Heard("Group address 0/0/3 Address of Boris is now Group address 0/0/4 Address of Boris. The previous address is already in use.");
         Assert.Equal(["1 Ground floor", "2 Area of Anna", "3 Area of Boris"], a.All.Areas.Of<Area>().Select(x => $"{x}"));
         Assert.Equal(["1.1 Living", "1.2 Line of Anna", "1.3 Line of Boris"], a.All.Areas.Of<Area>().First().Lines.Of<Line>().Select(x => $"{x}"));
         Assert.Equal(["1.1.3 Device of Anna", "1.1.4 Device of Boris"], a.All.AllDevices.Of<Device>().Select(d => $"{d}").Where(d => d.Contains(" of ", StringComparison.Ordinal)));

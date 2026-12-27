@@ -69,7 +69,7 @@ public sealed class CommandTests : IDisposable
         var before = File.ReadAllBytes(_shop.Project);
         var r = _shop.Run(_shop.Script("wrong.js", Rename + "\nsave('a.txt', 'a');\nproject.device('7.7.7');"), _shop.Project, "--apply", "--out", _shop.PathOf("out"));
         Assert.Equal(1, r.Code);
-        Assert.Contains("There is no device 7.7.7", r.Errors);
+        Assert.Contains("Device 7.7.7 and line 7.7 do not exist.", r.Errors);
         Assert.Contains("(line 3)", r.Errors);
         Assert.Contains("Its 1 change was taken back.", r.Errors);
         Assert.Equal(before, File.ReadAllBytes(_shop.Project));
@@ -163,7 +163,7 @@ public sealed class CommandTests : IDisposable
         // The user has one too. Those of the project still get their own.
         Directory.CreateDirectory(_shop.PathOf("scripts"));
         File.WriteAllText(_shop.PathOf("scripts/lamps.js"), "log('In the folder');");
-        Assert.Contains("There are two scripts \"lamps\"", Assert.Throws<Scripting.Binding.ScriptMistake>(() => _shop.Run("lamps", _shop.Project)).Message);
+        Assert.Contains("Script \"lamps\" exists in the project and as a global script.", Assert.Throws<Scripting.Binding.ScriptMistake>(() => _shop.Run("lamps", _shop.Project)).Message);
         Assert.Contains("In the folder", _shop.Run("global:lamps", _shop.Project).Out);
         Assert.Contains("In the project", _shop.Run("project:lamps", _shop.Project).Out);
         Assert.Contains("In the project", _shop.Run("use", _shop.Project).Out);
@@ -193,7 +193,7 @@ public sealed class CommandTests : IDisposable
         var (read, write) = (_shop.Script("read.js", "return bus.read('0/0/1')"), _shop.Script("write.js", "bus.write('0/0/1', false)"));
         Assert.Contains("bus", _shop.Run([read, _shop.Project, .. connected]).Errors);
         Assert.Contains("Result: true", _shop.Run([read, _shop.Project, "--bus", "read", .. connected]).Out);
-        Assert.Contains("may only read", _shop.Run([write, _shop.Project, "--apply", "--bus", "read", .. connected]).Errors);
+        Assert.Contains("has read-only access to the bus", _shop.Run([write, _shop.Project, "--apply", "--bus", "read", .. connected]).Errors);
         Assert.Contains("1 command would go to the bus.", _shop.Run([write, _shop.Project, "--bus", "write", .. connected]).Out);
         Assert.Empty(bus.Changes);
         Assert.Contains("1 command went to the bus.", _shop.Run([write, _shop.Project, "--apply", "--bus", "write", .. connected]).Out);
@@ -212,13 +212,26 @@ public sealed class CommandTests : IDisposable
         var there = _shop.PathOf("there.knxproj");
         File.WriteAllText(there, "something else");
         string[] To(string file) => [script, _shop.Project, "--to", file, "--bus", "write", "--interface", $"127.0.0.1:{way.Port}"];
-        Assert.Equal("There is a file there.knxproj already.", Assert.Throws<Scripting.Binding.ScriptMistake>(() => _shop.Run(To(there))).Message);
+        Assert.Equal("File there.knxproj already exists.", Assert.Throws<Scripting.Binding.ScriptMistake>(() => _shop.Run(To(there))).Message);
         Assert.Empty(bus.Said);
-        Assert.StartsWith("There is no folder ", Assert.Throws<Scripting.Binding.ScriptMistake>(() => _shop.Run(To(_shop.PathOf("nowhere/new.knxproj")))).Message);
+        Assert.Matches("^Folder .* does not exist\\.$", Assert.Throws<Scripting.Binding.ScriptMistake>(() => _shop.Run(To(_shop.PathOf("nowhere/new.knxproj")))).Message);
         Assert.Empty(bus.Said);
         Assert.Equal("something else", File.ReadAllText(there));
         Assert.Equal(0, _shop.Run([.. To(there), "--replace"]).Code);
         Assert.Contains(bus.Said, t => t.Service == Service.GroupValueWrite);
+    }
+
+    /// <summary>No project can take the place of a folder, not with --replace either.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void Nor_does_it_when_there_is_a_folder_with_that_name(bool isReplacing)
+    {
+        var bus = new VirtualBus();
+        using var way = new VirtualInterface(bus);
+        var folder = Directory.CreateDirectory(_shop.PathOf("there")).FullName;
+        string[] args = [_shop.Script("write.js", "bus.write('0/0/1', false)"), _shop.Project, "--to", folder, "--bus", "write", "--interface", $"127.0.0.1:{way.Port}"];
+        if (isReplacing) args = [.. args, "--replace"];
+        Assert.Equal($"{folder} is a folder.", Assert.Throws<Scripting.Binding.ScriptMistake>(() => _shop.Run(args)).Message);
+        Assert.Empty(bus.Said);
     }
 
     /// <summary>The settings of a client from before still start the server. What they say of the bus means nothing.</summary>
