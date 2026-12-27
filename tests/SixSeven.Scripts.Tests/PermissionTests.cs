@@ -171,7 +171,7 @@ public sealed class PermissionTests : IDisposable
         var said = await load;
         Assert.Contains($"1.1.2: it was not begun. {NoBus}", said);
         Assert.Contains("\ndone, Loaded: 1.1.1\nfailed", said);
-        Assert.Contains("News: What you may do has changed. Your level is “Project”", said);
+        Assert.Contains("News: Access level changed. Your level is “Project”", said);
         Assert.Equal((1, 0), (one.Restarts, _two.Restarts));
         // What is in the first one is noted in the project.
         await _house.Until(() => (string?)Anna.File.Find("P-0001-0_DI-1")!.Attribute("ApplicationProgramLoaded") is "1" or "true");
@@ -185,7 +185,7 @@ public sealed class PermissionTests : IDisposable
         await a.Apply("project.device('1.1.2').name = 'Before'");
         await _house.Until(() => NameSeen == "Before");
         await _house.Give(Claude, AgentLevel.Minimal);
-        Assert.Contains("What you may do has changed. Your level is “Minimal”", await a.Hear("News: "));
+        Assert.Contains("Access level changed. Your level is “Minimal”", await a.Hear("News: "));
         Assert.Contains("This is in your proposal house+1", await a.Apply(Rename));
         Assert.Equal("Before", NameSeen);
         // With more rights the proposal is still a proposal, and what comes now is done in the project.

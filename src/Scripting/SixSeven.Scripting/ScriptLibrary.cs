@@ -60,7 +60,7 @@ public sealed class ScriptLibrary(string? folder = null)
         return name[..Math.Min(name.Length, 80)].Trim(' ', '.') is { Length: > 0 } n ? n : "Script";
     }
 
-    internal static string Checked(string name) => Bare(name) is var n && IsName(n) ? n : throw new ScriptMistake($"\"{name}\" cannot be the name of a script. Use letters, digits, spaces, '-', '_' and '.', at most 80 of them.");
+    internal static string Checked(string name) => Bare(name) is var n && IsName(n) ? n : throw new ScriptMistake($"\"{name}\" is not a valid script name. Allowed are letters, digits, spaces, '-', '_' and '.', maximum 80 characters.");
     private string FileOf(string name) => Path.Combine(Folder, name + Ending);
 
     /// <summary>The scripts of the user, and the samples that they have none of their own for.</summary>
@@ -93,7 +93,7 @@ public sealed class ScriptLibrary(string? folder = null)
         if (before is { IsSample: false })
         {
             if (before.Code == code) return before;
-            if (!replace) throw new ScriptMistake($"There is a script \"{before.Name}\" already.");
+            if (!replace) throw new ScriptMistake($"Script \"{before.Name}\" already exists.");
             name = before.Name;
             Keep(before);
         }
@@ -108,17 +108,17 @@ public sealed class ScriptLibrary(string? folder = null)
     /// <summary>Takes a script out of the library. It stays in the history.</summary>
     public void Delete(string name)
     {
-        if (Find(name) is not { } s) throw new ScriptMistake($"There is no script \"{name}\".");
-        if (s.IsSample) throw new ScriptMistake($"\"{s.Name}\" comes with the program and cannot be deleted.");
+        if (Find(name) is not { } s) throw new ScriptMistake($"Script \"{name}\" does not exist.");
+        if (s.IsSample) throw new ScriptMistake($"\"{s.Name}\" is a sample and cannot be deleted.");
         Keep(s);
         File.Delete(s.Path!);
     }
 
     public SavedScript Rename(string name, string to)
     {
-        if (Find(name) is not { IsSample: false } s) throw new ScriptMistake($"There is no script \"{name}\" of your own.");
+        if (Find(name) is not { IsSample: false } s) throw new ScriptMistake($"Global script \"{name}\" does not exist.");
         to = Checked(to);
-        if (Find(to) is { IsSample: false } taken && taken.Name != s.Name) throw new ScriptMistake($"There is a script \"{taken.Name}\" already.");
+        if (Find(to) is { IsSample: false } taken && taken.Name != s.Name) throw new ScriptMistake($"Script \"{taken.Name}\" already exists.");
         File.Move(s.Path!, FileOf(to));
         return Find(to)!;
     }

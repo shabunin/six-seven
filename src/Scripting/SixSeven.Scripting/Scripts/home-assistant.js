@@ -1,7 +1,7 @@
 /**
  * @name Home Assistant
- * Writes the lights, blinds and sensors of the project as a configuration for the KNX integration of Home Assistant.
- * Lights and blinds come from the functions of the rooms, sensors from group addresses with a type that is measured.
+ * Writes the lights, blinds and sensors of the project to a configuration file for the KNX integration of Home Assistant.
+ * Lights and blinds are taken from the functions of the rooms, sensors from the data types of the group addresses.
  */
 
 const quote = text => JSON.stringify(text);
@@ -20,6 +20,6 @@ const measured = { "9.001": "temperature", "9.004": "illuminance", "9.007": "hum
 for (const a of project.addresses.filter(a => measured[a.dpt])) sensors.push(...entity(a.name, { state_address: a.address, type: measured[a.dpt] }));
 
 const parts = Object.entries({ light: lights, cover: covers, sensor: sensors }).filter(([, all]) => all.length > 0);
-if (parts.length === 0) fail("The project has no functions with lights or blinds, and no group addresses of sensors.");
+if (parts.length === 0) fail("The project has no functions for lights or blinds and no group addresses for sensors.");
 save("knx.yaml", ["knx:", ...parts.flatMap(([kind, all]) => [`  ${kind}:`, ...all])].join("\n") + "\n");
 return parts.map(([kind, all]) => `${all.filter(l => l.startsWith("    - ")).length} × ${kind}`).join(", ");

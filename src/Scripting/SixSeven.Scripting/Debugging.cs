@@ -68,7 +68,7 @@ public sealed class ScriptValue
 
     internal static ScriptValue Of(string name, JsValue? v, Converter with)
     {
-        if (v is null) return new(name, ValueKind.Nothing, "not set yet");
+        if (v is null) return new(name, ValueKind.Nothing, "not initialized");
         if (v.IsNull() || v.IsUndefined()) return new(name, ValueKind.Nothing, v.ToString());
         if (v.IsString()) return new(name, ValueKind.Text, Line(v));
         if (v.IsNumber()) return new(name, ValueKind.Number, Line(v));
@@ -174,7 +174,7 @@ public sealed class ScriptPause
                 if (n is not ("this" or "arguments") && !n.StartsWith("__", StringComparison.Ordinal) && to.All(v => v.Name != n)) to.Add(ScriptValue.Of(n, s.GetBindingValue(n), _work.Converter));
         }
         var all = new List<ScriptScope>();
-        foreach (var (name, values) in new[] { ("Here", here), ("Around it", around), ("Script", script) }) if (values.Count > 0) all.Add(new(name, values));
+        foreach (var (name, values) in new[] { ("Local", here), ("Closure", around), ("Script", script) }) if (values.Count > 0) all.Add(new(name, values));
         return all;
     }
 

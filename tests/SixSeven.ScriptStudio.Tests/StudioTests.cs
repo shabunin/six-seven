@@ -475,12 +475,12 @@ public sealed partial class StudioTests : Desk, IDisposable
     public void The_switch_opens_the_bus() => With("bus.write('0/0/1', true)", () =>
     {
         Click(Part<Button>("TryButton"));
-        Assert.Contains("may not use the bus", Strip);
+        Assert.Contains("has no access to the bus", Strip);
         Assert.False(Part<ListBox>("ChangeList").HasItems);
         Part<ComboBox>("BusMode").SelectedIndex = 2;
         Click(Part<Button>("TryButton"));
         // It may write now, but there is no connection.
-        Assert.Contains("no connection to the bus", Strip);
+        Assert.Contains("No connection to the bus", Strip);
     });
 
     [Theory]

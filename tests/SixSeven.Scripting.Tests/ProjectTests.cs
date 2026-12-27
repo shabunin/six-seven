@@ -53,18 +53,18 @@ public sealed class ProjectTests : IDisposable
     public void Tells_more(string code, string? value) => Assert.Equal(value, _desk.Value(code));
 
     [Theory]
-    [InlineData("project.startDate = 'some day'", "a date, as \"2026-05-31\"")]
-    [InlineData("project.multicastAddress = '10.0.0.1'", "is no multicast address for KNX")]
-    [InlineData("project.addTag('A', 'red')", "is no color")]
-    [InlineData("project.device('1.1.1').setIp({ address: '10.0.0.5' })", "is no device for IP")]
-    [InlineData("project.device('1.1.1').secureCommissioning = true", "does not know KNX Secure")]
+    [InlineData("project.startDate = 'some day'", "a date, for example \"2026-05-31\"")]
+    [InlineData("project.multicastAddress = '10.0.0.1'", "is not a valid multicast address")]
+    [InlineData("project.addTag('A', 'red')", "is not a valid color")]
+    [InlineData("project.device('1.1.1').setIp({ address: '10.0.0.5' })", "is not an IP device")]
+    [InlineData("project.device('1.1.1').secureCommissioning = true", "does not support KNX Secure")]
     [InlineData("project.group('0').moveTo('2')", "is a main group")]
     [InlineData("const t = project.addTrade('A'); t.moveTo(t)", "into itself")]
-    [InlineData("project.line('1.1').extraAddresses = ['x']", "is no group address")]
+    [InlineData("project.line('1.1').extraAddresses = ['x']", "is not a valid group address")]
     [InlineData("project.line('1.1').segments[0].remove()", "")]
-    [InlineData("project.device('1.1.2').moveTo(project.line('1.1'), 300)", "300 is no number of a device")]
-    [InlineData("project.device('1.1.2').moveTo(project.line('1.1'), -1)", "-1 is no number of a device")]
-    [InlineData("project.device('1.1.2').moveTo(project.addArea(7, 'Seven').addLine(4, 'Four'), 256)", "256 is no number of a device")]
+    [InlineData("project.device('1.1.2').moveTo(project.line('1.1'), 300)", "The device number must be between 0 and 255, not 300")]
+    [InlineData("project.device('1.1.2').moveTo(project.line('1.1'), -1)", "The device number must be between 0 and 255, not -1")]
+    [InlineData("project.device('1.1.2').moveTo(project.addArea(7, 'Seven').addLine(4, 'Four'), 256)", "The device number must be between 0 and 255, not 256")]
     public void Says_what_is_wrong(string code, string message)
     {
         var before = _desk.Text;
@@ -125,10 +125,10 @@ public sealed class ProjectTests : IDisposable
         _desk.Model.Project.UndoManager.Undo();
         Assert.Equal(before, _desk.Text);
 
-        Assert.Contains("There is no product \"nothing\" in the catalog", _desk.Error("project.addProduct('nothing')"));
+        Assert.Contains("Product \"nothing\" is missing in the catalog", _desk.Error("project.addProduct('nothing')"));
         // Without an id it may be one of several.
         _desk.Model.Project.Root.Host = new Host(null, [.. all, all.First(e => e.Id == id) with { Id = id + "-2", Program = "Other" }]);
-        Assert.Contains($"Name one of them by its id: {id} (", _desk.Error("project.addProduct('SW2')"));
+        Assert.Contains($"Specify the id: {id} (", _desk.Error("project.addProduct('SW2')"));
         File.Delete(file);
         Assert.Contains("other.knxprod", _desk.Error($"project.addProduct('{id}')"));
         Assert.Equal(before, _desk.Text);

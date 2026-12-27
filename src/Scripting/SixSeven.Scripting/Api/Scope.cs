@@ -154,7 +154,7 @@ internal sealed class Scope
         return uint.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var sub) ? type.DatapointSubtypes.Of<DatapointSubtype>().FirstOrDefault(s => s.Number == sub) : null;
     }
 
-    public DomObject TypeOf(string text) => FindType(text) ?? throw new ScriptMistake($"There is no datapoint type \"{text}\". Write it as \"1.001\", or as \"1\" for any of 1 bit; project.datapointTypes() has them all.");
+    public DomObject TypeOf(string text) => FindType(text) ?? throw new ScriptMistake($"Unknown data type \"{text}\". Examples: \"1.001\", or \"1\" for any type with 1 bit. project.datapointTypes() returns all types.");
 
     public static string? NameOf(DomObject? type) => type switch
     {
@@ -164,7 +164,7 @@ internal sealed class Scope
     };
 
     public MediumType MediumOf(string name) => Master.MediumTypes.Of<MediumType>().FirstOrDefault(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-        ?? throw new ScriptMistake($"There is no medium \"{name}\", only {string.Join(", ", Master.MediumTypes.Of<MediumType>().Select(m => m.Name))}.");
+        ?? throw new ScriptMistake($"Unknown medium \"{name}\". Available: {string.Join(", ", Master.MediumTypes.Of<MediumType>().Select(m => m.Name))}.");
 
     /// <summary>1 bit, 4 bits, 1 byte, 14 bytes.</summary>
     public static string NameOf(ObjectSize size)
@@ -185,8 +185,8 @@ internal sealed class Scope
     public static T Only<T>(IReadOnlyList<T> found, string what, string name, Func<IEnumerable<string>> known, string hint = "") where T : ApiObject => found.Count switch
     {
         1 => found[0],
-        0 => throw new ScriptMistake($"There is no {what} \"{name}\".{Near.Suggest(name, known())}{hint}"),
-        _ => throw new ScriptMistake($"There are {found.Count} of {what} \"{name}\": {Near.Some(found.Select(f => f.Label))}. Name one of them exactly."),
+        0 => throw new ScriptMistake($"{Near.Capital(what)} \"{name}\" does not exist.{Near.Suggest(name, known())}{hint}"),
+        _ => throw new ScriptMistake($"{found.Count} matches for {what} \"{name}\": {Near.Some(found.Select(f => f.Label))}. Specify one of them exactly."),
     };
 }
 

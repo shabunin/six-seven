@@ -1,12 +1,12 @@
 /**
- * @name Rooms with lights and blinds
- * Makes rooms, and for each light and blind in them the group addresses with their types and a function.
- * What is there already stays as it is, so it can run again when there is one more room.
+ * @name Create rooms with lights and blinds
+ * Creates rooms, and for each light and blind the group addresses with data types and a function.
+ * Existing objects are not changed, so the script can be run again to add rooms.
  *
- * @param {string} floor="House/Ground floor" - Where the rooms are
- * @param {text} rooms="Kitchen\nLiving room\nBedroom" - The rooms, one on each line
- * @param {number} lights=2 - Lights in each room
- * @param {number} blinds=1 - Blinds in each room
+ * @param {string} floor="House/Ground floor" - Location of the rooms
+ * @param {text} rooms="Kitchen\nLiving room\nBedroom" - Rooms, one per line
+ * @param {number} lights=2 - Lights per room
+ * @param {number} blinds=1 - Blinds per room
  */
 
 const kinds = [

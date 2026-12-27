@@ -140,7 +140,7 @@ public partial class StudioView
         var seen = new HashSet<string>();
         foreach (var v in _pause!.Scopes(Frame).SelectMany(s => s.Variables))
         {
-            if (v.Kind is ValueKind.Function || v.Text == "not set yet" || !seen.Add(v.Name)) continue;
+            if (v.Kind is ValueKind.Function || v.Text == "not initialized" || !seen.Add(v.Name)) continue;
             var name = $@"(?<![\w$.]){Regex.Escape(v.Name)}(?![\w$])";
             var made = new Regex($@"\b(?:const|let|var)\s+(?:{name}|[\[{{][^=]*{name})|{name}\s*=>|\([^()]*{name}[^()]*\)\s*=>|\bfunction\b[^()]*\([^()]*{name}", RegexOptions.None, TimeSpan.FromMilliseconds(200));
             for (var i = Math.Min(line, Editor.Document.LineCount); i > 0; i--)
