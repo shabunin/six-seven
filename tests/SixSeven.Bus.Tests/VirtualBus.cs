@@ -420,7 +420,9 @@ internal sealed class VirtualBus
 /// <summary>A way to it without any network.</summary>
 internal sealed class VirtualLink : BusLink
 {
-    public override bool IsConfirming => true;
+    /// <summary>True for a way among routers, where nobody tells whether a telegram was acknowledged.</summary>
+    public bool IsRouting { get; init; }
+    public override bool IsConfirming => !IsRouting;
     private readonly VirtualBus _bus;
     // The devices here start at once, unless a test wants something else.
     public VirtualLink(VirtualBus bus, int maxApdu = 15, ushort address = 0x11FA) => (_bus, Address, MaxApdu, Name, StartTime) = (bus, address, maxApdu, "virtual", TimeSpan.Zero);
@@ -433,9 +435,9 @@ internal sealed class VirtualLink : BusLink
         lock (_bus)
         {
             var (heard, answers) = _bus.Hear(t.AsSent(Address, false));
-            Tell(t.AsSent(Address, !heard));
+            Tell(t.AsSent(Address, !heard && !IsRouting));
             foreach (var a in answers) if (AnswerTime == default || a.Service == null) Tell(a); else _ = Later(a);
-            return heard;
+            return heard || IsRouting;
         }
     }
 

@@ -27,13 +27,13 @@ public sealed record ScriptParameter(string Name, ScriptParameterType Type, stri
     /// <summary>The value for the script: a text, a number, or true or false.</summary>
     internal object Read(object? given)
     {
-        var text = given switch { null => Default ?? throw new ScriptMistake($"The script needs the parameter {Name}{(Text.Length > 0 ? $": {Text}" : ".")}"), bool b => b ? "true" : "false", _ => Convert.ToString(given, CultureInfo.InvariantCulture)! };
+        var text = given switch { null => Default ?? throw new ScriptMistake($"Parameter {Name} is required{(Text.Length > 0 ? $": {Text}" : ".")}"), bool b => b ? "true" : "false", _ => Convert.ToString(given, CultureInfo.InvariantCulture)! };
         switch (Type)
         {
-            case ScriptParameterType.Number: return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : throw new ScriptMistake($"The parameter {Name} has to be a number, not \"{Near.Short(text, 40)}\".");
+            case ScriptParameterType.Number: return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : throw new ScriptMistake($"Parameter {Name} must be a number, not \"{Near.Short(text, 40)}\".");
             case ScriptParameterType.Boolean:
-                return text.ToLowerInvariant() switch { "true" or "yes" or "1" or "on" => true, "false" or "no" or "0" or "off" or "" => false, _ => throw new ScriptMistake($"The parameter {Name} has to be true or false, not \"{Near.Short(text, 40)}\".") };
-            case ScriptParameterType.Choice: return Choices.FirstOrDefault(c => c.Equals(text, StringComparison.OrdinalIgnoreCase)) ?? throw new ScriptMistake($"The parameter {Name} has to be one of {string.Join(", ", Choices)}, not \"{Near.Short(text, 40)}\".");
+                return text.ToLowerInvariant() switch { "true" or "yes" or "1" or "on" => true, "false" or "no" or "0" or "off" or "" => false, _ => throw new ScriptMistake($"Parameter {Name} must be true or false, not \"{Near.Short(text, 40)}\".") };
+            case ScriptParameterType.Choice: return Choices.FirstOrDefault(c => c.Equals(text, StringComparison.OrdinalIgnoreCase)) ?? throw new ScriptMistake($"Parameter {Name} must be one of {string.Join(", ", Choices)}, not \"{Near.Short(text, 40)}\".");
             default: return text;
         }
     }

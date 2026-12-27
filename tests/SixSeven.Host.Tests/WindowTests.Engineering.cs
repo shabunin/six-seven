@@ -349,7 +349,8 @@ public sealed partial class WindowTests
         var panel = Engineering("Line Scan").Scan!;
         panel.Range.Text = "1.1.1";
         Click(panel.ScanButton);
-        Until(() => panel.Rows[0].Checked);
+        // The row is checked before the device was asked who has made it, and nothing can be loaded until that is done.
+        Until(() => panel.Rows[0].Checked && !panel.IsBusy, 6000);
         panel.Devices.SelectedIndex = 0;
         Settle();
         Assert.True(panel.Download.IsEnabled);
@@ -360,6 +361,36 @@ public sealed partial class WindowTests
         Assert.False(panel.Download.IsEnabled);
         Assert.Empty(_window.Jobs.Lines);
     });
+
+    /// <summary>The project has a key for it that was not loaded yet, and it answers only without one. It is known and can be loaded all the same.</summary>
+    [Fact]
+    public void Engineering_scan_knows_a_device_that_has_not_got_its_key_yet() => WithBus((bus, at) =>
+    {
+        // Secured telegrams are long.
+        at.MaxApdu = 55;
+        Open();
+        Connect();
+        var key = new byte[16];
+        _window.Bus.Security.SetToolKey(0x1101, key);
+        var panel = Engineering("Line Scan").Scan!;
+        panel.Range.Text = "1.1.1";
+        Click(panel.ScanButton);
+        Until(() => panel.Rows[0].Checked && !panel.IsBusy, 6000);
+        Assert.Equal("Mask matched", panel.Rows[0].Result);
+        Assert.Contains("00FA:01020304", panel.Report());
+        panel.Devices.SelectedIndex = 0;
+        Settle();
+        Assert.True(panel.Download.IsEnabled);
+        Click(panel.Inspect);
+        Until(() => !panel.IsBusy, 6000);
+        Assert.StartsWith("Read 1 of 1", panel.Status.Text);
+        // Now it gets the key, and answers only to those who have it.
+        bus.Devices[0].ToolKey = key;
+        Click(panel.Inspect);
+        Until(() => !panel.IsBusy, 6000);
+        Assert.StartsWith("Read 1 of 1", panel.Status.Text);
+        Assert.Equal("Mask matched", panel.Rows[0].Result);
+    }, isOpen: false);
 
     [Fact]
     public void Engineering_live_writes_require_a_known_compatible_format() => WithBus((bus, _) =>

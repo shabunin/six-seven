@@ -360,7 +360,8 @@ public sealed partial class WindowTests
         Words[] many = [.. Enumerable.Range(0, 60_000).Select(i => new Words($"Thing {i}"))];
         quick.Open(new("", new QuickGroup("Things", many, i => { made.Add(i); return new($"Thing {i}", () => done.Add($"{i}")); }) { When = QuickWhen.Typed }));
         Type("thing");
-        Settle(100);
+        // The menu looks for them beside the window, and shows them by itself when it is done.
+        Until(() => quick.Rows.Count > 0, 2000);
         Assert.Equal(500, quick.Rows.Count);
         Assert.InRange(made.Count, 5, 60);
         Assert.Contains("60", Below(quick).OfType<TextBlock>().Single(t => t.Name == "PART_Count").Text);

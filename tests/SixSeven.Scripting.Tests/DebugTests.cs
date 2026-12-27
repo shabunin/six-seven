@@ -33,7 +33,7 @@ public sealed class DebugTests : IDisposable
             Assert.Equal(["twice", "the script"], p.Frames.Select(f => f.Name));
             Assert.Equal(9, p.Frames[1].Line);
             var scopes = p.Scopes();
-            Assert.Equal(["Here", "Script"], scopes.Select(s => s.Name));
+            Assert.Equal(["Local", "Script"], scopes.Select(s => s.Name));
             Assert.Equal("Script", scopes[^1].Name);
             Assert.Contains(scopes[^1].Variables, v => v is { Name: "limit", Text: "3", Kind: ValueKind.Number });
             seen.Add(string.Join(", ", scopes.SkipLast(1).SelectMany(s => s.Variables)) + " | " + p.Evaluate("sum + made"));
@@ -58,8 +58,8 @@ public sealed class DebugTests : IDisposable
     [InlineData("i === 2", null, 1, "12")]
     [InlineData(null, "`i is ${i}`", 0, "line 9: i is 1|line 9: i is 2|line 9: i is 3|12")]
     [InlineData("i > 2", "i", 0, "line 9: 3|12")]
-    [InlineData("nothing.at.all", null, 0, "What was asked at line 9 did not work: ReferenceError: nothing is not defined|12")]
-    [InlineData("i ===", null, 0, "What was asked at line 9 cannot be read: Unexpected token ';'|12")]
+    [InlineData("nothing.at.all", null, 0, "Breakpoint expression at line 9 failed: ReferenceError: nothing is not defined|12")]
+    [InlineData("i ===", null, 0, "Breakpoint expression at line 9 is not valid: Unexpected token ';'|12")]
     public void Asks_and_tells_at_a_line(string? condition, string? message, int stops, string log)
     {
         var count = 0;
@@ -92,7 +92,7 @@ public sealed class DebugTests : IDisposable
             Assert.Equal(["a: [1, 2]", "b: { c: \"x\\ny\" }"], x.Take(2).Select(m => m.ToString()));
             Assert.Equal(["0: 1", "1: 2"], x[0].Members().Select(m => m.ToString()));
             Assert.Equal((ValueKind.Error, "ReferenceError: y is not defined"), (p.Evaluate("y").Kind, p.Evaluate("y").Text));
-            Assert.Equal("This takes too long.", p.Evaluate("while (true);").Text);
+            Assert.Equal("Evaluation timeout.", p.Evaluate("while (true);").Text);
             Assert.Equal("Device has no nam. Did you mean name?", p.Evaluate("d.nam").Text);
             p.Evaluate("x = { a: [1, 2, 3, 4] }");
             return ScriptStep.Continue;

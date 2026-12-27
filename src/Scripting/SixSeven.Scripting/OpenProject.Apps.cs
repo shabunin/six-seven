@@ -29,7 +29,7 @@ public sealed partial class OpenProject
         return await await p.Do(() =>
         {
             p.Check();
-            return (p._session ?? throw new ScriptMistake("Apps run in the program with its windows. A project that is open in none has no apps.")).ForApp(order);
+            return (p._session ?? throw new ScriptMistake("Apps require the main window. The project is not open in a window.")).ForApp(order);
         });
     }
 

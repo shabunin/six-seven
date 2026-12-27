@@ -27,16 +27,16 @@ public sealed class SavedScriptTests : IDisposable
 
         // The same once more is nothing new, and another one needs a yes.
         _scripts.Save(ScriptPlace.Project, "rooms", "log(1);", false);
-        Assert.Equal("There is a script \"Rooms\" already in the project.", Assert.Throws<ScriptMistake>(() => _scripts.Save(ScriptPlace.Project, "rooms", "log(3);", false)).Message);
+        Assert.Equal("Script \"Rooms\" already exists in the project.", Assert.Throws<ScriptMistake>(() => _scripts.Save(ScriptPlace.Project, "rooms", "log(3);", false)).Message);
         Assert.Equal("Rooms", _scripts.Save(ScriptPlace.Project, "rooms.js", "log(3);", true).Name);
         Assert.Throws<ScriptMistake>(() => _scripts.Save(ScriptPlace.Project, "a/b", "", false));
         _scripts.Save(ScriptPlace.Project, "Halls", "log(4);", false);
-        Assert.Equal("There is a script \"Halls\" already in the project.", Assert.Throws<ScriptMistake>(() => _scripts.Rename(rooms, "halls")).Message);
+        Assert.Equal("Script \"Halls\" already exists in the project.", Assert.Throws<ScriptMistake>(() => _scripts.Rename(rooms, "halls")).Message);
         Assert.Equal("project:Many rooms", _scripts.Rename(rooms, "Many rooms").Key);
         Assert.Equal("log(3);", _scripts.Find("many rooms")!.Code);
         var halls = _scripts.Find("Halls")!;
         _scripts.Delete(halls);
-        Assert.Equal("There is no script \"Halls\" in the project any more.", Assert.Throws<ScriptMistake>(() => _scripts.Delete(halls)).Message);
+        Assert.Equal("Script \"Halls\" no longer exists in the project.", Assert.Throws<ScriptMistake>(() => _scripts.Delete(halls)).Message);
         Assert.Equal("project:Many rooms, Tools", Own);
 
         // Those of the project are steps, and those of the user are files.
@@ -55,7 +55,7 @@ public sealed class SavedScriptTests : IDisposable
         s = _scripts.Rename(s, " Doors & windows: all ");
         Assert.Equal(($"{key}Doors windows all", "Doors & windows: all", Code("Doors & windows: all  ")), (s.Key, s.Title, s.Code));
         Assert.Equal($"{key}Doors windows all", Own);
-        Assert.Equal("A script needs a name.", Assert.Throws<ScriptMistake>(() => _scripts.Rename(s, "  ")).Message);
+        Assert.Equal("A name is required.", Assert.Throws<ScriptMistake>(() => _scripts.Rename(s, "  ")).Message);
         // It can be another name for people, and the same for scripts.
         Assert.Equal(($"{key}Doors windows all", "Doors, windows: all"), (_scripts.Rename(s, "Doors, windows: all") is var o ? (o.Key, o.Title) : default));
         // Without a header there is only the one for scripts.
@@ -64,7 +64,7 @@ public sealed class SavedScriptTests : IDisposable
         bare = _scripts.Rename(bare, "More halls");
         Assert.Equal(($"{key}More halls", "More halls", "log(1);"), (bare.Key, bare.Title, bare.Code));
         // Neither takes the place of another one.
-        Assert.StartsWith("There is a script \"More halls\" already", Assert.Throws<ScriptMistake>(() => _scripts.Rename(_scripts.At(place, "Doors windows all")!, "More: halls")).Message);
+        Assert.StartsWith("Script \"More halls\" already exists", Assert.Throws<ScriptMistake>(() => _scripts.Rename(_scripts.At(place, "Doors windows all")!, "More: halls")).Message);
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public sealed class SavedScriptTests : IDisposable
             s = _scripts.Save(place, "Halls", "log(2);", false, s);
             Assert.Equal(("Halls", "log(2);"), (s.Name, s.Code));
             _scripts.Save(place, "Doors", "log(3);", false);
-            Assert.StartsWith("There is a script \"Doors\" already", Assert.Throws<ScriptMistake>(() => _scripts.Save(place, "Doors", "log(2);", false, s)).Message);
+            Assert.StartsWith("Script \"Doors\" already exists", Assert.Throws<ScriptMistake>(() => _scripts.Save(place, "Doors", "log(2);", false, s)).Message);
         }
         Assert.Equal("project:Doors, project:Halls, Doors, Halls", Own);
         Assert.Equal(["Add script “Rooms”", "Rename script “Rooms” to “Halls”", "Add script “Doors”"], Steps.Select(s => s.Description));
@@ -131,7 +131,7 @@ public sealed class SavedScriptTests : IDisposable
         Assert.Equal("project", Import("names", ScriptPlace.Project));
         Assert.Equal("global", Import("./names.js", ScriptPlace.Global));
         // Whoever is at neither place has to say what is meant.
-        Assert.Equal("There are two scripts \"names\", one in the project and a global one. Say which one is meant: \"project:names\" or \"global:names\".", Import("names", null));
+        Assert.Equal("Script \"names\" exists in the project and as a global script. Specify \"project:names\" or \"global:names\".", Import("names", null));
         foreach (var place in new ScriptPlace?[] { null, ScriptPlace.Global, ScriptPlace.Project, ScriptPlace.Sample })
         {
             Assert.Equal("project", Import("project:names", place));
@@ -144,13 +144,13 @@ public sealed class SavedScriptTests : IDisposable
     public void A_global_script_gets_nothing_of_the_project_unasked()
     {
         Keep(ScriptPlace.Project, "names", "export const where = 'project';");
-        Assert.Equal("There is no saved script \"names\" to import. The project has one. A global script has to say that it means that: \"project:names\".", Import("names", ScriptPlace.Global));
+        Assert.Equal("Script \"names\" to import does not exist. A script with this name exists in the project. Import it as \"project:names\".", Import("names", ScriptPlace.Global));
         Assert.Equal("project", Import("names", null));
         // The other way round there is nothing to be careful about, and samples are there for all.
         Keep(ScriptPlace.Global, "tools", "export const where = 'global';");
         Assert.Equal("global", Import("tools", ScriptPlace.Project));
-        Assert.Equal("There is no saved script \"project:tool\" to import. Did you mean tools?", Import("project:tool", ScriptPlace.Project));
-        Assert.Equal("There is no saved script \"tool\" to import. Did you mean tools?", Import("tool", ScriptPlace.Project));
+        Assert.Equal("Script \"project:tool\" to import does not exist. Did you mean tools?", Import("project:tool", ScriptPlace.Project));
+        Assert.Equal("Script \"tool\" to import does not exist. Did you mean tools?", Import("tool", ScriptPlace.Project));
         // Not the one that was started decides that, but the one that asks.
         Keep(ScriptPlace.Project, "tools", "export const where = 'project';");
         Keep(ScriptPlace.Project, "inside", "export { where } from 'tools';");
@@ -180,7 +180,7 @@ public sealed class SavedScriptTests : IDisposable
         Keep(ScriptPlace.Project, "names", "export const where = 'project';");
         var r = new ScriptRunner(_desk.Model.Project).Run(new("import { where } from \"names\";\nexport default where;"));
         Assert.Equal((null, "project"), (r.Error, r.Value));
-        Assert.Equal("There is no saved script \"other\" to import.", new ScriptRunner(_desk.Model.Project).Run(new("import { where } from \"other\";")).Error!.Message);
+        Assert.Equal("Script \"other\" to import does not exist.", new ScriptRunner(_desk.Model.Project).Run(new("import { where } from \"other\";")).Error!.Message);
         Assert.Throws<ScriptMistake>(() => new SavedScripts(_desk.Model.Project, null).Save(ScriptPlace.Global, "x", "1", false));
     }
 }

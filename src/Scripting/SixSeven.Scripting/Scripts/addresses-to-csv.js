@@ -1,7 +1,7 @@
 /**
- * @name Group addresses to a table
- * Writes all group addresses into a CSV file, with their groups, types and devices.
- * @param {";"|","} separator=";" - What is between the columns
+ * @name Export group addresses (CSV)
+ * Writes all group addresses with their groups, data types and devices to a CSV file.
+ * @param {";"|","} separator=";" - Column separator
  */
 
 const rows = project.addresses.map(a => ({

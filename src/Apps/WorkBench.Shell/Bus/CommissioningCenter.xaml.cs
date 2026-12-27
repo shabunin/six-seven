@@ -322,7 +322,7 @@ public partial class CommissioningCenter : UserControl, IWorkingPage
         foreach (var d in all)
         {
             Status.Text = $"Reading {KnxAddress.Individual(d.Address)}    /    {Progress.Value + 1} of {all.Count}";
-            await Ask(link, d.Address, device => DeviceReader.Identity(file, device, d.Mask!.Value, token), errors, token);
+            await Ask(link, d.Address, device => DeviceReader.Identity(file, device, d.Mask!.Value, token), errors, token, d);
             Progress.Value++;
             Rebuild();
         }
@@ -330,11 +330,15 @@ public partial class CommissioningCenter : UserControl, IWorkingPage
     }
 
     /// <summary>Asks one device for something, and notes it or that it did not answer.</summary>
-    private async Task<bool> Ask(BusLink link, ushort address, Func<BusDevice, Task<DeviceReport>> question, List<string> errors, CancellationToken token)
+    /// <param name="found">What the scan has just told of it. Without a scan the device is asked first.</param>
+    private async Task<bool> Ask(BusLink link, ushort address, Func<BusDevice, Task<DeviceReport>> question, List<string> errors, CancellationToken token, FoundDevice? found = null)
     {
         try
         {
-            await using var d = new BusDevice(link, address, toolKey: link.Security?.ToolKey(address));
+            var toolKey = link.Security?.ToolKey(address);
+            // It may not have got the key of the project yet. Then it answers only without one.
+            if (toolKey != null && (found ?? await link.Ping(address, token)) is { IsWithoutKey: true }) toolKey = null;
+            await using var d = new BusDevice(link, address, toolKey: toolKey);
             var key = uint.TryParse(_site!.Read("BCUKey"), out var k) && k != uint.MaxValue ? k : (uint?)null;
             // The key of the project is only for its own devices.
             if (key != null && Rows.FirstOrDefault(r => r.Number == address) is { Device: not null, Reviewable: true }) await d.Authorize(key.Value, token);

@@ -66,7 +66,7 @@ public static partial class Instead
     public static void Abort(Thread thread)
     {
         ArgumentNullException.ThrowIfNull(thread);
-        if (!Ours.TryGetValue(thread, out var asked)) throw new PlatformNotSupportedException("Only a thread that the app has started itself can be stopped from outside.");
+        if (!Ours.TryGetValue(thread, out var asked)) throw new PlatformNotSupportedException("Only a thread started by the app can be aborted.");
         if (!thread.IsAlive) return;
         asked.ToStop = true;
         object[] handle = [Native!.Invoke(thread, null)!];
@@ -89,7 +89,7 @@ public static partial class Instead
     [InsteadOf(typeof(Thread))]
     public static void ResetAbort()
     {
-        if (!Ours.TryGetValue(Thread.CurrentThread, out var asked) || !asked.ToStop) throw new ThreadStateException("Nobody has asked this thread to stop.");
+        if (!Ours.TryGetValue(Thread.CurrentThread, out var asked) || !asked.ToStop) throw new ThreadStateException("No abort was requested for this thread.");
         asked.ToStop = false;
         Stay!.Invoke(null, null);
     }

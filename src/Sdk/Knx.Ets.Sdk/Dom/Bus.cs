@@ -218,17 +218,17 @@ namespace Knx.Ets.Sdk.Network
             get
             {
                 ObjectDisposedException.ThrowIf(_isOver, this);
-                return _bus.Link ?? throw new BusException("There is no connection to the bus.") { IsNoBus = true };
+                return _bus.Link ?? throw new BusException("No connection to the bus.") { IsNoBus = true };
             }
         }
 
-        private static ushort Checked(ushort groupAddress) => groupAddress == 0 ? throw new ArgumentOutOfRangeException(nameof(groupAddress), "0/0/0 is no group address.") : groupAddress;
+        private static ushort Checked(ushort groupAddress) => groupAddress == 0 ? throw new ArgumentOutOfRangeException(nameof(groupAddress), "0/0/0 is not a valid group address.") : groupAddress;
 
         private protected async Task<bool> Send(Service service, ushort groupAddress, bool less7Bits = false, byte[]? data = null)
         {
             Checked(groupAddress);
-            if (less7Bits && data is not [< 64]) throw new ArgumentException("A value of less than 7 bits is one byte with nothing in its highest two bits.", nameof(data));
-            if (service != Service.GroupValueRead && data is not { Length: > 0 }) throw new ArgumentException("There is no value.", nameof(data));
+            if (less7Bits && data is not [< 64]) throw new ArgumentException("A value of less than 7 bits must be one byte between 0 and 63.", nameof(data));
+            if (service != Service.GroupValueRead && data is not { Length: > 0 }) throw new ArgumentException("A value is required.", nameof(data));
             return await Online.Do(() => Link.Send(Telegram.ToGroup(service, groupAddress, data, less7Bits)));
         }
 
@@ -251,9 +251,9 @@ namespace Knx.Ets.Sdk.Network
         internal static ushort AddressOf(object address) => address switch
         {
             null => throw new ArgumentNullException(nameof(address)),
-            string text => KnxAddress.TryGroup(text, out var a) ? a : throw new ArgumentException($"{text} is no group address.", nameof(address)),
+            string text => KnxAddress.TryGroup(text, out var a) ? a : throw new ArgumentException($"“{text}” is not a valid group address.", nameof(address)),
             IConvertible number => number.ToUInt16(CultureInfo.InvariantCulture),
-            _ => throw new ArgumentException($"{address} is no group address.", nameof(address)),
+            _ => throw new ArgumentException($"“{address}” is not a valid group address.", nameof(address)),
         };
 
         /// <summary>A number, an array of them, or a text with them: "12", "0x0C", "0 127 255".</summary>
@@ -270,7 +270,7 @@ namespace Knx.Ets.Sdk.Network
             };
         }
 
-        public override string ToString() => _isOver ? "Group communication, over" : $"Group communication, {new BusConnectionInfo(_bus.Info)}";
+        public override string ToString() => _isOver ? "Group communication, closed" : $"Group communication, {new BusConnectionInfo(_bus.Info)}";
     }
 
     public partial class KnxCommunicationAsync
@@ -374,7 +374,7 @@ namespace Knx.Ets.Sdk.Network
             get
             {
                 ObjectDisposedException.ThrowIf(_isOver, this);
-                return _bus.Link ?? throw new BusException("There is no connection to the bus.") { IsNoBus = true };
+                return _bus.Link ?? throw new BusException("No connection to the bus.") { IsNoBus = true };
             }
         }
 
@@ -388,7 +388,7 @@ namespace Knx.Ets.Sdk.Network
 
         private sealed class Told(Action<int> to) : IProgress<int> { public void Report(int value) => to(value); }
 
-        private static ushort[] Range(ushort from, ushort to) => from <= to ? [.. Enumerable.Range(from, to - from + 1).Select(a => (ushort)a)] : throw new ArgumentException("The range ends before it begins.", nameof(to));
+        private static ushort[] Range(ushort from, ushort to) => from <= to ? [.. Enumerable.Range(from, to - from + 1).Select(a => (ushort)a)] : throw new ArgumentException("The end address is lower than the start address.", nameof(to));
 
         public Task<ushort[]> IndividualAddressScanRangeAsync(ushort startAddress, ushort endAddress, IProgress<int> progress, CancellationToken cancel)
         {
@@ -407,7 +407,7 @@ namespace Knx.Ets.Sdk.Network
         public IEnumerable<uint> IndividualAddressScan(string addressFilter, Func<uint, bool> progressAndCancelCallback, Line line = null!)
         {
             ArgumentNullException.ThrowIfNull(addressFilter);
-            var all = BusNetwork.Addresses(addressFilter) ?? throw new ArgumentException($"{addressFilter} does not say which addresses are meant, like 1.1.5, 1.1.* or 1.1.1 - 1.1.20.", nameof(addressFilter));
+            var all = BusNetwork.Addresses(addressFilter) ?? throw new ArgumentException($"“{addressFilter}” is not a valid address filter, for example 1.1.5, 1.1.* or 1.1.1 - 1.1.20.", nameof(addressFilter));
             var (found, percent) = (new ConcurrentBag<uint>(), 0);
             using var cancel = new CancellationTokenSource();
             var work = Online.Do(() => Link.Scan(all, d => found.Add(d.Address), new Told(n => percent = n * 100 / all.Count), cancel.Token));
@@ -613,9 +613,9 @@ namespace Knx.Ets.Sdk.Network
         public int MaxUsedApduLength
         {
             get => _device.IsOpen || _device.IsConnectionless ? Wait(() => _device.MaxApdu()) : _device.MostApdu ?? MaxApduLength;
-            set => _device.MostApdu = value >= 15 && value <= MaxApduLength ? value : throw new ArgumentOutOfRangeException(nameof(value), $"It has to be between 15 and {MaxApduLength}.");
+            set => _device.MostApdu = value >= 15 && value <= MaxApduLength ? value : throw new ArgumentOutOfRangeException(nameof(value), $"The value must be between 15 and {MaxApduLength}.");
         }
-        public override string ToString() => $"{KnxAddress.Individual(_device.Address)}{(_device.IsConnectionless ? " without a connection" : "")}";
+        public override string ToString() => $"{KnxAddress.Individual(_device.Address)}{(_device.IsConnectionless ? " (connectionless)" : "")}";
 
         // ---- keys
 
@@ -648,7 +648,7 @@ namespace Knx.Ets.Sdk.Network
 
         // Here the first is 0, on the bus it is 1.
         private async Task<byte> Locate(ushort type, int occurrence, CancellationToken cancel) =>
-            await _device.Locate(type, occurrence + 1, cancel) ?? throw new OnlineManagementException($"{KnxAddress.Individual(_device.Address)} has no object {type}/{occurrence}.");
+            await _device.Locate(type, occurrence + 1, cancel) ?? throw new OnlineManagementException($"{KnxAddress.Individual(_device.Address)} has no interface object {type}/{occurrence}.");
 
         // Apps ask by the number, which begins with 0, until there is nothing: that is null and no error.
         // By the id it is what the device has said, which has no elements then.
@@ -661,7 +661,7 @@ namespace Knx.Ets.Sdk.Network
 
         // ---- reading
 
-        private static ArgumentOutOfRangeException NotThere(ResourceAddressSpace space) => new(nameof(space), $"{space} is nothing that can be read or written so.");
+        private static ArgumentOutOfRangeException NotThere(ResourceAddressSpace space) => new(nameof(space), $"Address space {space} is not supported by this method.");
 
         private async Task<byte[]> Memory(ResourceAddressSpace space, uint at, int size, IProgress<int>? progress, CancellationToken cancel) => space switch
         {
@@ -713,7 +713,7 @@ namespace Knx.Ets.Sdk.Network
             return first.Length == 0 || first.Length >= bytes ? first : await _device.Property(index, id, start, (bytes + first.Length - 1) / first.Length, progress, cancel);
         }
 
-        private static (byte, byte[]) Told((byte? Code, byte[] Data) answer, string what) => answer.Code is { } code ? (code, answer.Data) : throw new OnlineManagementException($"The device has no function at {what}.");
+        private static (byte, byte[]) Told((byte? Code, byte[] Data) answer, string what) => answer.Code is { } code ? (code, answer.Data) : throw new OnlineManagementException($"The device has no function property {what}.");
         public Task<(byte RetCode, byte[] Data)> ReadFunctionPropertyAsync(byte objectIndex, byte propertyId, byte[] data) => Do(async () => Told(await _device.FunctionState(objectIndex, propertyId, data ?? []), $"{objectIndex}.{propertyId}"));
         public Task<(byte RetCode, byte[] Data)> ReadFunctionPropertyExtAsync(ushort objectType, byte occurrence, ushort propertyId, byte[] data) => Do(async () => Told(await _device.FunctionState(objectType, occurrence + 1, propertyId, data ?? []), $"{objectType}/{occurrence}.{propertyId}"));
         public byte ReadFunctionProperty(byte objectIndex, byte propertyId, byte[] data, ref byte[] returnedBytes)
@@ -725,7 +725,7 @@ namespace Knx.Ets.Sdk.Network
         // ---- comparing
 
         private static bool IsSame(byte[] has, byte[] wanted, byte[]? mask) => has.Length >= wanted.Length && !wanted.Where((b, i) => ((b ^ has[i]) & (mask == null ? 0xFF : mask[i])) != 0).Any();
-        private static void Same(bool isSame, string what) { if (!isSame) throw new OnlineManagementException($"The device has something else at {what}."); }
+        private static void Same(bool isSame, string what) { if (!isSame) throw new OnlineManagementException($"Comparison failed: the data at {what} differs."); }
 
         public Task<bool> CompareMemoryAsync(ResourceAddressSpace addressSpace, uint startAddress, byte[] data, byte[] mask, IProgress<int> progress, CancellationToken cancel) => Do(async () => IsSame(await Memory(addressSpace, startAddress, data.Length, progress, cancel), data, mask));
         public Task<bool> ComparePropertyAsync(byte objectIndex, byte propertyId, PropType propertyType, ushort startElement, byte[] data, byte[] mask, IProgress<int> progress, CancellationToken cancel) => Do(async () => IsSame(await Elements(objectIndex, propertyId, startElement, data.Length, progress, cancel), data, mask));
@@ -755,7 +755,7 @@ namespace Knx.Ets.Sdk.Network
 
         private async Task Write(byte index, byte id, int start, int count, byte[] data, byte[]? mask, WriteOptions options, IProgress<int>? progress, CancellationToken cancel)
         {
-            if (count < 1 || data.Length % count != 0) throw new ArgumentException($"{data.Length} bytes are not {count} elements.", nameof(data));
+            if (count < 1 || data.Length % count != 0) throw new ArgumentException($"{data.Length} bytes cannot be divided into {count} elements.", nameof(data));
             if (mask != null) data = Mixed(await _device.Property(index, id, start, count, null, cancel), data, mask);
             var size = data.Length / count;
             var most = Math.Clamp((await _device.MaxApdu(cancel) - 5) / Math.Max(1, size), 1, 15);

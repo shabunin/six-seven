@@ -36,7 +36,7 @@ public sealed class LoneApp : IDisposable
     /// <param name="subscribe">Does something with the app before it begins.</param>
     public IRunningApp Start(Action<IRunningApp> subscribe)
     {
-        if (_app != null) throw new InvalidOperationException("The app was started already.");
+        if (_app != null) throw new InvalidOperationException("The app is already started.");
         var app = new HostedApp(Package, Workspace.Model, _settings, _owner);
         try { subscribe(app); app.Start(); }
         catch { app.Dispose(); throw; }

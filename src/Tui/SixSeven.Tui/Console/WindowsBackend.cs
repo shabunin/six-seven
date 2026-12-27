@@ -28,9 +28,9 @@ internal sealed unsafe partial class WindowsBackend : TerminalBackend
     {
         if (!GetConsoleMode(_in, out _))
             return IsMsysPipe()
-                ? "this window is not a console of Windows, and keeps the keys to itself: start the program with winpty, or in Windows Terminal"
-                : "the input does not come from a console";
-        return GetConsoleMode(_out, out _) ? null : "the output does not go to a console";
+                ? "This window is not a Windows console. Start the program with winpty or in Windows Terminal."
+                : "The standard input is not a console.";
+        return GetConsoleMode(_out, out _) ? null : "The standard output is not a console.";
     }
 
     /// <summary>The window of Git Bash may be one that gives a program whole lines, by way of a pipe, and no keys.</summary>

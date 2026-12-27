@@ -211,8 +211,8 @@ public sealed partial class StudioTests
         // The text is not only what is kept, so nothing is changed in it.
         Assert.Equal(("/**\n * @name Doors & windows\n */\nlog(1);\nlog(3);\n", "Rooms"), (Editor.Text, Current.Kept!.Name));
         // One without a header has only the name that others use.
-        Assert.Contains("cannot be the name of a script", Assert.Single(Asked(true, () => Name("Halls", "A/B", Enter))));
-        Assert.Contains("There is a script \"Rooms\" already in the project.", Assert.Single(Asked(true, () => Name("Halls", "rooms", Enter))));
+        Assert.Contains("is not a valid script name", Assert.Single(Asked(true, () => Name("Halls", "A/B", Enter))));
+        Assert.Contains("Script \"Rooms\" already exists in the project.", Assert.Single(Asked(true, () => Name("Halls", "rooms", Enter))));
         Name("Halls", "Stairs", Enter);
         Assert.Equal(("Stairs", "log(2);\n"), (Current.Title, Editor.Text));
     });

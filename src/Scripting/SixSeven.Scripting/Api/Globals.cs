@@ -38,7 +38,7 @@ internal sealed class GlobalsApi(Scope scope, ScriptRunner.Work run) : ApiObject
     [Doc("Waits for some seconds: wait(0.5).")]
     public void Wait(double seconds)
     {
-        if (seconds is not (>= 0 and <= 3600)) throw new ScriptMistake("wait() takes from 0 to 3600 seconds.");
+        if (seconds is not (>= 0 and <= 3600)) throw new ScriptMistake("The time of wait() must be between 0 and 3600 seconds.");
         run.Wait(async c => { await Task.Delay(TimeSpan.FromSeconds(seconds), c); return true; });
     }
     [Doc("Stops the script with a message, and takes back all of its changes.")]
@@ -95,7 +95,7 @@ internal static class Tables
 {
     public static (string[] Names, List<string[]> Cells) Cells(Converter converter, JsValue rows, string[]? columns)
     {
-        if (!rows.IsArray()) throw new ScriptMistake("A table needs a list: [{ name: \"A\" }, { name: \"B\" }].");
+        if (!rows.IsArray()) throw new ScriptMistake("A table requires a list, for example [{ name: \"A\" }, { name: \"B\" }].");
         var all = rows.AsArray().Select(r => r switch
         {
             Face f => Converter.Fields(f.Target).ToDictionary(p => p.Key, p => converter.ToJs(p.Value)),
@@ -111,7 +111,7 @@ internal static class Tables
     public static string Text(Converter converter, JsValue rows, string[]? columns, bool isShort = false)
     {
         var (names, cells) = Cells(converter, rows, columns);
-        if (names.Length == 0) return "(an empty table)";
+        if (names.Length == 0) return "(empty table)";
         string[] Flat(string[] row) => [.. row.Select(c => Near.Short(c.ReplaceLineEndings(" "), 60))];
         var all = cells.Select(Flat).ToList();
         if (isShort) return string.Join('\n', all.Prepend(names).Select(r => string.Join(" | ", r).TrimEnd()));
