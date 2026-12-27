@@ -13,6 +13,8 @@ A fresh installation has the project **Virtual devices** on its start page. Open
 3. The program waits for the programming button of a device now. The app says which device that is. Press **Press** there, or **Prog** in the list.
 4. Press the button **Lamp** of 1.0.2. The lamp of 1.0.1 goes on. A click is a short press. For a long press, hold the button for half a second.
 
+The button **?** of the app opens its instructions, with pictures. They tell these steps and go on: load the other devices, link the second lamp, and unload everything to begin again.
+
 The project was made with ETS, with the products of KNX Virtual. What you open is a copy of your own in the folder `projects`, beside the settings of the program. An installation that has a list of projects already does not get it. The original is in the folder `projects` beside the program.
 
 ### With a project of your own
@@ -163,6 +165,7 @@ The question for devices in programming mode does not say which device is meant.
 | `ProjectData.cs` | What the app has in the project: its settings, and that copy |
 | `Places.cs` | Finds a name and a room for each lamp |
 | `DevicesView.xaml`, `Tiles.cs`, `Drawings.cs` | The window |
+| `help` | The instructions, with their pictures. They are in the package, and the button **?** opens them |
 | `projects` | The project that comes with the program. `projects.json` tells how many devices it has, and with which panels it opens the first time |
 
 The program itself puts the project on the start page, see `BuiltInProjects.cs` in `src/Apps/WorkBench.Shell`.
@@ -194,6 +197,6 @@ It does some things otherwise than some devices:
 |---|---|
 | `tests/SixSeven.Virtual.Tests` | The library. It turns the clock by hand and needs no patience. One class loads a device over the network with the loader of SixSeven, as in [loading.md](loading.md) |
 | `tests/SixSeven.VirtualDevices.Tests` | The app, with the project of a small house and with the one that comes with the program |
-| `tests/SixSeven.Host.Tests`, `tests/SixSeven.Terminal.Tests` | The app within the program: in a window, where its devices are loaded from the menu, and in a terminal |
+| `tests/SixSeven.Host.Tests`, `tests/SixSeven.Terminal.Tests` | The app within the program: in a window, where its devices are loaded from the menu, and in a terminal. `The_first_steps_are_as_the_help_of_the_app_tells_them` does what the instructions tell. With a folder in the variable `SIXSEVEN_WORKBENCH_SHOTS` it writes their pictures there |
 
 On 27 December 2026 the 17 devices of a project with the products of KNX Virtual were loaded into the app, once by SixSeven and once by ETS 6.3. ETS compared them after that and found no differences. Buttons, lamps, blinds and a staircase light worked, and the group monitor of ETS saw what they said. The day before, ETS 6.3 had also done Download Application, a partial download after a changed parameter, Device Info, Restart Device and both ways to unload with 15 of them.

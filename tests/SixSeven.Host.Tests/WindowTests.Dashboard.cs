@@ -12,6 +12,12 @@ public sealed partial class WindowTests
     private static void CaptureDemo(Window window, string name)
     {
         if (Environment.GetEnvironmentVariable("SIXSEVEN_WORKBENCH_SHOTS") is not { Length: > 0 } dir) return;
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(dir).FullName, name + ".png"), Still(window));
+    }
+
+    /// <summary>The window when nothing in it moves any more.</summary>
+    private static byte[] Still(Window window)
+    {
         Settle();
         // A picture is the last frame that was drawn, and that comes a little later than the change. So it waits until two are the same.
         var picture = Picture(window)!;
@@ -23,7 +29,7 @@ public sealed partial class WindowTests
             picture = next;
             if (isSame) break;
         }
-        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(dir).FullName, name + ".png"), picture);
+        return picture;
     }
 
     private static void CaptureMenu(ContextMenu menu, string name)

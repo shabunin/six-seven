@@ -17,17 +17,21 @@
     <Using Include="WorkBench.Extended" />
     <AssemblyMetadata Include="AppId" Value="LOCAL-VirtualDevices" />
     <InternalsVisibleTo Include="SixSeven.VirtualDevices.Tests" />
-    <None Include="AddInManifest.xml;Devices.png;index.htm" />
+    <!-- The instructions that the app opens with its button for help, with their pictures. -->
+    <Help Include="help/*" />
+    <None Include="AddInManifest.xml;Devices.png;@(Help)" />
   </ItemGroup>
   <Import Project="../../Presentation/Wpf.targets" />
   <Target Name="MakePackage" AfterTargets="Build"
-          Inputs="$(TargetPath);@(ReferencePath);AddInManifest.xml;Devices.png;index.htm;$(MSBuildProjectFullPath)"
+          Inputs="$(TargetPath);@(ReferencePath);AddInManifest.xml;Devices.png;@(Help);$(MSBuildProjectFullPath)"
           Outputs="$(TargetDir)VirtualDevices.etsapp">
     <PropertyGroup>
       <Stage>$(IntermediateOutputPath)package</Stage>
     </PropertyGroup>
+    <!-- A page or a picture that is no longer there would go into the package too. -->
+    <RemoveDir Directories="$(Stage)" />
     <Copy SourceFiles="$(TargetPath);$(TargetDir)SixSeven.Virtual.dll;AddInManifest.xml;Devices.png" DestinationFolder="$(Stage)" />
-    <Copy SourceFiles="index.htm" DestinationFolder="$(Stage)/Help" />
+    <Copy SourceFiles="@(Help)" DestinationFolder="$(Stage)/Help" />
     <ZipDirectory SourceDirectory="$(Stage)" DestinationFile="$(TargetDir)VirtualDevices.etsapp" Overwrite="true" />
   </Target>
 </Project>

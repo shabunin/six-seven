@@ -42,7 +42,7 @@ Not done: signing projects (see the warning above), the print preview of Windows
 
 ## Download
 
-The [releases](https://github.com/shabunin/six-seven/releases) have packages for Windows (x64), Linux (x64) and macOS (`osx-arm64` for Apple silicon, `osx-x64` for Intel). Unpack one and start `SixSeven` in it. .NET is inside, so nothing has to be installed. The start page has a project to begin with. Its [devices are virtual](docs/virtual-devices.md), so you need no hardware.
+The [releases](https://github.com/shabunin/six-seven/releases) have packages for Windows (x64), Linux (x64) and macOS (`osx-arm64` for Apple silicon, `osx-x64` for Intel). Unpack one and start `SixSeven` in it. .NET is inside, so nothing has to be installed. The start page has a project to begin with. Its [devices are virtual](docs/virtual-devices.md), so you need no hardware. The button **?** beside them opens the first steps.
 
 The packages are not signed, so the system may stop the first start:
 
