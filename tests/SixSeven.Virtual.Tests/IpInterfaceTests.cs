@@ -129,6 +129,8 @@ public sealed class IpInterfaceTests : IDisposable
     {
         _bench.Load([new(1, "W", Switch, G1)]);
         var (a, b) = (Come(), Come());
+        var clients = new List<int>();
+        _door.Changed += () => clients.Add(_door.Clients);
         a.Connect();
         b.Connect();
         Assert.Equal((0x11FF, 0x11FD, 2), (a.Address, b.Address, _door.Clients));
@@ -146,7 +148,7 @@ public sealed class IpInterfaceTests : IDisposable
         Assert.Equal($"208 {a.Channel:X2} 00", a.IsConnected());
         Assert.Equal($"20A {a.Channel:X2} 00", a.Leave());
         Assert.Equal($"208 {a.Channel:X2} 21", a.IsConnected());
-        Assert.Equal(1, _door.Clients);
+        Assert.Equal([1, 2, 1], clients);
     }
 
     [Fact]

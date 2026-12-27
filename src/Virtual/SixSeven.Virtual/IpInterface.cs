@@ -44,8 +44,10 @@ public sealed class IpInterface : IDisposable
     public bool IsFound => Port == UsualPort;
     /// <summary>What it is called in the lists of others.</summary>
     public string Name { get; set; } = "Virtual line";
-    /// <summary>How many are connected now.</summary>
+    /// <summary>How many are connected now. Only the clock of the line may ask.</summary>
     public int Clients => _clients.Count(c => c.IsTunnel);
+    /// <summary>Somebody has come or gone.</summary>
+    public event Action? Changed;
 
     /// <summary>Says goodbye to everybody.</summary>
     public void Dispose() => _line.Clock.Post(() =>
@@ -184,6 +186,7 @@ public sealed class IpInterface : IDisposable
         var client = new Client(this, (byte)channel, isTunnel ? free[0] : null, control, data);
         _clients.Add(client);
         if (isTunnel) _line.Add(client);
+        Changed?.Invoke();
         Send(control, Packet.Connected, [client.Channel, 0, .. Here(from), .. isTunnel ? new byte[] { 4, 4, (byte)(free[0] >> 8), (byte)free[0] } : [2, 3]]);
     }
 
@@ -198,6 +201,7 @@ public sealed class IpInterface : IDisposable
         c.Leave();
         _clients.Remove(c);
         _line.Remove(c);
+        Changed?.Invoke();
     }
 
     // ------------------------------------------------------------ those who are connected
