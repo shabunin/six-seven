@@ -1,7 +1,11 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Interop;
 using System.Windows.Media;
 using Knx.Ets.Sdk.Project;
 
@@ -94,6 +98,196 @@ public sealed partial class WindowTests
         part.Encode(file, SkiaSharp.SKEncodedImageFormat.Png, 100);
     }
 
+    /// <summary>Somebody who reads the help of the app and does in the window what it tells.</summary>
+    private sealed class HelpReader(WindowTests t)
+    {
+        private readonly HashSet<string> _seen = [];
+        private ProjectView Window => t._window;
+        public FrameworkElement App { get; private set; } = null!;
+        private string _file = "";
+        public string Help { get; private set; } = "";
+
+        /// <summary>Remembers what is on the screen. Menus have a sign before the letter that is their key, and some names a colon behind them.</summary>
+        public void See() => _seen.UnionWith(Text.Replace("_", "", StringComparison.Ordinal).Split('\n').Select(l => l.TrimEnd(' ', ':')));
+        /// <summary>A text with parts of its own too.</summary>
+        public static TextBlock? In(DependencyObject where, string text) => Below(where).OfType<TextBlock>().FirstOrDefault(b => b.IsVisible && new TextRange(b.ContentStart, b.ContentEnd).Text.Trim() == text);
+        public UIElement Cell(string text) => Below(Window.Table).OfType<TextBlock>().First(b => b.IsVisible && b.Text == text);
+        /// <summary>Shows all devices, and selects one of them.</summary>
+        public void Device(string address) { Click("Topology"); Settle(); Click(Cell(address)); Settle(); }
+        public void Choose(string first, string last) { Click(Cell(first)); Hold(0xA0, () => Click(Cell(last))); Settle(); }
+        public void Both(string one, string other) { Click(Cell(one)); Hold(0xA2, () => Click(Cell(other))); Settle(); }
+        public bool Says(string text) => TextIn(App).Contains(text, StringComparison.Ordinal);
+
+        /// <summary>Goes to the end or to the beginning of the list in the app. There is not room for all devices.</summary>
+        public void Scroll(bool isDown)
+        {
+            var list = Below((ListBox)App.FindName("Devices")).OfType<ScrollViewer>().First();
+            if (isDown) list.ScrollToEnd(); else list.ScrollToTop();
+            Settle();
+        }
+
+        /// <summary>Clicks a button of a tile. It works a moment after its device was loaded, and may be further down.</summary>
+        public void Push(string name)
+        {
+            Wait(() => Below(App).OfType<Button>().Any(b => b is { IsVisible: true, IsEnabled: true } && System.Windows.Automation.AutomationProperties.GetName(b) == name), name);
+            var button = ButtonIn(App, name);
+            button.BringIntoView();
+            Settle();
+            Click(button);
+        }
+
+        public void UntilSays(string text) => Wait(() => Says(text), text);
+        /// <summary>Waits until a device has what the project has for it, and works.</summary>
+        public void UntilRuns(string device) => Wait(() => Regex.IsMatch(TextIn(App), $"^{Regex.Escape(device)}\nRunning\n(?!Differs)", RegexOptions.Multiline), $"{device} running");
+
+        /// <summary>Waits until so many downloads are over.</summary>
+        public void WaitFor(int jobs, int seconds = 40) => Wait(() => Window.Jobs.Lines.Count(l => l.IsOver) == jobs, $"{jobs} downloads", seconds);
+
+        private void Wait(Func<bool> what, string name, int seconds = 20)
+        {
+            var clock = Stopwatch.StartNew();
+            while (!what() && clock.Elapsed.TotalSeconds < seconds) { Thread.Sleep(5); Settle(); }
+            Assert.True(what(), $"There is no {name}:\n{TextIn(App)}\n{string.Join(" / ", Window.Jobs.Lines.Select(l => $"{l.Address} {l.State}"))}");
+            Settle();
+        }
+
+        /// <summary>Opens the project from the start page.</summary>
+        public void Open()
+        {
+            See();
+            Click(Below(Window.RecentFiles).OfType<TextBlock>().First(b => b.IsVisible && b.Text == "Virtual devices"));
+            Until(() => Window.WorkPanels.Count == 1);
+            var page = Assert.Single(Window.WorkPanels).App!;
+            App = (FrameworkElement)page.UI!;
+            Until(() => ((TextBlock)App.FindName("Interface")).Text != "" && Says("No address"));
+            Help = File.ReadAllText(_file = page.Package.HelpFile!);
+            See();
+        }
+
+        public void Connect()
+        {
+            t.Find(Answers("Virtual devices", int.Parse(((TextBlock)App.FindName("Interface")).Text.Split(':')[1])));
+            t.ShowInterfaces();
+            Until(() => Offered.Contains("Virtual devices"));
+            t.CaptureHelp("connect", 930, 0, 390, 136);
+            See();
+            TakeOffered("Virtual devices");
+            Until(() => Window.BusQuick.Content is "Bus connected" && Says("1 client"));
+            // The devices here start at once.
+            Window.Bus.Link!.StartTime = TimeSpan.Zero;
+            See();
+        }
+
+        /// <summary>Clicks Download, and waits until it is over.</summary>
+        /// <returns>How it has ended for each device.</returns>
+        public string[] Download(int count = 1)
+        {
+            // It is grey after a click in the app.
+            Assert.True(Window.DownloadQuick.IsEnabled);
+            var before = Window.Jobs.Lines.ToHashSet();
+            var over = Window.Jobs.Lines.Count(l => l.IsOver);
+            var asked = Answer(_ => true, () => Click(Window.DownloadQuick));
+            // One device is loaded without a question.
+            Assert.Equal(count > 1 ? 1 : 0, asked.Count);
+            WaitFor(over + count);
+            return [.. Window.Jobs.Lines.Where(l => !before.Contains(l)).Select(l => l.State)];
+        }
+
+        /// <summary>Opens the parameters of a device, by the right mouse button.</summary>
+        public void Parameters(string device)
+        {
+            Device(device);
+            Click(Cell(device), button: 1);
+            Settle(200);
+            See();
+            TakeOffered("Edit Parameters");
+            Settle(200);
+        }
+
+        /// <summary>Goes to a page of the parameters, and finds one of them that is a choice.</summary>
+        public ChoiceLine Parameter(string page, string label)
+        {
+            Window.Parameters.PageTree.Items.Cast<PageNode>().SelectMany(p => p.All).First(p => p.Title == page).IsSelected = true;
+            Settle(200);
+            See();
+            return Below(Window.Parameters).OfType<LinesView>().Where(v => v.IsVisible).SelectMany(v => v.Items.OfType<ChoiceLine>()).Single(l => l.Label.TrimEnd(' ', ':') == label);
+        }
+
+        public void Set(string page, string label, string value)
+        {
+            var line = Parameter(page, label);
+            Below(Window.Parameters).OfType<ComboBox>().Single(b => b.IsVisible && b.DataContext == line).SelectedItem = line.Choices.Single(c => c.Text == value);
+            Settle(200);
+            See();
+        }
+
+        /// <summary>Puts the push button into a room that is not there yet.</summary>
+        public void PutIntoRoom()
+        {
+            Device("1.0.2");
+            Click(Cell("1.0.2"), button: 1);
+            Settle(200);
+            See();
+            TakeOffered("Put into Room…");
+            Settle(200);
+            Type("Living room");
+            Settle(200);
+            Assert.Equal("New room “Living room”", ChosenOf(t.QuickNow));
+            Press(Enter);
+            Settle(300);
+            Click((ButtonBase)App.FindName("ByRoom"));
+            Until(() => In(App, "Living room") != null);
+            ((ScrollViewer)App.FindName("Area")).ScrollToTop();
+            See();
+        }
+
+        /// <summary>Links a group object of the table that is open.</summary>
+        public void Link(string number, string group)
+        {
+            Click(Cell(number));
+            Assert.Equal("Add Links", Window.AddQuick.Content);
+            Click(Window.AddQuick);
+            Settle(200);
+            Type(group);
+            Settle(200);
+            See();
+        }
+
+        /// <summary>The cells of the tables in a chapter, without their tags.</summary>
+        public List<string[]> Rows(string chapter) =>
+            [.. Regex.Matches(Part(chapter), "<tr>(.+?)</tr>").Select(r => Regex.Matches(r.Groups[1].Value, "<t[dh][^>]*>(.*?)</t[dh]>").Select(c => Regex.Replace(c.Groups[1].Value.Replace("<br>", "\n", StringComparison.Ordinal), "<.+?>", "")).ToArray())];
+
+        private string Part(string chapter)
+        {
+            var at = Help.IndexOf($" id=\"{chapter}\"", StringComparison.Ordinal);
+            Assert.True(at > 0, chapter);
+            var level = Help[at - 1];
+            var end = Regex.Match(Help[at..], level == '2' ? "<h2|</main>" : "<h[23]|</main>").Index;
+            return Help.Substring(at, end);
+        }
+
+        /// <summary>What the help calls by its name in this chapter, or in all others, has been seen.</summary>
+        /// <param name="except">What does not come up here.</param>
+        public void CheckWords(string chapter, bool isOnlyThis, params string[] except)
+        {
+            var text = isOnlyThis ? Part(chapter) : Help.Replace(Part(chapter), "", StringComparison.Ordinal);
+            var words = Regex.Matches(text, "<b>(.+?)</b>").Select(m => m.Groups[1].Value).Distinct().ToList();
+            Assert.True(words.Count > 20);
+            Assert.DoesNotContain(words.Except(except), w => !_seen.Any(s => s == w || s.StartsWith(w + ":", StringComparison.Ordinal)));
+        }
+
+        public void CheckFiles()
+        {
+            var folder = Path.GetDirectoryName(_file)!;
+            var named = Regex.Matches(Help, "(?:src|href)=\"([^#\"]+)\"").Select(m => m.Groups[1].Value).ToHashSet();
+            Assert.All(named, n => Assert.True(File.Exists(Path.Combine(folder, n)), n));
+            // And there is no picture that nobody sees.
+            Assert.Empty(Directory.GetFiles(folder, "*.png").Select(f => Path.GetFileName(f)!).Except(named));
+            // Every link within the page has its place.
+            Assert.All(Regex.Matches(Help, "href=\"#(.+?)\""), m => Assert.Contains($" id=\"{m.Groups[1].Value}\"", Help));
+        }
+    }
+
     /// <summary>
     /// The way from devices as they come out of the box to lamps that are on. The pictures of the help are made here too: they are the
     /// files that begin with "help-", and they show all devices loaded. Without pictures there are only as many as it takes.
@@ -101,108 +295,277 @@ public sealed partial class WindowTests
     [Fact]
     public void The_first_steps_are_as_the_help_of_the_app_tells_them() => WithProgram(_ =>
     {
-        var seen = new HashSet<string>();
-        // Menus have a sign before the letter that is their key.
-        void See() => seen.UnionWith(Text.Replace("_", "", StringComparison.Ordinal).Split('\n'));
-        UIElement Cell(string text) => Below(_window.Table).OfType<TextBlock>().First(t => t.IsVisible && t.Text == text);
-        void Choose(string first, string last) { Click(Cell(first)); Hold(0xA0, () => Click(Cell(last))); Settle(); }
-        void WaitFor(int jobs) => Until(() => _window.Jobs.Lines.Count(l => l.IsOver) == jobs, 40000);
+        var you = new HelpReader(this);
 
         // 1. Open the project
-        See();
-        Click(Below(_window.RecentFiles).OfType<TextBlock>().First(t => t.IsVisible && t.Text == "Virtual devices"));
-        Until(() => _window.WorkPanels.Count == 1);
-        var page = Assert.Single(_window.WorkPanels).App!;
-        var app = (FrameworkElement)page.UI!;
-        var at = "";
-        Until(() => (at = ((TextBlock)app.FindName("Interface")).Text) != "" && TextIn(app).Contains("No address", StringComparison.Ordinal));
+        you.Open();
+        var app = you.App;
         CaptureHelp("open", 0, 0, 1320, 780);
         Click(_window.Panels);
         Settle(300);
-        See();
+        you.See();
         Press(27);
 
         // 2. Connect to the bus
-        Find(Answers("Virtual devices", int.Parse(at.Split(':')[1])));
-        ShowInterfaces();
-        Until(() => Offered.Contains("Virtual devices"));
-        CaptureHelp("connect", 930, 0, 390, 136);
-        See();
-        TakeOffered("Virtual devices");
-        Until(() => _window.BusQuick.Content is "Bus connected" && TextIn(app).Contains("1 client", StringComparison.Ordinal));
-        // The devices here start at once.
-        _window.Bus.Link!.StartTime = TimeSpan.Zero;
+        you.Connect();
 
         // 3. Load the first two devices
-        Click(Cell("1.0.1"));
-        Hold(0xA2, () => Click(Cell("1.0.2")));
+        you.Both("1.0.1", "1.0.2");
         Assert.StartsWith("2 devices, 1.0.1 – 1.0.2: ", Assert.Single(Answer(_ => true, () => Click(_window.DownloadQuick))));
         foreach (var device in new[] { "1.0.1", "1.0.2" })
         {
-            Until(() => TextIn(app).Contains($"Programming button requested: {device} ", StringComparison.Ordinal), 4000);
-            if (device == "1.0.1") CaptureHelp("request", 405, 78, 915, 420);
-            See();
+            you.UntilSays($"Programming button requested: {device} ");
+            if (device == "1.0.1") CaptureHelp("request", 457, 78, 863, 420);
+            you.See();
             Click((Button)app.FindName("PressRequested"));
         }
-        WaitFor(2);
+        you.WaitFor(2);
         Assert.All(_window.Jobs.Lines, l => Assert.Equal("Loaded", l.State));
 
         // 4. Switch the light
-        Click(ButtonIn(app, "Lamp, up"));
-        Until(() => TextIn(app).Contains("Lamp state", StringComparison.Ordinal));
-        Assert.Contains("Lamp\nOn", TextIn(app));
-        CaptureHelp("light", 405, 78, 610, 590);
-        See();
+        you.Push("Lamp, up");
+        you.UntilSays("Lamp state");
+        you.UntilSays("Lamp\nOn");
+        CaptureHelp("light", 457, 78, 556, 590);
+        you.See();
 
         // 5. Load all the others
         Click((CheckBox)app.FindName("Automatic"));
         var (last, count) = KeepsPictures ? ("1.1.16", 17) : ("1.0.3", 3);
-        Choose("1.0.1", last);
+        you.Choose("1.0.1", last);
         Assert.StartsWith($"{count} devices, 1.0.1 – {last}: ", Assert.Single(Answer(_ => true, () => Click(_window.DownloadQuick))));
-        WaitFor(2 + count);
+        you.WaitFor(2 + count, 400);
         Assert.Equal(2, _window.Jobs.Lines.Count(l => l.State == "Nothing has changed since the last download"));
         Assert.Equal(count, _window.Jobs.Lines.Count(l => l.State == "Loaded"));
 
         // 6. Change the project
-        Click(Cell("1.0.2"));
+        Click(you.Cell("1.0.2"));
         Press(Enter);
-        Click(Cell("31"));
-        See();
-        Assert.Equal("Add Links", _window.AddQuick.Content);
-        Click(_window.AddQuick);
-        Settle(200);
-        Type("1/1/3");
-        Settle(200);
+        you.See();
+        you.Link("31", "1/1/3");
         CaptureHelp("link", 325, 45, 670, 146);
         Press(Enter);
-        Until(() => TextIn(app).Contains("Differs from project: group addresses", StringComparison.Ordinal));
-        See();
-        Assert.Empty(Answer(_ => true, () => Click(_window.DownloadQuick)));
-        WaitFor(3 + count);
-        Assert.Equal("Group addresses loaded", _window.Jobs.Lines.First(l => l.What == "Download partial" && l.State != "Nothing has changed since the last download").State);
-        Click(ButtonIn(app, "Lamp 2 switch, up"));
-        Until(() => TextIn(app).Contains("Lamp 2 switch\nOn", StringComparison.Ordinal));
-        CaptureHelp("second", 405, 78, 610, 446);
-        See();
+        you.UntilSays("Differs from project: group addresses");
+        you.See();
+        Assert.Equal("Group addresses loaded", Assert.Single(you.Download()));
+        you.Push("Lamp 2 switch, up");
+        you.UntilSays("Lamp 2 switch\nOn");
+        CaptureHelp("second", 457, 78, 556, 480);
+        you.See();
+        if (KeepsPictures)
+        {
+            // The whole app at work, without the sidebar beside it.
+            Press(F4Key);
+            you.Push("Dimmer, up");
+            var (native, at) = (Portable.Windows.Window.Find(new WindowInteropHelper(_frame).Handle)!, Place(ButtonIn(app, "Blind, down")));
+            void Push(bool isDown) { Portable.Windows.Mouse.Press(native, 0, isDown, (int)at.X, (int)at.Y, Clock); Settle(); }
+            Portable.Windows.Mouse.Move(native, (int)at.X, (int)at.Y);
+            Push(true);
+            you.UntilSays("↓ 20 %");
+            Push(false);
+            you.Push("Blind, down");
+            you.UntilSays("Blind state");
+            Click(Below(app).OfType<TextBlock>().First(b => b.IsVisible && b.Text == "Dimmer"));
+            Settle(300);
+            CaptureHelp("window", 580, 103, 706, 653);
+            Press(F4Key);
+            // This one is for a later chapter, where not all of them are loaded.
+            you.PutIntoRoom();
+            CaptureHelp("rooms", 457, 78, 556, 480);
+            Click((ButtonBase)app.FindName("ByDevice"));
+        }
 
         // 7. Begin again
         Click("Topology");
-        Choose("1.0.1", "1.0.3");
+        you.Choose("1.0.1", "1.0.3");
         Click(_window.DownloadList);
         Settle(300);
-        See();
+        you.See();
         Assert.StartsWith("3 devices, 1.0.1 – 1.0.3: ", Assert.Single(Answer(_ => true, () => Click(ListNow.Items.OfType<MenuItem>().Single(i => WordOf(i) == "Unload Application and Address…")))));
-        WaitFor(6 + count);
+        you.WaitFor(6 + count);
         Assert.Equal(3, _window.Jobs.Lines.Count(l => l.State == "Application and individual address unloaded"));
-        Until(() => TextIn(app).Contains("1.0.1 SA.tp (D7)\nNo address", StringComparison.Ordinal));
+        you.UntilSays("1.0.1 SA.tp (D7)\nNo address");
 
-        // What the help calls by its name is there. A box with a question, the settings of the connections and a second window do not come up here.
-        var file = page.Package.HelpFile!;
-        var help = File.ReadAllText(file);
-        var words = Regex.Matches(help, "<b>(.+?)</b>").Select(m => m.Groups[1].Value).Distinct().ToList();
-        Assert.True(words.Count > 20);
-        Assert.DoesNotContain(words.Except(["OK", "New", "Open here"]), w => !seen.Any(s => s == w || s.StartsWith(w + ":", StringComparison.Ordinal)));
-        Assert.All(Regex.Matches(help, "(?:src|href)=\"([^#\"]+)\""), m => Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(file)!, m.Groups[1].Value)), m.Value));
+        // What the help calls by its name is there. A box with a question does not come up here.
+        you.CheckWords("first", true, "OK");
+        you.CheckFiles();
+    }, 600);
+
+    /// <summary>The other chapters: what a download does, what each command is for, and the examples for the setup.</summary>
+    [Fact]
+    public void Downloads_and_setup_are_as_the_help_of_the_app_tells_them() => WithProgram(_ =>
+    {
+        var you = new HelpReader(this);
+        you.Open();
+        var app = you.App;
+        Click(_window.Panels);
+        Settle(300);
+        you.See();
+        Press(27);
+
+        // What is set already, and nothing else on these pages.
+        foreach (var page in you.Rows("set").Where(r => r.Length == 5).Skip(1).GroupBy(r => (Device: r[0], Title: r[1])))
+        {
+            you.Parameters(page.Key.Device);
+            Assert.All(page, r => Assert.Equal(r[3], you.Parameter(r[1], r[2]).Chosen?.Text));
+            Assert.Equal($"{page.Count()} modified", _window.Parameters.ModifiedCount.Text);
+        }
+        you.Connect();
+
+        // A new device, step by step. The help has what the list of operations and the app say, in this order.
+        var (said, told) = (new List<string>(), new List<string>());
+        void Listen()
+        {
+            var now = TextIn(app).Split('\n').SkipWhile(l => l != "1.0.1 SA.tp (D7)").Skip(1).First();
+            if (told.LastOrDefault() != now) told.Add(now);
+        }
+        you.Device("1.0.1");
+        _window.Jobs.Lines.CollectionChanged += (_, e) =>
+        {
+            if (e.NewItems is not [JobLine { Address: "1.0.1" } line] || said.Count > 0) return;
+            said.Add(line.State);
+            line.PropertyChanged += (_, p) => { if (p.PropertyName != nameof(JobLine.State)) return; said.Add(line.State); Listen(); };
+        };
+        Listen();
+        Assert.Empty(Answer(_ => true, () => Click(_window.DownloadQuick)));
+        you.UntilSays("Programming button requested: 1.0.1 SA.tp (D7)");
+        told.Add(((TextBlock)app.FindName("Requested")).Text);
+        you.See();
+        Click((Button)app.FindName("PressRequested"));
+        Until(() => { Listen(); return _window.Jobs.Lines.Count(l => l.IsOver) == 1; }, 2000);
+        Until(() => { Listen(); return told[^1] == "Running"; });
+        var steps = you.Rows("steps").Where(r => r.Length == 4 && r[0] != "").ToList();
+        Assert.Equal(Enumerable.Range(1, 11).Select(n => $"{n}"), steps.Select(r => r[0]));
+        static void AreInOrder(IEnumerable<string> words, List<string> all)
+        {
+            var at = 0;
+            foreach (var word in words) Assert.True((at = all.FindIndex(at, l => l.StartsWith(word, StringComparison.Ordinal))) >= 0, $"{word}: {string.Join(" / ", all)}");
+        }
+        AreInOrder(steps.SelectMany(r => r[2].Split('\n')).Where(w => w != "The same").Select(w => w.TrimEnd(' ', '…')), said);
+        // How much is loaded goes by too fast to be seen here.
+        AreInOrder(steps.Select(r => r[3].Split(',')[0]).Where(w => w != "The same" && !w.StartsWith("Loading", StringComparison.Ordinal)), told);
+
+        // Where it is seen
+        you.See();
+        Click("Properties");
+        Settle(300);
+        you.See();
+
+        // The next download: nothing, a parameter, a link, a parameter that brings another group object, and the address.
+        var results = you.Rows("next").Where(r => r.Length == 5).Skip(1).Select(r => r[2]).ToList();
+        you.Device("1.0.1");
+        Assert.Equal(results[0], Assert.Single(you.Download()));
+        Click((Button)app.FindName("Fast"));
+        you.Parameters("1.0.1");
+        you.Set("Config CH-1", "Staircase Timeout", "3 seconds");
+        you.UntilSays("Differs from project: parameters");
+        if (KeepsPictures)
+        {
+            Press(F4Key);
+            CaptureHelp("parameters", 193, 78, 386, 290);
+            Press(F4Key);
+        }
+        Assert.Equal(results[1], Assert.Single(you.Download()));
+        you.UntilRuns("1.0.1 SA.tp (D7)");
+
+        // A second button for the same lamp. It goes off by itself now.
+        Click((CheckBox)app.FindName("Automatic"));
+        you.Scroll(true);
+        you.Device("1.1.16");
+        Assert.Equal(results[5], Assert.Single(you.Download()));
+        you.Device("1.1.16");
+        Press(Enter);
+        Settle(200);
+        you.Link("1", "1/1/1");
+        Press(Enter);
+        you.UntilSays("Differs from project: group addresses");
+        Assert.Equal(results[2], Assert.Single(you.Download()));
+        you.UntilRuns("1.1.16 6-fold Push Button");
+        you.Push("Lamp switch, up");
+        // The three seconds are short at this speed.
+        you.UntilSays("Lamp\nOn");
+        you.UntilSays("Lamp\nOff");
+        you.See();
+
+        // A new group address. With another function the device has another group object.
+        you.Parameters("1.1.15");
+        you.Set("Config CH-1", "Function", "Only Heating");
+        Click("Group Objects");
+        Settle(200);
+        you.Link("1", "1/4/1 Valve position");
+        Assert.Equal("New group address 1/4/1 “Valve position”", ChosenOf(QuickNow));
+        Press(Enter);
+        Settle(200);
+        you.Device("1.1.5");
+        Press(Enter);
+        Settle(200);
+        you.Link("4", "1/4/1");
+        Press(Enter);
+        Settle(200);
+        Click("Topology");
+        Settle();
+        you.Both("1.1.5", "1.1.15");
+        Assert.All(you.Download(2), s => Assert.Equal(results[5], s));
+        you.UntilSays("Valve position\n0 %");
+        you.See();
+        Below(app).OfType<Slider>().First(b => b.IsVisible && System.Windows.Automation.AutomationProperties.GetName(b) == "Valve position").Value = 40;
+        // In both tiles and in the telegram.
+        Until(() => TextIn(app).Split("Valve position\n40 %").Length == 4);
+        // The function was changed before the first download. In a device that is loaded this needs both parts.
+        you.Parameters("1.0.1");
+        you.Set("Config CH-2", "Feedback", "Info OnOff");
+        Assert.Equal(results[3], Assert.Single(you.Download()));
+
+        // Another address
+        you.Device("1.1.16");
+        Click(Below(_window).OfType<ButtonBase>().First(b => b.IsVisible && b is ContentControl { Content: "Properties" }));
+        Settle(300);
+        you.See();
+        Write(BoxOf("Address"), "1.1.20");
+        Press(Enter);
+        you.UntilSays("1.1.20 6-fold Push Button\nRunning\nDiffers from project: address");
+        you.See();
+        you.Device("1.1.20");
+        Assert.Equal(results[4], Assert.Single(you.Download()));
+        you.UntilRuns("1.1.20 6-fold Push Button");
+
+        // If it is stopped
+        you.Scroll(false);
+        Click((CheckBox)app.FindName("Automatic"));
+        you.Device("1.0.3");
+        Assert.Empty(Answer(_ => true, () => Click(_window.DownloadQuick)));
+        you.UntilSays("Programming button requested: 1.0.3 ");
+        you.See();
+        Click("Cancel All");
+        Until(() => _window.Jobs.Lines[^1].IsOver);
+        Assert.Equal("Stopped", _window.Jobs.Lines[^1].State);
+        Assert.True(you.Says("1.0.3 BS.tp (D2)\nNo address"));
+
+        you.PutIntoRoom();
+
+        // A new device
+        Click(HelpReader.In(_window.Tree, "1.0")!);
+        Settle(200);
+        Assert.Equal("Add Devices", _window.AddQuick.Content);
+        Click(_window.AddQuick);
+        Settle(500);
+        Click(HelpReader.In(Catalog, "6-fold Push Button")!);
+        Settle(200);
+        you.See();
+        Click(Catalog.AddButton);
+        you.UntilSays("1.0.5 6-fold Push Button\nNo address");
+
+        // All commands, with their keys
+        you.Device("1.0.1");
+        Click(_window.DownloadList);
+        Settle(300);
+        you.See();
+        Assert.Equal(ListNow.Items.OfType<MenuItem>().Select(i => $"{WordOf(i)} {i.InputGestureText}"), you.Rows("commands").Select(r => $"{r[0]} {r[1]}"));
+        Press(27);
+
+        // These are in windows that do not come up here.
+        you.CheckWords("first", false, "OK", "New", "Open here");
+        you.CheckFiles();
     }, 600);
 
     [Fact]

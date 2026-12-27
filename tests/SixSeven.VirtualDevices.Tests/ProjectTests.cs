@@ -1,5 +1,7 @@
+using System.Text.RegularExpressions;
 using Knx.Ets.Common.Types.Enumerations;
 using Knx.Ets.Sdk.Project;
+using SixSeven.Core;
 using SixSeven.Virtual;
 
 namespace VirtualDevices.Tests;
@@ -34,6 +36,32 @@ public sealed class ProjectTests : IDisposable
         Assert.Equal("Output A", Assert.Single(d.Channels).Value.Text);
         Assert.Equal([null, "0701", ""], new[] { House.New, House.Old, House.Bare }.Select(id => ProjectDevices.Hindrance(House.Find(_house, id))));
         Assert.Null(reader.Read(House.Find(_house, House.Old)));
+    }
+
+    /// <summary>The instructions have tables with the devices of the project that comes with the program, and with their links.</summary>
+    [Fact]
+    public void The_help_tells_what_is_in_the_built_in_project()
+    {
+        var folder = Path.Combine(AppContext.BaseDirectory, "built-in");
+        var help = File.ReadAllText(Path.Combine(folder, "help.htm"));
+        IEnumerable<string[]> Rows(string chapter)
+        {
+            var from = help.IndexOf($"<h3 id=\"{chapter}\"", StringComparison.Ordinal);
+            var table = help[help.IndexOf("<tbody>", from, StringComparison.Ordinal)..help.IndexOf("</tbody>", from, StringComparison.Ordinal)];
+            return Regex.Matches(table, "<tr>(.+?)</tr>").Select(r => Regex.Matches(r.Groups[1].Value, "<t[hd]>(.*?)</t[hd]>").Select(c => c.Groups[1].Value).ToArray());
+        }
+
+        var model = new Knx.Ets.Sdk.Model(KnxProject.Open(Path.Combine(folder, "Virtual devices.knxproj")));
+        using var file = model.File;
+        var all = model.Project.DefaultInstallation;
+        Device[] devices = [.. all.AllDevices.Cast<Device>().OrderBy(d => d.IndividualAddress)];
+        Assert.Equal(devices.Select(d => (d.IndividualAddressString, d.Product.Text)), Rows("devices").Select(r => (r[0], r[1])));
+
+        var links = devices.SelectMany(d => d.ActiveComObjectInstanceRefs.Cast<ComObjectInstanceRef>().SelectMany(o => o.Connectors.Cast<Connector>().Select(c =>
+            (To: c.GroupAddress.AddressString, Who: $"{d.IndividualAddressString}, object {o.Number}", Sends: o.TransmitFlag && !o.WriteFlag)))).ToList();
+        string Who(string group, bool sends) => links.Where(l => l.To == group && l.Sends == sends).Select(l => l.Who).DefaultIfEmpty("nobody yet").Aggregate((a, b) => $"{a}; {b}");
+        Assert.Equal(all.AllGroupAddresses.Cast<GroupAddress>().OrderBy(g => g.Address).Select(g => string.Join(" | ", g.AddressString, g.Name, Who(g.AddressString, true), Who(g.AddressString, false))),
+            Rows("links").Select(r => string.Join(" | ", r[..4])));
     }
 
     // ------------------------------------------------------------ names and places

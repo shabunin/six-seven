@@ -23,6 +23,7 @@
     <Using Include="System.Windows.Controls" />
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../src/Apps/VirtualDevices/projects/*" Link="built-in/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../src/Apps/VirtualDevices/help/index.htm" Link="built-in/help.htm" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Import Project="../../src/Presentation/Uses.targets" />
