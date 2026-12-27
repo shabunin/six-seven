@@ -33,7 +33,7 @@ public sealed class BusDevice : IAsyncDisposable
     private readonly object _gate = new();
     private byte[]? _toolKey, _nextKey;
     private readonly SecurityRing _ownRing = new();
-    private bool _isOpen, _hasAnswered;
+    private bool _isOpen;
     private bool _isSynced;
     private ulong _peerSeq;
     private int _out, _in;
@@ -68,6 +68,8 @@ public sealed class BusDevice : IAsyncDisposable
     public bool IsOpen => IsConnectionless ? !_link.IsLost : _isOpen;
     /// <summary>True once a transport connection was acknowledged on Layer 2 by the remote device.</summary>
     internal bool WasConnected { get; private set; }
+    /// <summary>True once it has said anything, also when that was only an acknowledgement of its transport layer.</summary>
+    internal bool HasAnswered { get; private set; }
     /// <summary>How long telegrams with it may be, when it is to be less than it could.</summary>
     public int? MostApdu { get; set; }
     /// <summary>True for a device that wants the newer services for all of its memory, and not only beyond 64 KB.</summary>
@@ -215,7 +217,7 @@ public sealed class BusDevice : IAsyncDisposable
     private void Hear(Telegram t)
     {
         if (t.IsOwn || t.IsGroup || t.Source != Address || t.Destination != _link.Address) return;
-        _hasAnswered = true;
+        HasAnswered = true;
         // What comes after it was forgotten belongs to someone else who talks to it now.
         if (_isOpen && Environment.TickCount64 - _last > 6000) _isOpen = false;
         switch (t.Kind)
@@ -286,7 +288,7 @@ public sealed class BusDevice : IAsyncDisposable
         }
         // What is repeated is the same telegram, also when it is secured.
         Telegram? ready = null;
-        for (var i = 0; i <= (_hasAnswered ? _patience.Repeats : _patience.FirstRepeats); i++)
+        for (var i = 0; i <= (HasAnswered ? _patience.Repeats : _patience.FirstRepeats); i++)
         {
             if (!_isOpen) throw new BusException($"{Who} closed the connection.");
             TaskCompletionSource<bool> ack;

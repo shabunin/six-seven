@@ -24,10 +24,10 @@ internal sealed unsafe partial class UnixBackend : TerminalBackend
     public override string? WhyNotInteractive()
     {
         if (isatty(StdIn) == 0)
-            return "the input does not come from a terminal";
+            return "The standard input is not a terminal.";
         if (isatty(StdOut) == 0)
-            return "the output does not go to a terminal";
-        return Environment.GetEnvironmentVariable("TERM") == "dumb" ? "the terminal knows no escape sequences (TERM=dumb)" : null;
+            return "The standard output is not a terminal.";
+        return Environment.GetEnvironmentVariable("TERM") == "dumb" ? "The terminal does not support escape sequences (TERM=dumb)." : null;
     }
 
     public override (int Cols, int Rows) GetSize()
@@ -75,7 +75,7 @@ internal sealed unsafe partial class UnixBackend : TerminalBackend
             }
             return;
         }
-        _sttyState ??= Stty("-g") ?? throw new InvalidOperationException(WhyNotInteractive() ?? "stty does not tell the modes of the terminal");
+        _sttyState ??= Stty("-g") ?? throw new InvalidOperationException(WhyNotInteractive() ?? "The modes of the terminal cannot be read (stty).");
         Stty("raw", "-echo");
     }
 

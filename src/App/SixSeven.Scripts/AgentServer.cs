@@ -27,12 +27,12 @@ internal static class AgentServer
 
     public static async Task<int> Serve(Settings s, CancellationToken cancel)
     {
-        if (s.Names.Count > 0) throw new UsageException($"mcp does not know what to do with {s.Names[0]}. The folder of the projects is given with --folder.");
-        if (!Directory.Exists(s.Folder)) throw new UsageException($"There is no folder {s.Folder}.");
+        if (s.Names.Count > 0) throw new UsageException($"Unexpected argument {s.Names[0]}. Specify the project folder with --folder.");
+        if (!Directory.Exists(s.Folder)) throw new UsageException($"Folder {s.Folder} does not exist.");
         // The standard output belongs to the protocol alone.
         Console.SetOut(Console.Error);
         // Older settings of clients still say what may be done on the bus. The user says that in the session now.
-        if (s.HasBus) Console.Error.WriteLine("--bus and --interface mean nothing for mcp any more. The user says in the session what an agent may do on the bus, and the session has the connection.");
+        if (s.HasBus) Console.Error.WriteLine("--bus and --interface are ignored by mcp. The bus access of an agent is set in the session, which also provides the connection.");
         await using var projects = new Projects(s, Projects.Me);
         await using var transport = new StdioServerTransport("knx-projects");
         await using var server = McpServer.Create(transport, Options(s, projects));

@@ -24,6 +24,9 @@
     <InternalsVisibleTo Include="SixSeven.ScriptStudio.Tests" />
     <InternalsVisibleTo Include="SixSeven.Terminal.Tests" />
     <InternalsVisibleTo Include="Look" />
+    <InternalsVisibleTo Include="SixSeven.Virtual.Tests" />
+    <InternalsVisibleTo Include="SixSeven.VirtualDevices.Tests" />
     <InternalsVisibleTo Include="TryApps" />
+    <InternalsVisibleTo Include="TryDevices" />
   </ItemGroup>
 </Project>

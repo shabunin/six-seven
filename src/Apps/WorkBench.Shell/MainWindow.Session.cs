@@ -163,6 +163,8 @@ public sealed partial class ProjectView
         RememberComputer(computer);
         // It has to hold there before there is a connection.
         if (_ownBus.Info.ListensOnly) Bus.ListenOnly(true);
+        // The keys of a keyring that the user has loaded are not in the project.
+        Bus.Security.Add(_ownBus.Security.ToKeyring());
         HandBusOver();
         Log.Write("Session", "INFO", $"Session {name} started.");
     }
@@ -267,6 +269,7 @@ public sealed partial class ProjectView
         EndAgentApps();
         foreach (var v in _together.Views) v.Unlisten(s);
         _session = null;
+        _ownBus.Security.Add(s.Bus.Security.ToKeyring());
         Notices.Close(AwayTopic);
         Notices.Close(TroubleTopic);
         CloseQuestions([]);

@@ -1,11 +1,24 @@
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 
 namespace SixSeven.Host;
 
 public sealed partial class ProjectView
 {
+    /// <summary>What a layout has for an app: this, and the identifier of the app.</summary>
+    private const string AppPrefix = AppKind + "/";
+    private static string KindOf(WorkPanel panel) => panel.App is { } app ? AppPrefix + app.Package.AppId : panel.Kind;
+    private static bool IsOfApp(string kind) => kind == AppKind || kind.StartsWith(AppPrefix, StringComparison.Ordinal);
+
+    /// <summary>
+    /// The app that a layout means, when it comes with the program. Only such an app is started by a layout. Others may ask for something
+    /// at their start, or be made for work that is not wanted again, so the user starts them.
+    /// </summary>
+    private AppPackage? OwnApp(string kind) => !kind.StartsWith(AppPrefix, StringComparison.Ordinal) ? null :
+        _runtime.Packages.FirstOrDefault(p => p.AppId == kind[AppPrefix.Length..] && !p.IsForDevices && Frame.Desk.OwnApps.Contains(p.Folder));
+
     internal void SaveLayout() => SaveLayout(LayoutFile, true);
 
     private SavedWorkspace Snapshot(bool manual = false)
@@ -20,39 +33,38 @@ public sealed partial class ProjectView
     /// <param name="rest">All else that is kept of it.</param>
     private SavedWorkspace PanelsIn(WorkPage page, SavedWorkspace rest)
     {
-        // Apps are not started by a layout, so it is written as if they were not there.
-        PaneLayout? Describe(FrameworkElement element)
+        PaneLayout Describe(FrameworkElement element)
         {
             if (element == page.Main.Body) return new(ProjectKind);
             if (element is TabControl group)
-            {
-                var tabs = group.Items.Cast<TabItem>().Select(t => (Pane: Describe((FrameworkElement)t.Content), t.IsSelected)).Where(t => t.Pane != null).ToList();
-                return tabs.Count < 2 ? tabs.FirstOrDefault().Pane :
-                    new("Tabs", Tabs: [.. tabs.Select(t => t.Pane!)], Selected: Math.Max(0, tabs.FindIndex(t => t.IsSelected)));
-            }
+                return new("Tabs", Tabs: [.. group.Items.Cast<TabItem>().Select(t => Describe((FrameworkElement)t.Content))], Selected: Math.Max(0, group.SelectedIndex));
             if (element is Grid split && split.Tag is Dock side)
             {
                 var rows = side is Dock.Top or Dock.Bottom;
                 double length = rows ? split.RowDefinitions[0].ActualHeight : split.ColumnDefinitions[0].ActualWidth;
                 double total = length + (rows ? split.RowDefinitions[2].ActualHeight : split.ColumnDefinitions[2].ActualWidth);
-                var (first, second) = (Describe((FrameworkElement)split.Children[0]), Describe((FrameworkElement)split.Children[2]));
-                if (first == null || second == null) return first ?? second;
-                return new(rows ? "Rows" : "Columns", total > 0 ? length / total : 0.5, first, second);
+                return new(rows ? "Rows" : "Columns", total > 0 ? length / total : 0.5,
+                    Describe((FrameworkElement)split.Children[0]), Describe((FrameworkElement)split.Children[2]));
             }
             var panel = page.Panels.Single(p => p.Body == element);
-            return panel.IsOfApp ? null : new(panel.Kind, State: CapturePanel(panel));
+            return new(KindOf(panel), State: CapturePanel(panel));
         }
-        var floating = page.AllPanels.Where(p => p.Floating != null && !p.IsOfApp).ToList();
+        var floating = page.AllPanels.Where(p => p.Floating != null).ToList();
         var all = (page.IsCurrent ? DockRoot : page.Stored).Children;
-        var root = all.Count == 0 ? null : Describe((FrameworkElement)all[0]);
-        // Without its apps the view would begin with nothing in it.
-        if (root == null && floating.Count == 0 && page.Panels.Count > 0) root = new(ProjectKind);
-        return rest with
+        var whole = rest with
         {
-            Root = root ?? new(NoKind), Floating = [.. floating.Select(p => p.Kind)],
+            Root = all.Count == 0 ? new(NoKind) : Describe((FrameworkElement)all[0]), Floating = [.. floating.Select(KindOf)],
             Bounds = [.. floating.Select(p => WindowPlacement.Of(p.Floating!))], FloatingState = [.. floating.Select(CapturePanel)],
         };
+        // An app that a layout does not start is not in it either.
+        return whole.Without(kind => IsOfApp(kind) && OwnApp(kind) == null);
     }
+
+    /// <summary>
+    /// What goes with a view into another window. An app that runs cannot go there, and goes on here. One that was only about to start
+    /// does so there.
+    /// </summary>
+    internal SavedWorkspace StateToGive(WorkPage page) => StateOf(page).Without(kind => IsOfApp(kind) && (OwnApp(kind) is not { } app || _open.GetValueOrDefault(app) is not { IsWaiting: true }));
 
     /// <summary>All views of the project in this window.</summary>
     private ProjectLayouts Layouts() => new([.. _work.Select(StateOf)], _workIndex);
@@ -74,19 +86,18 @@ public sealed partial class ProjectView
 
     private static void ValidateLayout(SavedWorkspace? layout)
     {
-        int Count(PaneLayout? n) => n?.Kind switch
+        static bool IsPanel(string? kind) => kind != null && (kind == ProjectKind || Kinds.Contains(kind) || kind.StartsWith(AppPrefix, StringComparison.Ordinal));
+        static string[] KindsIn(PaneLayout? n) => n?.Kind switch
         {
-            ProjectKind => 1,
-            "Columns" or "Rows" => Count(n.First) + Count(n.Second),
-            "Tabs" when n.Tabs is { Length: >= 2 } tabs &&
-                tabs.All(t => t != null && (t.Kind == ProjectKind || Kinds.Contains(t.Kind))) => tabs.Sum(Count),
-            { } kind when Kinds.Contains(kind) => 0,
+            "Columns" or "Rows" => [.. KindsIn(n.First), .. KindsIn(n.Second)],
+            "Tabs" when n.Tabs is { Length: >= 2 } tabs && tabs.All(t => t != null && IsPanel(t.Kind)) => [.. tabs.Select(t => t.Kind)],
+            { } kind when IsPanel(kind) => [kind],
             _ => throw new InvalidDataException("Invalid panel type.")
         };
-        // The panel of the project may be closed, but there are never two of it.
-        if (layout?.Floating == null || (layout.Root?.Kind == NoKind ? 0 : Count(layout.Root)) + layout.Floating.Count(k => k == ProjectKind) > 1 ||
-            layout.Floating.Any(kind => kind != ProjectKind && !Kinds.Contains(kind)))
-            throw new InvalidDataException("Invalid workspace.");
+        if (layout?.Floating == null || !layout.Floating.All(IsPanel)) throw new InvalidDataException("Invalid workspace.");
+        // The panel of the project may be closed, but there are never two of it, and also not of an app.
+        var single = (layout.Root?.Kind == NoKind ? [] : KindsIn(layout.Root)).Concat(layout.Floating).Where(k => k == ProjectKind || IsOfApp(k)).ToList();
+        if (single.Distinct().Count() < single.Count) throw new InvalidDataException("Invalid workspace.");
     }
 
     internal void LoadLayout(string path, bool manual)
@@ -125,6 +136,26 @@ public sealed partial class ProjectView
     private void Restore(SavedWorkspace layout, bool manual = false)
     {
         var pending = new List<(WorkPanel Panel, PanelState? State)>();
+        SetOverview(false);
+        var apps = TakeApps(_work[_workIndex]);
+        var waiting = new List<AppPage>();
+        WorkPanel? Running(AppPackage app) => apps.Find(p => p.App?.Package == app);
+        // An app that is open in another view stays there, and one that an agent works in stays with the agent.
+        layout = layout.Without(kind => IsOfApp(kind) && (OwnApp(kind) is not { } app || Running(app) == null && (_open.ContainsKey(app) || AgentIn(app) != null)));
+        WorkPanel PanelOf(string kind)
+        {
+            if (OwnApp(kind) is not { } app) return CreatePanel(kind);
+            if (Running(app) is not { } panel)
+            {
+                waiting.Add(MakePage(app));
+                return CreatePanel(waiting[^1]);
+            }
+            // It goes on with what it does, in the place that the layout has for it.
+            apps.Remove(panel);
+            CloseWindow(panel);
+            _panels.Add(panel);
+            return panel;
+        }
         FrameworkElement Build(PaneLayout n)
         {
             if (n.Kind == ProjectKind) return Primary;
@@ -137,7 +168,7 @@ public sealed partial class ProjectView
             }
             if (n.Kind is not ("Rows" or "Columns"))
             {
-                var panel = CreatePanel(n.Kind);
+                var panel = PanelOf(n.Kind);
                 pending.Add((panel, n.State));
                 return panel.Body;
             }
@@ -150,8 +181,6 @@ public sealed partial class ProjectView
             holder.Children.Clear();
             return result;
         }
-        SetOverview(false);
-        var apps = TakeApps(_work[_workIndex]);
         ResetPanels();
         _restoring = true;
         try
@@ -163,7 +192,7 @@ public sealed partial class ProjectView
             ApplyView(layout.View);
             for (int i = 0; i < layout.Floating.Length; i++)
             {
-                var floating = layout.Floating[i] == ProjectKind ? ProjectPanel : CreatePanel(layout.Floating[i]);
+                var floating = layout.Floating[i] == ProjectKind ? ProjectPanel : PanelOf(layout.Floating[i]);
                 PopOut(floating, layout.Bounds?.ElementAtOrDefault(i));
                 pending.Add((floating, layout.FloatingState?.ElementAtOrDefault(i)));
             }
@@ -179,5 +208,13 @@ public sealed partial class ProjectView
         if (!ProjectPanel.IsOpen) ActivatePanel(_panels.FirstOrDefault(p => p.IsDocked) ?? _panels.FirstOrDefault());
         PanelActivated();
         RefreshPanels();
+        // First the project is there and is seen.
+        foreach (var page in waiting)
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+            {
+                if (_open.GetValueOrDefault(page.Package) != page) return;
+                _runtime.Select(Selection);
+                Run(page);
+            });
     }
 }

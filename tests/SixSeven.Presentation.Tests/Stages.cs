@@ -629,7 +629,9 @@ public class Stages
             play.Stage.PressMouse(0, false, (int)at.X, (int)at.Y);
             Until(() => play.Stage.Windows.Length == 3);
             Assert.Null(done);
-            var ok = play.Get(() => Robot.All<Button>(Application.Current.Windows.Cast<Window>().Single(w => w != play.Window && w.GetType().Name != "FileWindow")).First());
+            Window Message() => Application.Current.Windows.Cast<Window>().Single(w => w != play.Window && w.GetType().Name != "FileWindow");
+            Assert.Contains($"Only files in the folder {mine} can be selected.", play.Get(() => Robot.All<TextBlock>(Message()).Select(static t => t.Text).ToArray()));
+            var ok = play.Get(() => Robot.All<Button>(Message()).First());
             play.Click(ok);
             Until(() => play.Stage.Windows.Length == 2);
             Name("one.lamps");

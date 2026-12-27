@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A KNX line whose devices are only in this program: ETS and SixSeven load them as real ones. It needs nothing of the rest of
+    SixSeven, so that an app can bring it along. ETS runs apps on .NET Framework 4.8, therefore it is built for that too.
+  -->
+  <PropertyGroup>
+    <TargetFramework />
+    <TargetFrameworks>net10.0;net48</TargetFrameworks>
+    <!-- ETS takes only apps whose assemblies are signed with the key of their author. -->
+    <SignAssembly Condition="'$(WorkbenchKey)' != ''">true</SignAssembly>
+    <AssemblyOriginatorKeyFile Condition="'$(WorkbenchKey)' != ''">$(WorkbenchKey)</AssemblyOriginatorKeyFile>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" PrivateAssets="all" />
+    <Using Remove="System.Net.Http" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SixSeven.Virtual.Tests" Condition="'$(WorkbenchKey)' == ''" />
+  </ItemGroup>
+</Project>

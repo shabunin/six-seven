@@ -1,6 +1,8 @@
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -49,6 +51,66 @@ public sealed partial class WindowTests
             var least = At(100);
             Assert.All(least, r => Assert.InRange(r.Right, 0, 100));
             Assert.Equal(row.ActualHeight, least.Max(r => r.Bottom));
+        });
+    });
+
+    [Fact]
+    public void A_toolbar_makes_room_for_a_text_that_becomes_longer() => With(() =>
+    {
+        TextBlock name = new() { Text = "–" }, last = new() { Text = "Last" };
+        var row = new ToolRow { VerticalAlignment = VerticalAlignment.Top, Children = { new StackPanel { Orientation = Orientation.Horizontal, Children = { name } }, last } };
+        Beside(row, 700, 300, _ =>
+        {
+            var before = RoomOf(last, row).Left;
+            name.Text = "Something longer";
+            Settle();
+            Assert.InRange(RoomOf(last, row).Left, before + 50, 300);
+            Assert.Equal(RoomOf(last, row).Left, RoomOf(name, row).Right, 1.0);
+            name.Text = "–";
+            Settle();
+            Assert.Equal(before, RoomOf(last, row).Left);
+        });
+    });
+
+    [Fact]
+    public void A_column_grows_with_its_cells_wherever_it_stands() => With(() =>
+    {
+        DataGridTextColumn Column(string name, int at, DataGridLength width) => new() { Header = name, Binding = new Binding($"[{at}]"), Width = width };
+        var rows = new ObservableCollection<string[]>();
+        var (name, value) = (Column("Name", 1, new(1, DataGridLengthUnitType.Star)), Column("Value", 2, DataGridLength.SizeToCells));
+        var table = new TableGrid { AutoGenerateColumns = false, IsReadOnly = true, Columns = { Column("#", 0, DataGridLength.SizeToCells), name, value }, ItemsSource = rows };
+        // What a text needs, and what it has got. A text that is cut off still tells its whole width.
+        void Fits(string text)
+        {
+            var seen = Below(table).OfType<TextBlock>().Last(t => t.Text == text);
+            var whole = new TextBlock { Text = text, FontFamily = seen.FontFamily, FontSize = seen.FontSize };
+            whole.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+            Assert.InRange(LayoutInformation.GetLayoutSlot(seen).Width, whole.DesiredSize.Width - 1, table.ActualWidth);
+            Assert.InRange(RoomOf(seen, table).Right, 0, table.ActualWidth);
+        }
+        Beside(table, 500, 300, w =>
+        {
+            rows.Add(["1", "Lamp", "On"]);
+            Settle();
+            Fits("On");
+            var before = name.ActualWidth;
+            rows.Add(["1000", "Lamp", "Something longer"]);
+            Settle();
+            Fits("1000");
+            Fits("Something longer");
+            Assert.InRange(name.ActualWidth, name.MinWidth, before - 20);
+            // A scroll bar takes some of the room as well.
+            for (var i = 0; i < 30; i++) rows.Add(["2", "Lamp", "On"]);
+            rows.Insert(0, ["3", "Lamp", "Something longer than that"]);
+            Settle();
+            Fits("Something longer than that");
+            // Without room it ends all the same, and the name keeps the least that it has.
+            rows.Insert(0, ["4", "Lamp", new('m', 200)]);
+            Settle();
+            Assert.Equal(name.MinWidth, name.ActualWidth, 1.0);
+            w.Width = 1500;
+            Settle();
+            Assert.InRange(value.ActualWidth, 900, 1500);
         });
     });
 

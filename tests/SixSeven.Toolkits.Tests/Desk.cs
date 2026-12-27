@@ -85,6 +85,8 @@ public abstract class Desk
             if (milliseconds > 0) Thread.Sleep(5);
         }
         while (Environment.TickCount64 < until);
+        // On a busy computer the last sleep can take long. What has become due in it happens now.
+        if (milliseconds > 0) Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
     }
 
     protected static Window Show(string title, UserControl page)
@@ -226,16 +228,21 @@ public abstract class Desk
     }
 
     /// <summary>The window as it would be on the screen, in a file.</summary>
-    protected static byte[]? Picture(Window w) => Picture(new WindowInteropHelper(w).Handle);
+    /// <param name="scale">How many dots there are for one of the window, for whoever wants to look closer.</param>
+    protected static byte[]? Picture(Window w, int scale = 1) => Picture(new WindowInteropHelper(w).Handle, scale);
 
     /// <summary>What an open menu shows. It has a window of its own.</summary>
-    protected static byte[]? Picture(Visual menu) => PresentationSource.FromVisual(menu) is HwndSource source ? Picture(source.Handle) : null;
+    protected static byte[]? Picture(Visual menu, int scale = 1) => PresentationSource.FromVisual(menu) is HwndSource source ? Picture(source.Handle, scale) : null;
 
-    private static byte[]? Picture(nint handle)
+    private static byte[]? Picture(nint handle, int scale)
     {
         if (Native.Find(handle) is not { } native) return null;
-        using var b = new SkiaSharp.SKBitmap(native.Client.Width, native.Client.Height);
-        using (var c = new SkiaSharp.SKCanvas(b)) native.DrawWithInside(c);
+        using var b = new SkiaSharp.SKBitmap(native.Client.Width * scale, native.Client.Height * scale);
+        using (var c = new SkiaSharp.SKCanvas(b))
+        {
+            c.Scale(scale);
+            native.DrawWithInside(c);
+        }
         using var data = b.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
         return data.ToArray();
     }

@@ -86,7 +86,7 @@ internal sealed class Converter(Engine engine, Scope scope)
     }
 
     private static ApiObject Self(JsValue self, ApiMember m) => self is Face { Target: var t } && m.Type.Clr.IsInstanceOfType(t) ? t
-        : throw new ScriptMistake($"{m.Name} belongs to {m.Type.Name}: write it after a dot, as in x.{m.Name}{(m.IsMethod ? "()" : "")}.");
+        : throw new ScriptMistake($"{m.Name} is a member of {m.Type.Name}. Use it as x.{m.Name}{(m.IsMethod ? "()" : "")}.");
 
     /// <summary>A method as a function of JavaScript.</summary>
     /// <param name="of">What it is called on; null when that is the object before the dot.</param>
@@ -106,7 +106,7 @@ internal sealed class Converter(Engine engine, Scope scope)
     {
         var name = m.Type == TypeScript.Globals ? m.Name : $"{m.Type.Name}.{m.Name}";
         var isRest = parameters is [.., var last] && last.GetCustomAttribute<ParamArrayAttribute>() != null;
-        if (given.Length > parameters.Length && !isRest) throw new ScriptMistake($"{name}() takes {(parameters.Length == 0 ? "nothing" : $"at most {parameters.Length}")}: {m.Signature}");
+        if (given.Length > parameters.Length && !isRest) throw new ScriptMistake($"{name}() takes {parameters.Length switch { 0 => "no arguments", 1 => "at most 1 argument", var n => $"at most {n} arguments" }}: {m.Signature}");
         var made = new object?[parameters.Length];
         for (var i = 0; i < parameters.Length; i++)
         {
@@ -114,7 +114,7 @@ internal sealed class Converter(Engine engine, Scope scope)
             if (isRest && i == parameters.Length - 1) made[i] = given.Skip(i).ToArray();
             else if (i < given.Length && !given[i].IsUndefined() && !(p.HasDefaultValue && given[i].IsNull())) made[i] = FromJs(given[i], p.ParameterType, $"{p.Name} of {name}()", IsNullable(p));
             else if (p.HasDefaultValue) made[i] = p.DefaultValue;
-            else throw new ScriptMistake($"{name}() needs {p.Name}: {m.Signature}");
+            else throw new ScriptMistake($"{name}() requires {p.Name}: {m.Signature}");
         }
         return made;
     }
@@ -146,7 +146,7 @@ internal sealed class Converter(Engine engine, Scope scope)
         if (t == typeof(bool)) return v.IsBoolean() ? v.AsBoolean() : throw Wrong(v, what, "true or false");
         if (t == typeof(object)) return v.IsString() ? v.AsString() : v.IsBoolean() ? v.AsBoolean() : v.IsNumber() ? Number(v.AsNumber()) : throw Wrong(v, what, "a text, a number, or true or false");
         if (t == typeof(DateTime))
-            return v.IsDate() ? v.AsDate().ToDateTime().ToLocalTime() : v.IsString() && DateTime.TryParse(v.AsString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : throw Wrong(v, what, "a date, as \"2026-05-31\"");
+            return v.IsDate() ? v.AsDate().ToDateTime().ToLocalTime() : v.IsString() && DateTime.TryParse(v.AsString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : throw Wrong(v, what, "a date, for example \"2026-05-31\"");
         if (t.IsEnum)
             return v.IsString() && Enum.GetNames(t).FirstOrDefault(n => n.Equals(v.AsString(), StringComparison.OrdinalIgnoreCase)) is { } found ? Enum.Parse(t, found)
                 : throw Wrong(v, what, string.Join(" or ", Enum.GetNames(t).Select(n => $"\"{JsonNamingPolicy.CamelCase.ConvertName(n)}\"")));
@@ -185,7 +185,7 @@ internal sealed class Converter(Engine engine, Scope scope)
     internal static object Number(double n) => n == Math.Floor(n) && Math.Abs(n) < 1e15 ? (object)(long)n : n;
     private static string Article(string name) => ("AEIO".Contains(name[0], StringComparison.Ordinal) ? "an " : "a ") + name;
 
-    private static ScriptMistake Wrong(JsValue v, string what, string wanted) => new($"{what} has to be {wanted}, not {Describe(v)}.");
+    private static ScriptMistake Wrong(JsValue v, string what, string wanted) => new($"{what} must be {wanted}, not {Describe(v)}.");
 
     private static string Describe(JsValue v) => v switch
     {
@@ -230,7 +230,7 @@ internal sealed class Face : ObjectInstance
     {
         var name = property.ToString();
         if (Kind.Find(name) is not { } m) throw Unknown(name);
-        if (!m.IsWritable) throw Mistake(m.IsMethod ? $"{Kind.Name}.{name}() is a function: call it." : $"{Kind.Name}.{name} cannot be changed.");
+        if (!m.IsWritable) throw Mistake(m.IsMethod ? $"{Kind.Name}.{name}() is a function and must be called." : $"{Kind.Name}.{name} is read-only.");
         return base.Set(property, value, receiver);
     }
 

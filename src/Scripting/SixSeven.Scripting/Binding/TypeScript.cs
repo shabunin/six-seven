@@ -107,7 +107,7 @@ public static class TypeScript
         void Add(string what, string text) => to.Append(what).Append(text.Length > 0 ? $" // {text.TrimEnd('.')}" : "").Append('\n');
         void All(string indent, IEnumerable<ApiMember> members) { foreach (var m in members) Add(indent + m.Signature.Replace("readonly ", "", StringComparison.Ordinal), IsPlain(m) ? "" : m.Text); }
         if (type == Globals) { All("", type.Members); return to.ToString(); }
-        Add($"interface {type.Name} {{", type.Text);
+        Add($"interface {type.Name} {{", IsNamed(type.Text, type.Name) ? "" : type.Text);
         All("  ", type.Members.Where(m => m.IsMethod || m.IsWritable));
         // One line for all of them is shorter than a word at each.
         if (type.Members.Where(m => !m.IsMethod && !m.IsWritable).ToList() is { Count: > 0 } rest) { Add("  // cannot be set:", ""); All("  ", rest); }
@@ -115,11 +115,15 @@ public static class TypeScript
     }
 
     /// <summary>The name and the type of a member say all that its text does.</summary>
-    private static bool IsPlain(ApiMember m)
+    private static bool IsPlain(ApiMember m) => m.Name == "id" || IsNamed(m.Text, m.Name, m.Type.Name)
+        // findDevice looks for what device does, and the type of its result says that it may be null.
+        || m.Name.StartsWith("find", StringComparison.Ordinal) && m.Type.Find(JsonNamingPolicy.CamelCase.ConvertName(m.Name[4..])) != null;
+
+    /// <summary>A text has no other words than these names, apart from the small ones between them.</summary>
+    private static bool IsNamed(string text, params string[] names)
     {
         static IEnumerable<string> Words(string text) => text.Split([' ', '.', ',', ':', ';'], StringSplitOptions.RemoveEmptyEntries).Select(w => w.ToLowerInvariant());
-        if (m.Name == "id" || m.Text.StartsWith("The same, but null", StringComparison.Ordinal)) return true;
-        var name = Words(string.Concat(m.Name.Select(c => char.IsUpper(c) ? $" {c}" : $"{c}"))).ToHashSet();
-        return Words(m.Text).All(w => w is "the" or "a" or "an" or "its" || name.Contains(w));
+        var known = names.SelectMany(n => Words(string.Concat(n.Select(c => char.IsUpper(c) ? $" {c}" : $"{c}")))).Concat(["the", "a", "of", "in", "or", "null"]).ToHashSet();
+        return Words(text).All(known.Contains);
     }
 }

@@ -63,6 +63,8 @@ The program still talks with the interface, to keep the connection. That is not 
 
 The program itself asks before it replays telegrams, unloads a device, resets it, or downloads into more than one device. For one device it asks when a part of the download [was never tried on real devices](loading.md#what-protects-from-mistakes). The search for devices, **Device Info** and **Compare** only read. The tests check that they send nothing that changes a device.
 
+A device with KNX Data Secure is talked to with its key, which comes from the project or from a keyring. When the project changes, the connection has the new keys at once: when a device gets another address, when a copy is made or something is undone, and when somebody else in the session has done that. The keys of a keyring stay until another project is opened, also when a session begins or ends. If the device has not got its key yet, it answers only without it. Then it is asked and told without the key: by **Device Info**, the programming lamp, **Restart Device**, **Master Reset…**, the line scan, scripts and agents. A device that has no security in the project is loaded and compared so too, when a key is known for its address that it does not have. To find this out takes about 6 seconds, once in each connection. Whoever can send on the line can pretend to be a device that has no key yet. What these commands send is not encrypted then, also a BCU key. A device that has security in the project is never loaded, compared or unloaded without its key. A device that is secured with another key is told nothing without it, and the program says that the key may not match. Apps that talk to a device on their own have to leave out the key themselves.
+
 ### In a session
 
 The connection is held by the session process, not by the window. One person connects, everyone sees the telegrams, and whoever comes later gets the last 10 000. The window was closed, the connection stays. Two people do not work with one device at the same time: the second is told who is using it.
@@ -137,6 +139,7 @@ Of the apps of others, buttons were pressed with a real bus only in these two. T
 | `src/Core/SixSeven.Bus` | Telegrams, connections, work with a device, search. Does not depend on the project, the SDK or windows |
 | `BusStation` in the same place | Holds one connection, restores it, hands out telegrams in order |
 | `BusValues`, `DeviceReader` in `SixSeven.Core` | Values by data types and reading a device. What lies where is taken from the KNX data in the project itself, not from code |
+| `ProjectKeys` in the same place | Gives the keys of KNX Data Secure to the connections of a project, and changes them there with the project |
 | `Sessions/SessionBus.cs` in the same place | The bus of a session, for a window that has connected to it |
 | `MainWindow.Bus.cs` and the folder `Bus` in `WorkBench.Shell` | Menu, tab, windows |
 | `Dom/Bus.cs` in `Knx.Ets.Sdk` | The same for apps |

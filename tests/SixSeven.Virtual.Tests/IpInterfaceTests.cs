@@ -1,0 +1,325 @@
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Text;
+using SixSeven.Bus;
+using static SixSeven.Virtual.Tests.Bench;
+
+namespace SixSeven.Virtual.Tests;
+
+/// <summary>The way to a virtual line over the network, as those see it who come that way.</summary>
+public sealed class IpInterfaceTests : IDisposable
+{
+    private readonly Bench _bench = new();
+    private readonly IpInterface _door;
+    private readonly List<Guest> _guests = [];
+
+    public IpInterfaceTests() => _door = new(_bench.Line, [0x11FF, 0x11FD], port: 0) { Name = "Test line" };
+
+    public void Dispose()
+    {
+        _door.Dispose();
+        _bench.Clock.Go();
+        foreach (var g in _guests) g.Dispose();
+    }
+
+    private Guest Come()
+    {
+        var g = new Guest(_bench.Clock, _door.Port);
+        _guests.Add(g);
+        return g;
+    }
+
+    /// <summary>A program that speaks KNXnet/IP.</summary>
+    private sealed class Guest : IDisposable
+    {
+        private readonly HandClock _clock;
+        private readonly UdpClient _udp;
+        private readonly IPAddress _at;
+        private readonly int _port;
+        private byte _number;
+
+        /// <param name="at">The address of this computer where it wants its answers.</param>
+        public Guest(HandClock clock, int port, IPAddress? at = null)
+        {
+            (_clock, _port, _at) = (clock, port, at ?? IPAddress.Loopback);
+            _udp = new(new IPEndPoint(at == null ? IPAddress.Loopback : IPAddress.Any, 0));
+        }
+
+        public void Dispose() => _udp.Dispose();
+
+        public byte Channel { get; private set; }
+        public ushort Address { get; private set; }
+        /// <summary>Where it wants its answers.</summary>
+        private byte[] Here => [8, 1, .. _at.GetAddressBytes(), .. Two(((IPEndPoint)_udp.Client.LocalEndPoint!).Port)];
+
+        public void Send(int what, params byte[] body)
+        {
+            byte[] p = [6, 0x10, .. Two(what), .. Two(6 + body.Length), .. body];
+            _udp.Send(p, p.Length, new IPEndPoint(IPAddress.Loopback, _port));
+        }
+
+        /// <summary>The next packet, as text: what it is, and what it has.</summary>
+        /// <param name="isBusy">The clock has no time now.</param>
+        public string Next(bool isBusy = false)
+        {
+            for (var i = 0; i < 1000; i++)
+            {
+                if (!isBusy) _clock.Go();
+                if (_udp.Available > 0)
+                {
+                    var from = new IPEndPoint(IPAddress.Any, 0);
+                    var p = _udp.Receive(ref from);
+                    return $"{p[2] << 8 | p[3]:X3} {BitConverter.ToString(p, 6).Replace('-', ' ')}";
+                }
+                Thread.Sleep(5);
+            }
+            return "nothing";
+        }
+
+        public string Ask(int what, params byte[] body) { Send(what, body); return Next(); }
+        public string Search() => Ask(0x201, Here);
+        public string Describe(bool isBusy = false) { Send(0x203, Here); return Next(isBusy); }
+
+        /// <param name="kind">4 is a tunnel, and 3 only asks the interface about itself.</param>
+        /// <param name="layer">2 is the usual one, and 0x80 is a bus monitor.</param>
+        public string Connect(byte kind = 4, byte layer = 2)
+        {
+            var said = Ask(0x205, [.. Here, .. Here, .. kind == 4 ? new byte[] { 4, kind, layer, 0 } : [2, kind]]);
+            var b = said.Split(' ').Skip(1).Select(x => Convert.ToByte(x, 16)).ToArray();
+            if (b[1] == 0) (Channel, Address, _number) = (b[0], kind == 4 ? (ushort)(b[^2] << 8 | b[^1]) : (ushort)0, 0);
+            return said;
+        }
+
+        public string IsConnected() => Ask(0x207, [Channel, 0, .. Here]);
+        public string Leave() => Ask(0x209, [Channel, 0, .. Here]);
+
+        /// <summary>Says a telegram on the line, and takes the acknowledgement and the confirmation.</summary>
+        /// <returns>Whether somebody has heard it.</returns>
+        public bool Say(Frame f)
+        {
+            Send(0x420, [4, Channel, _number, 0, .. f.ToCemi(Frame.Request)]);
+            Assert.Equal($"421 04 {Channel:X2} {_number++:X2} 00", Next());
+            var told = Hear()!;
+            Assert.Equal(Address, told.From);
+            return !_isFailed;
+        }
+
+        private bool _isFailed;
+
+        /// <summary>The next telegram, which is acknowledged.</summary>
+        public Frame? Hear()
+        {
+            var b = Next().Split(' ').Skip(1).Select(x => Convert.ToByte(x, 16)).ToArray();
+            Send(0x421, 4, Channel, b[2], 0);
+            _isFailed = (b[6] & 1) != 0;
+            return Frame.FromCemi(b, 4);
+        }
+
+        public string AskItself(byte property) => Ask(0x310, 4, Channel, _number++, 0, 0xFC, 0, 0, 1, property, 0x10, 1);
+        public void Acknowledge(int what, byte number) => Send(what, 4, Channel, number, 0);
+    }
+
+    [Fact]
+    public void Who_searches_learns_where_it_is_and_what_it_can()
+    {
+        var g = Come();
+        var here = BitConverter.ToString([8, 1, 127, 0, 0, 1, .. Two(_door.Port)]).Replace('-', ' ');
+        var name = BitConverter.ToString(Encoding.Latin1.GetBytes("Test line".PadRight(30, '\0'))).Replace('-', ' ');
+        var found = g.Search();
+        Assert.StartsWith($"202 {here} 36 01 02 00 11 FF", found);
+        Assert.Contains(name, found);
+        Assert.Equal("204" + found[(3 + here.Length + 1)..], g.Describe());
+        // It is at a port where nobody searches.
+        Assert.False(_door.IsFound);
+    }
+
+    [Fact]
+    public void Each_guest_has_an_address_of_its_own_and_hears_the_other()
+    {
+        _bench.Load([new(1, "W", Switch, G1)]);
+        var (a, b) = (Come(), Come());
+        var clients = new List<int>();
+        _door.Changed += () => clients.Add(_door.Clients);
+        a.Connect();
+        b.Connect();
+        Assert.Equal((0x11FF, 0x11FD, 2), (a.Address, b.Address, _door.Clients));
+        // Whoever pretends to have another address is heard with the own one.
+        Assert.True(a.Say(new(0x1234, G1, true, Frame.Pack(Service.GroupWrite, 1), Priority.Low)));
+        Assert.Equal("1.1.255 → 1/1/1 GroupWrite 01", b.Hear()!.ToString());
+        // No device has this one. The other guest hears it too, but only devices acknowledge such telegrams.
+        Assert.False(a.Say(new(0, G2, true, Frame.Pack(Service.GroupWrite, 1), Priority.Low)));
+        Assert.Equal("1.1.255 → 1/1/2 GroupWrite 01", b.Hear()!.ToString());
+        Assert.Equal(["0.00 1/1/1 01", "0.00 1/1/2 01"], _bench.Said);
+        // What is for one of them only the other one does not get.
+        Assert.True(b.Say(new(0, 0x11FF, false, Frame.Pack(Service.DescriptorRead, 0))));
+        Assert.Equal("1.1.253 → 1.1.255 DescriptorRead 00", a.Hear()!.ToString());
+        Assert.False(b.Say(new(0, 0x1177, false, Frame.Control(Transport.Connect))));
+        Assert.Equal($"208 {a.Channel:X2} 00", a.IsConnected());
+        Assert.Equal($"20A {a.Channel:X2} 00", a.Leave());
+        Assert.Equal($"208 {a.Channel:X2} 21", a.IsConnected());
+        Assert.Equal([1, 2, 1], clients);
+    }
+
+    [Fact]
+    public void Who_cannot_come_is_told_why()
+    {
+        Assert.StartsWith("206 01 00", Come().Connect());
+        // Nothing can be seen here that a bus monitor would show.
+        Assert.Equal("206 00 29", Come().Connect(layer: 0x80));
+        Assert.Equal("206 00 22", Come().Connect(kind: 7));
+        Assert.StartsWith("206 02 00", Come().Connect());
+        Assert.Equal("206 00 24", Come().Connect());
+        // Who only asks the interface about itself needs no address.
+        Assert.StartsWith("206 03 00", Come().Connect(kind: 3));
+    }
+
+    [Fact]
+    public void It_tells_how_long_telegrams_may_be()
+    {
+        var g = Come();
+        g.Connect(kind: 3);
+        Assert.Equal("311 04 01 00 00", g.AskItself(56));
+        Assert.Equal("310 04 01 00 00 FB 00 00 01 38 10 01 00 FE", g.Next());
+        g.Acknowledge(0x311, 0);
+        g.AskItself(99);
+        Assert.Equal("310 04 01 01 00 FB 00 00 01 63 00 01 07", g.Next());
+    }
+
+    [Fact]
+    public void What_was_not_acknowledged_comes_once_more_and_then_the_guest_is_put_out()
+    {
+        var g = Come();
+        g.Connect();
+        _bench.Write(G1, 1);
+        var said = g.Next();
+        Assert.StartsWith("420 04 01 00 00 29", said);
+        _bench.Clock.Go(1);
+        Assert.Equal(said, g.Next());
+        // What comes meanwhile has to wait.
+        _bench.Write(G1, 0);
+        Assert.Equal(1, _door.Clients);
+        _bench.Clock.Go(1);
+        Assert.StartsWith("209 01 00", g.Next());
+        Assert.Equal(0, _door.Clients);
+    }
+
+    [Fact]
+    public void What_comes_twice_is_said_once()
+    {
+        var g = Come();
+        g.Connect();
+        byte[] packet = [4, g.Channel, 0, 0, .. new Frame(0, G1, true, Frame.Pack(Service.GroupWrite, 1)).ToCemi(Frame.Request)];
+        Assert.StartsWith("421 04 01 00 00", g.Ask(0x420, packet));
+        Assert.StartsWith("420 04 01 00 00 2E", g.Next());
+        g.Acknowledge(0x421, 0);
+        // Its acknowledgement was lost.
+        Assert.StartsWith("421 04 01 00 00", g.Ask(0x420, packet));
+        Assert.Equal(["0.00 1/1/1 01"], _bench.Said);
+    }
+
+    [Fact]
+    public void A_guest_that_says_nothing_for_two_minutes_is_forgotten()
+    {
+        var (a, b) = (Come(), Come());
+        a.Connect();
+        b.Connect();
+        _bench.Clock.Go(100);
+        Assert.Equal($"208 {b.Channel:X2} 00", b.IsConnected());
+        _bench.Clock.Go(100);
+        Assert.StartsWith($"209 {a.Channel:X2} 00", a.Next());
+        Assert.Equal(1, _door.Clients);
+        // At the end it says goodbye to the others.
+        _door.Dispose();
+        Assert.StartsWith($"209 {b.Channel:X2} 00", b.Next());
+    }
+
+    [Fact]
+    public void A_guest_is_forgotten_also_when_there_is_no_way_to_it_any_more()
+    {
+        // It wants to be told at an address that no network has. So it is when a network is gone after somebody has come from there.
+        Come().Send(0x205, 8, 1, 0, 0, 0, 1, 0x0E, 0x57, 8, 1, 127, 0, 0, 1, 0x0E, 0x58, 4, 4, 2, 0);
+        for (var i = 0; i < 1000 && _door.Clients == 0; i++) { _bench.Clock.Go(); Thread.Sleep(5); }
+        Assert.Equal(1, _door.Clients);
+        _bench.Clock.Go(120);
+        Assert.Equal(0, _door.Clients);
+    }
+
+    /// <summary>A program that speaks with the routers of the network listens at this port too.</summary>
+    [Fact]
+    public async Task Routing_is_possible_while_it_is_open()
+    {
+        using (var door = new IpInterface(_bench.Line, [0x11F0]))
+        {
+            Assert.SkipUnless(door.IsFound, "Another program uses the port 3671.");
+            await using var link = RoutingLink.Open(0x11FE, local: IPAddress.Loopback);
+        }
+        _bench.Clock.Go();
+        await using var routing = RoutingLink.Open(0x11FE, local: IPAddress.Loopback);
+        using (var later = new IpInterface(_bench.Line, [0x11F0])) Assert.True(later.IsFound);
+        _bench.Clock.Go();
+    }
+
+    [Fact]
+    public async Task Programs_find_it_when_they_search()
+    {
+        using var door = new IpInterface(_bench.Line, [0x11F0]) { Name = "Found" };
+        Assert.SkipUnless(door.IsFound, "Another program uses the port 3671.");
+        IReadOnlyList<SixSeven.Bus.IpInterface> found = [];
+        using var enough = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var search = SixSeven.Bus.IpInterface.Search(TimeSpan.FromSeconds(5), all => { found = [.. all.Where(i => i.Name == "Found")]; if (found.Count > 0) enough.Cancel(); }, enough.Token);
+        for (; !search.IsCompleted; await Task.Delay(5, TestContext.Current.CancellationToken)) _bench.Clock.Go();
+        Assert.Equal($"{IPAddress.Loopback}:{IpInterface.UsualPort}", $"{Assert.Single(found).Endpoint}");
+    }
+
+    /// <summary>Another one that starts asks for that, to see whether somebody has the port. It does not wait for long.</summary>
+    [Fact]
+    public void It_tells_what_it_is_also_while_the_clock_is_busy() => Assert.StartsWith("204 ", Come().Describe(isBusy: true));
+
+    /// <summary>Another simulator is there already. Whoever wants that one must not come here.</summary>
+    [Fact]
+    public void Another_interface_keeps_its_port()
+    {
+        using var other = new UdpClient(AddressFamily.InterNetwork);
+        other.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+        try { other.Client.Bind(new IPEndPoint(IPAddress.Any, IpInterface.UsualPort)); } catch (SocketException) { Assert.Skip("Another program uses the port 3671."); }
+        using var over = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        _ = Task.Run(async () => { var asked = await other.ReceiveAsync(over.Token); await other.SendAsync(new byte[] { 6, 0x10, 2, 4, 0, 6 }, asked.RemoteEndPoint, over.Token); }, over.Token);
+        using (var door = new IpInterface(_bench.Line, [0x11F0])) Assert.Equal((false, true), (door.IsFound, door.Port != IpInterface.UsualPort));
+        _bench.Clock.Go();
+        over.Cancel();
+    }
+
+    /// <summary>ETS gives the address that the computer has in the network, also when the interface is at 127.0.0.1.</summary>
+    [Fact]
+    public void A_program_can_have_its_answers_at_another_address_of_this_computer()
+    {
+        var own = NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up).SelectMany(n => n.GetIPProperties().UnicastAddresses)
+            .Select(a => a.Address).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a));
+        Assert.SkipWhen(own == null, "This computer is in no network.");
+        using (var door = new IpInterface(_bench.Line, [0x11F0]))
+        {
+            Assert.SkipUnless(door.IsFound, "Another program uses the port 3671.");
+            using var g = new Guest(_bench.Clock, door.Port, own);
+            Assert.StartsWith("204 ", g.Describe());
+            g.Connect();
+            Assert.Equal(0x11F0, g.Address);
+        }
+        _bench.Clock.Go();
+    }
+
+    [Fact]
+    public void Broken_packets_do_no_harm()
+    {
+        var g = Come();
+        g.Connect();
+        g.Send(0x420, 4, 1, 0, 0);
+        g.Send(0x420, 4, 1, 0, 0, 0x11);
+        g.Send(0x205, 1, 2, 3);
+        g.Send(0x420);
+        g.Send(0x421, 4);
+        // The packet with one byte of a telegram counts as one, and is acknowledged.
+        Assert.Equal("421 04 01 00 00", g.Next());
+        Assert.StartsWith("204 ", g.Describe());
+    }
+}

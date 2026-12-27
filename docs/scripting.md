@@ -113,6 +113,8 @@ SixSeven.Scripts show project:rooms house.knxproj             the code of one
 
 In a session the changes of a script are a [proposal](sessions.md#proposals), as those of an agent. They go into the project itself when somebody has invited the script with a level that allows it: `--invitation` takes the code that **Copy Settings** gives for an agent.
 
+Output that goes into a file or to another program, such as that of `--json`, is UTF-8 without a BOM, and a script from the standard input (`-` in place of its name) is read as UTF-8 too. PowerShell reads what a program says with the code page of the console. When you keep the output there or pass it on, set `[Console]::OutputEncoding = [Text.UTF8Encoding]::new()` first.
+
 The exit code is 0 when all is well, 1 when something has failed, 2 for a wrong command line, and 3 when `--check` has found something to change. The password of a project is read from the variable `KNX_PROJECT_PASSWORD`. `--help` lists the rest.
 
 ## The bus
@@ -264,7 +266,7 @@ All that an agent does on the bus is written down: time, agent, tool, session, d
 
 ## How it is made
 
-- `src/Scripting/SixSeven.Scripting`: the engine [Jint](https://github.com/sebastienros/jint) and the objects that scripts see. They stand on the public types of the SDK; what those do not have is in `Inside.cs` alone. The attribute `Doc` on each member is the source of the reference in the editor, of the completion and of the TypeScript.
+- `src/Scripting/SixSeven.Scripting`: the engine [Jint](https://github.com/sebastienros/jint) and the objects that scripts see. They stand on the public types of the SDK; what those do not have is in `Inside.cs` alone. The attribute `Doc` on each member is the source of the reference in the editor, of the completion and of the TypeScript. Its text names a property ("Completion status.") or says what a function does ("Removes a tag."). Agents get only the texts that say more than the name.
 - `src/Apps/ScriptStudio`: the editor, an app like any other, with [AvalonEdit](https://github.com/icsharpcode/AvalonEdit).
 - `src/App/SixSeven.Scripts`: the command line and the server for agents.
 - An agent has the descriptions of the tools before it all the time, so they are short: 15 tools, about 3,900 tokens. `ToolTests` keeps them like that. All answers are plain text, and long lists come in parts.

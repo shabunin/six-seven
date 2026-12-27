@@ -49,12 +49,12 @@ namespace Knx.Ets.Sdk
         {
             // The identifier of an entry of a catalog begins with that of the hardware.
             if ((Host?.Library ?? []).FirstOrDefault(e => e.Id.StartsWith(hardwareId + "_", StringComparison.Ordinal)) is { } entry) Bring(entry.File, f => Model.File.ImportHardware(f, hardwareId));
-            else if (Model.Find(hardwareId) is not Hardware) throw new ArgumentException($"No product database has {hardwareId}.", nameof(hardwareId));
+            else if (Model.Find(hardwareId) is not Hardware) throw new ArgumentException($"Hardware {hardwareId} is missing in the catalog.", nameof(hardwareId));
         }
 
         public void InternalizeProductData(string sourceProjectId, string hardwareId)
         {
-            var from = (Host?.Others ?? []).FirstOrDefault(m => m.Project.Id == sourceProjectId) ?? throw new ArgumentException($"The project {sourceProjectId} is not open.", nameof(sourceProjectId));
+            var from = (Host?.Others ?? []).FirstOrDefault(m => m.Project.Id == sourceProjectId) ?? throw new ArgumentException($"Project {sourceProjectId} is not open.", nameof(sourceProjectId));
             Edit("Import", () => Model.File.ImportHardware(from.File.Archive, hardwareId));
         }
 

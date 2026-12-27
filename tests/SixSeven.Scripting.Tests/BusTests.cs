@@ -111,7 +111,7 @@ public sealed class BusTests : IAsyncLifetime
     {
         var (r, asked) = Asking($"bus.read('0/0/1'); {Several}", _ => true);
         Assert.True(r.IsOk, $"{r.Error}");
-        Assert.Equal(["Send Off to 0/0/1 Kitchen", "Restart 1.1.1 Switch 2-fold", "Turn programming mode on in 1.1.9"], asked);
+        Assert.Equal(["Send Off to 0/0/1 Kitchen", "Restart 1.1.1 Switch 2-fold", "Turn on programming mode of 1.1.9"], asked);
         Assert.Single(Written);
         Assert.Equal(1, _bus.Devices[0].Restarts);
     }
@@ -137,15 +137,15 @@ public sealed class BusTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("bus.read('0/0/1')", BusAccess.None, "may not use the bus")]
-    [InlineData("bus.write('0/0/1', true)", BusAccess.Read, "may only read")]
-    [InlineData("bus.restart('1.1.1')", BusAccess.Read, "may only read")]
+    [InlineData("bus.read('0/0/1')", BusAccess.None, "has no access to the bus")]
+    [InlineData("bus.write('0/0/1', true)", BusAccess.Read, "has read-only access to the bus")]
+    [InlineData("bus.restart('1.1.1')", BusAccess.Read, "has read-only access to the bus")]
     [InlineData("bus.write('0/0/1', 'blue')", BusAccess.Write, "The value must be Off or On")]
-    [InlineData("bus.write('5/0/1', 300)", BusAccess.Write, "Name its type")]
+    [InlineData("bus.write('5/0/1', 300)", BusAccess.Write, "Specify the data type")]
     [InlineData("bus.info('1.1.7')", BusAccess.Read, "1.1.7")]
-    [InlineData("bus.scan('1.1.1')", BusAccess.Read, "is no address of a line")]
-    [InlineData("bus.findSerial('12')", BusAccess.Read, "is no serial number")]
-    [InlineData("wait(-1)", BusAccess.None, "from 0 to 3600")]
+    [InlineData("bus.scan('1.1.1')", BusAccess.Read, "is not a valid line address")]
+    [InlineData("bus.findSerial('12')", BusAccess.Read, "is not a valid serial number")]
+    [InlineData("wait(-1)", BusAccess.None, "between 0 and 3600")]
     public void Refuses(string code, BusAccess bus, string message)
     {
         Assert.Contains(message, Run(code, bus, cancel: TestContext.Current.CancellationToken).Error?.Message);
@@ -160,6 +160,43 @@ public sealed class BusTests : IAsyncLifetime
         Assert.Equal(1, _bus.Devices[1].Restarts);
     }
 
+    /// <summary>The project has a key for it that was not loaded yet, and it answers only without one.</summary>
+    [Fact]
+    public void Reaches_a_device_that_has_not_got_its_key_yet()
+    {
+        _station.Security.SetToolKey(0x1109, new byte[16]);
+        Assert.Equal("00FA:09090909", Value("bus.info('1.1.9').facts['Serial number']"));
+        Assert.Equal("[\"1.1.9\"]", Value("bus.setProgrammingMode('1.1.9', true); bus.programmingMode()", BusAccess.Write));
+        Value("bus.restart('1.1.9')", BusAccess.Write);
+        Assert.Equal(1, _bus.Devices[1].Restarts);
+    }
+
+    /// <summary>All that a script changes is one step, and that is not over yet when it asks the device. What is only tried leaves nothing behind.</summary>
+    [Fact]
+    public async Task A_device_is_asked_with_its_key_right_after_it_has_got_another_address()
+    {
+        var (path, key, cancel) = (Path.Combine(_desk.Folder, "house.knxproj"), new byte[16], TestContext.Current.CancellationToken);
+        var file = _desk.Model.File;
+        file.Data.Descendants(file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2")
+            .Add(new System.Xml.Linq.XElement(file.Ns + "Security", new System.Xml.Linq.XAttribute("ToolKey", Convert.ToBase64String(key))));
+        file.Save(path);
+        _bus.Devices.Add(new VirtualDevice(0x1108) { ToolKey = key }.Empty(0, 0xFA, 8, 8, 8, 8));
+        // Secured telegrams are long.
+        using var at = new VirtualInterface(_bus) { MaxApdu = 55 };
+        await using var station = new BusStation();
+        station.Open(new(BusKind.Tunnel, "Lab") { Host = "127.0.0.1", Port = at.Port });
+        for (var i = 0; i < 200 && !station.Info.IsOn; i++) await Task.Delay(20, cancel);
+        using var project = OpenProject.Open(path, bus: station);
+        string Known() => string.Join(", ", new ushort[] { 0x1102, 0x1108 }.Where(a => station.Security.ToolKey(a) != null).Select(KnxAddress.Individual));
+        foreach (var mode in new[] { ScriptMode.Trial, ScriptMode.Apply })
+        {
+            Assert.Equal("1.1.2", Known());
+            var r = await project.Run(new("project.device('1.1.2').number = 8; bus.info('1.1.8').facts['Serial number']") { Mode = mode, Bus = BusAccess.Read, Cancellation = cancel });
+            Assert.Equal((null, "00FA:08080808"), (r.Error, r.Value));
+        }
+        Assert.Equal("1.1.8", Known());
+    }
+
     [Fact]
     public void Samples_ask_the_devices()
     {
@@ -170,9 +207,9 @@ public sealed class BusTests : IAsyncLifetime
             return $"{r.Value} {string.Join(' ', r.Lines.Where(l => l.Kind == LineKind.Warning).Select(l => l.Text))}".Trim();
         }
         // It comes first: the last telegram of a sample may still be on its way to those who listen when the next one begins.
-        Assert.Equal("Nothing was heard.", Sample("bus-traffic", ("seconds", 0.2)));
-        Assert.Equal("1 devices answer, 1 do not, 0 are not in the project. 1.1.2 Two channels does not answer.", Sample("bus-line-check"));
-        Assert.Equal("1 of 2 have answered.", Sample("bus-values", ("group", "0/0")));
+        Assert.Equal("No telegrams received.", Sample("bus-traffic", ("seconds", 0.2)));
+        Assert.Equal("Responding: 1, not responding: 1, not in the project: 0. 1.1.2 Two channels does not respond.", Sample("bus-line-check"));
+        Assert.Equal("1 of 2 group addresses responded.", Sample("bus-values", ("group", "0/0")));
         Assert.Contains("1.1.2 Two channels", Sample("bus-device-report"));
         Assert.Empty(_bus.Changes);
     }

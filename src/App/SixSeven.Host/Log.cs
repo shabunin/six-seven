@@ -23,8 +23,8 @@ public static class Log
     static Log()
     {
         Logger.Written += (name, level, text, e) => Write(name, level, e == null ? text : $"{text}\n{e}");
-        Portable.WindowsLibraries.Silent += (library, functions) => Write("Windows", "GAP", $"{library}: {string.Join(", ", functions)} only say no here.");
-        SdkGap.Missed += member => Write("SDK", "GAP", $"{member} is not there yet.");
+        Portable.WindowsLibraries.Silent += (library, functions) => Write("Windows", "GAP", $"{library}: {string.Join(", ", functions)} not supported on this system.");
+        SdkGap.Missed += member => Write("SDK", "GAP", $"{member} is not supported yet.");
     }
 
     public static event Action<LogLine>? Written;
@@ -45,11 +45,11 @@ public static class Log
         while (e is System.Reflection.TargetInvocationException or TypeInitializationException or System.Windows.Markup.XamlParseException && e.InnerException is { } inner) e = inner;
         return e switch
         {
-            FileNotFoundException { FileName: { } f } when f.Contains("Culture=", StringComparison.Ordinal) => $"The app needs the library {f.Split(',')[0]}, which is not there.",
-            TypeLoadException t => $"The app needs the type {t.TypeName}, which is not there.",
-            MissingMemberException m => $"The app needs a member that is not there. {m.Message}",
+            FileNotFoundException { FileName: { } f } when f.Contains("Culture=", StringComparison.Ordinal) => $"The app requires the library {f.Split(',')[0]}, which is missing.",
+            TypeLoadException t => $"The app requires the type {t.TypeName}, which is missing.",
+            MissingMemberException m => $"The app requires a member that is missing. {m.Message}",
             // A call of the window system that failed without a reason: its text on Linux is "Success".
-            System.ComponentModel.Win32Exception { NativeErrorCode: 0 } => "A call of the window system failed. The panel Messages tells where.",
+            System.ComponentModel.Win32Exception { NativeErrorCode: 0 } => "A call of the window system failed. See the panel Messages for details.",
             _ => e.Message,
         };
     }

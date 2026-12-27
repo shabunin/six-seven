@@ -82,11 +82,15 @@ public sealed partial class MainWindow
         for (var i = there.Count - 1; i >= 0; i--) if (there[i].IsVisible) there[i].Activate();
     }
 
+    /// <summary>The folder with the apps that come with the program.</summary>
+    internal static string OwnApps { get; } = Path.Combine(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), "apps");
+
     /// <summary>Loads the apps that come with the program, and those that the user has installed. One that cannot be loaded is told in the messages.</summary>
-    internal void LoadApps()
+    /// <param name="hasInstalled">Without it there are only those that come with the program.</param>
+    internal void LoadApps(bool hasInstalled = true)
     {
-        var own = Path.Combine(AppContext.BaseDirectory, "apps");
-        if (Directory.Exists(own)) foreach (var path in Directory.GetFiles(own, "*.etsapp").Order(StringComparer.Ordinal)) Current.Add(path);
+        if (Directory.Exists(OwnApps)) foreach (var path in Directory.GetFiles(OwnApps, "*.etsapp").Order(StringComparer.Ordinal)) Current.Add(path);
+        if (!hasInstalled) return;
         foreach (var path in Preferences.Current.Apps.ToArray())
             if (File.Exists(path) || Directory.Exists(path)) Current.Add(path);
             else Log.Write("Apps", "WARN", $"{path} no longer exists");

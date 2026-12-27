@@ -27,7 +27,7 @@ public sealed class ConnectionTests : IDisposable
         using var other = new VirtualInterface(_bus);
         await using var a = await _house.Invite(AgentLevel.Full);
         Assert.Equal("Not connected.", await a.Do("connection"));
-        Assert.Contains("There is no connection to the bus", await a.Fail("ask_devices", new { what = "scan", devices = new[] { "1.1.1" } }));
+        Assert.Contains("No connection to the bus", await a.Fail("ask_devices", new { what = "scan", devices = new[] { "1.1.1" } }));
         Assert.Contains("There is no interface if-7", await a.Fail("connection", To("if-7")));
         Assert.Contains("Say in to what to connect to.", await a.Fail("connection", new { action = "connect" }));
         Assert.Contains("There is no action \"open\"", await a.Fail("connection", new { action = "open" }));
@@ -112,12 +112,12 @@ public sealed class ConnectionTests : IDisposable
         await _house.Connect(_way);
         await using var a = await _house.Invite(AgentLevel.Full);
         Assert.Contains("The user has set it to listen only", await a.Hear("listen only", () => a.Do("connection")));
-        Assert.Contains("only listen to the bus", await a.Fail("ask_devices", new { what = "scan", devices = new[] { "1.1.1" } }));
-        Assert.Contains("only listen to the bus", await a.Fail("change_devices", new { devices = new[] { "1.1.1" }, what = "unload" }));
-        Assert.Contains("only listen to the bus", await a.Fail("run_script", new { code = "bus.write('0/0/1', true)", mode = "apply" }));
+        Assert.Contains("Listen only is on, nothing can be sent.", await a.Fail("ask_devices", new { what = "scan", devices = new[] { "1.1.1" } }));
+        Assert.Contains("Listen only is on, nothing can be sent.", await a.Fail("change_devices", new { devices = new[] { "1.1.1" }, what = "unload" }));
+        Assert.Contains("Listen only is on, nothing can be sent.", await a.Fail("run_script", new { code = "bus.write('0/0/1', true)", mode = "apply" }));
         // Another connection does not change it.
         Assert.Contains("The user has set it to listen only", await a.Do("connection", To($"127.0.0.1:{other.Port}")));
-        Assert.Contains("only listen to the bus", await a.Fail("ask_devices", new { what = "scan", devices = new[] { "1.1.1" } }));
+        Assert.Contains("Listen only is on, nothing can be sent.", await a.Fail("ask_devices", new { what = "scan", devices = new[] { "1.1.1" } }));
         Assert.Empty(_bus.Said);
     }
 
@@ -127,7 +127,7 @@ public sealed class ConnectionTests : IDisposable
         await _house.Connect(_way, isBusMonitor: true);
         await using var a = await _house.Invite(AgentLevel.Full);
         Assert.Contains("It is a bus monitor: it hears everything", await a.Do("connection"));
-        const string told = "The connection is a bus monitor, which only listens";
+        const string told = "The connection is in bus monitor mode, which does not support sending.";
         Assert.Contains(told, await a.Fail("ask_devices", new { what = "scan", devices = new[] { "1.1" } }));
         Assert.Contains(told, await a.Fail("ask_devices", new { what = "info", devices = new[] { "1.1.1" } }));
         Assert.Contains(told, await a.Fail("change_devices", new { devices = new[] { "1.1.2" }, @try = true }));
@@ -163,7 +163,7 @@ public sealed class ConnectionTests : IDisposable
             await Call("run_script", ("code", "JSON.stringify(project)"));
         }
         Assert.Contains(said, s => s.StartsWith("describe_project: ", StringComparison.Ordinal) && s.Contains("Your level is “Full”"));
-        Assert.Contains(errors, e => e.Contains("--bus and --interface mean nothing for mcp any more.", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Contains("--bus and --interface are ignored by mcp.", StringComparison.Ordinal));
         var all = string.Join('\n', said.Concat(errors)) + house.Shop.Journal;
         Assert.All(new[] { password, code, project }, secret => Assert.DoesNotContain(secret, all, StringComparison.OrdinalIgnoreCase));
     }

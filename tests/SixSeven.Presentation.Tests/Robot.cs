@@ -105,6 +105,16 @@ public sealed class Robot : IDisposable
         while (Environment.TickCount64 < until);
     }
 
+    /// <summary>What the messages say that something brings up. Each of them gets its default answer.</summary>
+    public static List<string> Said(Action what)
+    {
+        var said = new List<string>();
+        HiddenHost.Answer = text => { said.Add(text); return null; };
+        try { what(); Wait(); }
+        finally { HiddenHost.Answer = null; }
+        return said;
+    }
+
     public T Get<T>(string name) where T : class => (T)Window.FindName(name) ?? (Window.Content as FrameworkElement)?.FindName(name) as T ?? throw new InvalidOperationException("No " + name);
 
     public static IEnumerable<T> All<T>(DependencyObject from) where T : DependencyObject

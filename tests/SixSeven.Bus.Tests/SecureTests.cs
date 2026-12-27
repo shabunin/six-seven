@@ -414,6 +414,92 @@ public class SecureTests
         Assert.True(ring.TryUnwrap(Of(2, 21), out _));
     }
 
+    /// <summary>A session has a connection of its own to the same interface. After it the window goes on with the one that it had before.</summary>
+    [Fact]
+    public void What_is_sent_is_new_also_after_another_connection_with_the_same_address()
+    {
+        SecurityRing With()
+        {
+            var r = new SecurityRing();
+            r.SetGroupKey(1, Key(1));
+            Thread.Sleep(20);
+            return r;
+        }
+        var (device, window, session) = (With(), With(), With());
+        bool IsTaken(SecurityRing by) { Thread.Sleep(20); return device.TryUnwrap(by.WrapIfSecured(Telegram.ToGroup(Service.GroupValueWrite, 1, [1], true), 0x11FA), out _); }
+        Assert.True(IsTaken(window));
+        Assert.True(IsTaken(session));
+        Assert.True(IsTaken(window));
+        Assert.True(IsTaken(session));
+    }
+
+    /// <summary>A project gives other keys than before. What has come from a keyring stays, and the last one counts when both have something for an address.</summary>
+    [Fact]
+    public void Keys_from_a_project_change_and_those_from_a_keyring_stay()
+    {
+        static Keyring Project(byte backbone, params (ushort Address, byte ToolKey, byte Fdsk)[] devices) => new()
+        {
+            Backbone = backbone == 0 ? null : new(IPAddress.Parse("224.0.23.12"), Key(backbone)),
+            Devices = [.. devices.Select(d => new KeyringDevice(d.Address, d.ToolKey == 0 ? null : Key(d.ToolKey), d.Fdsk == 0 ? null : Key(d.Fdsk)))],
+            GroupAddresses = devices.ToDictionary(d => (ushort)(d.Address & 0xFF), d => Key((byte)(d.ToolKey + 1))),
+        };
+        var ring = new SecurityRing();
+        string Now() => $"{ring.Backbone?.Key[0]:X2}: " + string.Join(", ", Enumerable.Range(0x1101, 9).Select(a => (ushort)a)
+            .Select(a => (Address: a, Tool: ring.ToolKey(a), Fdsk: ring.Fdsk(a), Group: ring.GroupKey((ushort)(a & 0xFF)))).Where(d => d.Tool != null || d.Fdsk != null || d.Group != null)
+            .Select(d => $"{d.Address & 0xFF} {d.Tool?[0]:X2}/{d.Fdsk?[0]:X2}/{d.Group?[0]:X2}"));
+        var before = Project(1, (0x1101, 0x10, 0x18), (0x1102, 0x20, 0x28), (0x1103, 0x30, 0), (0x1106, 0x60, 0x68));
+        ring.Add(before);
+        ring.Add(Project(2, (0x1102, 0x70, 0x78), (0x1106, 0x74, 0x7C), (0x1109, 0x90, 0x98)));
+        Assert.Equal("02: 1 10/18/11, 2 70/78/71, 3 30//31, 6 74/7C/75, 9 90/98/91", Now());
+
+        // The first has gone and the second too, but that one has another key by now. The third has another address, and a new one is there.
+        (ushort, byte, byte)[] those = [(0x1104, 0x30, 0), (0x1105, 0x50, 0x58), (0x1106, 0x60, 0x68)];
+        ring.Change(before, Project(1, those));
+        Assert.Equal("02: 2 70/78/71, 4 30//31, 5 50/58/51, 6 74/7C/75, 9 90/98/91", Now());
+        // The backbone of the project is not secured any more, and the key from the keyring is another one.
+        ring.Change(Project(1, those), Project(0, those));
+        Assert.Equal("02: 2 70/78/71, 4 30//31, 5 50/58/51, 6 74/7C/75, 9 90/98/91", Now());
+        // What the project says anew counts.
+        ring.Change(Project(0, those), Project(3, (0x1102, 0x20, 0x28), (0x1104, 0x30, 0), (0x1106, 0x64, 0x68)));
+        Assert.Equal("03: 2 20/28/21, 4 30//31, 6 64/7C/65, 9 90/98/91", Now());
+        // Two devices have one address for a while. The last one counts, as when the project is opened.
+        ring.Change(Project(3, (0x1102, 0x20, 0x28), (0x1104, 0x30, 0), (0x1106, 0x64, 0x68)), new Keyring { Devices = [new(0x1102, Key(0x40)), new(0x1102, Key(0x41))] });
+        Assert.Equal(": 2 41//, 6 /7C/, 9 90/98/91", Now());
+
+        // Another connection to the same installation gets all of it.
+        ring.SetBackbone(new(IPAddress.Parse("239.1.2.3"), Key(4), 500));
+        ring.Add(new Keyring { Interfaces = [new("Tunneling", 0x1100, 0x11FA, 2, null, null, new Dictionary<ushort, IReadOnlyList<ushort>>())] });
+        ring = ring.ToKeyring().ToSecurityRing();
+        Assert.Equal(("04: 2 41//, 6 /7C/, 9 90/98/91", 0x11FA), (Now(), ring.Interfaces.Single().Address));
+    }
+
+    /// <summary>The numbers that a device counts its telegrams with are its own. Another one may have its address now, and begins with less.</summary>
+    [Fact]
+    public void Another_device_at_an_address_is_heard_from_its_first_telegram()
+    {
+        var (ring, key) = (new SecurityRing(), Key(1));
+        ring.SetGroupKey(1, key);
+        var (one, two) = (new Keyring { Devices = [new(0x1105, Key(0x10)), new(0x1106, Key(0x20))] }, new Keyring { Devices = [new(0x1105, Key(0x20)), new(0x1107, Key(0x10))] });
+        ring.Add(one);
+        bool Hears(ushort from, ulong number) => ring.TryUnwrap(DataSecure.Seal(key, new Telegram { Source = from, Destination = 1, IsGroup = true, Content = Telegram.ToGroup(Service.GroupValueWrite, 1, [1], true).Content }, number), out _);
+        // The answers to a tool have numbers of their own.
+        bool HearsTool(ushort from, ulong number) => ring.TryUnwrap(DataSecure.Seal(ring.ToolKey(from)!, new Telegram { Source = from, Destination = 0x11FA, Content = [3, 0x40, 7, 0xB0] }, number, isTool: true), out _);
+        Assert.True(Hears(0x1105, 20));
+        Assert.True(Hears(0x1108, 20));
+        Assert.False(Hears(0x1105, 5));
+        Assert.True(HearsTool(0x1105, 30));
+        Assert.False(HearsTool(0x1105, 6));
+        // Another connection does not take the old ones either.
+        var known = ring.ToKeyring().ToSecurityRing();
+        Assert.Equal((20UL, 20UL, 0UL), (known.PeerSequence(0x1105), known.PeerSequence(0x1108), known.PeerSequence(0x1106)));
+        ring.Change(one, two);
+        Assert.True(Hears(0x1105, 5));
+        Assert.False(Hears(0x1105, 5));
+        Assert.True(HearsTool(0x1105, 6));
+        // Nothing has changed at this one.
+        Assert.False(Hears(0x1108, 5));
+    }
+
     [Fact]
     public async Task A_lost_telegram_is_repeated_as_it_was()
     {
@@ -606,14 +692,15 @@ public class SecureTests
         Assert.Equal(0x110A, device.Address);
     }
 
-    [Fact]
-    public async Task Ping_detects_data_secure_device_with_and_without_tool_key()
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task Ping_detects_data_secure_device_with_and_without_tool_key(bool isRouting)
     {
         var toolKey = Key(0x40);
         var bus = new VirtualBus { Devices = { new VirtualDevice(0x1109) { Mask = 0x07B0, ToolKey = toolKey } } };
-        await using var link = new VirtualLink(bus, 55);
+        await using var link = new VirtualLink(bus, 55) { IsRouting = isRouting };
 
-        // Without tool key, the device still ACKs T_Connect on Layer 2: Ping must report it as present (mask unknown), not absent.
+        // Without tool key, the device still ACKs T_Connect on Layer 2, and the question on the transport layer: Ping must report it as present (mask unknown), not absent.
         var withoutKey = await link.Ping(0x1109, Cancel);
         Assert.NotNull(withoutKey);
         Assert.Equal(0x1109, withoutKey!.Address);
@@ -629,6 +716,27 @@ public class SecureTests
         var withKey = await link.Ping(0x1109, Cancel);
         Assert.NotNull(withKey);
         Assert.Equal((ushort)0x07B0, withKey!.Mask);
+        Assert.Empty(link.WithoutKey);
+    }
+
+    /// <summary>The project has a key for it that was not loaded yet. It answers to those who ask without one, and must not be taken for absent.</summary>
+    [Theory]
+    [InlineData(55, false)] [InlineData(55, true)]
+    // The interface takes no telegram that is long enough for a question with the key.
+    [InlineData(15, false)] [InlineData(15, true)]
+    public async Task Ping_finds_a_device_that_has_not_got_the_key_of_the_project_yet(int maxApdu, bool isRouting)
+    {
+        var bus = new VirtualBus { Devices = { new VirtualDevice(0x1109) { Mask = 0x07B0 } } };
+        var ring = new SecurityRing();
+        foreach (var address in new ushort[] { 0x1109, 0x110A }) ring.SetToolKey(address, Key(0x40));
+        await using var link = new VirtualLink(bus, maxApdu) { IsRouting = isRouting, Security = ring };
+        var found = await Task.WhenAll(link.Ping(0x1109, Cancel), link.Ping(0x110A, Cancel));
+        Assert.Equal((ushort)0x07B0, found[0]?.Mask);
+        Assert.Null(found[1]);
+        // The next time it is asked so first, and nothing has to be waited for.
+        var before = bus.Said.Count(t => t.Service == Service.Secure);
+        Assert.Equal((ushort)0x07B0, (await link.Ping(0x1109, Cancel))?.Mask);
+        Assert.Equal(before, bus.Said.Count(t => t.Service == Service.Secure));
     }
 
     [Fact]

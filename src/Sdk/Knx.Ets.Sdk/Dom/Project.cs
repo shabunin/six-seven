@@ -275,9 +275,9 @@ namespace Knx.Ets.Sdk.Project
 
     public sealed partial class AddinDataCollection
     {
-        public AddinData Add(string name, byte[] data) => string.IsNullOrEmpty(name) ? throw new MissingRequiredValueException { Text = "The data need a name." }
-            : name.Length > 50 ? throw new ValueOutOfRangeException { Text = "A name has at most 50 characters." }
-            : !name.All(c => char.IsAsciiLetterOrDigit(c) || "-_.".Contains(c)) ? throw new ArgumentException("A name has letters, digits and - _ . only.", nameof(name))
+        public AddinData Add(string name, byte[] data) => string.IsNullOrEmpty(name) ? throw new MissingRequiredValueException { Text = "A name is required." }
+            : name.Length > 50 ? throw new ValueOutOfRangeException { Text = "The name must not exceed 50 characters." }
+            : !name.All(c => char.IsAsciiLetterOrDigit(c) || "-_.".Contains(c)) ? throw new ArgumentException("The name may only contain the letters A to Z, digits and - _ .", nameof(name))
             : Edit("AddinDataCollection.Add", () => Append<AddinData>(new XElement(Model.Ns + "AddinData", new XAttribute("AddinId", Model.CurrentApp), new XAttribute("Name", name), Convert.ToBase64String(data))));
     }
 
@@ -344,12 +344,12 @@ namespace Knx.Ets.Sdk.UndoRedo
         private static UndoRedoMarkerException Error(UndoRedoMarkerException.Reason reason, string text) => new() { Text = text, ErrorReason = reason };
         internal static void NothingOpen(HistoryStep? current, HistoryStep? own)
         {
-            if (current != own) throw Error(UndoRedoMarkerException.Reason.DescendantMarkerPending, "There is a marker that is still open.");
+            if (current != own) throw Error(UndoRedoMarkerException.Reason.DescendantMarkerPending, "A marker is still open.");
         }
         internal static HistoryStep Known(object marker, IReadOnlyList<HistoryStep> steps) => marker is Marker m && steps.Contains(m.Step) ? m.Step : throw Error(UndoRedoMarkerException.Reason.UnknownMarker, "The marker is not in the list.");
         private void Check()
         {
-            if (!History.IsOpen(Step)) throw Error(UndoRedoMarkerException.Reason.MarkerClosed, "The marker has been committed or discarded already.");
+            if (!History.IsOpen(Step)) throw Error(UndoRedoMarkerException.Reason.MarkerClosed, "The marker is already committed or discarded.");
             NothingOpen(History.Current, Step);
         }
 

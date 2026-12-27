@@ -588,7 +588,6 @@ public sealed class AgentAppTests : SeveralPeople
     [Fact]
     public void Who_leaves_takes_the_app_along()
     {
-        _store.MostAlone = TimeSpan.FromMilliseconds(300);
         var (a, agent, window) = With(AgentLevel.ProjectOnly);
         var (number, _) = Ready(a, agent, window);
         // The app itself, as when it has crashed.

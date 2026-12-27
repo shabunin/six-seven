@@ -26,7 +26,7 @@ namespace Knx.Ets.Sdk.Project
             };
             var found = wanted.Where(n => n >= min && n <= max && !used.Contains(n)).Select(n => (int?)n).FirstOrDefault();
             if (found == null && how == AddressAllocations.Append) return Next(used, min, max, AddressAllocations.FirstFree);
-            return found ?? throw new ValidationResultException { Text = $"There is no free address between {min} and {max}." };
+            return found ?? throw new ValidationResultException { Text = $"No free address between {min} and {max}." };
         }
     }
 
@@ -48,8 +48,8 @@ namespace Knx.Ets.Sdk.Project
             {
                 if (value == Address) return;
                 if (value == 0 || Parent is { } range && (value < range.RangeStart || value > range.RangeEnd))
-                    throw new ValueOutOfRangeException { Text = $"The group address {new GroupAddressValue(value).ToString(Style)} is not in its group range.", MinValue = (ushort)Math.Max(1, (int)(Parent?.RangeStart ?? 1)), MaxValue = (ushort)(Parent?.RangeEnd ?? 65535) };
-                if (ParentInstallation.ByAddress.ContainsKey(value)) throw new ValueNotUniqueException { Text = $"The group address {new GroupAddressValue(value).ToString(Style)} is in use." };
+                    throw new ValueOutOfRangeException { Text = $"Group address {new GroupAddressValue(value).ToString(Style)} is outside of its group range.", MinValue = (ushort)Math.Max(1, (int)(Parent?.RangeStart ?? 1)), MaxValue = (ushort)(Parent?.RangeEnd ?? 65535) };
+                if (ParentInstallation.ByAddress.ContainsKey(value)) throw new ValueNotUniqueException { Text = $"Group address {new GroupAddressValue(value).ToString(Style)} is already in use." };
                 Edit("GroupAddress.Address", () =>
                 {
                     Set("Address", value);
@@ -116,9 +116,9 @@ namespace Knx.Ets.Sdk.Project
             set
             {
                 if (value is not { } number || Address is not { } old || old == number) return;
-                if (number >= (Type == GroupRangeType.ThreeLevelMiddleGroup ? MaxMiddleGroupsInMainGroup : MaxMainGroups)) throw new ValueOutOfRangeException { Text = $"There is no group {number}.", MinValue = (ushort)0, MaxValue = (ushort)((Type == GroupRangeType.ThreeLevelMiddleGroup ? MaxMiddleGroupsInMainGroup : MaxMainGroups) - 1) };
+                if (number >= (Type == GroupRangeType.ThreeLevelMiddleGroup ? MaxMiddleGroupsInMainGroup : MaxMainGroups)) throw new ValueOutOfRangeException { Text = $"The group number must be between 0 and {(Type == GroupRangeType.ThreeLevelMiddleGroup ? MaxMiddleGroupsInMainGroup : MaxMainGroups) - 1}, not {number}.", MinValue = (ushort)0, MaxValue = (ushort)((Type == GroupRangeType.ThreeLevelMiddleGroup ? MaxMiddleGroupsInMainGroup : MaxMainGroups) - 1) };
                 var siblings = ((DomCollectionBase)ParentCollection).Of<GroupRange>();
-                if (siblings.Any(r => r != this && r.Address == number)) throw new ValueNotUniqueException { Text = $"The group {number} is in use." };
+                if (siblings.Any(r => r != this && r.Address == number)) throw new ValueNotUniqueException { Text = $"Group number {number} is already in use." };
                 Edit("GroupRange.Address", () => Shift((number - old) * (Type == GroupRangeType.ThreeLevelMiddleGroup ? 256 : 2048)));
             }
         }
@@ -193,7 +193,7 @@ namespace Knx.Ets.Sdk.Project
 
     public sealed partial class ReadOnlyGroupAddressCollection
     {
-        public GroupAddress this[ushort address] => ((Installation)Owner!).ByAddress.TryGetValue(address, out var g) ? g : throw new ArgumentOutOfRangeException(nameof(address), address, "There is no such group address.");
+        public GroupAddress this[ushort address] => ((Installation)Owner!).ByAddress.TryGetValue(address, out var g) ? g : throw new ArgumentOutOfRangeException(nameof(address), address, "The group address does not exist.");
     }
 
     public sealed partial class GroupRangeCollection
@@ -211,7 +211,7 @@ namespace Knx.Ets.Sdk.Project
 
         public IEnumerable<GroupRange> Add(string name, ushort count, AddressAllocations addressAllocations, ushort startAddressOrOffset = 0, ushort rangeWidth = 500) => Edit("GroupRangeCollection.Add", () =>
         {
-            if (Width == 256 && ((GroupRange)Owner!).ParentRange != null || Width == 256 && Model.Project.GroupAddressStyle == GroupAddressStyle.TwoLevel) throw new ValidationResultException { Text = "There are no groups below this one." };
+            if (Width == 256 && ((GroupRange)Owner!).ParentRange != null || Width == 256 && Model.Project.GroupAddressStyle == GroupAddressStyle.TwoLevel) throw new ValidationResultException { Text = "This group cannot contain other groups." };
             return Enumerable.Range(0, count).Select(_ =>
             {
                 int start, end;
@@ -228,7 +228,7 @@ namespace Knx.Ets.Sdk.Project
                     if (addressAllocations == AddressAllocations.StartWith) start = startAddressOrOffset;
                     foreach (var r in this.Of<GroupRange>().OrderBy(r => r.RangeStart)) if (start <= r.RangeEnd && start + rangeWidth > r.RangeStart) start = r.RangeEnd + 1;
                     end = start + rangeWidth - 1;
-                    if (end > last) throw new ValidationResultException { Text = $"There is no room for {rangeWidth} addresses." };
+                    if (end > last) throw new ValidationResultException { Text = $"No free group address range of width {rangeWidth}." };
                 }
                 return Append<GroupRange>(Model.New("GroupRange", "GR", InstallationXml, new XAttribute("RangeStart", Math.Max(1, start)), new XAttribute("RangeEnd", end),
                     new XAttribute("Name", Unique(!string.IsNullOrEmpty(name) ? name : Width == 256 ? "New middle group" : Width == 2048 ? "New main group" : "New group range", count > 1))));
@@ -296,7 +296,7 @@ namespace Knx.Ets.Sdk.Project
             };
             var found = wanted.Where(Fits).Select(n => (int?)n).FirstOrDefault();
             if (found == null && how == AddressAllocations.Append) found = behind.Where(Fits).Select(n => (int?)n).FirstOrDefault();
-            return found ?? throw new ValidationResultException { Text = $"There is no room for {width + 1} addresses." };
+            return found ?? throw new ValidationResultException { Text = $"No free group address range of width {width + 1}." };
         }
     }
 

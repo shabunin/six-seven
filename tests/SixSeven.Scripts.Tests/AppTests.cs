@@ -142,7 +142,7 @@ public sealed class AppTests : IDisposable
         var about = await a.Do("describe_project");
         Assert.Contains($"App 1 is open for you: {Lamps}.", about);
         Assert.Contains("undo takes back, the newest first: Script: Rename 1.1.1; Script: Rename 1.1.1; ", about);
-        Assert.DoesNotContain("changed something", string.Concat(a.Told));
+        Assert.DoesNotContain("Changes by", string.Concat(a.Told));
         Assert.StartsWith("No steps are new.", await a.Do("changes"));
         Assert.Contains("2 You: Script: Rename 1.1.1", await a.Do("changes", new { since = 1 }));
 

@@ -165,7 +165,7 @@ public partial class LiveDiagnostics : UserControl, IWorkingPage
         ReadButton.IsEnabled = row != null && online && _operation == null;
         WriteButton.IsEnabled = ReadButton.IsEnabled && row?.HasFormat == true;
         WriteButton.ToolTip = row?.HasFormat == true ? "Confirm this write to the selected group." :
-            "Choose a group with a compatible datapoint type and value format.";
+            "Select a group address with a compatible datapoint type and value format.";
         if (_wasBusy == IsBusy) return;
         _wasBusy = IsBusy;
         _workChanged?.Invoke();

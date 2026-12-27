@@ -334,7 +334,7 @@ public partial class CommissioningCenter : UserControl, IWorkingPage
     {
         try
         {
-            await using var d = new BusDevice(link, address, toolKey: link.Security?.ToolKey(address));
+            await using var d = await link.Reach(address, token);
             var key = uint.TryParse(_site!.Read("BCUKey"), out var k) && k != uint.MaxValue ? k : (uint?)null;
             // The key of the project is only for its own devices.
             if (key != null && Rows.FirstOrDefault(r => r.Number == address) is { Device: not null, Reviewable: true }) await d.Authorize(key.Value, token);

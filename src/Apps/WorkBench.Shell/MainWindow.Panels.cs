@@ -70,7 +70,7 @@ public sealed partial class ProjectView
     internal const string ProjectKind = "Project";
     private const string AppKind = "App";
     /// <summary>What an empty layout has in the file.</summary>
-    private const string NoKind = "Empty";
+    internal const string NoKind = "Empty";
     private const string CatalogKind = "Catalog", SearchKind = "Project Search", JobsKind = "Pending Operations", MessagesKind = "Messages", SessionKind = "Session";
     /// <summary>The kinds of the other panels.</summary>
     private static readonly string[] Kinds = ["Group Addresses", "Topology", "Buildings", "Trades", CatalogKind, SearchKind, "Diagnostics", "Line Scan", "Group Editor", "Group Values", JobsKind, "Project Tracing", SessionKind, MessagesKind];
@@ -94,15 +94,16 @@ public sealed partial class ProjectView
     private bool _restoring;
     private string LayoutFile => Path.Combine(_settings.Folder, "workspace.json");
 
-    private string? ProjectLayout
+    private string? ProjectLayout => Known is { } known ? LayoutOf(_settings.Folder, known) : null;
+
+    /// <summary>The file with the views of a project.</summary>
+    /// <param name="settings">The folder with the settings.</param>
+    /// <param name="known">What the project is known by, see <see cref="Known"/>.</param>
+    internal static string LayoutOf(string settings, string known)
     {
-        get
-        {
-            if (Known is not { } key) return null;
-            if (OperatingSystem.IsWindows()) key = key.ToUpperInvariant();
-            var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key));
-            return Path.Combine(_settings.Folder, "workspaces", Convert.ToHexString(hash) + ".json");
-        }
+        if (OperatingSystem.IsWindows()) known = known.ToUpperInvariant();
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(known));
+        return Path.Combine(settings, "workspaces", Convert.ToHexString(hash) + ".json");
     }
 
     private void BeginPanels()
@@ -623,9 +624,11 @@ public sealed partial class ProjectView
     /// <summary>Takes a panel out of its view for good.</summary>
     private void Discard(WorkPanel panel)
     {
-        if (!_work.Any(w => w.Panels.Remove(panel))) return;
+        if (_work.Find(w => w.Panels.Remove(panel)) is not { } from) return;
         if (_dragging?.Panel == panel) EndDockDrag();
         TakeOut(panel);
+        // That view was written down with the panel in it.
+        if (from is { IsCurrent: false, IsBuilt: true, State: { } state }) from.State = PanelsIn(from, state);
         PanelsChanged();
         if (_activePanel != panel) return;
         if (_restoring) ActivatePanel(null);

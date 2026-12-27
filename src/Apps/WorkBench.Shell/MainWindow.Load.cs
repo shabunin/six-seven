@@ -260,7 +260,7 @@ public sealed partial class ProjectView
         var (who, error) = o.Round[device];
         if (error != null) throw new BusException(error);
         o.Line!.State = "Resetting…";
-        await using var d = new BusDevice(link, address, toolKey: link.Security?.ToolKey(address));
+        await using var d = await link.Reach(address, o.Over.Token);
         // Some time may have gone since then.
         if (who!.Differences(await DeviceIdentity.Ask(d, o.Over.Token)).Count > 0) throw new BusException($"A different device responds at {KnxAddress.Individual(address)} now. It was not reset.");
         var model = _model;
@@ -291,7 +291,7 @@ public sealed partial class ProjectView
             first.Line!.State = $"Identifying {o.Line.Address}…";
             try
             {
-                await using var d = new BusDevice(link, address, toolKey: link.Security?.ToolKey(address));
+                await using var d = await link.Reach(address, first.Over.Token);
                 found[device] = (await DeviceIdentity.Ask(d, first.Over.Token), null);
             }
             catch (BusException e) when (!e.IsNoBus) { found[device] = (null, e.Message); }
@@ -411,7 +411,11 @@ public sealed partial class ProjectView
         ValidateTarget(o);
         o.Compared?.Tell(device, "Comparing");
         var job = new DeviceJob(model.File, device.Element(), task, o.From) { Keys = [.. _together.Keys] };
-        job.WaitsForButton += isSo => Dispatcher.BeginInvoke(() => (line.WaitsForButton, line.IsSerialPossible) = (isSo && !line.IsOver, isSo && !line.IsOver && job.KnowsSerial));
+        job.WaitsForButton += isSo => Dispatcher.BeginInvoke(() =>
+        {
+            (line.WaitsForButton, line.IsSerialPossible) = (isSo && !line.IsOver, isSo && !line.IsOver && job.KnowsSerial);
+            if (line.WaitsForButton) Tell(() => device.AskForButton(o.Type, Bus.Info.Way?.Name ?? ""));
+        });
         o.UseSerial = job.UseSerial;
         // Where the project knows the number, nobody has to go to the device.
         if ((Preferences.Current.UseSerialNumbers || _wantsSerials) && job.KnowsSerial) job.UseSerial();
@@ -464,7 +468,9 @@ public sealed partial class ProjectView
     private bool MayEndLoading()
     {
         if (_operating is not { Task: not null } now || _together.Operator != this) return true;
-        if (MessageBox.Show(Frame, $"{now.Line!.Address}: {now.Line.What} is not finished. If it is canceled, the device has to be loaded again.", "Cancel the operation?", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return false;
+        // Comparing only reads.
+        var harm = now.Task == DeviceTask.Compare ? "" : " If it is canceled, the device may not work until the next download.";
+        if (MessageBox.Show(Frame, $"{now.Line!.Address}: {now.Line.What} is not finished.{harm}", "Cancel the operation?", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return false;
         ((IShellCallbacks)this).CancelOperations();
         // The project still has to hear of it.
         var until = DateTime.UtcNow.AddSeconds(5);

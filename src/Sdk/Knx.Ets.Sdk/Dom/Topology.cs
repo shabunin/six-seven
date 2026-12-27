@@ -210,7 +210,7 @@ namespace Knx.Ets.Sdk.Project
         public ushort MaximumAllowedSegments => 16;
         public IEnumerable<Segment> Add(IEnumerable<string> names, ushort count, ulong domainAddress = 0, MediumType? mediumType = null) => Edit("SegmentCollection.Add", () =>
         {
-            if (Model.File.SchemaVersion < 21) throw new NotSupportedException("Projects of ETS 5 have no segments.");
+            if (Model.File.SchemaVersion < 21) throw new NotSupportedException("ETS 5 projects have no segments.");
             return Enumerable.Range(0, count).SelectMany(_ => names.Select(n => Append<Segment>(Model.New("Segment", "S", InstallationXml, new XAttribute("Number", this.Of<Segment>().Max(s => s.Number) + 1), new XAttribute("Name", n),
                 new XAttribute("MediumTypeRefId", mediumType?.Id ?? "MT-0"), domainAddress == 0 ? null : new XAttribute("DomainAddress", domainAddress))))).ToList();
         });
@@ -349,7 +349,7 @@ namespace Knx.Ets.Sdk.Project
         {
             // One of a product database comes into the project with its first device.
             Model.Root.InternalizeProductData(c);
-            return Of(Model.Find(c.Id) as CatalogItem ?? throw new InvalidOperationException($"The product {c.Name} is not in the project."));
+            return Of(Model.Find(c.Id) as CatalogItem ?? throw new InvalidOperationException($"Product {c.Name} is missing in the project."));
         }
         private List<Device> Make(Segment? s, DomObject? holder, (Product.Product Product, Hardware2Program Program) what, int count, AddressAllocations how, int start) => Make(s, holder, what.Product, what.Program, count, how, start);
 

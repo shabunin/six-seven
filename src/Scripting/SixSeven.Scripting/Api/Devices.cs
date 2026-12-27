@@ -11,12 +11,12 @@ using SixSeven.Scripting.Binding;
 
 namespace SixSeven.Scripting.Api;
 
-[Doc("A device.")]
+[Doc("Device.")]
 internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(scope, dom)
 {
     public override string ToString() => $"{Address ?? "-"} {(Dom.Name.Length > 0 ? Dom.Name : Dom.Product?.Text)}".Trim();
 
-    [Doc("The individual address: \"1.1.5\"; null when it has none. Setting it moves the device to that line.")]
+    [Doc("Individual address, for example \"1.1.5\", or null. Setting it moves the device to that line.")]
     public string? Address
     {
         get => Dom.IndividualAddress == null ? null : Dom.IndividualAddressString;
@@ -24,11 +24,11 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
         {
             if (value == Address) return;
             if (value == null) { Number = null; return; }
-            var (line, number) = ProjectApi.Parts(value) is [var a, var l, var n] ? ($"{a}.{l}", n) : throw new ScriptMistake($"\"{value}\" is no individual address. Write it as \"1.1.5\".");
+            var (line, number) = ProjectApi.Parts(value) is [var a, var l, var n] ? ($"{a}.{l}", n) : throw new ScriptMistake($"\"{value}\" is not a valid individual address, for example \"1.1.5\".");
             if (Dom.Line is { } own && own.AddressString == line) Number = number; else MoveTo(Scope.Project.Line(line), number);
         }
     }
-    [Doc("The last part of the individual address, 0 to 255; null when it has none.")]
+    [Doc("Last part of the individual address, 0 to 255, or null.")]
     public int? Number
     {
         get => Dom.Address;
@@ -43,101 +43,101 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
     /// <param name="but">The device that gets the number, which may have it already.</param>
     internal static void CheckNumber(Scope scope, Line? line, int number, Device? but = null)
     {
-        if (number is < 0 or > 255) throw new ScriptMistake($"{number} is no number of a device: they go from 0 to 255.");
+        if (number is < 0 or > 255) throw new ScriptMistake($"The device number must be between 0 and 255, not {number}.");
         if (line != null && scope.Devices.TryGetValue($"{line.AddressString}.{number}", out var taken) && taken != but) throw new ScriptMistake($"{line.AddressString}.{number} is in use: {scope.Of(taken)!.Label}.");
     }
-    [Doc("The name; many devices have none.")]
+    [Doc("Name. Often empty.")]
     public string Name { get => Dom.Name; set => Change("name", Dom.Name, Named(value), () => Dom.Name = value); }
-    [Doc("The description.")]
+    [Doc("Description.")]
     public string Description { get => Dom.Description; set => Change("description", Dom.Description, value ?? "", () => Dom.Description = value ?? ""); }
-    [Doc("The comment.")]
+    [Doc("Comment.")]
     public string Comment { get => Dom.Comment; set => Change("comment", Dom.Comment, value ?? "", () => Dom.Comment = value ?? ""); }
-    [Doc("How far the work on it is.")]
+    [Doc("Completion status.")]
     public CompletionStatus Status { get => Dom.CompletionStatus; set => Change("status", Dom.CompletionStatus, value, () => Dom.CompletionStatus = value); }
-    [Doc("It is locked against changes.")]
+    [Doc("True if the device is locked against changes.")]
     public bool IsLocked { get => Dom.IsLockedForEditing; set => Change("locked", Dom.IsLockedForEditing, value, () => Dom.IsLockedForEditing = value); }
-    [Doc("The notes for whoever installs it.")]
+    [Doc("Installation notes.")]
     public string InstallationHints { get => Dom.InstallationHints; set => Change("installation hints", Dom.InstallationHints, value ?? "", () => Dom.InstallationHints = value ?? ""); }
 
-    [Doc("The name of the product.")]
+    [Doc("Name of the product.")]
     public string Product => Dom.Product?.Text ?? "";
-    [Doc("The order number of the product.")]
+    [Doc("Order number of the product.")]
     public string OrderNumber => Dom.Product?.OrderNumber ?? "";
-    [Doc("The manufacturer.")]
+    [Doc("Manufacturer.")]
     public string Manufacturer => Dom.Product?.Parent?.Parent?.Name ?? "";
-    [Doc("The name of the application program.")]
+    [Doc("Name of the application program.")]
     public string Program => Dom.Hardware2Program?.ApplicationProgram?.Name ?? "";
-    [Doc("The version of the application program: \"1.2\".")]
+    [Doc("Version of the application program, for example \"1.2\".")]
     public string ProgramVersion => Dom.Hardware2Program?.ApplicationProgram is { } p ? $"{p.ApplicationVersion >> 4}.{p.ApplicationVersion & 15}" : "";
-    [Doc("The serial number as 12 hexadecimal digits, or null when it is not known.")]
+    [Doc("Serial number (12 hexadecimal digits), or null if it is unknown.")]
     public string? SerialNumber => Dom.SerialNumber is { Length: > 0 } s ? Convert.ToHexString(s) : null;
-    [Doc("It is a line or area coupler.")]
+    [Doc("True for a line or area coupler.")]
     public bool IsCoupler => Dom.IsCoupler;
-    [Doc("It works with KNX Data Secure.")]
+    [Doc("True if the device supports KNX Data Secure.")]
     public bool IsSecure => Dom.IsSecureEnabled;
-    [Doc("What it takes from the bus, in mA.")]
+    [Doc("Bus current in mA.")]
     public double BusCurrent => Dom.Product?.Parent?.BusCurrent ?? 0;
 
-    [Doc("It is to be loaded with KNX Secure. The keys are made by the program and are not shown to scripts.")]
+    [Doc("True if secure commissioning is activated. The keys are created by the program and are not available to scripts.")]
     public bool SecureCommissioning
     {
         get => Dom.DeviceSecurityMode;
         set
         {
-            if (value && !IsSecure) throw new ScriptMistake($"{this} does not know KNX Secure.");
+            if (value && !IsSecure) throw new ScriptMistake($"{this} does not support KNX Secure.");
             Change("secure commissioning", Dom.DeviceSecurityMode, value, () => Dom.DeviceSecurityMode = value);
         }
     }
-    [Doc("How many group addresses it can hold; 0 when that is not known.")]
+    [Doc("Maximum number of group addresses, or 0 if it is unknown.")]
     public int MaxAddresses => (int)Math.Min(Dom.MaxAddresses, int.MaxValue);
-    [Doc("How many links of group objects it can hold; 0 when that is not known.")]
+    [Doc("Maximum number of links, or 0 if it is unknown.")]
     public int MaxLinks => (int)Math.Min(Dom.MaxAssociations, int.MaxValue);
-    [Doc("Its interfaces to the bus: the tunnels of an IP interface, or the USB connection.")]
+    [Doc("Bus interfaces of the device: tunnels of an IP interface, or the USB connection.")]
     public InterfaceApi[] Interfaces => Scope.All<InterfaceApi>(Dom.BusInterfaces);
-    [Doc("More individual addresses that it has, mostly for its tunnels: [\"1.1.250\"].")]
+    [Doc("Additional individual addresses, usually for tunnels, for example [\"1.1.250\"].")]
     public string[] ExtraAddresses => [.. Dom.AdditionalAddresses.Select(a => $"{a >> 12}.{a >> 8 & 15}.{a & 255}")];
-    [Doc("Its settings for IP; null when it is no device for IP.", Type = "{ fixed: boolean; address: string; mask: string; gateway: string } | null")]
+    [Doc("IP settings, or null for a device without IP.", Type = "{ fixed: boolean; address: string; mask: string; gateway: string } | null")]
     public Dictionary<string, object?>? Ip => !HasIp ? null : new() { ["fixed"] = Dom.IpConfig.Assign == IpConfigAssignments.Fixed, ["address"] = Text(Dom.IpConfig.IpAddress), ["mask"] = Text(Dom.IpConfig.SubnetMask), ["gateway"] = Text(Dom.IpConfig.DefaultGateway) };
     private bool HasIp => Inside.HasIp(Dom);
     private static string Text(IPAddress? a) => a is null || a.Equals(IPAddress.None) ? "" : a.ToString();
-    [Doc("Sets its address for IP. Without options it gets one by itself, from the router.")]
+    [Doc("Sets a fixed IP address. Without options, the address is assigned automatically (DHCP).")]
     public void SetIp(IpOptions? options = null)
     {
-        if (!HasIp) throw new ScriptMistake($"{this} is no device for IP.");
-        IPAddress Of(string? text, string what, bool isNeeded) => text is { Length: > 0 } ? IPAddress.TryParse(text, out var a) && a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && text.Count(c => c == '.') == 3 ? a : throw new ScriptMistake($"\"{text}\" is no {what} for IP.")
-            : isNeeded ? throw new ScriptMistake($"A fixed address needs {what} too: {{ address: \"192.168.1.20\", mask: \"255.255.255.0\", gateway: \"192.168.1.1\" }}.") : IPAddress.None;
+        if (!HasIp) throw new ScriptMistake($"{this} is not an IP device.");
+        IPAddress Of(string? text, string what, bool isNeeded) => text is { Length: > 0 } ? IPAddress.TryParse(text, out var a) && a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && text.Count(c => c == '.') == 3 ? a : throw new ScriptMistake($"\"{text}\" is not a valid {what}.")
+            : isNeeded ? throw new ScriptMistake("A fixed IP address requires address and mask: { address: \"192.168.1.20\", mask: \"255.255.255.0\", gateway: \"192.168.1.1\" }.") : IPAddress.None;
         var now = options == null ? new IPConfig(IpConfigAssignments.Auto, IPAddress.None, IPAddress.None, IPAddress.None, Dom.IpConfig.MacAddress)
-            : new(IpConfigAssignments.Fixed, Of(options.Address, "address", true), Of(options.Mask, "mask", true), Of(options.Gateway, "gateway", false), Dom.IpConfig.MacAddress);
-        static string Show(IPConfig c) => c.Assign == IpConfigAssignments.Fixed ? $"{Text(c.IpAddress)} / {Text(c.SubnetMask)}, {Text(c.DefaultGateway)}" : "by itself";
+            : new(IpConfigAssignments.Fixed, Of(options.Address, "IP address", true), Of(options.Mask, "subnet mask", true), Of(options.Gateway, "gateway address", false), Dom.IpConfig.MacAddress);
+        static string Show(IPConfig c) => c.Assign == IpConfigAssignments.Fixed ? $"{Text(c.IpAddress)} / {Text(c.SubnetMask)}, {Text(c.DefaultGateway)}" : "automatic";
         Change("IP address", Show(Dom.IpConfig), Show(now), () => Dom.IpConfig = now);
     }
 
-    [Doc("It has an address, and something of it was not loaded into it yet as it is now.")]
+    [Doc("True if the device has an address and its current configuration is not completely downloaded.")]
     public bool NeedsDownload => Dom.HasIndividualAddress && !(Dom.IndividualAddressLoaded && Dom.ApplicationProgramLoaded && Dom.ParametersLoaded && Dom.CommunicationPartLoaded && (Dom.MediumConfigLoaded || !HasIp));
-    [Doc("Its individual address was loaded into it.")]
+    [Doc("True if the individual address has been downloaded.")]
     public bool IsAddressLoaded => Dom.IndividualAddressLoaded;
-    [Doc("Its program was loaded into it.")]
+    [Doc("True if the application program has been downloaded.")]
     public bool IsProgramLoaded => Dom.ApplicationProgramLoaded;
-    [Doc("Its parameters were loaded into it as they are now.")]
+    [Doc("True if the current parameters have been downloaded.")]
     public bool AreParametersLoaded => Dom.ParametersLoaded;
-    [Doc("Its links and flags were loaded into it as they are now.")]
+    [Doc("True if the current links and flags have been downloaded.")]
     public bool AreGroupsLoaded => Dom.CommunicationPartLoaded;
-    [Doc("When it was loaded last, or null.")]
+    [Doc("Time of the last download, or null.")]
     public DateTime LastDownload => Dom.LastDownload;
-    [Doc("When it was changed last, or null.")]
+    [Doc("Time of the last change, or null.")]
     public DateTime LastModified => Dom.LastModified;
 
-    [Doc("The line that it is in, or null.")]
+    [Doc("Line of the device, or null.")]
     public LineApi? Line => (LineApi?)Scope.Of(Dom.Line);
-    [Doc("The segment of the line that it is in, or null.")]
+    [Doc("Segment of the device, or null.")]
     public SegmentApi? Segment => Dom.Line == null ? null : (SegmentApi?)Scope.Of(Dom.Segment);
-    [Doc("The room, cabinet or other space that it is in, or null. Set it to put the device there.")]
+    [Doc("Room, cabinet or other space of the device, or null. Set it to move the device.")]
     public SpaceApi? Space
     {
         get => (SpaceApi?)Scope.Of(Dom.Building);
         set => Change("space", Space?.Path, value?.Path, () => { if (value == null) Dom.Building.Unlink(Dom); else value.Dom.Link(Dom); });
     }
-    [Doc("The trade that it is in, or null. Set it to put the device there.")]
+    [Doc("Trade of the device, or null. Set it to assign the device to a trade.")]
     public TradeApi? Trade
     {
         get => (TradeApi?)Scope.Of(Dom.Trade);
@@ -146,31 +146,31 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
 
     // ------------------------------------------------------------ group objects
 
-    [Doc("The group objects that its parameters turn on now.")]
+    [Doc("Group objects that are active with the current parameters.")]
     public GroupObjectApi[] Objects => Scope.All<GroupObjectApi>(Dom.ActiveComObjectInstanceRefs);
-    [Doc("All group objects of its program, also those that its parameters hide.")]
+    [Doc("All group objects of the application program, including inactive ones.")]
     public GroupObjectApi[] AllObjects => Scope.All<GroupObjectApi>(Dom.ComObjectInstanceRefs);
-    [Doc("The channels that are on, with their group objects.")]
+    [Doc("Active channels with their group objects.")]
     public ChannelApi[] Channels => Scope.All<ChannelApi>(Dom.ActiveChannelInstances);
-    [Doc("All group addresses that its group objects are linked to.")]
+    [Doc("All group addresses linked to active group objects.")]
     public GroupAddressApi[] Addresses => [.. Objects.SelectMany(o => o.Links).Distinct()];
 
-    [Doc("A group object by its number, or by its name, text or function when only one has it.", Type = "GroupObject")]
+    [Doc("Active group object with this number, or with this name, text or function if it is unique.", Type = "GroupObject")]
     public GroupObjectApi Object([Accepts("number | string")] object number)
     {
         if (number is long n)
         {
             var known = Objects;
             return known.FirstOrDefault(o => o.Number == n) ?? throw new ScriptMistake(Dom.ComObjectInstanceRefs.Of<ComObjectInstanceRef>().Any(o => o.Number == n)
-                ? $"The group object {n} of {this} is there only with other parameters."
-                : $"{this} has no group object {n}. It has {Near.Some(known.Select(o => o.ToString()), 12)}.");
+                ? $"Group object {n} of {this} is not active with the current parameters."
+                : $"{this} has no group object {n}. Available: {Near.Some(known.Select(o => o.ToString()), 12)}.");
         }
         var text = Convert.ToString(number, CultureInfo.InvariantCulture)!;
         var found = Called(text);
-        return Scope.Only(found, "group object", text, () => Objects.SelectMany(o => new[] { o.Text, o.Function, o.Name }), $" {this} has {Near.Some(Objects.Select(o => o.ToString()), 12)}.");
+        return Scope.Only(found, "group object", text, () => Objects.SelectMany(o => new[] { o.Text, o.Function, o.Name }), $" Available in {this}: {Near.Some(Objects.Select(o => o.ToString()), 12)}.");
     }
 
-    [Doc("The same, but null when there is none.", Type = "GroupObject | null")]
+    [Doc("Active group object with this number, or the first one with this name, text or function; null if there is none.", Type = "GroupObject | null")]
     public GroupObjectApi? FindObject([Accepts("number | string")] object number) =>
         number is long n ? Objects.FirstOrDefault(o => o.Number == n) : Called(Convert.ToString(number, CultureInfo.InvariantCulture)!).FirstOrDefault();
 
@@ -182,24 +182,24 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
 
     // ------------------------------------------------------------ parameters
 
-    [Doc("The parameters that can be set now.")]
+    [Doc("Parameters that are visible with the current settings.")]
     public ParameterApi[] Parameters => [.. Scope.All<ParameterApi>(Every(d => d.ActiveParameterInstanceRefs, m => m.ActiveParameterInstanceRefs)).Where(p => p.IsActive && p.IsVisible)];
-    [Doc("All parameters of its program, also those that others hide.")]
+    [Doc("All parameters of the application program, including hidden ones.")]
     public ParameterApi[] AllParameters => Scope.All<ParameterApi>(Every(d => d.ParameterInstanceRefs, m => m.ParameterInstanceRefs));
 
     private IEnumerable<DomObject> Every(Func<Device, IEnumerable<ParameterInstanceRef>> own, Func<ModuleInstance, IEnumerable<ParameterInstanceRef>> inModule) =>
         own(Dom).Concat(Dom.ModuleInstances.Of<ModuleInstance>().SelectMany(inModule)).Distinct();
 
-    [Doc("A parameter by its text, its internal name or its identifier.")]
+    [Doc("Parameter with this text, internal name or identifier, if it is unique.")]
     public ParameterApi Parameter(string name)
     {
         var found = Matching(name);
-        if (found.Length == 0 && AllParameters.Any(p => p.Is(name))) throw new ScriptMistake($"The parameter \"{name}\" of {this} is there only with other values of the parameters before it.");
-        if (found.Length > 1) throw new ScriptMistake($"{found.Length} parameters of {this} are called \"{name}\". Take the internal name or the identifier of one: {Near.Some(found.Select(p => $"{p.InternalName} ({p.Id}) = {p.Text}"))}.");
+        if (found.Length == 0 && AllParameters.Any(p => p.Is(name))) throw new ScriptMistake($"Parameter \"{name}\" of {this} is not active with the current parameters.");
+        if (found.Length > 1) throw new ScriptMistake($"{found.Length} parameters of {this} have the name \"{name}\". Specify the internal name or the identifier: {Near.Some(found.Select(p => $"{p.InternalName} ({p.Id}) = {p.Text}"))}.");
         return found.Length == 1 ? found[0] : throw new ScriptMistake($"{this} has no parameter \"{name}\".{Near.Suggest(name, Parameters.SelectMany(p => new[] { p.Name, p.InternalName }))}");
     }
 
-    [Doc("The same, but null when there is none.")]
+    [Doc("First parameter with this text, internal name or identifier; null if there is none.")]
     public ParameterApi? FindParameter(string name) => Matching(name).FirstOrDefault();
 
     private ParameterApi[] Matching(string name)
@@ -209,12 +209,12 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
         return all.Where(p => p.Id == name).ToArray() is { Length: > 0 } byId ? byId : all.Where(p => p.InternalName == name).ToArray() is { Length: > 0 } byName ? byName : [.. all.Where(p => p.Is(name))];
     }
 
-    [Doc("The value of a parameter.")]
+    [Doc("Value of a parameter.")]
     public object? Get(string name) => Parameter(name).Value;
-    [Doc("Sets a parameter. A choice takes its text or its value.")]
+    [Doc("Sets a parameter. For a choice, the text or the value of an entry.")]
     public void Set(string name, object value) => Parameter(name).Value = value;
 
-    [Doc("Sets all parameters that differ back to the values that the manufacturer gave them, and tells how many those were.")]
+    [Doc("Resets all parameters to their default values and returns the number of changed parameters.")]
     public int ResetParameters()
     {
         var count = 0;
@@ -222,13 +222,13 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
         foreach (var p in AllParameters.Where(p => !p.IsDefault && p.CanBeSet)) { p.Reset(); count++; }
         return count;
     }
-    [Doc("Takes over the parameters of another device with the same program, or with another version of it. The names of those that do not fit here are given back.")]
+    [Doc("Copies the parameters of another device with the same application program or another version of it. Returns the internal names of the parameters that could not be copied.")]
     public string[] CopyParametersFrom(DeviceApi device)
     {
         if (device.Dom == Dom) return [];
         var (mine, theirs) = (Dom.Hardware2Program?.ApplicationProgram, device.Dom.Hardware2Program?.ApplicationProgram);
         if (mine is null || theirs is null || mine.ApplicationNumber != theirs.ApplicationNumber || mine.Manufacturer != theirs.Manufacturer)
-            throw new ScriptMistake($"{device} has the program {device.Program}, and {this} has {Program}. Only parameters of the same program can be taken over.");
+            throw new ScriptMistake($"Different application programs: {device} has {device.Program}, {this} has {Program}. Parameters can only be copied between devices with the same application program.");
         // The identifiers of one program differ only in the number of the device, and those of another version in that of the program too.
         static string Key(ParameterApi p) => p.Id[p.Id.IndexOf("_P-", StringComparison.Ordinal) is var at and >= 0 ? at.. : ..] + "|" + p.InternalName;
         var (own, odd) = (AllParameters.ToLookup(Key), new List<string>());
@@ -243,7 +243,7 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
 
     // ------------------------------------------------------------ moving, copying, removing
 
-    [Doc("Moves it to a line. Without a number it keeps its own, or gets the first free one.")]
+    [Doc("Moves the device to a line. Without a number, the current one is kept if it is free; otherwise the first free one is used.")]
     public void MoveTo(LineApi line, int? number = null)
     {
         var target = line.Dom;
@@ -255,7 +255,7 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
         Scope.Note(ChangeKind.Move, label, $"to {Address}");
     }
 
-    [Doc("Takes it out of its line, to the devices without one.")]
+    [Doc("Removes the device from its line. It remains in the project without a line.")]
     public void Unassign()
     {
         if (Dom.Line == null) return;
@@ -265,11 +265,11 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
         Scope.Note(ChangeKind.Move, label, "out of its line");
     }
 
-    [Doc("Copies it with its parameters. links: \"none\" (as it is without the option), \"keep\" for the same group addresses, or a group that gets new addresses for the copies.")]
+    [Doc("Copies the device with its parameters. links: \"none\" (default), \"keep\" for the same group addresses, or a group in which new addresses are created for the copies.")]
     public DeviceApi[] Copy(CopyOptions? options = null)
     {
         options ??= new();
-        if (options.Count is < 1 or > 255) throw new ScriptMistake("count has to be from 1 to 255.");
+        if (options.Count is < 1 or > 255) throw new ScriptMistake("count must be between 1 and 255.");
         var strategy = options.Links switch
         {
             null => GroupAddressStrategy.DontCopy(),
@@ -278,7 +278,7 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
             var l when l.ToString() == "none" => GroupAddressStrategy.DontCopy(),
             var l => GroupAddressStrategy.CreateNewThisRange(Scope.Project.Group(l.ToString()).Dom, AddressAllocations.FirstFree),
         };
-        var target = options.Line?.Dom ?? Dom.Line ?? throw new ScriptMistake($"{this} is in no line: give one with {{ line: \"1.1\" }}.");
+        var target = options.Line?.Dom ?? Dom.Line ?? throw new ScriptMistake($"{this} is not assigned to a line. Specify one: {{ line: \"1.1\" }}.");
         var made = Scope.Installation.AllDevices.Copy([Dom], target, (ushort)options.Count, strategy, options.Number == null ? AddressAllocations.FirstFree : AddressAllocations.StartWith, (ushort)(options.Number ?? 0)).ToList();
         Scope.DevicesChanged();
         Scope.AddressesChanged();
@@ -292,7 +292,7 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
         return all;
     }
 
-    [Doc("Removes it from the project.")]
+    [Doc("Removes the device from the project.")]
     public void Remove()
     {
         Gone(() => Scope.Installation.AllDevices.Delete(Dom));
@@ -303,93 +303,93 @@ internal sealed class DeviceApi(Scope scope, Device dom) : ApiObject<Device>(sco
 [Doc("Options for copies of a device.")]
 internal sealed class CopyOptions : Options
 {
-    [Doc("How many copies.")] public int Count { get; set; } = 1;
-    [Doc("The line for them.")] public LineApi? Line { get; set; }
-    [Doc("The first number to try.")] public int? Number { get; set; }
-    [Doc("What becomes of the links.", Type = "\"none\" | \"keep\" | Group | string")] public JsValue? Links { get; set; }
-    [Doc("The name; several copies get numbers after it.")] public string? Name { get; set; }
-    [Doc("The space for them.")] public SpaceApi? Space { get; set; }
+    [Doc("Number of copies, 1 to 255. Default: 1.")] public int Count { get; set; } = 1;
+    [Doc("Line for the copies. Default: the line of the device.")] public LineApi? Line { get; set; }
+    [Doc("First number to try. Default: the first free one.")] public int? Number { get; set; }
+    [Doc("Links of the copies: \"none\" (default), \"keep\", or a group for new addresses.", Type = "\"none\" | \"keep\" | Group | string")] public JsValue? Links { get; set; }
+    [Doc("Name of the copies. Several copies are numbered.")] public string? Name { get; set; }
+    [Doc("Space for the copies. Default: the space of the device.")] public SpaceApi? Space { get; set; }
 }
 
-[Doc("A fixed address for IP.")]
+[Doc("Fixed IP address.")]
 internal sealed class IpOptions : Options
 {
-    [Doc("The address: \"192.168.1.20\".")] public string? Address { get; set; }
-    [Doc("The subnet mask: \"255.255.255.0\".")] public string? Mask { get; set; }
-    [Doc("The gateway: \"192.168.1.1\".")] public string? Gateway { get; set; }
+    [Doc("IP address, for example \"192.168.1.20\".")] public string? Address { get; set; }
+    [Doc("Subnet mask, for example \"255.255.255.0\".")] public string? Mask { get; set; }
+    [Doc("Default gateway, for example \"192.168.1.1\". Optional.")] public string? Gateway { get; set; }
 }
 
-[Doc("An interface of a device to the bus, as a tunnel is one. Its password is not shown to scripts.")]
+[Doc("Bus interface of a device, for example a tunnel. Its password is not available to scripts.")]
 internal sealed class InterfaceApi(Scope scope, BusInterface dom) : ApiObject<BusInterface>(scope, dom)
 {
     public override string ToString() => $"{Address ?? "-"} {Dom.Name}".Trim();
-    [Doc("The device that it is of.")]
+    [Doc("Device of the interface.")]
     public DeviceApi Device => Scope.Of<DeviceApi>(Dom.Parent);
-    [Doc("The individual address that whoever uses it has on the bus, or null.")]
+    [Doc("Individual address of the connection, or null.")]
     public string? Address => Dom.IndividualAddress is { } a ? $"{a >> 12}.{a >> 8 & 15}.{a & 255}" : null;
-    [Doc("The name.")]
+    [Doc("Name.")]
     public string Name { get => Dom.Name; set => Change("name", Dom.Name, Named(value), () => Dom.Name = value); }
-    [Doc("The description.")]
+    [Doc("Description.")]
     public string Description { get => Dom.Description; set => Change("description", Dom.Description, value ?? "", () => Dom.Description = value ?? ""); }
-    [Doc("The comment.")]
+    [Doc("Comment.")]
     public string Comment { get => Dom.Comment; set => Change("comment", Dom.Comment, value ?? "", () => Dom.Comment = value ?? ""); }
-    [Doc("It is used with KNX IP Secure.")]
+    [Doc("True if KNX IP Secure is used.")]
     public bool IsSecure => Dom.IsSecureEnabled;
 }
 
 [Doc("Options for a new device.")]
 internal sealed class DeviceOptions : Options
 {
-    [Doc("The last part of its address.")] public int? Number { get; set; }
-    [Doc("Its name.")] public string? Name { get; set; }
-    [Doc("Its description.")] public string? Description { get; set; }
-    [Doc("The space for it.")] public SpaceApi? Space { get; set; }
+    [Doc("Last part of the individual address. Default: the first free one.")] public int? Number { get; set; }
+    [Doc("Name of the device.")] public string? Name { get; set; }
+    [Doc("Description of the device.")] public string? Description { get; set; }
+    [Doc("Space for the device.")] public SpaceApi? Space { get; set; }
 }
 
-[Doc("A channel of a device.")]
+[Doc("Channel of a device.")]
 internal sealed class ChannelApi(Scope scope, ChannelInstance dom) : ApiObject<ChannelInstance>(scope, dom)
 {
     public override string ToString() => Name;
-    [Doc("The text of the channel.")]
+    [Doc("Text of the channel.")]
     public string Name => Dom.Text;
-    [Doc("The device that it is of.")]
+    [Doc("Device of the channel.")]
     public DeviceApi Device => Scope.Of<DeviceApi>(Dom.Parent);
-    [Doc("Its group objects.")]
+    [Doc("Active group objects of the channel.")]
     public GroupObjectApi[] Objects => Scope.All<GroupObjectApi>(Dom.ActiveComObjectInstances);
 }
 
-[Doc("A group object of a device. (In ETS 5 and before it was called communication object.)")]
+[Doc("Group object of a device (communication object in ETS 5 and earlier).")]
 internal sealed class GroupObjectApi(Scope scope, ComObjectInstanceRef dom) : ApiObject<ComObjectInstanceRef>(scope, dom)
 {
     public override string ToString() => $"{Dom.Number}: {Dom.Text}{(Dom.FunctionText.Length > 0 ? $" - {Dom.FunctionText}" : "")}";
     internal override string Label => $"GroupObject {Device.Address ?? Device.ToString()} {this}";
 
-    [Doc("The device that it is of.")]
+    [Doc("Device of the group object.")]
     public DeviceApi Device => Scope.Of<DeviceApi>(Dom.Parent);
-    [Doc("Its number.")]
+    [Doc("Number.")]
     public int Number => (int)Dom.Number;
-    [Doc("The name that its manufacturer gave it, mostly for internal use.")]
+    [Doc("Name defined by the manufacturer, usually for internal use.")]
     public string Name => Dom.Name;
-    [Doc("The text that users see: \"Channel A\".")]
+    [Doc("Displayed text, for example \"Channel A\".")]
     public string Text { get => Dom.Text; set => Change("text", Dom.Text, value ?? "", () => Dom.Text = value ?? ""); }
-    [Doc("The function that users see: \"Switch\".")]
+    [Doc("Displayed function, for example \"Switch\".")]
     public string Function { get => Dom.FunctionText; set => Change("function", Dom.FunctionText, value ?? "", () => Dom.FunctionText = value ?? ""); }
-    [Doc("The description.")]
+    [Doc("Description.")]
     public string Description { get => Dom.Description; set => Change("description", Dom.Description, value ?? "", () => Dom.Description = value ?? ""); }
-    [Doc("The text of its channel, or null.")]
+    [Doc("Text of the channel, or null.")]
     public string? Channel => Dom.ChannelId is { Length: > 0 } id ? Dom.Parent.ActiveChannelInstances.Of<ChannelInstance>().FirstOrDefault(c => c.ActiveComObjectInstances.Contains(Dom))?.Text ?? id : null;
-    [Doc("The size of its values: \"1 bit\", \"2 bytes\".")]
+    [Doc("Size of the value, for example \"1 bit\" or \"2 bytes\".")]
     public string Size => Scope.NameOf(Dom.ObjectSize);
-    [Doc("How many bits a value has.")]
+    [Doc("Size of the value in bits.")]
     public int Bits => Scope.BitsOf(Dom.ObjectSize);
-    [Doc("The first of its datapoint types: \"1.001\", or null.")]
+    [Doc("First datapoint type, for example \"1.001\", or null.")]
     public string? Dpt
     {
         get => Dpts.FirstOrDefault();
         set
         {
             var type = string.IsNullOrEmpty(value) ? null : Scope.TypeOf(value);
-            if (type != null && GroupAddressApi.SizeOf(type) != Dom.ObjectSize) throw new ScriptMistake($"{Label} has {Size}, and {value} has {Scope.NameOf(GroupAddressApi.SizeOf(type))}.");
+            if (type != null && GroupAddressApi.SizeOf(type) != Dom.ObjectSize) throw new ScriptMistake($"Size mismatch: {Label} has {Size}, {value} has {Scope.NameOf(GroupAddressApi.SizeOf(type))}.");
             Change("type", string.Join(", ", Dpts), Scope.NameOf(type) ?? "", () =>
             {
                 Dom.DatapointTypes.Clear();
@@ -398,61 +398,61 @@ internal sealed class GroupObjectApi(Scope scope, ComObjectInstanceRef dom) : Ap
             });
         }
     }
-    [Doc("All of its datapoint types.")]
+    [Doc("All datapoint types.")]
     public string[] Dpts => [.. ((System.Collections.IEnumerable)Dom.DatapointTypes).OfType<DomObject>().Select(Scope.NameOf).OfType<string>()];
-    [Doc("The priority of its telegrams.")]
+    [Doc("Priority of the telegrams.")]
     public Priority Priority { get => Dom.Priority; set => Change("priority", Dom.Priority, value, () => Dom.Priority = value); }
 
-    [Doc("The flags that are set, as letters: C communication, R read, W write, T transmit, U update, I read on init. Setting it sets all six.")]
+    [Doc("Active flags as letters: C communication, R read, W write, T transmit, U update, I read on init. An assignment sets all six flags.")]
     public string Flags
     {
         get => string.Concat((Dom.CommunicationFlag ? "C" : "") + (Dom.ReadFlag ? "R" : "") + (Dom.WriteFlag ? "W" : "") + (Dom.TransmitFlag ? "T" : "") + (Dom.UpdateFlag ? "U" : "") + (Dom.ReadOnInitFlag ? "I" : ""));
         set
         {
             var all = (value ?? "").ToUpperInvariant();
-            if (all.FirstOrDefault(c => !"CRWTUI- ".Contains(c, StringComparison.Ordinal)) is var odd and not '\0') throw new ScriptMistake($"There is no flag {odd}. The flags are C, R, W, T, U and I.");
+            if (all.FirstOrDefault(c => !"CRWTUI- ".Contains(c, StringComparison.Ordinal)) is var odd and not '\0') throw new ScriptMistake($"Unknown flag {odd}. Valid flags: C, R, W, T, U, I.");
             (Communication, Read, Write, Transmit, Update, ReadOnInit) = (all.Contains('C'), all.Contains('R'), all.Contains('W'), all.Contains('T'), all.Contains('U'), all.Contains('I'));
         }
     }
-    [Doc("The flag C: it takes part in the communication.")]
+    [Doc("Communication flag (C): the object takes part in the communication.")]
     public bool Communication { get => Dom.CommunicationFlag; set => Change("flag C", Dom.CommunicationFlag, value, () => Dom.CommunicationFlag = value); }
-    [Doc("The flag R: it answers when others ask for its value.")]
+    [Doc("Read flag (R): the object responds to read requests.")]
     public bool Read { get => Dom.ReadFlag; set => Change("flag R", Dom.ReadFlag, value, () => Dom.ReadFlag = value); }
-    [Doc("The flag W: others may write its value.")]
+    [Doc("Write flag (W): the value can be written from the bus.")]
     public bool Write { get => Dom.WriteFlag; set => Change("flag W", Dom.WriteFlag, value, () => Dom.WriteFlag = value); }
-    [Doc("The flag T: it sends its value when it changes.")]
+    [Doc("Transmit flag (T): the value is sent when it changes.")]
     public bool Transmit { get => Dom.TransmitFlag; set => Change("flag T", Dom.TransmitFlag, value, () => Dom.TransmitFlag = value); }
-    [Doc("The flag U: it takes in answers that others get.")]
+    [Doc("Update flag (U): the value is updated by responses on the bus.")]
     public bool Update { get => Dom.UpdateFlag; set => Change("flag U", Dom.UpdateFlag, value, () => Dom.UpdateFlag = value); }
-    [Doc("The flag I: it asks for its value when the device starts.")]
+    [Doc("Read on init flag (I): the value is requested when the device starts.")]
     public bool ReadOnInit { get => Dom.ReadOnInitFlag; set => Change("flag I", Dom.ReadOnInitFlag, value, () => Dom.ReadOnInitFlag = value); }
 
-    [Doc("The parameters of the device turn it on now.")]
+    [Doc("True if the object is active with the current parameters.")]
     public bool IsActive => Dom.IsActive;
-    [Doc("It is linked to some group address.")]
+    [Doc("True if a group address is linked.")]
     public bool IsLinked => Dom.Connectors.Of<Connector>().Any();
-    [Doc("The group addresses that it is linked to, the sending one first.")]
+    [Doc("Linked group addresses, the sending address first.")]
     public GroupAddressApi[] Links => Scope.All<GroupAddressApi>(Dom.Connectors.Of<Connector>().Select(c => c.GroupAddress).Where(g => g is not null));
-    [Doc("The group address that it sends to, or null. Set it to another one of its links to change that.")]
+    [Doc("Sending group address, or null. Set it to another linked address to change it.")]
     public GroupAddressApi? Sending
     {
         get => (GroupAddressApi?)Scope.Of(Dom.SendingConnector?.GroupAddress);
         set
         {
-            if (value == null) throw new ScriptMistake("An object with links has a sending address always. Use unlink() to take links away.");
-            var to = Dom.Connectors.Of<Connector>().FirstOrDefault(c => c.GroupAddress == value.Dom) ?? throw new ScriptMistake($"{Label} is not linked to {value}: use link() first.");
+            if (value == null) throw new ScriptMistake("The sending address cannot be removed. Use unlink() to remove links.");
+            var to = Dom.Connectors.Of<Connector>().FirstOrDefault(c => c.GroupAddress == value.Dom) ?? throw new ScriptMistake($"{Label} is not linked to {value}. Use link() first.");
             Change("sending address", Sending?.Address, value.Address, () => to.Send = true);
         }
     }
 
-    [Doc("Links it to group addresses. The first link of an object is the one it sends to; { sending: true } makes the new one that.")]
+    [Doc("Links the object to group addresses. The first link is the sending address; { sending: true } makes the new one the sending address.")]
     public void Link(GroupAddressApi[] addresses, LinkOptions? options = null)
     {
         foreach (var a in addresses)
         {
             if (!Dom.Connectors.Of<Connector>().Any(c => c.GroupAddress == a.Dom))
             {
-                if (a.Dom.ObjectSize is { } size && size != Dom.ObjectSize) throw new ScriptMistake($"{Label} has {Size}, and the group address {a} is for {Scope.NameOf(size)}. All objects of an address need the same size.");
+                if (a.Dom.ObjectSize is { } size && size != Dom.ObjectSize) throw new ScriptMistake($"Size mismatch: {Label} has {Size}, group address {a} has {Scope.NameOf(size)}. All objects of a group address must have the same size.");
                 Dom.Link(a.Dom);
                 Scope.Note(ChangeKind.Link, Label, $"to {a}");
             }
@@ -460,7 +460,7 @@ internal sealed class GroupObjectApi(Scope scope, ComObjectInstanceRef dom) : Ap
         }
     }
 
-    [Doc("Takes away the links to these group addresses, or all links.")]
+    [Doc("Removes the links to these group addresses, or all links.")]
     public void Unlink(GroupAddressApi[]? addresses = null)
     {
         foreach (var a in addresses ?? Links)
@@ -475,7 +475,7 @@ internal sealed class GroupObjectApi(Scope scope, ComObjectInstanceRef dom) : Ap
 /// <summary>What a parameter can be set to.</summary>
 public enum ParameterKind { Choice, Number, Time, Text, Color, Address, Date, Raw, Picture, None }
 
-[Doc("A parameter of a device.")]
+[Doc("Parameter of a device.")]
 internal sealed class ParameterApi(Scope scope, ParameterInstanceRef dom) : ApiObject<ParameterInstanceRef>(scope, dom)
 {
     public override string ToString() => $"{(Name.Length > 0 ? Name : InternalName)} = {Text}";
@@ -485,13 +485,13 @@ internal sealed class ParameterApi(Scope scope, ParameterInstanceRef dom) : ApiO
     internal bool CanBeSet => Kind is not (ParameterKind.None or ParameterKind.Picture);
     internal bool Is(string name) => name.Equals(Name, StringComparison.OrdinalIgnoreCase) || name.Equals(InternalName, StringComparison.OrdinalIgnoreCase) || name == Id;
 
-    [Doc("The device that it is of.")]
+    [Doc("Device of the parameter.")]
     public DeviceApi Device => Scope.Of<DeviceApi>(Dom.Parent);
-    [Doc("The text that users see: \"Switch-on delay\". Several parameters may have the same.")]
+    [Doc("Displayed text, for example \"Switch-on delay\". Several parameters can have the same text.")]
     public string Name => Dom.Name;
-    [Doc("The name that its manufacturer gave it. This one is mostly unique in a device.")]
+    [Doc("Internal name defined by the manufacturer, usually unique in a device.")]
     public string InternalName => Dom.InternalName;
-    [Doc("The value: a number or a text. For a choice it is the value of the choice; it may be set by its text too.", Type = "number | string")]
+    [Doc("Value: number or text. For a choice, the value of the selected entry; the text of an entry can also be assigned.", Type = "number | string")]
     public object? Value
     {
         get => Plain(Dom.Value);
@@ -502,25 +502,25 @@ internal sealed class ParameterApi(Scope scope, ParameterInstanceRef dom) : ApiO
             {
                 var all = choice.Enumerations.Of<TypeRestrictionEnumeration>().ToList();
                 var one = all.Find(e => e.Value.ToString(CultureInfo.InvariantCulture) == given) ?? all.Find(e => e.Text.Equals(given, StringComparison.OrdinalIgnoreCase))
-                    ?? throw new ScriptMistake($"{Label} cannot be \"{given}\", only {Near.Some(all.Select(e => $"{e.Value} \"{e.Text}\""), 20)}.");
+                    ?? throw new ScriptMistake($"\"{given}\" is not a valid value of {Label}. Valid values: {Near.Some(all.Select(e => $"{e.Value} \"{e.Text}\""), 20)}.");
                 given = one.Value.ToString(CultureInfo.InvariantCulture);
             }
             var (label, before) = (Label, Text);
             if (Convert.ToString(Value, CultureInfo.InvariantCulture) == given) return;
             try { Dom.Value = Dom.Value switch { byte[] => Convert.FromHexString(given), string or System.Drawing.Color or null => given, var now => Convert.ChangeType(given, now.GetType(), CultureInfo.InvariantCulture) }; }
-            catch (Exception e) when (e is FormatException or OverflowException) { throw new ScriptMistake($"{label} cannot be {Show(given)}."); }
-            catch (ArgumentException e) { throw new ScriptMistake($"{label} cannot be {Show(given)}: {e.Message.Split(" (Parameter", 2)[0]}"); }
+            catch (Exception e) when (e is FormatException or OverflowException) { throw new ScriptMistake($"{Show(given)} is not a valid value of {label}."); }
+            catch (ArgumentException e) { throw new ScriptMistake($"{Show(given)} is not a valid value of {label}: {e.Message.Split(" (Parameter", 2)[0]}"); }
             Scope.Note(ChangeKind.Change, label, $"{before} → {Text}");
         }
     }
     // What a script can write down again.
     private static object? Plain(object? value) => value switch { byte[] raw => Convert.ToHexString(raw), System.Drawing.Color c => $"#{c.R:X2}{c.G:X2}{c.B:X2}", _ => value };
-    [Doc("The value as users see it: the text of a choice, a number with its unit.")]
+    [Doc("Displayed value: text of the selected entry, or number with unit.")]
     public string Text => Type is ParameterTypeRestriction choice ? choice.Enumerations.Of<TypeRestrictionEnumeration>().FirstOrDefault(e => Convert.ToString(Dom.Value, CultureInfo.InvariantCulture) == e.Value.ToString(CultureInfo.InvariantCulture))?.Text ?? $"{Value}"
         : $"{Convert.ToString(Value, CultureInfo.InvariantCulture)} {Unit}".Trim();
-    [Doc("The unit after the value: \"s\", \"%\".")]
+    [Doc("Unit, for example \"s\" or \"%\".")]
     public string Unit => Dom.ParameterRef is { } r ? r.SuffixText is { Length: > 0 } own ? own : r.Parameter?.SuffixText ?? "" : "";
-    [Doc("What it can be set to.")]
+    [Doc("Type of the value.")]
     public ParameterKind Kind => Type switch
     {
         ParameterTypeRestriction => ParameterKind.Choice,
@@ -534,19 +534,19 @@ internal sealed class ParameterApi(Scope scope, ParameterInstanceRef dom) : ApiO
         ParameterTypeRaw => ParameterKind.Raw,
         _ => ParameterKind.None,
     };
-    [Doc("What a choice can be, or null.", Type = "{ value: number; text: string }[] | null")]
+    [Doc("Entries of a choice, or null.", Type = "{ value: number; text: string }[] | null")]
     public Dictionary<string, object?>[]? Choices => Type is ParameterTypeRestriction r ? [.. r.Enumerations.Of<TypeRestrictionEnumeration>().Select(e => new Dictionary<string, object?> { ["value"] = (int)e.Value, ["text"] = e.Text })] : null;
-    [Doc("The lowest number, or null.")]
+    [Doc("Minimum value, or null.")]
     public double? Min => Type switch { ParameterTypeNumber n => n.MinInclusive, ParameterTypeFloat f => f.MinInclusive, ParameterTypeTime t => t.MinInclusive, _ => null };
-    [Doc("The highest number, or null.")]
+    [Doc("Maximum value, or null.")]
     public double? Max => Type switch { ParameterTypeNumber n => n.MaxInclusive, ParameterTypeFloat f => f.MaxInclusive, ParameterTypeTime t => t.MaxInclusive, _ => null };
-    [Doc("The value that the manufacturer gave it.", Type = "number | string | null")]
+    [Doc("Default value.", Type = "number | string | null")]
     public object? Default => Plain(Dom.ParameterRef?.DefaultValue);
-    [Doc("It has the value that the manufacturer gave it.")]
+    [Doc("True if the parameter has its default value.")]
     public bool IsDefault => Dom.IsDefault;
-    [Doc("Users see it with the other parameters as they are now.")]
+    [Doc("True if the parameter is visible with the current settings.")]
     public bool IsActive => Dom.IsShown;
 
-    [Doc("Sets it back to the value that the manufacturer gave it.")]
+    [Doc("Resets the parameter to its default value.")]
     public void Reset() { if (!Dom.IsDefault && Default is { } value) Value = value; }
 }

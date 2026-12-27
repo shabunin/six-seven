@@ -33,7 +33,7 @@ public sealed class ProposalTests : IDisposable
         Assert.Contains("You are Claude (Anna). Your level is “Minimal”", await a.Do("describe_project"));
         var before = NameSeen();
         var said = await Propose(a, Rename);
-        Assert.Contains("1 change made", said);
+        Assert.Contains("1 change applied", said);
         Assert.Contains($"This is in your proposal {Proposal}, “{Blinds}”, and not in the project itself. The user is told in the window of the program, and decides there.", said);
         var d = await Waits(Blinds);
         Assert.Equal((Blinds, "Claude (Anna)", "Anna", true, true), (d.About, d.By, d.Owner, d.IsProposal, Anna.IsAsked(d)));
@@ -54,7 +54,7 @@ public sealed class ProposalTests : IDisposable
         Anna.HasTaken(d, "All of it.");
         var news = await a.Hear("News: ");
         Assert.Contains($"Your proposal “{Blinds}” ({Proposal}): Anna has accepted it: All of it.", news);
-        Assert.Contains($"The proposal “{Blinds}” is over. Anna has accepted it: All of it.", await a.Fail("run_script", new { code = Rename, mode = "apply", project = Proposal }));
+        Assert.Contains($"The proposal “{Blinds}” is closed. Anna has accepted it: All of it.", await a.Fail("run_script", new { code = Rename, mode = "apply", project = Proposal }));
         // The next one has another number.
         Assert.Contains("house+2", await Propose(a, Rename, "Again"));
     }
@@ -88,7 +88,7 @@ public sealed class ProposalTests : IDisposable
     {
         await using var a = await Start();
         // For what cannot be kept no proposal begins.
-        Assert.Contains("cannot be the name", await a.Fail("saved_scripts", new { name = "project:a/b", code = "log(1)" }));
+        Assert.Contains("is not a valid script name", await a.Fail("saved_scripts", new { name = "project:a/b", code = "log(1)" }));
         Assert.Contains("cannot be read", await a.Fail("saved_scripts", new { name = "project:rooms", code = "let = ;" }));
         Assert.Equal(1, _house.Shop.Starts);
         var said = await a.Do("saved_scripts", new { name = "project:rooms", code = "log('Rooms')" });
@@ -203,7 +203,7 @@ public sealed class ProposalTests : IDisposable
         var draft = Anna.BeginDraft("Lamps");
         Assert.Contains($"{draft.Name}: draft “Lamps”, at work since ", await a.Hear("Lamps", () => a.Do("describe_project")));
         Assert.Contains("This is house+1, the draft “Lamps” of Anna.", await a.Do("describe_project", new { project = draft.Name }));
-        Assert.Contains("There is no draft or proposal house+7, or it is over.", await a.Fail("describe_project", new { project = "house+7" }));
+        Assert.Contains("Draft or proposal house+7 does not exist or is closed.", await a.Fail("describe_project", new { project = "house+7" }));
         Assert.Equal("Only the session house can be used here.", await a.Fail("describe_project", new { project = "other+1" }));
     }
 
@@ -218,8 +218,9 @@ public sealed class ProposalTests : IDisposable
         string[] invited = right is { } r ? ["--invitation", Anna.Invite(new(r, BusRight.None))] : [];
         var (code, text, errors) = await Task.Run(() => shop.Run([shop.Script("name.js", Rename), "--session", "house", "--apply", "--sessions-in", shop.PathOf("sessions"), .. invited]), Cancel);
         Assert.True(code == 0, errors + text);
+        Assert.Contains("1 change applied as one undo step.", text);
         if (right == Right.Work) { await _house.Until(() => NameSeen() == "Blind drive"); Assert.Equal("Script (Anna)", Anna.Steps[^1].By); return; }
-        Assert.Contains($"The changes are the proposal {Proposal}. They are in the project when somebody accepts them in the window.", text);
+        Assert.Contains($"The changes are in the proposal {Proposal}. They are applied to the project when the proposal is accepted in the window.", text);
         var d = await Waits("name");
         Assert.Equal((right == null ? "Script (no owner)" : "Script (Anna)", true), (d.By, Anna.IsAsked(d)));
         Assert.NotEqual("Blind drive", NameSeen());

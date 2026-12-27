@@ -129,10 +129,12 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         StartEngineering(model);
         Word.Text = "";
         model.File.History.Changed += Refresh;
+        model.File.BecameChanged += ShowUnsaved;
         if (IsFirst)
         {
-            Bus.Security.Clear();
-            Bus.Security.Add(SecurityKeys.FromProject(model.File));
+            // The connection of a session has them already.
+            _ownBus.Security.Clear();
+            model.File.Keys.Supply(_ownBus.Security);
         }
         var tree = new ObservableCollection<ProjectNode>();
         ProjectTree.Fit(tree, ProjectTree.WithFolders(model.Project, _treePart));
@@ -177,6 +179,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
             _together.InterfaceTold = null;
             // The next project may be of another house.
             _together.Keys.Clear();
+            model.File.Keys.Leave(_ownBus.Security);
         }
         bool Confirm()
         {
@@ -187,6 +190,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
                 GiveAgentAppsTo(Beside.First());
                 EndEngineering();
                 model.File.History.Changed -= Refresh;
+                model.File.BecameChanged -= ShowUnsaved;
                 return true;
             }
             // A session goes on with what is not saved.
@@ -212,6 +216,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
             }
             EndEngineering();
             model.File.History.Changed -= Refresh;
+            model.File.BecameChanged -= ShowUnsaved;
             Detach();
             return true;
         }
@@ -273,6 +278,9 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
             if (_isRefreshWanted && _model != null) RefreshNow();
         });
     }
+
+    /// <summary>There is something to save now. An app that writes its data makes no step, so nothing else tells that.</summary>
+    private void ShowUnsaved() => Dispatcher.BeginInvoke(() => { if (_model is { File.History.Current: null }) Refreshed(); });
 
     /// <summary>Shows everything as it is in the project now.</summary>
     private void RefreshNow()
@@ -371,6 +379,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         try
         {
             var package = _runtime.Load(path);
+            if (Paths.Equals(Path.GetDirectoryName(Path.GetFullPath(path)), MainWindow.OwnApps)) Frame.Desk.OwnApps.Add(package.Folder);
             Frame.SharePackage(this, package);
             return package;
         }
@@ -432,9 +441,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         if (package.IsForDevices) instead = null;
         if (instead != null && !CanReplace(instead)) return null;
         _runtime.Select(Selection);
-        page = new AppPage(package);
-        page.Closed += () => Close(package);
-        _open[package] = page;
+        page = MakePage(package);
         if (page.Tab != null)
         {
             Pages.Items.Add(page.Tab);
@@ -456,6 +463,22 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
                 FocusPanel(panel);
             }
         }
+        Run(page);
+        return page;
+    }
+
+    /// <summary>Makes the page of an app that is not open. It has no place yet, and the app is not started.</summary>
+    private AppPage MakePage(AppPackage package)
+    {
+        var page = new AppPage(package);
+        page.Closed += () => Close(package);
+        return _open[package] = page;
+    }
+
+    /// <summary>Starts the app of a page that has its place.</summary>
+    private void Run(AppPage page)
+    {
+        var package = page.Package;
         page.Start(subscribe => _runtime.Start(package, app =>
         {
             if (ActiveApp == page) _runtime.Activate(package);
@@ -465,7 +488,6 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         }));
         _told = Selection;
         if (package.IsForDevices) ShowDevice(page); else page.App?.Select(_told);
-        return page;
     }
 
     /// <summary>Goes to an app that is open, also when it is in another view.</summary>

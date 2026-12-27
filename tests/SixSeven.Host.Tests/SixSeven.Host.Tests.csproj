@@ -27,6 +27,8 @@
     <ProjectReference Include="../ListApp/ListApp.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../GatewayParts/Other/OtherParts.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../src/Apps/ScriptStudio/ScriptStudio.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Apps/VirtualDevices/VirtualDevices.csproj" ReferenceOutputAssembly="false" />
+    <Compile Include="../SixSeven.VirtualDevices.Tests/House.cs" LinkBase="Shared" />
     <ProjectReference Include="../../tools/TryApps/TryApps.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../OldApp/OldApp.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
     <ProjectReference Include="../Toolkits/Extended/ExtendedPages.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
@@ -47,6 +49,7 @@
     <Using Include="WorkBench.Extended" />
     <Using Include="Xunit" />
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../src/Apps/VirtualDevices/projects/*" Link="built-in/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="../../src/Apps/WorkBench.Local/Package.targets" />
   <Import Project="../../src/Compat/WebView2/Core.props" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />

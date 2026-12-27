@@ -23,7 +23,7 @@ namespace Knx.Ets.Sdk.Dialogs
             buttons.Children.Add(ok);
             buttons.Children.Add(new Button { Content = "Cancel", IsCancel = true, MinWidth = 80, Margin = new Thickness(8, 0, 0, 0) });
             var all = new StackPanel { Margin = new Thickness(10) };
-            all.Children.Add(new TextBlock { Text = "Key of the devices, as eight hexadecimal digits:" });
+            all.Children.Add(new TextBlock { Text = "BCU key of the devices (8 hexadecimal digits):" });
             all.Children.Add(_text);
             all.Children.Add(buttons);
             Content = all;

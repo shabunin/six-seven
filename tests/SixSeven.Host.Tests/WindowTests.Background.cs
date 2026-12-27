@@ -76,7 +76,7 @@ public sealed partial class WindowTests
         Until(() => NoticesNow.Length > 0);
         Assert.Equal(["News: An agent has worked on Sample in the background. Session house: 1 pending proposal."], NoticesNow);
         Assert.Equal(["Sessions:", "*house", "On another computer…"], AttachLines());
-        Assert.Contains("in the background, 1 proposal waits", Text);
+        Assert.Contains("in the background, 1 proposal pending", Text);
         CloseQuick();
         Answer("Join");
         Until(() => _window.Session?.Name == "house");

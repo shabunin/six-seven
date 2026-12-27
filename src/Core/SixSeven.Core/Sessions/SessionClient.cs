@@ -161,6 +161,7 @@ public sealed partial class SessionClient : IDisposable
         File.History.Forbids = () => Forbidden;
         File.History.IsNewSince = (of, name, since) => !_waiting.Exists(w => HasSet(w.Move.Done(), of, name)) && WhoHasSet(of, name) is { } last && last.Person != _number && last.Done!().Clock > since;
         File.PasswordChanged += Lock;
+        File.Keys.Supply(Bus.Security);
         Bus.Use(line, run);
         _ = Task.Run(() => Read(line));
         Bus.Await(TimeSpan.FromSeconds(2));
@@ -394,6 +395,7 @@ public sealed partial class SessionClient : IDisposable
         _left.Cancel();
         _feed.Stop();
         File.History.Closed -= Later;
+        File.Keys.Leave(Bus.Security);
         // The project is one's own from now on.
         File.History.Forbids = null;
         File.History.IsNewSince = null;
@@ -651,6 +653,7 @@ public sealed partial class SessionClient : IDisposable
         _same.Clear();
         try
         {
+            using var keys = File.Keys.Hold();
             if (_waiting.Count > 0) _feed!.Unseen(() => { for (var i = _waiting.Count - 1; i >= 0; i--) _waiting[i].Move.Back(); });
             // What was done here comes back also when a step of the others cannot be taken in. It stays in the copy that is left.
             try { foreach (var e in all) { _feed!.Unseen(() => Apply(e)); news.Add(_steps[^1]); } }
@@ -789,7 +792,7 @@ public sealed partial class SessionClient : IDisposable
     {
         // Something has changed the project without a step of its own, and it stays as it is. But what is in a device now has to be known.
         var isOfLoading = _isAgent && batch.IsOfLoading;
-        if (Right != Right.Work && !isOfLoading) { _feed!.Unseen(move.Back); return; }
+        if (Right != Right.Work && !isOfLoading) { using (File.Keys.Hold()) _feed!.Unseen(move.Back); return; }
         _waiting.Add(new(move, Named(batch, move).ToBytes()) { IsOfLoading = isOfLoading });
         Send();
         if (_waiting.Count == 1) StateChanged?.Invoke();
@@ -820,13 +823,16 @@ public sealed partial class SessionClient : IDisposable
     private void TurnBack(string why)
     {
         (_isOnWay, Trouble) = (false, null);
-        _feed!.Unseen(() => { for (var i = _waiting.Count - 1; i >= 0; i--) _waiting[i].Move.Back(); });
-        if (_waiting.TrueForAll(w => w.IsOfLoading)) _waiting.Clear();
-        else
+        using (File.Keys.Hold())
         {
-            _waiting.RemoveAll(w => !w.IsOfLoading);
-            DoAgain();
-            Send();
+            _feed!.Unseen(() => { for (var i = _waiting.Count - 1; i >= 0; i--) _waiting[i].Move.Back(); });
+            if (_waiting.TrueForAll(w => w.IsOfLoading)) _waiting.Clear();
+            else
+            {
+                _waiting.RemoveAll(w => !w.IsOfLoading);
+                DoAgain();
+                Send();
+            }
         }
         Refused?.Invoke(why);
         StateChanged?.Invoke();

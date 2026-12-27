@@ -162,7 +162,7 @@ public sealed class ProcessTests : SeveralPeople
         if (OperatingSystem.IsLinux()) KillAll();
         var (code, output, errors) = await Run("--sessions");
         Assert.Equal((0, ""), (code, errors));
-        Assert.Matches($"""^house: Sample, {(OperatingSystem.IsLinux() ? "stopped" : "running")}, in the background, 1 proposal waits, since .+\n  house\+1: proposal [“"]Other names[”"] of Claude Code \(no owner\), waits since .+\n$""", output);
+        Assert.Matches($"""^house: Sample, {(OperatingSystem.IsLinux() ? "stopped" : "running")}, in the background, 1 proposal pending, since .+\n  house\+1: proposal “Other names” of Claude Code \(no owner\), pending since .+\n$""", output);
 
         var a = Attach("Anna");
         a.Wait(() => a.Client.Drafts.Count == 1);
@@ -222,17 +222,16 @@ public sealed class ProcessTests : SeveralPeople
     [Fact]
     public async Task The_command_line_lists_the_sessions()
     {
-        Assert.Equal((0, "There are no sessions.\n", ""), await Run("--sessions"));
-        Assert.Equal((1, "", "There are no sessions.\n"), await Run("--attach"));
+        Assert.Equal((0, "No sessions.\n", ""), await Run("--sessions"));
+        Assert.Equal((1, "", "No sessions.\n"), await Run("--attach"));
         var (a, b) = (Begin(), Attach());
         a.Client.BeginDraft("Blinds");
         b.Device(0).Name = "New";
         Same(a, b);
         var (code, output, errors) = await Run("--sessions");
         Assert.Equal((0, ""), (code, errors));
-        // The console of Windows has no round quotes.
-        Assert.Matches("""^house: Sample, running, not saved, 1 draft, since .+, with Anna \(window\), Boris \(console\)\n  house\+1: draft [“"]Blinds[”"] of Anna, at work since .+\n$""", output);
-        Assert.Equal((1, "", "There is no session attic. See --sessions.\n"), await Run("--session", "attic"));
+        Assert.Matches("""^house: Sample, running, not saved, 1 draft, since .+, with Anna \(window\), Boris \(console\)\n  house\+1: draft “Blinds” of Anna, in progress since .+\n$""", output);
+        Assert.Equal((1, "", "Session attic does not exist. See --sessions.\n"), await Run("--session", "attic"));
     }
 
     /// <summary>Whoever comes to this computer over ssh has to find the program, also when no session was begun yet.</summary>
@@ -294,7 +293,7 @@ public sealed class ProcessTests : SeveralPeople
                 var (code, output, errors) = await Run("--sessions", "there");
                 Assert.Equal((0, ""), (code, errors));
                 Assert.Matches(@"^house@there: Sample, running, since .+, with Anna \(window\), Boris \(console\)\n$", output);
-                Assert.Equal((1, "", "There is no session attic@there. See --sessions there.\n"), await Run("--session", "attic@there"));
+                Assert.Equal((1, "", "Session attic@there does not exist. See --sessions there.\n"), await Run("--session", "attic@there"));
             }
             finally { a.Client.End(); }
             Assert.True(SpinWait.SpinUntil(() => _store.On("there", cancel: TestContext.Current.CancellationToken).Sessions.Count == 0, TimeSpan.FromSeconds(20)));

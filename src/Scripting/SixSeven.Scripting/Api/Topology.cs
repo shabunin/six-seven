@@ -8,13 +8,13 @@ using SixSeven.Scripting.Binding;
 
 namespace SixSeven.Scripting.Api;
 
-[Doc("An area.")]
+[Doc("Area.")]
 internal sealed class AreaApi(Scope scope, Area dom) : ApiObject<Area>(scope, dom)
 {
     public override string ToString() => $"{Address} {Dom.Name}".Trim();
-    [Doc("The address: \"1\".")]
+    [Doc("Address, for example \"1\".")]
     public string Address => Dom.Address.ToString(CultureInfo.InvariantCulture);
-    [Doc("The number, 0 to 15. Setting it changes the addresses of all devices in it.")]
+    [Doc("Number, 0 to 15. Setting it changes the addresses of all devices in the area.")]
     public int Number
     {
         get => Dom.Address;
@@ -24,20 +24,20 @@ internal sealed class AreaApi(Scope scope, Area dom) : ApiObject<Area>(scope, do
             Change("number", (int)Dom.Address, value, () => { Dom.Address = (ushort)value; Scope.DevicesChanged(); });
         }
     }
-    [Doc("The name.")]
+    [Doc("Name.")]
     public string Name { get => Dom.Name; set => Change("name", Dom.Name, Named(value), () => Dom.Name = value); }
-    [Doc("The description.")]
+    [Doc("Description.")]
     public string Description { get => Dom.Description; set => Change("description", Dom.Description, value ?? "", () => Dom.Description = value ?? ""); }
-    [Doc("The comment.")]
+    [Doc("Comment.")]
     public string Comment { get => Dom.Comment; set => Change("comment", Dom.Comment, value ?? "", () => Dom.Comment = value ?? ""); }
-    [Doc("How far the work on it is.")]
+    [Doc("Completion status.")]
     public CompletionStatus Status { get => Dom.CompletionStatus; set => Change("status", Dom.CompletionStatus, value, () => Dom.CompletionStatus = value); }
-    [Doc("Its lines.")]
+    [Doc("Lines of the area.")]
     public LineApi[] Lines => Scope.All<LineApi>(Dom.Lines);
-    [Doc("All devices in its lines.")]
+    [Doc("All devices of the area.")]
     public DeviceApi[] Devices => Scope.All<DeviceApi>(Dom.AllDevicesInArea);
 
-    [Doc("Adds a line. null takes the first free number; the medium is \"TP\" when none is given.")]
+    [Doc("Adds a line. With null, the first free number is used. Default medium: \"TP\".")]
     public LineApi AddLine(int? number, string name, string? medium = null)
     {
         Named(name);
@@ -53,20 +53,20 @@ internal sealed class AreaApi(Scope scope, Area dom) : ApiObject<Area>(scope, do
     public void Remove() { Gone(() => Scope.Installation.Areas.Delete(Dom)); Scope.DevicesChanged(); }
 }
 
-[Doc("A line.")]
+[Doc("Line.")]
 internal sealed class LineApi(Scope scope, Line dom) : ApiObject<Line>(scope, dom)
 {
     public override string ToString() => $"{Dom.AddressString} {Dom.Name}".Trim();
 
     internal static void CheckNumber(string what, int number, IEnumerable<int> used)
     {
-        if (number is < 0 or > 15) throw new ScriptMistake($"There is no {what} {number}: they go from 0 to 15.");
-        if (used.Contains(number)) throw new ScriptMistake($"The {what} {number} exists already.");
+        if (number is < 0 or > 15) throw new ScriptMistake($"The number of the {what} must be between 0 and 15, not {number}.");
+        if (used.Contains(number)) throw new ScriptMistake($"{Near.Capital(what)} {number} already exists.");
     }
 
-    [Doc("The address: \"1.1\".")]
+    [Doc("Address, for example \"1.1\".")]
     public string Address => Dom.AddressString;
-    [Doc("The number in its area, 0 to 15. Setting it changes the addresses of all devices in it.")]
+    [Doc("Number in the area, 0 to 15. Setting it changes the addresses of all devices in the line.")]
     public int Number
     {
         get => Dom.Address;
@@ -76,17 +76,17 @@ internal sealed class LineApi(Scope scope, Line dom) : ApiObject<Line>(scope, do
             Change("number", (int)Dom.Address, value, () => { Dom.Address = (ushort)value; Scope.DevicesChanged(); });
         }
     }
-    [Doc("The name.")]
+    [Doc("Name.")]
     public string Name { get => Dom.Name; set => Change("name", Dom.Name, Named(value), () => Dom.Name = value); }
-    [Doc("The description.")]
+    [Doc("Description.")]
     public string Description { get => Dom.Description; set => Change("description", Dom.Description, value ?? "", () => Dom.Description = value ?? ""); }
-    [Doc("The comment.")]
+    [Doc("Comment.")]
     public string Comment { get => Dom.Comment; set => Change("comment", Dom.Comment, value ?? "", () => Dom.Comment = value ?? ""); }
-    [Doc("How far the work on it is.")]
+    [Doc("Completion status.")]
     public CompletionStatus Status { get => Dom.CompletionStatus; set => Change("status", Dom.CompletionStatus, value, () => Dom.CompletionStatus = value); }
-    [Doc("The medium: \"TP\", \"IP\", \"RF\" or \"PL\". Its devices have to fit to it.")]
+    [Doc("Medium: \"TP\", \"IP\", \"RF\" or \"PL\". The devices must support it.")]
     public string Medium { get => Dom.MediumType?.Name ?? "TP"; set => Change("medium", Medium, Scope.MediumOf(value).Name, () => Dom.ChangeMediumType(Scope.MediumOf(value))); }
-    [Doc("The multicast address, for a line with the medium IP: \"224.0.23.12\".")]
+    [Doc("Multicast address of a line with the medium IP, for example \"224.0.23.12\".")]
     public string MulticastAddress
     {
         get => Dom.RoutingMulticastAddress.MulticastAddress.ToString();
@@ -95,15 +95,15 @@ internal sealed class LineApi(Scope scope, Line dom) : ApiObject<Line>(scope, do
     internal static KnxMulticastAddress Multicast(string text)
     {
         try { return new(text); }
-        catch (Exception e) when (e is FormatException or ArgumentException) { throw new ScriptMistake($"\"{text}\" is no multicast address for KNX: they go from {KnxMulticastAddress.MinValue} to {KnxMulticastAddress.MaxValue}."); }
+        catch (Exception e) when (e is FormatException or ArgumentException) { throw new ScriptMistake($"\"{text}\" is not a valid multicast address ({KnxMulticastAddress.MinValue} to {KnxMulticastAddress.MaxValue})."); }
     }
-    [Doc("Group addresses that the coupler of this line lets through, though nothing in the line is linked to them. Set the whole list to change it.")]
+    [Doc("Additional group addresses that the coupler of the line forwards although no device in the line is linked to them. Assign the complete list to change it.")]
     public string[] ExtraAddresses
     {
         get => [.. Dom.AdditionalGroupAddresses.Select(a => Scope.Text(a))];
         set
         {
-            var (old, now) = (Dom.AdditionalGroupAddresses.ToList(), value.Select(v => Scope.AddressOf(v) ?? throw new ScriptMistake($"\"{v}\" is no group address.")).Distinct().ToList());
+            var (old, now) = (Dom.AdditionalGroupAddresses.ToList(), value.Select(v => Scope.AddressOf(v) ?? throw new ScriptMistake($"\"{v}\" is not a valid group address.")).Distinct().ToList());
             Change("extra addresses", string.Join(", ", old.Select(a => Scope.Text(a))), string.Join(", ", now.Select(a => Scope.Text(a))), () =>
             {
                 Dom.AdditionalGroupAddresses.Delete(old.Except(now).ToList());
@@ -111,14 +111,14 @@ internal sealed class LineApi(Scope scope, Line dom) : ApiObject<Line>(scope, do
             });
         }
     }
-    [Doc("The area that it is in.")]
+    [Doc("Area of the line.")]
     public AreaApi Area => Scope.Of<AreaApi>(Dom.Parent);
-    [Doc("Its segments. Most lines have only one.")]
+    [Doc("Segments of the line. Most lines have only one.")]
     public SegmentApi[] Segments => Scope.All<SegmentApi>(Dom.Segments);
-    [Doc("All devices in it.")]
+    [Doc("All devices of the line.")]
     public DeviceApi[] Devices => Scope.All<DeviceApi>(Dom.AllDevicesInLine);
 
-    [Doc("Adds a device. Its product has to be in the project already: see project.products.")]
+    [Doc("Adds a device. The product must be in the project, see project.products.")]
     public DeviceApi AddDevice(ProductApi product, DeviceOptions? options = null)
     {
         options ??= new();
@@ -133,10 +133,10 @@ internal sealed class LineApi(Scope scope, Line dom) : ApiObject<Line>(scope, do
         return api;
     }
 
-    [Doc("Adds a segment. Only projects of ETS 6 have them.")]
+    [Doc("Adds a segment. Requires a project of ETS 6.")]
     public SegmentApi AddSegment(string name = "", string? medium = null)
     {
-        if (Dom.Segments.Count >= Dom.Segments.MaximumAllowedSegments) throw new ScriptMistake($"{Label} has {Dom.Segments.Count} segments already, and there can be no more.");
+        if (Dom.Segments.Count >= Dom.Segments.MaximumAllowedSegments) throw new ScriptMistake($"{Label} already has the maximum number of segments ({Dom.Segments.Count}).");
         try
         {
             var api = Scope.Of<SegmentApi>(Dom.Segments.Add([Named(name)], 1, 0, medium == null ? Dom.MediumType : Scope.MediumOf(medium)).First());
@@ -145,7 +145,7 @@ internal sealed class LineApi(Scope scope, Line dom) : ApiObject<Line>(scope, do
         }
         catch (NotSupportedException e) { throw new ScriptMistake(e.Message); }
     }
-    [Doc("Moves it with its devices to another area. Without a number it gets the first free one.")]
+    [Doc("Moves the line with its devices to another area. Without a number, the first free one is used.")]
     public void MoveTo(AreaApi area, int? number = null)
     {
         if (area.Dom == Dom.Parent) { if (number is { } same) Number = same; return; }
@@ -156,7 +156,7 @@ internal sealed class LineApi(Scope scope, Line dom) : ApiObject<Line>(scope, do
         Scope.Note(ChangeKind.Move, label, $"to {Address}");
     }
 
-    [Doc("The first number in this line that no device has, or null when it is full.")]
+    [Doc("First free device number in the line, or null if the line is full.")]
     public int? FreeNumber()
     {
         var used = Dom.AllDevicesInLine.Of<Device>().Select(d => (int?)d.Address).ToHashSet();
@@ -167,23 +167,23 @@ internal sealed class LineApi(Scope scope, Line dom) : ApiObject<Line>(scope, do
     public void Remove() { Gone(() => Dom.Parent.Lines.Delete(Dom)); Scope.DevicesChanged(); }
 }
 
-[Doc("A segment of a line.")]
+[Doc("Segment of a line.")]
 internal sealed class SegmentApi(Scope scope, Segment dom) : ApiObject<Segment>(scope, dom)
 {
     public override string ToString() => $"{Dom.Parent.AddressString}:{Dom.Number} {Dom.Name}".Trim();
-    [Doc("Its number in the line; 0 is the main segment.")]
+    [Doc("Number in the line. 0 is the main segment.")]
     public int Number => Dom.Number;
-    [Doc("The name.")]
+    [Doc("Name.")]
     public string Name { get => Dom.Name; set => Change("name", Dom.Name, Named(value), () => Dom.Name = value); }
-    [Doc("The medium: \"TP\", \"IP\", \"RF\" or \"PL\".")]
+    [Doc("Medium: \"TP\", \"IP\", \"RF\" or \"PL\".")]
     public string Medium { get => Dom.MediumType?.Name ?? "TP"; set => Change("medium", Medium, Scope.MediumOf(value).Name, () => Dom.ChangeMediumType(Scope.MediumOf(value))); }
-    [Doc("The description.")]
+    [Doc("Description.")]
     public string Description { get => Dom.Description; set => Change("description", Dom.Description, value ?? "", () => Dom.Description = value ?? ""); }
-    [Doc("The comment.")]
+    [Doc("Comment.")]
     public string Comment { get => Dom.Comment; set => Change("comment", Dom.Comment, value ?? "", () => Dom.Comment = value ?? ""); }
-    [Doc("How far the work on it is.")]
+    [Doc("Completion status.")]
     public CompletionStatus Status { get => Dom.CompletionStatus; set => Change("status", Dom.CompletionStatus, value, () => Dom.CompletionStatus = value); }
-    [Doc("Puts devices of its line into it.")]
+    [Doc("Moves devices of the line to this segment.")]
     public void Put(DeviceApi[] devices)
     {
         foreach (var d in devices.Where(d => d.Dom.Segment != Dom))
@@ -194,43 +194,43 @@ internal sealed class SegmentApi(Scope scope, Segment dom) : ApiObject<Segment>(
             Scope.Note(ChangeKind.Move, label, $"to segment {this}");
         }
     }
-    [Doc("Removes it.")]
+    [Doc("Removes the segment with its devices. The main segment cannot be removed.")]
     public void Remove()
     {
         if (Number == 0) throw new ScriptMistake("The main segment of a line cannot be removed.");
         Gone(() => Dom.Parent.Segments.Delete([Dom]));
         Scope.DevicesChanged();
     }
-    [Doc("The line that it is in.")]
+    [Doc("Line of the segment.")]
     public LineApi Line => Scope.Of<LineApi>(Dom.Parent);
-    [Doc("The devices in it.")]
+    [Doc("Devices in the segment.")]
     public DeviceApi[] Devices => Scope.All<DeviceApi>(Dom.Devices);
 }
 
-[Doc("A product whose data are in the project: devices of it can be added.")]
+[Doc("Product in the project, from which devices can be added.")]
 internal sealed class ProductApi(Scope scope, CatalogItem dom) : ApiObject<CatalogItem>(scope, dom)
 {
     public override string ToString() => $"{Name} ({Manufacturer} {OrderNumber})";
-    [Doc("The name in the catalog.")]
+    [Doc("Name in the catalog.")]
     public string Name => Dom.Name;
-    [Doc("The description in the catalog.")]
+    [Doc("Description in the catalog.")]
     public string Description => Dom.VisibleDescription;
-    [Doc("The manufacturer.")]
+    [Doc("Manufacturer.")]
     public string Manufacturer => Dom.ParentManufacturer?.Name ?? "";
-    [Doc("The order number.")]
+    [Doc("Order number.")]
     public string OrderNumber => Dom.Product?.OrderNumber ?? "";
-    [Doc("The name of the application program.")]
+    [Doc("Name of the application program.")]
     public string Program => Dom.Hardware2Program?.ApplicationProgram?.Name ?? "";
-    [Doc("The version of the application program: \"1.2\".")]
+    [Doc("Version of the application program, for example \"1.2\".")]
     public string ProgramVersion => Dom.Hardware2Program?.ApplicationProgram is { } p ? $"{p.ApplicationVersion >> 4}.{p.ApplicationVersion & 15}" : "";
-    [Doc("The media that it works with: [\"TP\"].")]
+    [Doc("Supported media, for example [\"TP\"].")]
     public string[] Media => [.. Dom.MediumTypes.Select(m => m.Name)];
-    [Doc("What it takes from the bus, in mA.")]
+    [Doc("Bus current in mA.")]
     public double BusCurrent => Dom.Product?.Parent?.BusCurrent ?? 0;
-    [Doc("It works with KNX Data Secure.")]
+    [Doc("True if the product supports KNX Data Secure.")]
     public bool IsSecure => Dom.Hardware2Program?.ApplicationProgram?.IsSecureEnabled ?? false;
-    [Doc("It is a line or area coupler.")]
+    [Doc("True for a line or area coupler.")]
     public bool IsCoupler => Dom.Product?.Parent?.IsCoupler ?? false;
-    [Doc("The devices of this product in the project.")]
+    [Doc("Devices of this product in the project.")]
     public DeviceApi[] Devices => Scope.All<DeviceApi>(Scope.Installation.AllDevices.Of<Device>().Where(d => d.Product == Dom.Product && d.Hardware2Program == Dom.Hardware2Program));
 }

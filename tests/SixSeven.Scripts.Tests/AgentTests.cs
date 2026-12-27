@@ -30,10 +30,10 @@ public sealed partial class AgentTests : IDisposable
         Assert.Contains("This is the session house. All is saved. Also here: Anna.\nYou are Claude (Anna). Your level is “Project”", about);
         var before = await a.Look(Name);
 
-        Assert.Contains("It would make these changes:\n  change GroupAddress 0/0/1", await a.Do("run_script", new { code = Rename }));
+        Assert.Contains("Planned changes:\n  change GroupAddress 0/0/1", await a.Do("run_script", new { code = Rename }));
         Assert.Equal(before, await a.Look(Name));
 
-        Assert.Contains("1 change made", await a.Apply("/** @name Rename */\n" + Rename, "house"));
+        Assert.Contains("1 change applied", await a.Apply("/** @name Rename */\n" + Rename, "house"));
         Assert.Equal("New", await a.Look(Name));
         Assert.Contains("undo takes back, the newest first: Script: Rename", await a.Do("describe_project"));
         Assert.Equal("Taken back: Script: Rename", await a.Do("undo"));
@@ -64,15 +64,15 @@ public sealed partial class AgentTests : IDisposable
     {
         await using var a = await Start();
         var says = await a.Fail("run_script", new { code = Rename + "\nconst n = 1;\nproject.device('7.7.7');", mode = "apply" });
-        Assert.Contains("There is no device 7.7.7", says);
+        Assert.Contains("Device 7.7.7 and line 7.7 do not exist.", says);
         Assert.Contains("(line 3)", says);
-        Assert.Contains("taken back", says);
+        Assert.Contains("1 change undone.", says);
         Assert.Contains("(line 2)", await a.Fail("run_script", new { code = "let a = 1;\nlet = ;" }));
         Assert.Contains("Give either code", await a.Fail("run_script"));
         Assert.Contains("Give either code", await a.Fail("run_script", new { code = "1", script = "rooms" }));
         Assert.Contains("It is try, apply or propose", await a.Fail("run_script", new { code = "1", mode = "do" }));
         Assert.Contains("There is no saved script \"nothing\"", await a.Fail("run_script", new { script = "nothing" }));
-        Assert.Contains("There is no type Devise", await a.Fail("script_api", new { types = new[] { "Devise" } }));
+        Assert.Contains("Unknown type Devise", await a.Fail("script_api", new { types = new[] { "Devise" } }));
         Assert.Contains("There is no job 77", await a.Fail("job", new { id = 77 }));
         Assert.Equal("Only the session house can be used here.", await a.Fail("describe_project", new { project = "other" }));
         Assert.Equal("Only the session house can be used here.", await a.Fail("describe_project", new { project = "house.knxproj" }));
@@ -104,7 +104,7 @@ public sealed partial class AgentTests : IDisposable
         Assert.Contains("already", await a.Fail("saved_scripts", new { name = "rename", code = "log(1)" }));
         await a.Do("saved_scripts", new { name = "rename", code = "log(1)", replace = true });
         Assert.Contains("cannot be read", await a.Fail("saved_scripts", new { name = "wrong", code = "let = ;" }));
-        Assert.Contains("cannot be the name", await a.Fail("saved_scripts", new { name = "../../wrong", code = "log(1)" }));
+        Assert.Contains("is not a valid script name", await a.Fail("saved_scripts", new { name = "../../wrong", code = "log(1)" }));
         Assert.Contains("There is no saved script", await a.Fail("saved_scripts", new { name = "nothing" }));
     }
 
@@ -126,7 +126,7 @@ public sealed partial class AgentTests : IDisposable
 
         // The user may have one with this name too, and that is another one.
         await a.Do("saved_scripts", new { name = "rename", code = "log('a global one')" });
-        Assert.Contains("There are two scripts \"rename\"", await a.Fail("run_script", new { script = "rename" }));
+        Assert.Contains("Script \"rename\" exists in the project and as a global script.", await a.Fail("run_script", new { script = "rename" }));
         Assert.Contains("a global one", await a.Do("run_script", new { script = "global:rename" }));
         Assert.Contains("0/0/1", await a.Do("run_script", new { script = "project:rename", parameters = new { name = "By agent" } }));
         await a.Do("saved_scripts", new { name = "project:use", code = "import \"rename\";" });
@@ -158,7 +158,7 @@ public sealed partial class AgentTests : IDisposable
         var (trial, real) = (await a.Do("run_script", new { code }), await a.Apply(code));
         Assert.Contains("  add GroupAddress 0/0/140", trial);
         Assert.DoesNotContain("  add GroupAddress 0/0/140", real);
-        Assert.Contains("40 changes made, as one step that can be undone.", real);
+        Assert.Contains("40 changes applied as one undo step.", real);
         Assert.Contains("… and 30 more", real);
     }
 
@@ -205,7 +205,7 @@ public sealed partial class AgentTests : IDisposable
         Assert.StartsWith("No steps are new.", await a.Do("changes"));
         anna.File.History.Do("Add a comment", () => anna.File.Information.SetAttributeValue("Comment", "Hello"));
         var says = await a.Hear("News: ");
-        Assert.EndsWith("News: Anna changed something: step 2, Add a comment.", says);
+        Assert.EndsWith("News: Changes by Anna: step 2, Add a comment.", says);
         Assert.DoesNotContain("News", await a.Do("run_script", new { code = "1" }));
         Assert.StartsWith("2 Anna: Add a comment (", await a.Do("changes"));
         Assert.StartsWith("No steps are new.", await a.Do("changes"));

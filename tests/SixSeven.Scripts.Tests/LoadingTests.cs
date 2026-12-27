@@ -39,16 +39,83 @@ public sealed class LoadingTests : IDisposable
         try { return await Load(a, device, what); } finally { a.Projects.Patience = TimeSpan.FromSeconds(30); }
     }
 
+    /// <summary>The project gets a key for 1.1.2. The device has not got it yet, and answers only without one.</summary>
+    private async Task<Agent> StartWithKey(AgentLevel? level = null)
+    {
+        await _house.Connect(_way);
+        var file = _house.Anna.File;
+        file.Data.Descendants(file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2")
+            .Add(new System.Xml.Linq.XElement(file.Ns + "Security", new System.Xml.Linq.XAttribute("ToolKey", Convert.ToBase64String(new byte[16]))));
+        // The copy that the agent gets has it already.
+        Assert.True(_house.Anna.Arrive(TimeSpan.FromSeconds(10)));
+        return await _house.Invite(level ?? AgentLevel.Full);
+    }
+
+    [Fact]
+    public async Task Reaches_a_device_that_has_not_got_its_key_yet()
+    {
+        await using var a = await StartWithKey();
+        Assert.Contains("Serial number: 00FA:01020304", await a.Do("ask_devices", For("1.1.2", "info")));
+        Assert.Equal("1.1.2: Device restarted.", await Load(a, "1.1.2", "restart"));
+        Assert.Equal(1, _two.Restarts);
+    }
+
+    /// <summary>The project gets the key while the agent is there, and later the agent gives the device another address.</summary>
+    [Fact]
+    public async Task Asks_with_the_keys_that_the_project_has_now()
+    {
+        // Secured telegrams are long.
+        _way.MaxApdu = 55;
+        await using var a = await Start();
+        var (file, key) = (_house.Anna.File, new byte[16]);
+        file.History.Do("Secure", () => file.Data.Descendants(file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2")
+            .Add(new System.Xml.Linq.XElement(file.Ns + "Security", new System.Xml.Linq.XAttribute("ToolKey", Convert.ToBase64String(key)))));
+        Assert.Contains("Anna: Secure", await a.Do("changes", new { wait_seconds = 30 }));
+        _two.ToolKey = key;
+        Assert.Contains("Serial number: 00FA:01020304", await a.Do("ask_devices", For("1.1.2", "info")));
+
+        await a.Apply("project.device('1.1.2').number = 3");
+        _bus.Devices.Add(new VirtualDevice(0x1103) { ToolKey = key }.Empty(0, 0xFA, 1, 2, 3, 5));
+        Assert.Contains("Serial number: 00FA:01020305", await a.Do("ask_devices", For("1.1.3", "info")));
+    }
+
+    /// <summary>The project has its key at the new address, and the device is still at the old one.</summary>
+    [Fact]
+    public async Task Gives_a_secured_device_the_address_that_it_has_in_the_project()
+    {
+        _way.MaxApdu = 55;
+        await using var a = await StartWithKey();
+        _two.ToolKey = new byte[16];
+        await a.Apply("project.device('1.1.2').number = 3");
+        Assert.Contains("answers, mask version 07B0", await Try(a, "1.1.3", "overwrite", "1.1.2"));
+        Assert.Equal(0x1102, _two.Address);
+        await a.Do("change_devices", new { devices = new[] { "1.1.3" }, what = "overwrite", from_address = "1.1.2" });
+        Assert.Equal(0x1103, _two.Address);
+    }
+
+    /// <summary>What goes to a secured device is protected. So it is asked nothing before somebody has allowed that, not even whether it is there.</summary>
+    [Fact]
+    public async Task Loads_a_secured_device_when_the_user_allows_it()
+    {
+        _way.MaxApdu = 55;
+        await using var a = await StartWithKey(AgentLevel.ProjectAndBus);
+        _two.ToolKey = new byte[16];
+        await a.Apply("project.device('1.1.2').number = 3");
+        Assert.Contains("; not asked yet whether it is there, because its telegrams are encrypted\n", await Try(a, "1.1.3", "overwrite", "1.1.2"));
+        Assert.DoesNotContain(_bus.All, t => t.Destination == 0x1102 && t.Service == Service.Secure);
+        var load = a.Do("change_devices", new { devices = new[] { "1.1.3" }, what = "overwrite", from_address = "1.1.2" });
+        await _house.Answer("Load: ", true);
+        Assert.StartsWith("1.1.3: ", await load);
+        Assert.Equal(0x1103, _two.Address);
+    }
+
     /// <summary>The window tells its user the same.</summary>
     [Fact]
     public async Task Tells_what_was_never_tried_on_real_devices()
     {
-        await using var a = await Start();
-        var file = _house.Anna.File;
-        file.Data.Descendants(file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2")
-            .Add(new System.Xml.Linq.XElement(file.Ns + "Security", new System.Xml.Linq.XAttribute("ToolKey", Convert.ToBase64String(new byte[16]))));
-        var plan = "";
-        for (var i = 0; i < 100 && !plan.Contains("Data Secure", StringComparison.Ordinal); i++) plan = await Try(a, "1.1.2", "program");
+        await using var a = await StartWithKey();
+        var plan = await Try(a, "1.1.2", "program");
+        Assert.Contains("answers, mask version 07B0", plan);
         Assert.Contains("\n  Warning: Loading of KNX Data Secure devices was tested with virtual devices only.", plan);
         Assert.Empty(_bus.Changes);
     }
@@ -58,7 +125,7 @@ public sealed class LoadingTests : IDisposable
     {
         await using var a = await Start();
         var plan = await Try(a, "1.1.2", "program");
-        Assert.Contains("This would be done, in this order. Nothing was written yet.\n1.1.2 Two channels – program: the whole program with parameters and group addresses; answers, mask version 07B0", plan);
+        Assert.Contains("This would be done, in this order. Nothing was written yet.\n1.1.2 Two channels – program: application, parameters, group addresses; answers, mask version 07B0", plan);
         // To try is to write nothing. All of a usual device was loaded in the lab, so there is nothing to warn of.
         Assert.Empty(_bus.Changes);
         Assert.DoesNotContain("Warning", plan);
@@ -78,8 +145,8 @@ public sealed class LoadingTests : IDisposable
         Assert.Equal("0209", Convert.ToHexString(_two.Loaded(4, 2)));
         Assert.Equal("The same as in the project: 1.1.2", await Compare(a, "1.1.2"));
         plan = await Try(a, "1.1.2");
-        Assert.Contains("1.1.2 Two channels – partial: nothing; answers", plan);
-        Assert.Contains("Nothing has changed in the project since it was loaded last, so nothing is written.", plan);
+        Assert.Contains("1.1.2 Two channels – partial: no changes; answers", plan);
+        Assert.Contains("Nothing has changed since the last download, so nothing will be written.", plan);
         Assert.StartsWith("1.1.2: Nothing has changed since the last download.", await Load(a, "1.1.2"));
         // Loading is nothing that undo takes back: only the change of the parameter is. The device keeps what it has, so it is not up to date any more.
         await a.Do("undo");
@@ -141,7 +208,7 @@ public sealed class LoadingTests : IDisposable
         await a.Hear("Two channels – is at 1", () => a.Do("job"));
         // The next one waits for it.
         a.Projects.Patience = TimeSpan.FromMilliseconds(1);
-        Assert.Contains("Job 3, Ask 1.1.2, waits for the one before it.", await a.Do("ask_devices", new { what = "info", devices = new[] { "1.1.2" } }));
+        Assert.Contains("Job 3, Read 1.1.2, waits for the one before it.", await a.Do("ask_devices", new { what = "info", devices = new[] { "1.1.2" } }));
         a.Projects.Patience = TimeSpan.FromSeconds(30);
         Assert.StartsWith("It was stopped.", await a.Fail("job", new { id = 2, stop = "now" }));
         // The project knows that the program is not whole.
@@ -228,8 +295,8 @@ public sealed class LoadingTests : IDisposable
         Assert.Contains("the program was not loaded yet", await Try(a, "1.1.2"));
 
         var restarts = _two.Restarts;
-        Assert.Contains("This would be done. Nothing was sent yet.\n1.1.2 Two channels: starts again", await Try(a, "1.1.2", "restart"));
-        Assert.Equal("1.1.2: It starts again.", await Load(a, "1.1.2", "restart"));
+        Assert.Contains("This would be done. Nothing was sent yet.\n1.1.2 Two channels: restart", await Try(a, "1.1.2", "restart"));
+        Assert.Equal("1.1.2: Device restarted.", await Load(a, "1.1.2", "restart"));
         Assert.Equal(restarts + 1, _two.Restarts);
 
         // Full access takes the questions away, and not this.
@@ -237,11 +304,11 @@ public sealed class LoadingTests : IDisposable
         Assert.Contains("Give its address in confirm too", await a.Fail("change_devices", new { devices = new[] { "1.1.2" }, what = "master_reset", confirm = "1.1.3" }));
         Assert.Contains("A master reset is for one device in each call.", await a.Fail("change_devices", new { devices = new[] { "1.1" }, what = "master_reset", confirm = "1.1.2" }));
         Assert.Equal((restarts + 1, (0, 0)), (_two.Restarts, _two.LastReset));
-        Assert.StartsWith("1.1.2: It resets itself", await a.Do("change_devices", new { devices = new[] { "1.1.2" }, what = "master_reset", confirm = "1.1.2" }));
+        Assert.StartsWith("1.1.2: Reset to the ex-factory state", await a.Do("change_devices", new { devices = new[] { "1.1.2" }, what = "master_reset", confirm = "1.1.2" }));
         // A factory reset, and not only a confirmed restart, which is 1.
         Assert.Equal((2, 0), _two.LastReset);
         Assert.Contains("the program was not loaded yet", await Try(a, "1.1.2"));
-        Assert.Contains("1.1.77 does not answer.", await a.Fail("change_devices", For("1.1.77", "restart")));
+        Assert.Contains("1.1.77 does not respond.", await a.Fail("change_devices", For("1.1.77", "restart")));
     }
 
     /// <summary>The program may be connected to another building, where other devices have the addresses of the project.</summary>
@@ -258,20 +325,20 @@ public sealed class LoadingTests : IDisposable
             Assert.Equal((0, 0), there.LastReset);
             return said;
         }
-        const string user = "1.1.2 was not reset. Only the user can do that all the same, with Master Reset in the menu Download of the program.";
-        Assert.Contains($"It is another device than the one of the project: mask version 0012 instead of 07B0. {user}", await Refused(new VirtualDevice(0x1102) { Mask = 0x0012 }.Empty(0, 0x01, 9, 9, 9, 9)));
+        const string user = "1.1.2 was not reset. Only the user can reset it anyway, with Master Reset in the menu Download.";
+        Assert.Contains($"The device does not match the project: mask version 0012 instead of 07B0. {user}", await Refused(new VirtualDevice(0x1102) { Mask = 0x0012 }.Empty(0, 0x01, 9, 9, 9, 9)));
         // Most devices have the same mask, so that alone says little.
-        Assert.Contains($"The project does not have the serial number of the device, so it may be another one. {user}", await Refused(new VirtualDevice(0x1102).Empty(0, 0xFA, 9, 9, 9, 9)));
+        Assert.Contains($"The serial number of the device is missing in the project, so it may be a different device. {user}", await Refused(new VirtualDevice(0x1102).Empty(0, 0xFA, 9, 9, 9, 9)));
         // The project gets the number with a download.
         _bus.Devices[0] = _two;
         await Load(a, "1.1.2", "program");
         Assert.Contains($"serial number 00FA:09090909 instead of 00FA:01020304. {user}", await Refused(new VirtualDevice(0x1102).Empty(0, 0xFA, 9, 9, 9, 9)));
-        Assert.Contains($"The device does not tell its serial number, so it may be another one than that of the project. {user}", await Refused(new VirtualDevice(0x1102)));
+        Assert.Contains($"The device does not report its serial number, so it may be a different device. {user}", await Refused(new VirtualDevice(0x1102)));
         Assert.Contains("There is no device 2.3.1 in the project.", await Refused(new VirtualDevice(0x2301).Empty(0, 0xFA, 7, 7, 7, 7)));
-        Assert.Contains("The device does not tell its serial number", _house.Shop.Journal);
+        Assert.Contains("The device does not report its serial number", _house.Shop.Journal);
 
         _bus.Devices[0] = _two;
-        Assert.StartsWith("1.1.2: It resets itself", await a.Do("change_devices", new { devices = new[] { "1.1.2" }, what = "master_reset", confirm = "1.1.2" }));
+        Assert.StartsWith("1.1.2: Reset to the ex-factory state", await a.Do("change_devices", new { devices = new[] { "1.1.2" }, what = "master_reset", confirm = "1.1.2" }));
         Assert.Equal((2, 0), _two.LastReset);
     }
 
@@ -297,10 +364,10 @@ public sealed class LoadingTests : IDisposable
         Assert.Contains("1.1.1 does not answer. Check the connection and the address", await a.Fail("ask_devices", new { what = "info", devices = new[] { "1.1.1" } }));
         // One that says nothing does not stop the others, and one that the project does not have can be asked too.
         var said = await a.Do("ask_devices", new { what = "groups", devices = new[] { "1.1", "1.1.7" } });
-        Assert.Contains("1.1.1 Switch 2-fold: does not answer\n1.1.2 Two channels: ", said);
+        Assert.Contains("1.1.1 Switch 2-fold: does not respond\n1.1.2 Two channels: ", said);
         Assert.Contains("\n1.1.7 is not in the project: ", said);
         Assert.Contains("There is no device 1.1.7 in the project", await a.Fail("ask_devices", new { what = "compare", devices = new[] { "1.1.7" } }));
-        Assert.Contains("1: Look for devices at 1.1.1-1.1.8, 1.1.250 – is done", await a.Do("job"));
+        Assert.Contains("1: Scan 1.1.1-1.1.8, 1.1.250 – is done", await a.Do("job"));
         Assert.Empty(_bus.Changes);
         Assert.Empty(_house.Anna.Questions);
     }

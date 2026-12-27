@@ -109,7 +109,7 @@ public sealed partial class CupsPrinter(string name) : Printer(name)
     private int Send(List<string> arguments)
     {
         // It has a copy of the file when it answers: "request id is Printer-12 (1 file(s))".
-        var said = Run("lp", [.. arguments]) ?? throw new PrinterException($"{Name} did not take it.");
+        var said = Run("lp", [.. arguments]) ?? throw new PrinterException($"The print job could not be sent to {Name}.");
         return Regex.Match(said, @"-(\d+) \(") is { Success: true } m ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
     }
 

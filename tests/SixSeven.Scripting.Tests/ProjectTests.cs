@@ -21,6 +21,7 @@ public sealed class ProjectTests : IDisposable
     [InlineData("project.addHistory('Checked', 'All of it'); project.history.at(-1).detail", "All of it")]
     [InlineData("const l = project.line('1.1'); l.status = 'editing'; l.extraAddresses = ['5/0/1', '5/0/2']; l.extraAddresses = ['5/0/2', '5/0/3']; l.extraAddresses", "[\"5/0/2\", \"5/0/3\"]")]
     [InlineData("const a = project.addArea(7, 'Seven'); project.line('1.1').moveTo(a, 4); project.devices.map(d => d.address)", "[\"7.4.1\", \"7.4.2\"]")]
+    [InlineData("const l = project.line('1.1'); l.addSegment('Two').put('1.1.2'); l.segments[1].remove(); [l.segments.length, l.devices.map(d => d.address)]", "[1, [\"1.1.1\"]]")]
     [InlineData("project.area(1).status = 'accepted'; project.area(1).status", "accepted")]
     [InlineData("const d = project.device('1.1.1'); d.status = 'finishedDesign'; d.status", "finishedDesign")]
     [InlineData("const d = project.device('1.1.2'); d.set('delay', 7); d.set('channels', 'one'); [d.resetParameters() > 0, d.resetParameters(), d.allParameters.every(p => p.isDefault)]", "[true, 0, true]")]
@@ -53,18 +54,18 @@ public sealed class ProjectTests : IDisposable
     public void Tells_more(string code, string? value) => Assert.Equal(value, _desk.Value(code));
 
     [Theory]
-    [InlineData("project.startDate = 'some day'", "a date, as \"2026-05-31\"")]
-    [InlineData("project.multicastAddress = '10.0.0.1'", "is no multicast address for KNX")]
-    [InlineData("project.addTag('A', 'red')", "is no color")]
-    [InlineData("project.device('1.1.1').setIp({ address: '10.0.0.5' })", "is no device for IP")]
-    [InlineData("project.device('1.1.1').secureCommissioning = true", "does not know KNX Secure")]
+    [InlineData("project.startDate = 'some day'", "a date, for example \"2026-05-31\"")]
+    [InlineData("project.multicastAddress = '10.0.0.1'", "is not a valid multicast address")]
+    [InlineData("project.addTag('A', 'red')", "is not a valid color")]
+    [InlineData("project.device('1.1.1').setIp({ address: '10.0.0.5' })", "is not an IP device")]
+    [InlineData("project.device('1.1.1').secureCommissioning = true", "does not support KNX Secure")]
     [InlineData("project.group('0').moveTo('2')", "is a main group")]
     [InlineData("const t = project.addTrade('A'); t.moveTo(t)", "into itself")]
-    [InlineData("project.line('1.1').extraAddresses = ['x']", "is no group address")]
+    [InlineData("project.line('1.1').extraAddresses = ['x']", "is not a valid group address")]
     [InlineData("project.line('1.1').segments[0].remove()", "")]
-    [InlineData("project.device('1.1.2').moveTo(project.line('1.1'), 300)", "300 is no number of a device")]
-    [InlineData("project.device('1.1.2').moveTo(project.line('1.1'), -1)", "-1 is no number of a device")]
-    [InlineData("project.device('1.1.2').moveTo(project.addArea(7, 'Seven').addLine(4, 'Four'), 256)", "256 is no number of a device")]
+    [InlineData("project.device('1.1.2').moveTo(project.line('1.1'), 300)", "The device number must be between 0 and 255, not 300")]
+    [InlineData("project.device('1.1.2').moveTo(project.line('1.1'), -1)", "The device number must be between 0 and 255, not -1")]
+    [InlineData("project.device('1.1.2').moveTo(project.addArea(7, 'Seven').addLine(4, 'Four'), 256)", "The device number must be between 0 and 255, not 256")]
     public void Says_what_is_wrong(string code, string message)
     {
         var before = _desk.Text;
@@ -125,10 +126,10 @@ public sealed class ProjectTests : IDisposable
         _desk.Model.Project.UndoManager.Undo();
         Assert.Equal(before, _desk.Text);
 
-        Assert.Contains("There is no product \"nothing\" in the catalog", _desk.Error("project.addProduct('nothing')"));
+        Assert.Contains("Product \"nothing\" is missing in the catalog", _desk.Error("project.addProduct('nothing')"));
         // Without an id it may be one of several.
         _desk.Model.Project.Root.Host = new Host(null, [.. all, all.First(e => e.Id == id) with { Id = id + "-2", Program = "Other" }]);
-        Assert.Contains($"Name one of them by its id: {id} (", _desk.Error("project.addProduct('SW2')"));
+        Assert.Contains($"Specify the id: {id} (", _desk.Error("project.addProduct('SW2')"));
         File.Delete(file);
         Assert.Contains("other.knxprod", _desk.Error($"project.addProduct('{id}')"));
         Assert.Equal(before, _desk.Text);
@@ -161,5 +162,22 @@ public sealed class ProjectTests : IDisposable
         }
         var r = _desk.Runner.Run(new("table([{ name: 'Lamp', n: 1 }, { name: 'Blind of the kitchen' }])") { IsShort = true });
         Assert.Equal("name | n\nLamp | 1\nBlind of the kitchen |", Assert.Single(r.Lines).Text);
+    }
+
+    /// <summary>Only what the name and the type of a member say already is left out for agents.</summary>
+    [Theory]
+    [InlineData("Project", "device", "Device with this address, for example \"1.1.5\", or with this name if it is unique")]
+    [InlineData("Project", "findDevice", null)]
+    [InlineData("Project", "find", "Device, group address, group, space, line or area with this identifier, or null if it does not exist")]
+    [InlineData("Bus", "findSerial", "Individual address of the device with this serial number (12 hexadecimal digits), or null if it does not respond")]
+    [InlineData("Area", "lines", null)]
+    [InlineData("Area", "devices", "All devices of the area")]
+    [InlineData("Device", "line", null)]
+    [InlineData("Device", "space", "Room, cabinet or other space of the device, or null. Set it to move the device")]
+    public void Leaves_out_for_agents_what_a_name_says(string type, string member, string? text)
+    {
+        var all = Binding.TypeScript.Declare(Binding.TypeScript.Types.Single(t => t.Name == type), true).Split('\n');
+        var line = all.Single(l => l.StartsWith($"  {member}(", StringComparison.Ordinal) || l.StartsWith($"  {member}:", StringComparison.Ordinal));
+        Assert.Equal(text, line.Split(" // ") is [_, var told] ? told : null);
     }
 }

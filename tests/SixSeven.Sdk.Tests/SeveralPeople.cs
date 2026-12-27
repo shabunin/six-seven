@@ -168,6 +168,17 @@ public abstract class SeveralPeople : IDisposable
         return server;
     }
 
+    /// <summary>
+    /// Waits until the process of a session or a draft has gone. Those who were in it hear of the end a moment earlier, while
+    /// some of its files are still there.
+    /// </summary>
+    private protected async Task Gone(string name = "house")
+    {
+        SessionServer last;
+        lock (_servers) last = _servers.Last(s => s.Name == name);
+        await last.End.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
     /// <summary>Sessions are started when somebody needs them, as the program does it. Drafts and sessions in the background need that. Here they all run in this process.</summary>
     private protected void ServeWhenNeeded() => _store.Starter = name => { lock (_store) if (!_store.IsRunning(name)) Serve(name); };
 

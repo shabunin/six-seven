@@ -35,7 +35,8 @@ public sealed class Terminal : IDisposable
     }
 
     public void Do(Action what) => Program.Invoke(what);
-    public T Get<T>(Func<T> what) => Program.Invoke(what);
+    /// <summary>Asks when all that is on its way there has been done. A menu, for example, goes from the screen before its click is heard.</summary>
+    public T Get<T>(Func<T> what) => Program.Invoke(what, DispatcherPriority.Background);
 
     /// <summary>Shows what is made inside a window over the whole screen: its first row is that of the title.</summary>
     public Window Show(Func<object> make, int columns = Columns, int rows = Rows) => Get(() =>

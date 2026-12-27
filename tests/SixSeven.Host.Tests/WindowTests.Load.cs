@@ -295,6 +295,19 @@ public sealed partial class WindowTests
         Assert.Equal((2, "Reset to the ex-factory state, takes up to 5 s"), (two.LastReset.What, _window.Jobs.Lines[1].State));
     });
 
+    /// <summary>The project has a key for it that was not loaded yet, and it answers only without one.</summary>
+    [Theory]
+    [InlineData("Edit", "Device I_nfo", "Finished", 0)]
+    [InlineData("Download", "_Restart Device", "Device restarted", 1)]
+    [InlineData("Download", "Master R_eset…", "Reset to the ex-factory state, takes up to 5 s", 1)]
+    public void A_device_that_has_not_got_its_key_yet_is_reached_without_it(string menu, string item, string end, int restarts) => WithBus((bus, at) =>
+    {
+        _window.Bus.Security.SetToolKey(0x1101, new byte[16]);
+        Select("1.1.1");
+        Answer(true, () => { Menu(menu, item); UntilOver(1); });
+        Assert.Equal((end, restarts), (_window.Jobs.Lines[0].State, bus.Devices[0].Restarts));
+    });
+
     /// <summary>The device keeps what it was loaded with, and the project has something else again.</summary>
     [Fact]
     public void Taking_back_what_was_loaded_asks_for_a_download() => WithBus((bus, at) =>
@@ -383,7 +396,7 @@ public sealed partial class WindowTests
         // The project is not closed in the middle without a question.
         Menu("Download", "Download _Individual Address");
         Until(() => _window.Jobs.Lines[^1].IsRunning);
-        Assert.Contains("is not finished. If it is canceled", Answer(false, () => Assert.False(_window.CloseProject())));
+        Assert.Equal("1.1.2: Download individual address is not finished. If it is canceled, the device may not work until the next download.", Answer(false, () => Assert.False(_window.CloseProject())));
         Until(() => _window.Jobs.Lines[^1].State.StartsWith("Press", StringComparison.Ordinal));
         Answer(true, () => Click("Stop"));
         UntilOver(4);
@@ -440,6 +453,23 @@ public sealed partial class WindowTests
         Assert.Contains("Ctrl+Shift+L", Text);
         Assert.Contains("_Unload Application…", Text);
         Press(27);
+    });
+
+    /// <summary>An app may have a device that nobody can touch. It hears of the button also when the user has begun the download.</summary>
+    [Fact]
+    public void Apps_hear_whose_programming_button_is_wanted() => WithBus((bus, at) =>
+    {
+        bus.Devices[0].IsProgramming = false;
+        var events = new List<string>();
+        _window.Model!.Project.OnOnlineOperationsEvent += (sender, e) => { Assert.Same(sender, e.Device); events.Add($"{e.GetType().Name} {e.OperationType} {e.Device.IndividualAddressString} {(e.BusConnectionInfo.Length > 0 ? "on a connection" : "")}"); };
+        Select("1.1.2");
+        Menu("Download", "Download _Individual Address");
+        Until(() => events.Count > 0);
+        Assert.Equal(["OnlineOperationProgModeEventArgs LoadDevice 1.1.2 on a connection"], events);
+        Assert.True(_window.Jobs.Lines[0].WaitsForButton);
+        _window.Jobs.Stop!(_window.Jobs.Lines[0]);
+        UntilOver(1);
+        Assert.Single(events);
     });
 
     /// <summary>Apps load devices as the user does, and hear how it goes on.</summary>

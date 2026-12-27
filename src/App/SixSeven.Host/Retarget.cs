@@ -61,7 +61,7 @@ internal static partial class Retarget
         foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".dll" or ".exe").ToList())
             try { if (Calls(f)) Change(f); }
             // One that is not made of IL alone stays as it is, or one that ends too early. The next time it would be the same.
-            catch (Exception e) when (e is BadImageFormatException or NotSupportedException or AssemblyResolutionException or EndOfStreamException or InvalidOperationException) { Log.Write("Apps", "WARN", $"{Path.GetFileName(f)} stays as it is: {e.Message}"); }
+            catch (Exception e) when (e is BadImageFormatException or NotSupportedException or AssemblyResolutionException or EndOfStreamException or InvalidOperationException) { Log.Write("Apps", "WARN", $"{Path.GetFileName(f)} was not changed: {e.Message}"); }
     }
 
     private static bool Calls(string file)
@@ -69,7 +69,7 @@ internal static partial class Retarget
         using var pe = new PEReader(SharedFile.Open(file));
         if (!pe.HasMetadata) return false;
         // Made with C++ and holding machine code: Cecil can neither read all of it nor write it again.
-        if ((pe.PEHeaders.CorHeader!.Flags & CorFlags.ILOnly) == 0) { Log.Write("Apps", "INFO", $"{Path.GetFileName(file)} stays as it is: it holds machine code."); return false; }
+        if ((pe.PEHeaders.CorHeader!.Flags & CorFlags.ILOnly) == 0) { Log.Write("Apps", "INFO", $"{Path.GetFileName(file)} was not changed: it contains native code."); return false; }
         var r = pe.GetMetadataReader();
         // The shell interfaces can be embedded in the caller instead of referenced.
         return r.TypeDefinitions.Select(r.GetTypeDefinition).Any(t => r.StringComparer.Equals(t.Namespace, "Shell32") && r.StringComparer.Equals(t.Name, "Folder"))

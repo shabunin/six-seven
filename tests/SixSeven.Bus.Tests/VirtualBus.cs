@@ -25,6 +25,8 @@ internal sealed class VirtualDevice(ushort address)
     public byte[]? ToolKey { get; set; }
     /// <summary>With the security mode off it takes plain telegrams too, except for what is of its security.</summary>
     public bool IsSecured { get; set; } = true;
+    /// <summary>It is secured, and tells its mask to everybody all the same.</summary>
+    public bool TellsItsMask { get; init; }
     /// <summary>The security object, by its properties: how long one element is, and all of them.</summary>
     public Dictionary<int, (int Size, byte[] Data)> Security { get; } = new() { [5] = (1, [0]), [53] = (18, []), [54] = (8, []), [56] = (16, []), [59] = (6, []), [61] = (1, []) };
     /// <summary>The load states that its security object has gone through.</summary>
@@ -286,7 +288,7 @@ internal sealed class VirtualDevice(ushort address)
     {
         if (ToolKey is { } key)
         {
-            if (t.Service != Service.Secure) return IsSecured ? null : (AnswerSecurity(t, false) ?? Answer(t)) is { } open ? From(outSeq is { } openSeq ? open.Numbered(openSeq) : open) : null;
+            if (t.Service != Service.Secure) return IsSecured && !(TellsItsMask && t.Service == Service.DeviceDescriptorRead) ? null : (AnswerSecurity(t, false) ?? Answer(t)) is { } open ? From(outSeq is { } openSeq ? open.Numbered(openSeq) : open) : null;
             if (Sync(key, t, outSeq) is { } numbers) return numbers;
             if (DataSecure.Open(key, t, out _, out var seq) is not { } plain || seq <= _secIn) return null;
             _secIn = seq;
@@ -420,23 +422,33 @@ internal sealed class VirtualBus
 /// <summary>A way to it without any network.</summary>
 internal sealed class VirtualLink : BusLink
 {
-    public override bool IsConfirming => true;
+    /// <summary>True for a way among routers, where nobody tells whether a telegram was acknowledged.</summary>
+    public bool IsRouting { get; init; }
+    public override bool IsConfirming => !IsRouting;
     private readonly VirtualBus _bus;
     // The devices here start at once, unless a test wants something else.
     public VirtualLink(VirtualBus bus, int maxApdu = 15, ushort address = 0x11FA) => (_bus, Address, MaxApdu, Name, StartTime) = (bus, address, maxApdu, "virtual", TimeSpan.Zero);
     /// <summary>How long a device thinks before it answers. It acknowledges at once.</summary>
     public TimeSpan AnswerTime { get; init; }
 
+    // One after the other, as over an interface. Nobody waits for an acknowledgement, and it must not come after what is sent later.
+    private readonly SemaphoreSlim _order = new(1);
+
     protected override async Task<bool> Transmit(Telegram t, CancellationToken cancel)
     {
-        await Task.Yield();
-        lock (_bus)
+        await _order.WaitAsync(cancel);
+        try
         {
-            var (heard, answers) = _bus.Hear(t.AsSent(Address, false));
-            Tell(t.AsSent(Address, !heard));
-            foreach (var a in answers) if (AnswerTime == default || a.Service == null) Tell(a); else _ = Later(a);
-            return heard;
+            await Task.Yield();
+            lock (_bus)
+            {
+                var (heard, answers) = _bus.Hear(t.AsSent(Address, false));
+                Tell(t.AsSent(Address, !heard && !IsRouting));
+                foreach (var a in answers) if (AnswerTime == default || a.Service == null) Tell(a); else _ = Later(a);
+                return heard || IsRouting;
+            }
         }
+        finally { _order.Release(); }
     }
 
     private async Task Later(Telegram t) { await Task.Delay(AnswerTime); Tell(t); }

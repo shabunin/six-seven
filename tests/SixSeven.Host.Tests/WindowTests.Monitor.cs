@@ -528,10 +528,11 @@ public sealed partial class WindowTests
         // The Bus Monitor leaves no connection behind when there was none.
         GoToPage("Bus Monitor");
         Click("Start");
-        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
+        // The page hears of it a little later than the station knows it. Until then it has no row for it, and nothing to stop.
+        Until(() => Rows is [.., "Start Connected to Lab"]);
         Click("Stop");
-        Until(() => _window.Bus.Info.State == BusState.Off);
-        Assert.Equal("Stop Disconnected", Rows[^1]);
+        Until(() => Rows is [.., "Stop Disconnected"]);
+        Assert.Equal(BusState.Off, _window.Bus.Info.State);
     }, isOpen: false);
 
     /// <summary>What "Save telegrams…" in the menu writes into a file: the senders of all telegrams in it.</summary>
@@ -786,6 +787,16 @@ public sealed partial class WindowTests
         Settle();
         return p;
     }
+
+    /// <summary>The project has a key for it that was not loaded yet, and it answers only without one.</summary>
+    [Fact]
+    public void The_lamp_of_a_device_that_has_not_got_its_key_yet_is_reached_without_it() => WithBus((bus, at) =>
+    {
+        _window.Bus.Security.SetToolKey(0x1101, new byte[16]);
+        Select("1.1.1");
+        // The project of the tests does not tell where such a device has its lamp. That is said only of one that has told what it is.
+        Assert.Equal("The programming mode of this device cannot be switched over the bus.", Asked("Address Check", "On").State);
+    });
 
     [Fact]
     public void Devices_are_asked_on_a_page_of_the_diagnostics() => WithBus((bus, at) =>
