@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -161,6 +162,35 @@ public class Windows
         source.Dispatcher.Invoke(() => Robot.All<Button>(source.RootVisual).First().RaiseEvent(new(ButtonBase.ClickEvent)), DispatcherPriority.ContextIdle);
         for (var i = 0; i < 200 && !work.IsCompleted; i++) { Robot.Wait(); Thread.Sleep(10); }
         Assert.Equal((true, 6, true), (work.IsCompletedSuccessfully, answer, isClean));
+    });
+
+    /// <summary>The window for files names what is wrong with a name, and stays open.</summary>
+    [Fact]
+    public void AFileOrFolderThatCannotBeTakenIsNamed() => Program.Do(() =>
+    {
+        var folder = Directory.CreateTempSubdirectory("files-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "one.txt"), "1");
+            string Take(Portable.Windows.Pick what, string name)
+            {
+                List<string> said = [];
+                Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+                {
+                    var w = Application.Current.Windows.Cast<Window>().Single(static w => w.GetType().Name == "FileWindow");
+                    Robot.All<TextBox>(w).Last(static t => t.IsVisible && t.Name.Length == 0).Text = name;
+                    said = Robot.Said(() => Robot.All<Button>(w).Single(static b => b.IsDefault).RaiseEvent(new(ButtonBase.ClickEvent)));
+                    w.Close();
+                });
+                Assert.Empty(Portable.Windows.Host.PickAbove!(null, what with { Start = folder })!);
+                return Assert.Single(said);
+            }
+            Assert.Equal($"The file {Path.Combine(folder, "two.txt")} does not exist.", Take(new("Open"), "two.txt"));
+            Assert.Equal($"The folder {Path.Combine(folder, "more")} does not exist.", Take(new("Select folder", Folder: true), "more"));
+            Assert.Equal($"The folder {Path.Combine(folder, "more")} does not exist.", Take(new("Save as", Save: true), Path.Combine("more", "one.txt")));
+            Assert.Equal("one.txt already exists. Replace it?", Take(new("Save as", Save: true), "one.txt"));
+        }
+        finally { Directory.Delete(folder, true); }
     });
 
     /// <summary>

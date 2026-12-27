@@ -47,7 +47,7 @@ internal sealed class FileWindow : Window
     {
         _what = what;
         SystemWindow.Dress(this);
-        Title = what.Title is { Length: > 0 } t ? t : what.Folder ? "Choose a folder" : what.Save ? "Save as" : "Open";
+        Title = what.Title is { Length: > 0 } t ? t : what.Folder ? "Select folder" : what.Save ? "Save as" : "Open";
         (Width, Height, MinWidth, MinHeight) = (720, 480, 400, 320);
         ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -57,7 +57,7 @@ internal sealed class FileWindow : Window
         _place.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Go(_place.Text); } };
         var top = Row(_place, up);
 
-        var ok = SystemWindow.Button(what.Folder ? "_Choose" : what.Save ? "_Save" : "_Open", isDefault: true);
+        var ok = SystemWindow.Button(what.Folder ? "_Select" : what.Save ? "_Save" : "_Open", isDefault: true);
         ok.Click += (_, _) => Accept();
         var cancel = SystemWindow.Button("Cancel", isCancel: true);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0), Children = { ok, cancel } };
@@ -79,7 +79,7 @@ internal sealed class FileWindow : Window
             {
                 new GridViewColumn { Header = "Name", Width = 400, DisplayMemberBinding = new System.Windows.Data.Binding(nameof(Entry.Name)) },
                 new GridViewColumn { Header = "Size", Width = 96, DisplayMemberBinding = new System.Windows.Data.Binding(nameof(Entry.Size)) },
-                new GridViewColumn { Header = "Changed", Width = 144, DisplayMemberBinding = new System.Windows.Data.Binding(nameof(Entry.Changed)) },
+                new GridViewColumn { Header = "Modified", Width = 144, DisplayMemberBinding = new System.Windows.Data.Binding(nameof(Entry.Changed)) },
             },
         };
         TextSearch.SetTextPath(_list, nameof(Entry.Name));
@@ -109,7 +109,7 @@ internal sealed class FileWindow : Window
         if (what.Within is { } within && !within.Has(_folder)) _folder = within.Folder;
         Fill();
         // Nothing is written beside these. Whoever cannot see them hears what they are.
-        foreach (var (part, name) in new (UIElement, string)[] { (_place, "Look in"), (_list, "Files"), (_filter, "Kind of files") }) System.Windows.Automation.AutomationProperties.SetName(part, name);
+        foreach (var (part, name) in new (UIElement, string)[] { (_place, "Location"), (_list, "Files"), (_filter, "File type") }) System.Windows.Automation.AutomationProperties.SetName(part, name);
         Loaded += (_, _) =>
         {
             if (!what.Save) { _list.Focus(); return; }
@@ -143,7 +143,7 @@ internal sealed class FileWindow : Window
     private bool MayUse(string path)
     {
         if (_what.Within is not { } within || within.Has(path)) return true;
-        Say($"Here only files in the folder {within.Folder} can be chosen.");
+        Say($"Only files in the folder {within.Folder} can be selected.");
         return false;
     }
 
@@ -162,7 +162,7 @@ internal sealed class FileWindow : Window
             if (folder.StartsWith('~')) folder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + folder[1..];
             folder = Path.GetFullPath(folder, _folder == Computer ? Directory.GetCurrentDirectory() : _folder);
             if (!MayUse(folder)) return false;
-            if (!Directory.Exists(folder)) { Say($"There is no folder {folder}."); return false; }
+            if (!Directory.Exists(folder)) { Say($"The folder {folder} does not exist."); return false; }
             var before = _folder;
             _folder = folder;
             if (Fill()) return true;
@@ -218,7 +218,7 @@ internal sealed class FileWindow : Window
             // The name is that of the folder one is in, or of one that is in it.
             var inside = _folder == Computer ? text : _list.SelectedItem is Entry { IsFolder: true, Path.Length: > 0 } e && e.Name == text ? e.Path : text.Length == 0 || text == Path.GetFileName(_folder) ? _folder : Path.GetFullPath(text, _folder);
             if (inside.Length == 0 || !MayUse(inside)) return;
-            if (!Directory.Exists(inside)) { Say($"There is no folder {inside}."); return; }
+            if (!Directory.Exists(inside)) { Say($"The folder {inside} does not exist."); return; }
             Finish([inside]);
             return;
         }
@@ -233,9 +233,9 @@ internal sealed class FileWindow : Window
 
         if (_what.Extension is { Length: > 0 } extension)
             paths = [.. paths.Select(p => Path.HasExtension(p) || !_what.Save && File.Exists(p) ? p : $"{p}.{extension.TrimStart('.')}")];
-        if (!_what.Save && paths.FirstOrDefault(static p => !File.Exists(p)) is { } none) { Say($"There is no file {none}."); return; }
-        if (_what.Save && !Directory.Exists(Path.GetDirectoryName(paths[0]))) { Say($"There is no folder {Path.GetDirectoryName(paths[0])}."); return; }
-        if (_what.Save && _what.AskBeforeReplacing && File.Exists(paths[0]) && MessageBox.Show(this, $"{Path.GetFileName(paths[0])} is there already. Replace it?", Title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (!_what.Save && paths.FirstOrDefault(static p => !File.Exists(p)) is { } none) { Say($"The file {none} does not exist."); return; }
+        if (_what.Save && !Directory.Exists(Path.GetDirectoryName(paths[0]))) { Say($"The folder {Path.GetDirectoryName(paths[0])} does not exist."); return; }
+        if (_what.Save && _what.AskBeforeReplacing && File.Exists(paths[0]) && MessageBox.Show(this, $"{Path.GetFileName(paths[0])} already exists. Replace it?", Title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         Finish(paths);
     }
 

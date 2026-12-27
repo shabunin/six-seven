@@ -154,7 +154,7 @@ internal sealed class PrintWindow : Window
         (_collate.IsChecked, _collate.IsEnabled) = (ticket.Collation != Collation.Uncollated, copies);
 
         _sides.Items.Clear();
-        foreach (var (name, what) in new[] { ("One side", Duplexing.OneSided), ("Both, turned over the long edge", Duplexing.TwoSidedLongEdge), ("Both, turned over the short edge", Duplexing.TwoSidedShortEdge) })
+        foreach (var (name, what) in new[] { ("One-sided", Duplexing.OneSided), ("Two-sided, long edge", Duplexing.TwoSidedLongEdge), ("Two-sided, short edge", Duplexing.TwoSidedShortEdge) })
             if (what == Duplexing.OneSided || can.DuplexingCapability.Contains(what)) _sides.Items.Add(new Choice<Duplexing>(name, what));
         _sides.SelectedItem = _sides.Items.Cast<Choice<Duplexing>>().FirstOrDefault(s => s.What == ticket.Duplexing) ?? _sides.Items[0];
         _sides.IsEnabled = _sides.Items.Count > 1;
@@ -192,7 +192,7 @@ internal sealed class PrintWindow : Window
         {
             if (Range() is not { } range)
             {
-                MessageBox.Show(this, $"Which pages? Write them like 2-5, from {_for.MinPage} to {_for.MaxPage}.", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, $"Enter a page or a page range between {_for.MinPage} and {_for.MaxPage}, for example {_for.MinPage}-{_for.MaxPage}.", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
                 _range.Focus();
                 return;
             }

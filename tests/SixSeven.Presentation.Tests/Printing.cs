@@ -340,8 +340,12 @@ public sealed partial class PrintingTests : IDisposable
             Find<TextBox>(w, "Copies").Text = "3";
             Choose(w, "Orientation", 1);
             Choose(w, "Papers", 1);
+            Assert.Equal(["One-sided", "Two-sided, long edge", "Two-sided, short edge"], Find<ComboBox>(w, "Sides").Items.Cast<object>().Select(static s => s.ToString()));
             Choose(w, "Sides", 2);
             Find<RadioButton>(w, null, "_Pages").IsChecked = true;
+            Find<TextBox>(w, "Range").Text = "8-12";
+            Assert.Equal(["Enter a page or a page range between 1 and 9, for example 1-9."], Robot.Said(() => Find<Button>(w, "Accept").RaiseEvent(new(System.Windows.Controls.Primitives.ButtonBase.ClickEvent))));
+            Assert.True(w.IsVisible);
             Find<TextBox>(w, "Range").Text = "2-4";
         }, true);
         Assert.Equal(("Office", 3, PageOrientation.Landscape, PageMediaSizeName.ISOA3, Duplexing.TwoSidedShortEdge),
