@@ -12,6 +12,7 @@ internal static class Program
 
     public static async Task<int> Main(string[] args)
     {
+        StandardStreams.UseUtf8();
         using var stop = new CancellationTokenSource();
         // The first time it ends the script in good order, and the second time the program.
         Console.CancelKeyPress += (_, e) => { if (!stop.IsCancellationRequested) { e.Cancel = true; stop.Cancel(); } };

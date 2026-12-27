@@ -1,3 +1,4 @@
+using SixSeven.Core;
 using SixSeven.Core.Sessions;
 using SixSeven.Host;
 
@@ -35,6 +36,8 @@ public static class Program
     public static int Main(string[] args)
     {
         OldFramework.AllowResources(); // Before anything else can have looked.
+        // The process of a session lets go of these streams. On Linux and macOS .NET copies one that it opens, and the copy would stay.
+        if (!args.Contains(SessionStarter.Option)) StandardStreams.UseUtf8();
         string? ui = null, serve = null, folder = null, computer = null;
         var (isList, isRelay) = (false, false);
         for (var i = 0; i < args.Length; i++)

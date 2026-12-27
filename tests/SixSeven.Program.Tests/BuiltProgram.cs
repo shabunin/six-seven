@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Text;
 
 namespace SixSeven.Program.Tests;
 
@@ -29,15 +30,28 @@ internal static class BuiltProgram
         return p;
     }
 
-    /// <summary>Runs it to its end.</summary>
-    public static async Task<(int Code, string Output, string Errors)> Run(ProcessStartInfo how)
+    /// <summary>What is no UTF-8 is an error, and a BOM stays in the text. Process itself would take it out without a word.</summary>
+    private static readonly UTF8Encoding Utf8 = new(false, true);
+
+    /// <summary>Runs it to its end. What it reads and writes is UTF-8 on every system.</summary>
+    /// <param name="input">What it gets from the standard input.</param>
+    public static async Task<(int Code, string Output, string Errors)> Run(ProcessStartInfo how, string input = "")
     {
+        how.StandardInputEncoding = Utf8;
         using var p = Process.Start(how)!;
+        var (output, errors) = (Read(p.StandardOutput), Read(p.StandardError));
+        await p.StandardInput.WriteAsync(input);
         p.StandardInput.Close();
-        var (output, errors) = (p.StandardOutput.ReadToEndAsync(), p.StandardError.ReadToEndAsync());
         using var most = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         try { await p.WaitForExitAsync(most.Token); }
         catch (OperationCanceledException) { p.Kill(true); throw new TimeoutException($"{how.FileName} {string.Join(' ', how.ArgumentList)} does not end."); }
-        return (p.ExitCode, (await output).ReplaceLineEndings("\n"), (await errors).ReplaceLineEndings("\n"));
+        return (p.ExitCode, await output, await errors);
+
+        static async Task<string> Read(StreamReader from)
+        {
+            var all = new MemoryStream();
+            await from.BaseStream.CopyToAsync(all);
+            return Utf8.GetString(all.ToArray()).ReplaceLineEndings("\n");
+        }
     }
 }
