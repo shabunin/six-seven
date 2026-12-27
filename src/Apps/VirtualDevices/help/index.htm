@@ -35,13 +35,24 @@ nav a.sub { padding-left: 1rem; color: var(--dim); }
   body { display: grid; grid-template-columns: 230px minmax(0, 820px); column-gap: 56px; justify-content: center; max-width: none; }
   nav { position: sticky; top: 0; align-self: start; max-height: 100vh; margin: 0; padding: 2.2rem 0 1rem; overflow: auto; columns: auto; background: none; }
 }
-@media print { body { display: block; } nav { display: none; } figure, tr { break-inside: avoid; } h2, h3, dt { break-after: avoid; } }
+@media print {
+  body { display: block; } nav { display: none; }
+  figure, tr { break-inside: avoid; }
+  h2, h3, dt { break-after: avoid; }
+  :has(+ figure, + .strip) { break-after: avoid; }
+}
 
 figure { margin: 1.4rem 0; }
 figcaption { margin-top: .5rem; color: var(--dim); font-size: .92rem; }
 img { display: block; max-width: 100%; height: auto; border: 1px solid var(--edge); }
-.places { position: relative; width: fit-content; }
-.places i { position: absolute; width: 1.5rem; height: 1.5rem; margin: -.75rem 0 0 -.75rem; border-radius: 50%; background: #c84b05; box-shadow: 0 0 0 2px #fff; color: #fff; font: 600 .85rem/1.5rem "Segoe UI", system-ui, sans-serif; text-align: center; }
+/* The numbers at the upper edge are on the border, so they stay with the picture on paper too. */
+.places { position: relative; width: fit-content; margin-top: .5rem; border-top: .9rem solid transparent; }
+.places i { position: absolute; width: 1.8em; height: 1.8em; margin: -.9em 0 0 -.9em; border-radius: 50%; background: #c84b05; box-shadow: 0 0 0 2px #fff; color: #fff; font: 600 .85rem/1.8 "Segoe UI", system-ui, sans-serif; text-align: center; }
+.strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 1.4rem 1.6rem; margin: 1.4rem 0; }
+.strip figure { margin: 0; }
+.dialog { width: fit-content; max-width: 100%; border: 1px solid var(--strong); border-radius: 8px; overflow: hidden; background: #fff; color: #1f1f1f; }
+.dialog span { display: block; padding: .4rem .8rem; font-size: .8rem; }
+.dialog img { border: 0; }
 .note { margin: 1.2rem 0; padding: .6rem 1rem; border-left: 4px solid var(--mark); background: var(--soft); }
 
 table { width: 100%; margin: 1.1rem 0; border-collapse: collapse; font-size: .95rem; }
@@ -53,6 +64,7 @@ dt { margin-top: 1.2rem; font-weight: 600; }
 dd { margin: .25rem 0 0; }
 .mark { display: inline-block; min-width: 2.7em; padding: 0 .3em; border: 1px solid var(--good); border-radius: 2px; background: var(--good-soft); color: var(--good); font-size: .8em; font-weight: 600; line-height: 1.5; text-align: center; }
 .mark.off { border-color: var(--edge); background: var(--soft); color: var(--dim); }
+@media screen and (max-width: 600px) { .places i { font-size: .6rem; } table { font-size: .85rem; } tbody th, td.key { white-space: normal; } }
 
 svg { display: block; width: 100%; height: auto; font: 14px "Segoe UI", system-ui, sans-serif; }
 svg text { fill: var(--text); }
@@ -180,16 +192,41 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <p>The button says <b>Bus connected</b> now, and the app says <b>1 client</b>.</p>
 <p class="note">The list also has the real interfaces of your network. Take the one at 127.0.0.1. With another one you load real devices.</p>
 
-<h3>3. Load the first two devices</h3>
+<h3 id="load">3. Load the first two devices</h3>
 <p>1.0.1 is a switch actuator: it switches lamps. 1.0.2 is a push button, and its first button is for the first lamp.</p>
 <ol>
-<li>Click 1.0.1 in the table of devices. Hold <kbd>Ctrl</kbd> and click 1.0.2.</li>
-<li>Click <b>Download</b>, and then <b>OK</b>.</li>
-<li>A new device has no address yet. So the program asks for the programming button of the device that gets it. The app says which one that is. Click <b>Press</b> there. The button <b>Prog</b> in the list does the same.</li>
-<li>About ten seconds later it is the turn of 1.0.2. Click <b>Press</b> again.</li>
+<li>Click <b>Topology</b> in the tree. The table beside it has all devices.</li>
+<li>Click 1.0.1 in the table.</li>
+<li>Hold <kbd>Ctrl</kbd> and click 1.0.2. Both lines have a colour now: they are selected.</li>
+<li>Click <b>Download</b> at the top. The arrow beside it has more commands. They are not needed here.</li>
 </ol>
-<figure><a href="request.png"><img src="request.png" width="863" height="420" alt="The app says: Programming button requested, 1.0.1. The button Press is beside it. The list Pending Operations waits for the same device"></a></figure>
-<p>Both devices say <b>Running</b> now. What has happened in these seconds is told in <a href="#steps">A new device, step by step</a>.</p>
+<figure class="places"><a href="select.png"><img src="select.png" width="890" height="330" alt="Topology is selected in the tree, and 1.0.1 and 1.0.2 in the table of devices. Download is at the top"></a>
+<i style="left:12.92%;top:84.55%">1</i><i style="left:33.71%;top:32.12%">2</i><i style="left:38.76%;top:39.39%">3</i><i style="left:92.47%;top:-1.82%">4</i>
+</figure>
+<ol start="5">
+<li>The program says what it is going to do. Click <b>OK</b>.</li>
+</ol>
+<figure class="dialog"><span>Download</span><img src="question.png" width="513" height="118" alt="2 devices, 1.0.1 – 1.0.2: the project data will be written and the devices restarted. OK, Cancel"></figure>
+<p>A new device has no address yet, and all new devices look the same. So the program asks for the programming button. The device whose button is pressed gets the address.</p>
+<ol start="6">
+<li><b>Pending Operations</b> has opened on the right, with both devices. For the first one it says <b>Press the programming button of device 1.0.1</b>.</li>
+<li>The app says the same. Click <b>Press</b> there. The button <b>Prog</b> of 1.0.1 in the list does it too.</li>
+</ol>
+<figure class="places"><a href="request.png"><img src="request.png" width="863" height="420" alt="The app says: Programming button requested, 1.0.1. The button Press is beside it. Pending Operations waits for the same device"></a>
+<i style="left:97.22%;top:74.76%">6</i><i style="left:55.5%;top:17.14%">7</i>
+</figure>
+<ol start="8">
+<li>1.0.1 gets its address and is loaded. That takes about ten seconds.</li>
+<li>Now the program asks for the button of 1.0.2. Click <b>Press</b> again.</li>
+</ol>
+<p>This is what <b>Pending Operations</b> shows meanwhile:</p>
+<div class="strip">
+<figure><img src="pending-1.png" width="304" height="257" alt="1.0.1: Press the programming button of device 1.0.1. 1.0.2: Waiting"><figcaption>It waits for the button of 1.0.1. The turn of 1.0.2 comes after that.</figcaption></figure>
+<figure><img src="pending-2.png" width="304" height="257" alt="1.0.1: Individual address 1.0.1 assigned, restarting the device. 1.0.2: Waiting"><figcaption>The button was pressed, and 1.0.1 has its address. When it has restarted, the program loads it.</figcaption></figure>
+<figure><img src="pending-3.png" width="304" height="257" alt="1.0.2: Press the programming button of device 1.0.2"><figcaption>1.0.1 is done. Now it waits for the button of 1.0.2.</figcaption></figure>
+<figure><img src="pending-4.png" width="304" height="257" alt="History, 1.0.2: Loaded. 1.0.1: Loaded"><figcaption>What is done goes to <b>History</b>. Both devices are loaded.</figcaption></figure>
+</div>
+<p>In the app both devices say <b>Running</b> now. What has happened in these seconds is told in <a href="#steps">A new device, step by step</a>.</p>
 
 <h3>4. Switch the light</h3>
 <p>Click the button with the arrow up in the tile <b>Lamp</b> of 1.0.2. The lamp of 1.0.1 goes on. The arrow down switches it off.</p>
@@ -202,7 +239,10 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <li>Click a device in the table, and press <kbd>Ctrl</kbd>+<kbd>A</kbd> to select all of them.</li>
 <li>Click <b>Download</b>, and then <b>OK</b>.</li>
 </ol>
-<p>This takes about three minutes. A device that has everything already is not loaded again.</p>
+<figure class="places"><a href="all.png"><img src="all.png" width="1320" height="529" alt="All devices are selected, and the automatic programming mode is on. Pending Operations loads one device, and the others wait"></a>
+<i style="left:56.59%;top:9.07%">1</i><i style="left:25%;top:29.11%">2</i><i style="left:62.35%;top:-1.13%">3</i>
+</figure>
+<p>This takes about three minutes. <b>Pending Operations</b> has all devices that still wait. A device that has everything already is not loaded again.</p>
 <p>Now 1.0.2 has more to do:</p>
 <ul>
 <li>The tile <b>Dimmer</b> is for the lamp of 1.0.4. A click switches it on or off. Hold the button to dim it.</li>
@@ -229,8 +269,12 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <h3>7. Begin again</h3>
 <ol>
 <li>Click <b>Topology</b> in the tree. The table shows the devices again. Select those that you want to have new.</li>
-<li>Click the arrow beside <b>Download</b>, then <b>Unload Application and Address…</b>, and then <b>OK</b>.</li>
+<li>Click the arrow beside <b>Download</b>.</li>
+<li>Click <b>Unload Application and Address…</b>, and then <b>OK</b>.</li>
 </ol>
+<figure class="places"><a href="commands.png"><img src="commands.png" width="355" height="417" alt="The list below the arrow beside Download: Download, Download All and the other commands"></a>
+<i style="left:27.89%;top:-1.44%">2</i><i style="left:63.38%;top:70.5%">3</i>
+</figure>
 <p>The devices say <b>No address</b> again. The parameters and links stay in the project.</p>
 
 <h2 id="project">The project</h2>
@@ -569,7 +613,7 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <text x="1" y="100" class="dim">Below: what the app says of the device</text>
 </svg>
 </figure>
-<p>This is what happens after a click on <b>Download</b>, with 1.0.1 as the example. <b>Pending Operations</b> in the sidebar opens by itself, and shows each step.</p>
+<p>This is what happens after a click on <b>Download</b>, with 1.0.1 as the example. <b>Pending Operations</b> in the sidebar opens by itself, and shows each step. <a href="#load">The first steps</a> have pictures of it.</p>
 <table>
 <thead><tr><th></th><th>What the program does</th><th>Pending Operations</th><th>This app</th></tr></thead>
 <tbody>

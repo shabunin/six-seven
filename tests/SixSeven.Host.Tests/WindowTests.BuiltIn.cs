@@ -80,22 +80,39 @@ public sealed partial class WindowTests
 
     private static bool KeepsPictures => Environment.GetEnvironmentVariable("SIXSEVEN_WORKBENCH_SHOTS") is { Length: > 0 };
 
+    /// <summary>The pictures of the help have twice as many dots as the window, so that they can be looked at closely.</summary>
+    private const int Closer = 2;
+    /// <summary>Writes a picture for the help. Pictures of windows get smallest without a filter.</summary>
+    private static void KeepForHelp(string name, SkiaSharp.SKBitmap picture)
+    {
+        using var file = File.Create(Path.Combine(Directory.CreateDirectory(Environment.GetEnvironmentVariable("SIXSEVEN_WORKBENCH_SHOTS")!).FullName, $"help-{name}.png"));
+        using var dots = picture.PeekPixels();
+        Assert.True(dots.Encode(file, new SkiaSharp.SKPngEncoderOptions(SkiaSharp.SKPngEncoderFilterFlags.None, 9)));
+    }
+
     /// <summary>Keeps a part of the window for the help of the app, with the menu that is open over it.</summary>
     private void CaptureHelp(string name, int x, int y, int width, int height)
     {
         if (!KeepsPictures) return;
-        using var all = SkiaSharp.SKBitmap.Decode(Still(_frame));
+        Still(_frame);
+        using var all = SkiaSharp.SKBitmap.Decode(Picture(_frame, Closer));
         using (var c = new SkiaSharp.SKCanvas(all))
             foreach (var menu in Roots().SelectMany(Below).OfType<ContextMenu>().Where(m => m.IsOpen))
             {
-                using var over = SkiaSharp.SKBitmap.Decode(Picture(menu));
+                using var over = SkiaSharp.SKBitmap.Decode(Picture(menu, Closer));
                 var at = ((Visual)PresentationSource.FromVisual(menu)!.RootVisual!).PointToScreen(new()) - _frame.PointToScreen(new());
-                c.DrawBitmap(over, (float)at.X, (float)at.Y);
+                c.DrawBitmap(over, (float)at.X * Closer, (float)at.Y * Closer);
             }
         using var part = new SkiaSharp.SKBitmap();
-        Assert.True(all.ExtractSubset(part, SkiaSharp.SKRectI.Create(x, y, width, height)));
-        using var file = File.Create(Path.Combine(Directory.CreateDirectory(Environment.GetEnvironmentVariable("SIXSEVEN_WORKBENCH_SHOTS")!).FullName, $"help-{name}.png"));
-        part.Encode(file, SkiaSharp.SKEncodedImageFormat.Png, 100);
+        Assert.True(all.ExtractSubset(part, SkiaSharp.SKRectI.Create(x * Closer, y * Closer, width * Closer, height * Closer)));
+        KeepForHelp(name, part);
+    }
+    /// <summary>Keeps all of a window that has come up.</summary>
+    private static void CaptureHelp(string name, Window box)
+    {
+        if (!KeepsPictures) return;
+        using var all = SkiaSharp.SKBitmap.Decode(Picture(box, Closer));
+        KeepForHelp(name, all);
     }
 
     /// <summary>Somebody who reads the help of the app and does in the window what it tells.</summary>
@@ -140,6 +157,9 @@ public sealed partial class WindowTests
         /// <summary>Waits until a device has what the project has for it, and works.</summary>
         public void UntilRuns(string device) => Wait(() => Regex.IsMatch(TextIn(App), $"^{Regex.Escape(device)}\nRunning\n(?!Differs)", RegexOptions.Multiline), $"{device} running");
 
+        /// <summary>Waits until Pending Operations says this of a download.</summary>
+        public void UntilIs(string state) => Wait(() => Window.Jobs.Lines.Any(l => l.State == state), state);
+
         /// <summary>Waits until so many downloads are over.</summary>
         public void WaitFor(int jobs, int seconds = 40) => Wait(() => Window.Jobs.Lines.Count(l => l.IsOver) == jobs, $"{jobs} downloads", seconds);
 
@@ -178,6 +198,27 @@ public sealed partial class WindowTests
             See();
         }
 
+        /// <summary>Does something that asks a question first, and clicks OK in its window.</summary>
+        /// <returns>The question.</returns>
+        public string Agree(Action what, string title = "Download", string? picture = null)
+        {
+            var question = "";
+            Portable.Windows.HiddenHost.ShowsQuestions = true;
+            try
+            {
+                InWindow<Window>(what, box =>
+                {
+                    Settle(200);
+                    See();
+                    question = Below(box).OfType<TextBlock>().First(b => b.IsVisible).Text;
+                    if (picture != null) CaptureHelp(picture, box);
+                    Click(Below(box).OfType<Button>().Single(b => b.Content is "OK"));
+                }, title);
+            }
+            finally { Portable.Windows.HiddenHost.ShowsQuestions = false; }
+            return question;
+        }
+
         /// <summary>Clicks Download, and waits until it is over.</summary>
         /// <returns>How it has ended for each device.</returns>
         public string[] Download(int count = 1)
@@ -186,9 +227,8 @@ public sealed partial class WindowTests
             Assert.True(Window.DownloadQuick.IsEnabled);
             var before = Window.Jobs.Lines.ToHashSet();
             var over = Window.Jobs.Lines.Count(l => l.IsOver);
-            var asked = Answer(_ => true, () => Click(Window.DownloadQuick));
             // One device is loaded without a question.
-            Assert.Equal(count > 1 ? 1 : 0, asked.Count);
+            if (count > 1) Agree(() => Click(Window.DownloadQuick)); else Assert.Empty(Answer(_ => true, () => Click(Window.DownloadQuick)));
             WaitFor(over + count);
             return [.. Window.Jobs.Lines.Where(l => !before.Contains(l)).Select(l => l.State)];
         }
@@ -283,6 +323,14 @@ public sealed partial class WindowTests
             Assert.All(named, n => Assert.True(File.Exists(Path.Combine(folder, n)), n));
             // And there is no picture that nobody sees.
             Assert.Empty(Directory.GetFiles(folder, "*.png").Select(f => Path.GetFileName(f)!).Except(named));
+            // Each one is shown as large as it was in the window.
+            var pictures = Regex.Matches(Help, "<img src=\"(.+?)\" width=\"(.+?)\" height=\"(.+?)\" alt=\".+?\">");
+            Assert.Equal(Regex.Count(Help, "<img "), pictures.Count);
+            Assert.All(pictures, m =>
+            {
+                var size = SkiaSharp.SKBitmap.DecodeBounds(Path.Combine(folder, m.Groups[1].Value));
+                Assert.Equal($"{size.Width / Closer} x {size.Height / Closer}", $"{m.Groups[2]} x {m.Groups[3]}");
+            });
             // Every link within the page has its place.
             Assert.All(Regex.Matches(Help, "href=\"#(.+?)\""), m => Assert.Contains($" id=\"{m.Groups[1].Value}\"", Help));
         }
@@ -310,17 +358,35 @@ public sealed partial class WindowTests
         you.Connect();
 
         // 3. Load the first two devices
+        void Topology() { Click(HelpReader.In(_window.Tree, "Topology")!); Settle(); }
+        // Pending Operations, with room for two devices.
+        void CapturePending(int number) => CaptureHelp($"pending-{number}", 1016, 251, 304, 257);
+        Topology();
         you.Both("1.0.1", "1.0.2");
-        Assert.StartsWith("2 devices, 1.0.1 – 1.0.2: ", Assert.Single(Answer(_ => true, () => Click(_window.DownloadQuick))));
-        foreach (var device in new[] { "1.0.1", "1.0.2" })
+        CaptureHelp("select", 0, 41, 890, 330);
+        Assert.Equal("2 devices, 1.0.1 – 1.0.2: the project data will be written and the devices restarted.", you.Agree(() => Click(_window.DownloadQuick), picture: "question"));
+        foreach (var (device, picture) in new[] { ("1.0.1", 1), ("1.0.2", 3) })
         {
             you.UntilSays($"Programming button requested: {device} ");
-            if (device == "1.0.1") CaptureHelp("request", 457, 78, 863, 420);
+            Assert.Equal($"Press the programming button of device {device}", Assert.Single(_window.Jobs.Lines, l => l.Address == device).State);
+            if (picture == 1) CaptureHelp("request", 457, 78, 863, 420);
+            CapturePending(picture);
             you.See();
+            var link = _window.Bus.Link!;
+            // For the next picture the device has as long to start again as it has for a user.
+            if (KeepsPictures && picture == 1) link.StartTime = TimeSpan.FromSeconds(3);
             Click((Button)app.FindName("PressRequested"));
+            if (link.StartTime == TimeSpan.Zero) continue;
+            you.UntilIs("Individual address 1.0.1 assigned, restarting the device");
+            CapturePending(2);
+            link.StartTime = TimeSpan.Zero;
         }
         you.WaitFor(2);
         Assert.All(_window.Jobs.Lines, l => Assert.Equal("Loaded", l.State));
+        Click("History (2)");
+        Settle(300);
+        CapturePending(4);
+        Click("Active");
 
         // 4. Switch the light
         you.Push("Lamp, up");
@@ -331,9 +397,19 @@ public sealed partial class WindowTests
 
         // 5. Load all the others
         Click((CheckBox)app.FindName("Automatic"));
-        var (last, count) = KeepsPictures ? ("1.1.16", 17) : ("1.0.3", 3);
-        you.Choose("1.0.1", last);
-        Assert.StartsWith($"{count} devices, 1.0.1 – {last}: ", Assert.Single(Answer(_ => true, () => Click(_window.DownloadQuick))));
+        var count = KeepsPictures ? 17 : 3;
+        Click(you.Cell("1.0.1"));
+        Press(A, true);
+        Assert.Equal(17, _window.Table.SelectedItems.Count);
+        if (!KeepsPictures) you.Choose("1.0.1", "1.0.3");
+        Assert.Equal($"{count} devices, 1.0.1 – {(KeepsPictures ? "1.1.16" : "1.0.3")}: the project data will be written and the devices restarted.", you.Agree(() => Click(_window.DownloadQuick)));
+        if (KeepsPictures)
+        {
+            // In the middle of it: some are loaded, the app has pressed the button of the next one, and the others wait.
+            you.WaitFor(2 + 5, 120);
+            you.UntilSays("Programming mode");
+            CaptureHelp("all", 0, 41, 1320, 529);
+        }
         you.WaitFor(2 + count, 400);
         Assert.Equal(2, _window.Jobs.Lines.Count(l => l.State == "Nothing has changed since the last download"));
         Assert.Equal(count, _window.Jobs.Lines.Count(l => l.State == "Loaded"));
@@ -376,18 +452,19 @@ public sealed partial class WindowTests
         }
 
         // 7. Begin again
-        Click("Topology");
+        Topology();
         you.Choose("1.0.1", "1.0.3");
         Click(_window.DownloadList);
         Settle(300);
+        CaptureHelp("commands", 767, 41, 355, 417);
         you.See();
-        Assert.StartsWith("3 devices, 1.0.1 – 1.0.3: ", Assert.Single(Answer(_ => true, () => Click(ListNow.Items.OfType<MenuItem>().Single(i => WordOf(i) == "Unload Application and Address…")))));
+        Assert.StartsWith("3 devices, 1.0.1 – 1.0.3: ", you.Agree(() => TakeOffered("Unload Application and Address…"), "Unload application and address"));
         you.WaitFor(6 + count);
         Assert.Equal(3, _window.Jobs.Lines.Count(l => l.State == "Application and individual address unloaded"));
         you.UntilSays("1.0.1 SA.tp (D7)\nNo address");
 
-        // What the help calls by its name is there. A box with a question does not come up here.
-        you.CheckWords("first", true, "OK");
+        // What the help calls by its name is there.
+        you.CheckWords("first", true);
         you.CheckFiles();
     }, 600);
 
@@ -564,7 +641,7 @@ public sealed partial class WindowTests
         Press(27);
 
         // These are in windows that do not come up here.
-        you.CheckWords("first", false, "OK", "New", "Open here");
+        you.CheckWords("first", false, "New", "Open here");
         you.CheckFiles();
     }, 600);
 
