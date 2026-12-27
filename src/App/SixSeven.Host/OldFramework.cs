@@ -33,7 +33,7 @@ internal static class OldFramework
         if (AppContext.TryGetSwitch(BinaryFormatter, out var on) && on) return;
         if (!Directory.EnumerateFiles(package.Folder, "*.dll", SearchOption.AllDirectories).Any(NeedsBinaryFormatter)) return;
         AppContext.SetSwitch(BinaryFormatter, true);
-        Log.Write(package.Name, "INFO", "This app uses BinaryFormatter, which is not safe with files from others. It is switched on now.");
+        Log.Write(package.Name, "INFO", "The app uses BinaryFormatter, which is not safe for untrusted files. BinaryFormatter is enabled.");
     }
 
     private static bool NeedsBinaryFormatter(string file)

@@ -162,7 +162,7 @@ public sealed class ProcessTests : SeveralPeople
         if (OperatingSystem.IsLinux()) KillAll();
         var (code, output, errors) = await Run("--sessions");
         Assert.Equal((0, ""), (code, errors));
-        Assert.Matches($"""^house: Sample, {(OperatingSystem.IsLinux() ? "stopped" : "running")}, in the background, 1 proposal waits, since .+\n  house\+1: proposal [“"]Other names[”"] of Claude Code \(no owner\), pending since .+\n$""", output);
+        Assert.Matches($"""^house: Sample, {(OperatingSystem.IsLinux() ? "stopped" : "running")}, in the background, 1 proposal pending, since .+\n  house\+1: proposal [“"]Other names[”"] of Claude Code \(no owner\), pending since .+\n$""", output);
 
         var a = Attach("Anna");
         a.Wait(() => a.Client.Drafts.Count == 1);

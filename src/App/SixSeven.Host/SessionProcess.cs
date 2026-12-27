@@ -9,7 +9,7 @@ public static partial class SessionProcess
     public static string StateOf(SessionInfo s) => string.Join(", ", new[]
     {
         s.IsRunning ? "running" : "stopped", s.IsBackground ? "in the background" : null, s.IsChanged ? "not saved" : null,
-        (s.Waiting, s.IsBackground) switch { (0, _) => null, (1, true) => "1 proposal waits", (var n, true) => $"{n} proposals wait", (1, _) => "1 draft", var (n, _) => $"{n} drafts" },
+        (s.Waiting, s.IsBackground) switch { (0, _) => null, (1, true) => "1 proposal pending", (var n, true) => $"{n} proposals pending", (1, _) => "1 draft", var (n, _) => $"{n} drafts" },
     }.OfType<string>());
 
     /// <summary>Is the process of a session until it ends.</summary>
