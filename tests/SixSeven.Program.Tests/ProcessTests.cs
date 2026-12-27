@@ -162,7 +162,7 @@ public sealed class ProcessTests : SeveralPeople
         if (OperatingSystem.IsLinux()) KillAll();
         var (code, output, errors) = await Run("--sessions");
         Assert.Equal((0, ""), (code, errors));
-        Assert.Matches($"""^house: Sample, {(OperatingSystem.IsLinux() ? "stopped" : "running")}, in the background, 1 proposal pending, since .+\n  house\+1: proposal [“"]Other names[”"] of Claude Code \(no owner\), pending since .+\n$""", output);
+        Assert.Matches($"""^house: Sample, {(OperatingSystem.IsLinux() ? "stopped" : "running")}, in the background, 1 proposal pending, since .+\n  house\+1: proposal “Other names” of Claude Code \(no owner\), pending since .+\n$""", output);
 
         var a = Attach("Anna");
         a.Wait(() => a.Client.Drafts.Count == 1);
@@ -230,8 +230,7 @@ public sealed class ProcessTests : SeveralPeople
         Same(a, b);
         var (code, output, errors) = await Run("--sessions");
         Assert.Equal((0, ""), (code, errors));
-        // The console of Windows has no round quotes.
-        Assert.Matches("""^house: Sample, running, not saved, 1 draft, since .+, with Anna \(window\), Boris \(console\)\n  house\+1: draft [“"]Blinds[”"] of Anna, in progress since .+\n$""", output);
+        Assert.Matches("""^house: Sample, running, not saved, 1 draft, since .+, with Anna \(window\), Boris \(console\)\n  house\+1: draft “Blinds” of Anna, in progress since .+\n$""", output);
         Assert.Equal((1, "", "Session attic does not exist. See --sessions.\n"), await Run("--session", "attic"));
     }
 

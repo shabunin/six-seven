@@ -113,6 +113,8 @@ SixSeven.Scripts show project:rooms house.knxproj             the code of one
 
 In a session the changes of a script are a [proposal](sessions.md#proposals), as those of an agent. They go into the project itself when somebody has invited the script with a level that allows it: `--invitation` takes the code that **Copy Settings** gives for an agent.
 
+Output that goes into a file or to another program, such as that of `--json`, is UTF-8 without a BOM, and a script from the standard input (`-` in place of its name) is read as UTF-8 too.
+
 The exit code is 0 when all is well, 1 when something has failed, 2 for a wrong command line, and 3 when `--check` has found something to change. The password of a project is read from the variable `KNX_PROJECT_PASSWORD`. `--help` lists the rest.
 
 ## The bus
