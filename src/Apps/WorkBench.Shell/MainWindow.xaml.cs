@@ -171,6 +171,8 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
             EndJobs();
             EndKeeping();
             ArchiveClosed(path);
+            // This view may stay with its connection.
+            Monitors.EndProject();
             _together.Notices.Clear();
             _together.InterfaceTold = null;
             // The next project may be of another house.

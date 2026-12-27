@@ -369,6 +369,47 @@ public sealed partial class WindowTests
         Assert.DoesNotContain(Answer(_ => true, () => Assert.True(_window.CloseProject())), q => q.Contains("of the Bus Monitor"));
     });
 
+    /// <summary>What was recorded goes with the project, as the question says, also when the window goes on with its connection. The next project begins with empty monitors that record.</summary>
+    [Fact]
+    public void The_recordings_go_with_the_project() => WithBus((bus, at) =>
+    {
+        HearSome(at);
+        Click("Stop");
+        GoToPage("Bus Monitor");
+        Click("Start");
+        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
+        TellFrames(at, OnTheLine(0x1102, 1, 1), Acknowledged);
+        Until(() => Telegrams.Lines.Count == 1);
+        Click("Stop");
+        Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: false });
+        // One more telegram has come, and the window has not looked at it yet.
+        using var hasCome = new ManualResetEventSlim();
+        _window.Bus.Heard += _ => hasCome.Set();
+        at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
+        Assert.True(hasCome.Wait(TimeSpan.FromSeconds(10)));
+        Assert.Contains(Answer(_ => true, () => Assert.True(_window.CloseProject())), q => q.Contains("of the Bus Monitor is not saved and will be deleted", StringComparison.Ordinal));
+        Settle();
+        Assert.All(new[] { MonitorMode.Bus, MonitorMode.Groups, MonitorMode.Own }, m => Assert.Empty(_window.Monitors[m].Lines));
+        // The Group Monitor was stopped for the project that is closed now.
+        at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
+        Until(() => Telegrams.Lines.Count == 1);
+    });
+
+    /// <summary>The page that the window has without a project shows that its monitor records again.</summary>
+    [Fact]
+    public void A_monitor_that_was_stopped_records_again_after_the_project() => WithBus((bus, at) =>
+    {
+        _window.Diagnosis.Show(DiagnosticsView.GroupMonitor);
+        HearSome(at);
+        Click("Stop");
+        Settle();
+        var page = _window.Diagnosis.Monitor;
+        Assert.Equal((true, false), (page.StartButton.IsEnabled, page.StopButton.IsEnabled));
+        Assert.True(_window.CloseProject());
+        Settle();
+        Assert.Equal((false, true, "0 telegrams"), (page.StartButton.IsEnabled, page.StopButton.IsEnabled, page.Count.Text));
+    });
+
     /// <summary>A line can carry about 50 of the shortest telegrams in a second, and then it is full.</summary>
     [Fact]
     public void The_load_of_the_line_is_that_of_the_last_seconds()
@@ -786,7 +827,7 @@ public sealed partial class WindowTests
         Assert.Empty(pages.AllTold);
         // What comes now is shown in the window, and the panel that is gone does not hear of it.
         at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
-        Until(() => Telegrams.Lines.Count == seen + 1);
+        Until(() => Telegrams.Lines.Count == 1);
         Assert.NotSame(pages, Diagnosis);
         Assert.Equal(seen, pages.Monitor.Lines.Count);
     });

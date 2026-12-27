@@ -301,8 +301,6 @@ public sealed partial class ProjectView
         if (_session is not { } s) return;
         var (isOver, draft) = (!s.IsOpen, s.Draft);
         Forget(s);
-        // What was heard in the session stays there.
-        Monitors.Forget();
         s.Leave(TimeSpan.Zero);
         Word.Text = draft != null ? isOver ? $"Draft “{draft.About}” discarded" : $"Draft “{draft.About}” closed. It remains available in the panel Session of the project." : $"Detached from session {s.Name}. The session continues.";
         if (draft == null) LeftSession = s.Name;

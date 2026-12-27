@@ -254,8 +254,19 @@ internal sealed class Monitors
         Changed?.Invoke();
     }
 
+    /// <summary>The project is closed, and what was recorded goes with it. The connection stays for the next one.</summary>
+    public void EndProject()
+    {
+        // What has come so far belongs to it.
+        TakeSome(_new.Count);
+        // A monitor that was stopped records again for the next project. This adds a row Start, and Forget deletes it with all others.
+        foreach (var r in _all) { r.IsWanted = true; Fit(r, DateTime.Now); }
+        Forget();
+        Changed?.Invoke();
+    }
+
     /// <summary>Begins anew, for another project.</summary>
-    public void Forget()
+    private void Forget()
     {
         foreach (var r in _all) { r.Clear(); r.IsWanted = true; }
         _values.Clear();
