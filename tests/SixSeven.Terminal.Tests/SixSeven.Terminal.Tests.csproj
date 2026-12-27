@@ -21,6 +21,8 @@
     <ProjectReference Include="../../src/Apps/WorkBench.Shell/WorkBench.Shell.csproj" />
     <!-- The program finds it as an app, in its folder. -->
     <ProjectReference Include="../../src/Apps/ScriptStudio/ScriptStudio.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Apps/VirtualDevices/VirtualDevices.csproj" ReferenceOutputAssembly="false" />
+    <Compile Include="../SixSeven.VirtualDevices.Tests/House.cs" />
     <!-- An agent works here with its tools, as in its own program. -->
     <ProjectReference Include="../../src/App/SixSeven.Scripts/SixSeven.Scripts.csproj" />
     <Compile Include="../SixSeven.Scripts.Tests/Agent.cs" />
