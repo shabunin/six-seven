@@ -347,6 +347,15 @@ public sealed partial class WindowTests
         Menu("Download", "Download Applica_tion");
         UntilOver(3);
         Assert.Equal("Loaded", _window.Jobs.Lines[2].State);
+
+        // The next project may be of another house. Nothing is tried there that was typed for this one.
+        Portable.Windows.HiddenHost.Answer = _ => 7;
+        try { Assert.True(_window.CloseProject()); Settle(); }
+        finally { Portable.Windows.HiddenHost.Answer = null; }
+        Open();
+        Select("1.1.2");
+        Load(1, _ => { Assert.Contains("1.1.2 is protected with an access key", Text); Click("Cancel"); });
+        Assert.Equal("1.1.2 is protected with an access key that is not in the project.", _window.Jobs.Lines[0].State);
     });
 
     [Fact]

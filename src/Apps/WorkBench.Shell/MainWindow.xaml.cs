@@ -173,6 +173,8 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
             ArchiveClosed(path);
             _together.Notices.Clear();
             _together.InterfaceTold = null;
+            // The next project may be of another house.
+            _together.Keys.Clear();
         }
         bool Confirm()
         {
