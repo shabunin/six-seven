@@ -24,7 +24,7 @@ public sealed class SealedTests : SeveralPeople
     /// <summary>The files in the folder of the sessions in which something can be read.</summary>
     private IEnumerable<string> Files(string text) => Directory.GetFiles(_store.Folder)
         .Where(f => !f.EndsWith(".sock", StringComparison.Ordinal) && !f.EndsWith(".lock", StringComparison.Ordinal))
-        .Where(f => { using var s = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); var m = new MemoryStream(); s.CopyTo(m); return m.ToArray().AsSpan().IndexOf(Encoding.UTF8.GetBytes(text)) >= 0; })
+        .Where(f => SharedFile.Read(f).AsSpan().IndexOf(Encoding.UTF8.GetBytes(text)) >= 0)
         .Select(f => Path.GetExtension(f));
 
     [Theory, InlineData(null), InlineData(Password)]

@@ -275,7 +275,7 @@ public sealed class AwayTests : SeveralPeople
         var (a, b) = (Begin(), Attach());
         Same(a, b);
         var log = Directory.GetFiles(_store.Folder, "*.log").Single();
-        using (new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        using (Hold(log))
         {
             a.Client.End();
             await server.End.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
@@ -303,7 +303,7 @@ public sealed class AwayTests : SeveralPeople
         var server = Serve();
         var (a, b) = (Begin(), Attach());
         Same(a, b);
-        using (new FileStream(Path.Combine(_store.Folder, "house.session"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        using (Hold(Path.Combine(_store.Folder, "house.session")))
             Assert.StartsWith("Ending the session failed:", Assert.Throws<NotAllowedException>(a.Client.End).Message, StringComparison.Ordinal);
         Assert.False(server.End.IsCompleted);
         a.Device(0).Name = "Still here";
