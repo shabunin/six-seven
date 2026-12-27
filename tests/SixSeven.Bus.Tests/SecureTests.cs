@@ -628,7 +628,7 @@ public class SecureTests
         var withKey = await link.Ping(0x1109, Cancel);
         Assert.NotNull(withKey);
         Assert.Equal((ushort)0x07B0, withKey!.Mask);
-        Assert.False(withKey.IsWithoutKey);
+        Assert.Empty(link.WithoutKey);
     }
 
     /// <summary>The project has a key for it that was not loaded yet. It answers to those who ask without one, and must not be taken for absent.</summary>
@@ -644,8 +644,11 @@ public class SecureTests
         await using var link = new VirtualLink(bus, maxApdu) { IsRouting = isRouting, Security = ring };
         var found = await Task.WhenAll(link.Ping(0x1109, Cancel), link.Ping(0x110A, Cancel));
         Assert.Equal((ushort)0x07B0, found[0]?.Mask);
-        Assert.True(found[0]!.IsWithoutKey);
         Assert.Null(found[1]);
+        // The next time it is asked so first, and nothing has to be waited for.
+        var before = bus.Said.Count(t => t.Service == Service.Secure);
+        Assert.Equal((ushort)0x07B0, (await link.Ping(0x1109, Cancel))?.Mask);
+        Assert.Equal(before, bus.Said.Count(t => t.Service == Service.Secure));
     }
 
     [Fact]

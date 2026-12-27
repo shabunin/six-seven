@@ -6,8 +6,7 @@ namespace SixSeven.Bus;
 
 /// <summary>A device that has answered. Without a mask it was there, but did not tell what it is.</summary>
 /// <param name="Hops">How many couplers its answer could still have gone through: 6 in the line of the interface, and one less for each coupler between them.</param>
-/// <param name="IsWithoutKey">A tool key is known for it, but it has answered only without one: it has not got the key yet.</param>
-public sealed record FoundDevice(ushort Address, ushort? Mask, string? Error = null, int? Hops = null, bool IsWithoutKey = false);
+public sealed record FoundDevice(ushort Address, ushort? Mask, string? Error = null, int? Hops = null);
 
 /// <summary>The one device whose programming button is pressed.</summary>
 /// <param name="Address">The address that it has now.</param>
@@ -286,11 +285,16 @@ public static class BusNetwork
     {
         var (wasConnected, hasAnswered) = (false, false);
         // The project may have a key that the device has not got yet. It answers only to a question without one then.
-        byte[]?[] keys = (toolKey ?? link.Security?.ToolKey(address)) is { } known ? [known, null] : [null];
+        byte[]?[] keys = (toolKey ?? link.Security?.ToolKey(address)) is not { } known ? [null] : link.WithoutKey.ContainsKey(address) ? [null, known] : [known, null];
         foreach (var key in keys)
         {
             await using var d = new BusDevice(link, address, patience: Patience.Short, toolKey: key) { Security = link.Security };
-            try { return new(address, await d.Descriptor(cancel), Hops: d.Last?.Hops, IsWithoutKey: key == null && keys.Length > 1); }
+            try
+            {
+                var mask = await d.Descriptor(cancel);
+                if (key == null && keys.Length > 1) link.WithoutKey[address] = true;
+                return new(address, mask, Hops: d.Last?.Hops);
+            }
             // It has said something: it is there.
             catch (RefusedException e) { return new(address, null, e.Message, d.Last?.Hops); }
             catch (BusException e) when (!e.IsNoBus && e is not NotSentException)
@@ -304,6 +308,45 @@ public static class BusNetwork
         // It has acknowledged the question, or T_Connect on Layer 2 (e.g. a Data Secure device without key): it is there too.
         return hasAnswered || link.IsConfirming && wasConnected && !await AcknowledgesAll(link, address, cancel)
             ? new(address, null, "Present on the bus, no response to the device descriptor read (Data Secure or locked).") : null;
+    }
+
+    /// <summary>
+    /// A device to talk to, with the key that is known for its address. It may not have got that key yet, or not have it any more.
+    /// Then it answers only to what comes without a key, and is talked to so.
+    /// </summary>
+    /// <returns>With a key the connection to it is there already. Without one it is made when something is asked.</returns>
+    /// <exception cref="BusException">A key is known for it, and it answers neither to that nor without one.</exception>
+    public static async Task<BusDevice> Reach(this BusLink link, ushort address, CancellationToken cancel = default)
+    {
+        if (link.Security?.ToolKey(address) is not { } key) return new(link, address);
+        // One that had not got it the last time may have it by now.
+        bool? isOpen = link.WithoutKey.ContainsKey(address) ? await IsOpen(link, address, cancel) : null;
+        if (isOpen == true) return new(link, address);
+        var d = new BusDevice(link, address, toolKey: key);
+        try { await d.Open(cancel); return d; }
+        catch (Exception e)
+        {
+            await d.DisposeAsync();
+            // Nobody has acknowledged T_Connect, so nobody would hear the next question either.
+            if (isOpen == null && d.WasConnected && e is BusException { IsNoBus: false } and not NotSentException && await IsOpen(link, address, cancel)) return new(link, address);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Whether a device takes what comes without a key. One that is secured may still tell its mask to everybody, but its serial number
+    /// only to those who have its key. The master data of KNX have such an access policy for each property.
+    /// </summary>
+    private static async Task<bool> IsOpen(BusLink link, ushort address, CancellationToken cancel)
+    {
+        await using var d = new BusDevice(link, address, patience: Patience.Short);
+        try
+        {
+            // BCU 1 and BCU 2 cannot be secured, and the first of them know no properties.
+            if ((await d.Descriptor(cancel) & 0xF00) != 0 && await d.TryProperty(0, 11, 1, 1, cancel) == null) return false;
+            return link.WithoutKey[address] = true;
+        }
+        catch (BusException e) when (!e.IsNoBus && e is not NotSentException) { return false; }
     }
 
     /// <summary>

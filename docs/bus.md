@@ -63,6 +63,8 @@ The program still talks with the interface, to keep the connection. That is not 
 
 The program itself asks before it replays telegrams, unloads a device, resets it, or downloads into more than one device. For one device it asks when a part of the download [was never tried on real devices](loading.md#what-protects-from-mistakes). The search for devices, **Device Info** and **Compare** only read. The tests check that they send nothing that changes a device.
 
+A device with KNX Data Secure is talked to with its key, which comes from the project or from a keyring. If the device has not got this key yet, it answers only without it. Then it is asked and told without the key: by **Device Info**, the programming lamp, **Restart Device**, **Master Reset…**, the line scan, scripts and agents. A device that has no security in the project is loaded and compared so too, when a key is known for its address that it does not have. To find this out takes about 6 seconds, once in each connection. A device that is secured with another key is told nothing without it, and the program says that the key may not match. Apps that talk to a device on their own have to leave out the key themselves.
+
 ### In a session
 
 The connection is held by the session process, not by the window. One person connects, everyone sees the telegrams, and whoever comes later gets the last 10 000. The window was closed, the connection stays. Two people do not work with one device at the same time: the second is told who is using it.

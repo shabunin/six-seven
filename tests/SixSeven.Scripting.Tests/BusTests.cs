@@ -160,6 +160,17 @@ public sealed class BusTests : IAsyncLifetime
         Assert.Equal(1, _bus.Devices[1].Restarts);
     }
 
+    /// <summary>The project has a key for it that was not loaded yet, and it answers only without one.</summary>
+    [Fact]
+    public void Reaches_a_device_that_has_not_got_its_key_yet()
+    {
+        _station.Security.SetToolKey(0x1109, new byte[16]);
+        Assert.Equal("00FA:09090909", Value("bus.info('1.1.9').facts['Serial number']"));
+        Assert.Equal("[\"1.1.9\"]", Value("bus.setProgrammingMode('1.1.9', true); bus.programmingMode()", BusAccess.Write));
+        Value("bus.restart('1.1.9')", BusAccess.Write);
+        Assert.Equal(1, _bus.Devices[1].Restarts);
+    }
+
     [Fact]
     public void Samples_ask_the_devices()
     {

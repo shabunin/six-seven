@@ -39,17 +39,32 @@ public sealed class LoadingTests : IDisposable
         try { return await Load(a, device, what); } finally { a.Projects.Patience = TimeSpan.FromSeconds(30); }
     }
 
-    /// <summary>The window tells its user the same.</summary>
-    [Fact]
-    public async Task Tells_what_was_never_tried_on_real_devices()
+    /// <summary>The project gets a key for 1.1.2. The device has not got it yet, and answers only without one.</summary>
+    private async Task<Agent> StartWithKey()
     {
         await _house.Connect(_way);
         var file = _house.Anna.File;
         file.Data.Descendants(file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2")
             .Add(new System.Xml.Linq.XElement(file.Ns + "Security", new System.Xml.Linq.XAttribute("ToolKey", Convert.ToBase64String(new byte[16]))));
-        // An agent takes the keys of the project when it comes. The device has not got its key yet, and answers without it.
+        // An agent takes the keys of the project when it comes.
         Assert.True(_house.Anna.Arrive(TimeSpan.FromSeconds(10)));
-        await using var a = await _house.Invite(AgentLevel.Full);
+        return await _house.Invite(AgentLevel.Full);
+    }
+
+    [Fact]
+    public async Task Reaches_a_device_that_has_not_got_its_key_yet()
+    {
+        await using var a = await StartWithKey();
+        Assert.Contains("Serial number: 00FA:01020304", await a.Do("ask_devices", For("1.1.2", "info")));
+        Assert.Equal("1.1.2: It starts again.", await Load(a, "1.1.2", "restart"));
+        Assert.Equal(1, _two.Restarts);
+    }
+
+    /// <summary>The window tells its user the same.</summary>
+    [Fact]
+    public async Task Tells_what_was_never_tried_on_real_devices()
+    {
+        await using var a = await StartWithKey();
         var plan = await Try(a, "1.1.2", "program");
         Assert.Contains("answers, mask version 07B0", plan);
         Assert.Contains("\n  Warning: Loading of KNX Data Secure devices was tested with virtual devices only.", plan);

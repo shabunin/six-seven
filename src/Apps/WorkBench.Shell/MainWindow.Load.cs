@@ -260,7 +260,7 @@ public sealed partial class ProjectView
         var (who, error) = o.Round[device];
         if (error != null) throw new BusException(error);
         o.Line!.State = "Resetting…";
-        await using var d = new BusDevice(link, address, toolKey: link.Security?.ToolKey(address));
+        await using var d = await link.Reach(address, o.Over.Token);
         // Some time may have gone since then.
         if (who!.Differences(await DeviceIdentity.Ask(d, o.Over.Token)).Count > 0) throw new BusException($"A different device responds at {KnxAddress.Individual(address)} now. It was not reset.");
         var model = _model;
@@ -291,7 +291,7 @@ public sealed partial class ProjectView
             first.Line!.State = $"Identifying {o.Line.Address}…";
             try
             {
-                await using var d = new BusDevice(link, address, toolKey: link.Security?.ToolKey(address));
+                await using var d = await link.Reach(address, first.Over.Token);
                 found[device] = (await DeviceIdentity.Ask(d, first.Over.Token), null);
             }
             catch (BusException e) when (!e.IsNoBus) { found[device] = (null, e.Message); }

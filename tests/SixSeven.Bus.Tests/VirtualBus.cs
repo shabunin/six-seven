@@ -25,6 +25,8 @@ internal sealed class VirtualDevice(ushort address)
     public byte[]? ToolKey { get; set; }
     /// <summary>With the security mode off it takes plain telegrams too, except for what is of its security.</summary>
     public bool IsSecured { get; set; } = true;
+    /// <summary>It is secured, and tells its mask to everybody all the same.</summary>
+    public bool TellsItsMask { get; init; }
     /// <summary>The security object, by its properties: how long one element is, and all of them.</summary>
     public Dictionary<int, (int Size, byte[] Data)> Security { get; } = new() { [5] = (1, [0]), [53] = (18, []), [54] = (8, []), [56] = (16, []), [59] = (6, []), [61] = (1, []) };
     /// <summary>The load states that its security object has gone through.</summary>
@@ -286,7 +288,7 @@ internal sealed class VirtualDevice(ushort address)
     {
         if (ToolKey is { } key)
         {
-            if (t.Service != Service.Secure) return IsSecured ? null : (AnswerSecurity(t, false) ?? Answer(t)) is { } open ? From(outSeq is { } openSeq ? open.Numbered(openSeq) : open) : null;
+            if (t.Service != Service.Secure) return IsSecured && !(TellsItsMask && t.Service == Service.DeviceDescriptorRead) ? null : (AnswerSecurity(t, false) ?? Answer(t)) is { } open ? From(outSeq is { } openSeq ? open.Numbered(openSeq) : open) : null;
             if (Sync(key, t, outSeq) is { } numbers) return numbers;
             if (DataSecure.Open(key, t, out _, out var seq) is not { } plain || seq <= _secIn) return null;
             _secIn = seq;

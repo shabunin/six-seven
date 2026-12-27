@@ -138,7 +138,7 @@ public sealed partial class ProjectView
         var link = Bus.Link ?? throw new BusException("No connection to the bus.");
         var address = o.Destination ?? throw new BusException(NoAddress);
         if (o.Round != null) return await Reset(o, link, address);
-        await using var d = new BusDevice(link, address, toolKey: link.Security?.ToolKey(address));
+        await using var d = await link.Reach(address, o.Over.Token);
         await d.Restart(o.Over.Token);
         return "Device restarted";
     }

@@ -646,7 +646,7 @@ Connect to the intended interface. Choose a line of the project, or write one su
 - A tick is a device that has answered. A cross is a device of the project that has not, and this is only known after the whole range is done. A silent device may still exist. Addresses outside the range remain unchecked.
 - **Bus check** compares with the project. The serial number tells for sure whether it is the same device. When the project does not know it, only the mask version can be compared.
 - **Hops** is 6 for a device in the line of the interface, and one less for each coupler between them.
-- A KNX Data Secure device that has not got the key of the project yet is asked without the key.
+- A KNX Data Secure device that has not got the key of the project yet is asked without the key, see [Reading and writing](bus.md#reading-and-writing).
 - Some couplers and interfaces acknowledge every address, also where there is no device. Then each address has to be waited for, eight at the same time, and a line takes about a minute.
 
 Without a project the page shows the addresses and the mask versions.

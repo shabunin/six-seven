@@ -150,8 +150,7 @@ public sealed class DeviceJob
             if (Task != DeviceTask.All) return $"Individual address {who} assigned";
         }
         if (Task == DeviceTask.Compare) return await Compare(link, progress, cancel);
-        // The keys may be in a keyring, and not in the project.
-        await using var device = new BusDevice(link, Address, toolKey: _security.IsSecure ? null : link.Security?.ToolKey(Address));
+        await using var device = await Reach(link, Address, cancel);
         await Authenticate(device, cancel);
         if (_unload is { } unload)
         {
@@ -207,10 +206,9 @@ public sealed class DeviceJob
 
     private async Task<string> Compare(BusLink link, IProgress<LoadProgress>? progress, CancellationToken cancel)
     {
-        BusDevice Open() => new(link, Address, toolKey: _security.IsSecure ? null : link.Security?.ToolKey(Address));
         try
         {
-            await using (var device = Open())
+            await using (var device = await Reach(link, Address, cancel))
             {
                 await Authenticate(device, cancel);
                 _found = await DeviceIdentity.SerialOf(device, cancel);
@@ -221,7 +219,7 @@ public sealed class DeviceJob
                 try
                 {
                     progress?.Report(new(0, 0, "Read the group addresses"));
-                    await using var again = Open();
+                    await using var again = await Reach(link, Address, cancel);
                     await Authenticate(again, cancel);
                     _groups = await new DeviceReader(_master, again, _plan.Options.Mask).Groups(cancel);
                 }
@@ -340,6 +338,9 @@ public sealed class DeviceJob
     private static async Task<byte[]?> SerialOfPressed(BusLink link, CancellationToken cancel) =>
         await link.NetworkParameter(true, 6, TimeSpan.FromSeconds(3), 0, 11, [1], cancel) is [(_, { Length: >= 6 } data)] ? data[^6..] : null;
 
+    /// <summary>The device at an address. One that is to be secured is asked for its key next. For another one there may be a key in a keyring.</summary>
+    private async Task<BusDevice> Reach(BusLink link, ushort address, CancellationToken cancel) => _security.IsSecure ? new(link, address) : await link.Reach(address, cancel);
+
     /// <summary>Finds out which key a device has, if it is to be secured.</summary>
     private async Task Authenticate(BusDevice device, CancellationToken cancel)
     {
@@ -414,7 +415,7 @@ public sealed class DeviceJob
         if (await pressed is { Count: > 0 } others && !others.SequenceEqual([from])) throw new BusException($"Already in programming mode: {string.Join(", ", others.Select(KnxAddress.Individual))}. Turn programming mode off there first.");
         if (await isTaken) throw BusNetwork.Taken(to);
         byte[]? serial = null;
-        await using (var d = new BusDevice(link, from, toolKey: _security.IsSecure ? null : link.Security?.ToolKey(from)))
+        await using (var d = await Reach(link, from, cancel))
         {
             await Authenticate(d, cancel);
             if (_security.IsSecure) serial = await DeviceIdentity.SerialOf(d, cancel) ?? throw new BusException($"{KnxAddress.Individual(from)} reports no serial number.");

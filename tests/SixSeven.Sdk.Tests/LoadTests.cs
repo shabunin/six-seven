@@ -319,6 +319,24 @@ public sealed class LoadTests : IDisposable
         Assert.DoesNotContain(_bus.All, t => t.Service is Service.MemoryWrite or Service.PropertyValueWrite);
     }
 
+    /// <summary>
+    /// A key may be known for the address of a device that has none in the project: from a keyring, or from another device that
+    /// had the address before. The device may have it or not.
+    /// </summary>
+    [Theory]
+    [InlineData(DeviceTask.Program, true, "Loaded")] [InlineData(DeviceTask.Program, false, "Loaded")]
+    [InlineData(DeviceTask.Compare, true, "Not loaded: ")] [InlineData(DeviceTask.Compare, false, "Not loaded: ")]
+    [InlineData(DeviceTask.Overwrite, false, "Individual address 1.1.2 assigned")]
+    public async Task A_key_that_the_project_does_not_have_is_no_obstacle(DeviceTask task, bool hasKey, string end)
+    {
+        var (key, at) = (new byte[16], (ushort)(task == DeviceTask.Overwrite ? 0x1105 : 0x1102));
+        _bus.Devices[0] = new VirtualDevice(at) { ToolKey = hasKey ? key : null }.Empty(Serial);
+        // Secured telegrams are long.
+        await using var link = new VirtualLink(_bus, hasKey ? 55 : 15) { Security = new() };
+        link.Security!.SetToolKey(at, key);
+        Assert.StartsWith(end, await new DeviceJob(_file, Two, task, task == DeviceTask.Overwrite ? at : null).Run(link, cancel: Cancel), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Addresses_are_given_without_anybody_at_the_device()
     {
