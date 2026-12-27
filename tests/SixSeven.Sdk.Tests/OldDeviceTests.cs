@@ -114,9 +114,9 @@ public sealed class OldDeviceTests : IDisposable
         Assert.Equal(["010D00", "011601"], writes[..2]);
         Assert.Equal(["011602", "010DFF"], writes[^2..]);
         _bus.All.Clear();
-        Assert.Equal("It has what the project has", await Do(DeviceTask.Compare));
+        Assert.Equal("No differences", await Do(DeviceTask.Compare));
         m[0x161] = 7;
-        Assert.Equal("1 bytes are different: the parameters", await Do(DeviceTask.Compare));
+        Assert.Equal("1 byte differs: the parameters", await Do(DeviceTask.Compare));
         // The second object is told to be read too, and it is linked no more.
         (m[0x161], m[0x146], m[0x12B]) = (5, 0x1F, 0);
         var job = new DeviceJob(_file, Two, DeviceTask.Compare);
@@ -125,7 +125,7 @@ public sealed class OldDeviceTests : IDisposable
         Assert.Equal(["Flags: C-W--- | CRW---", "The tables: byte 299: 01 | 00", "The tables: byte 326: 17 | 1F"], job.Comparison().Findings.Select(f => $"{f.Name}: {f.Wanted} | {f.Got}"));
         Assert.Empty(_bus.Changes);
 
-        Assert.Equal("Its program is gone", await Do(DeviceTask.Unload));
+        Assert.Equal("Application unloaded", await Do(DeviceTask.Unload));
         Assert.Equal(("00", "01", "000000"), (Hex(m.AsSpan(0x10D, 1)), Hex(m.AsSpan(0x116, 1)), Hex(m.AsSpan(0x105, 3))));
     }
 
@@ -143,7 +143,7 @@ public sealed class OldDeviceTests : IDisposable
         Assert.Equal("Loaded", await Do(DeviceTask.Program));
         var m = device.Memory;
         Assert.Equal(("0200000002", "010101", "02CED01300D11700", "0205"), (Hex(m.AsSpan(0x116, 5)), Hex(m.AsSpan(0x12B, 3)), Hex(m.AsSpan(0x140, 8)), Hex(m.AsSpan(0x160, 2))));
-        Assert.Equal("It has what the project has", await Do(DeviceTask.Compare));
+        Assert.Equal("No differences", await Do(DeviceTask.Compare));
     }
 
     [Fact]
@@ -161,7 +161,7 @@ public sealed class OldDeviceTests : IDisposable
         Assert.Equal(("0200000002", "010101", "02CED01300D11700", "0205"), (Hex(m.AsSpan(0x116, 5)), Hex(m.AsSpan(0x140, 3)), Hex(m.AsSpan(0x200, 8)), Hex(m.AsSpan(0x260, 2))));
         Assert.All(Enumerable.Range(1, 3), i => Assert.Equal(1, device.Properties[((byte)i, 5)].Data[0]));
         _bus.All.Clear();
-        Assert.Equal("It has what the project has", await Do(DeviceTask.Compare));
+        Assert.Equal("No differences", await Do(DeviceTask.Compare));
         Assert.Empty(_bus.Changes);
 
         // Another kind of hardware is not loaded.

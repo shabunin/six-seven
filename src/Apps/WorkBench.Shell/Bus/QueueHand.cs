@@ -250,7 +250,7 @@ internal sealed class QueueHand
         }
         if (some.Any(l => !l.IsOver))
         {
-            foreach (var (header, keys, order) in new (string, string, Order)[] { ("Do _Next", "", First), ("Move _Up", "Ctrl+Up", Up), ("Move _Down", "Ctrl+Down", Down), ("Do _Last", "", Last) })
+            foreach (var (header, keys, order) in new (string, string, Order)[] { ("Move to _Top", "", First), ("Move _Up", "Ctrl+Up", Up), ("Move _Down", "Ctrl+Down", Down), ("Move to _Bottom", "", Last) })
                 Add(header, keys, Can(order, some), () => Put(order, some));
             menu.Items.Add(new Separator());
             Add("_Cancel", some.Any(l => l.IsWaiting) ? "Del" : "", true, () => Cancel(some));

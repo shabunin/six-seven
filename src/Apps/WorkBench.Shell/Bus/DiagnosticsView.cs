@@ -175,9 +175,9 @@ public sealed class DiagnosticsView : DockPanel
         _ => MakeCheck(),
     };
 
-    private static FrameworkElement NoProject() => new TextBlock { Text = "Open a project first.", Margin = new Thickness(12) };
+    private static FrameworkElement NoProject() => new TextBlock { Text = "No project open", Margin = new Thickness(12) };
 
-    private static ushort Device(TextBox box) => KnxAddress.TryIndividual(box.Text.Trim(), out var a) ? a : throw new ValueException(box.Text.Trim().Length == 0 ? "Type the address of a device first, like 1.1.5." : $"{box.Text.Trim()} is no address of a device, like 1.1.5.");
+    private static ushort Device(TextBox box) => KnxAddress.TryIndividual(box.Text.Trim(), out var a) ? a : throw new ValueException(box.Text.Trim().Length == 0 ? "Enter an individual address, e.g. 1.1.5." : $"{box.Text.Trim()} is not a valid individual address.");
 
     private static TextBox AddressBox(DiagnosticPage p, Action run)
     {
@@ -189,7 +189,7 @@ public sealed class DiagnosticsView : DockPanel
 
     private DiagnosticPage MakeDeviceInfo()
     {
-        var p = new DiagnosticPage("Device Info", "Asks a device what it is. What it tells is kept in the list on the left until the project is closed.") { Link = () => Link() };
+        var p = new DiagnosticPage("Device Info", "Reads identification, application program and group addresses of a device.") { Link = () => Link() };
         TextBox box = null!;
         CheckBox groups = null!;
         BusWork Work()
@@ -203,7 +203,7 @@ public sealed class DiagnosticsView : DockPanel
             };
         }
         box = AddressBox(p, () => p.Start(Work));
-        groups = p.Ask("", new CheckBox { Content = "With its group addresses", IsChecked = true });
+        groups = p.Ask("", new CheckBox { Content = "Include group addresses", IsChecked = true });
         p.Offer("Read", Icons.Info, Work);
         p.OfferStop();
         return p;
@@ -240,14 +240,14 @@ public sealed class DiagnosticsView : DockPanel
 
     private DiagnosticPage MakeProgramming()
     {
-        var p = new DiagnosticPage("Programming Mode", "Shows the devices whose programming button is pressed, until it is stopped.", ("Address", .6), ("In the project", 1.6), ("Hops", .4), ("Seen", .7)) { Link = () => Link() };
-        var where = p.Ask("Look in:", new ComboBox { MinWidth = Looks.Grow(190) });
+        var p = new DiagnosticPage("Programming Mode", "Shows the devices in programming mode until stopped.", ("Address", .6), ("In the project", 1.6), ("Hops", .4), ("Seen", .7)) { Link = () => Link() };
+        var where = p.Ask("Scope:", new ComboBox { MinWidth = Looks.Grow(190) });
         IReadOnlyList<LineChoice> lines = [];
         void Fill()
         {
             var was = where.SelectedItem;
             lines = Lines();
-            where.ItemsSource = (string[])["The whole installation", "The line of the interface", .. lines.Select(l => $"Also in line {l.Title}")];
+            where.ItemsSource = (string[])["Entire installation", "Line of the interface", .. lines.Select(l => $"Up to line {l.Title}")];
             where.SelectedItem = was;
             if (where.SelectedIndex < 0) where.SelectedIndex = 0;
         }
@@ -260,7 +260,7 @@ public sealed class DiagnosticsView : DockPanel
 
     private DiagnosticPage MakeCheck()
     {
-        var p = new DiagnosticPage("Address Check", "Asks whether there is a device at an address. Its programming lamp shows where in the house it is.", ("Time", .5), ("Address", .5), ("In the project", 1.4), ("Answer", 1.6)) { Link = () => Link() };
+        var p = new DiagnosticPage("Address Check", "Checks whether a device responds at an individual address. The programming lamp locates it.", ("Time", .5), ("Address", .5), ("In the project", 1.4), ("Answer", 1.6)) { Link = () => Link() };
         TextBox box = null!;
         BusWork Work(Lamp lamp) => CheckDevice(Device(box), lamp);
         box = AddressBox(p, () => p.Start(() => Work(Lamp.AsItIs), keeps: true));

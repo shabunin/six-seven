@@ -1,5 +1,6 @@
 using System.Windows.Interop;
 using System.Windows.Media;
+using SixSeven.Bus;
 using SixSeven.Core;
 using SixSeven.Core.Sessions;
 using WorkPage = SixSeven.Host.ProjectView.WorkPage;
@@ -114,6 +115,13 @@ public sealed partial class WindowTests
         var panel = office.OpenPanel("Diagnostics", Dock.Right);
         office.FloatOrDock(panel);
         Settle();
+        var file = Path.Combine(_folder, "one.xml");
+        BusRecord.Save(file, [new Heard(1, DateTime.Now, new Telegram { Source = 0x1102, Destination = 1, IsGroup = true, Content = [0, 0x81] })]);
+        var record = office.ShowTelegrams(file);
+        Settle();
+        var all = (BusView)record.Content;
+        var (followed, _) = Follow(all, all.Lines[0], "_Follow group address");
+        record.Close();
         Assert.True(_frame.Open(ExampleFile("Workshop")));
         Settle();
         var page = office.Work[0];
@@ -134,6 +142,7 @@ public sealed partial class WindowTests
         Assert.Contains("1.1.2", (string)office.TablePage.ToolTip);
         Assert.Same(second, panel.Floating!.Owner);
         Assert.True(panel.Floating.IsVisible);
+        Assert.Same(second, followed.Owner);
         Assert.Equal("Workshop", _frame.Current.Model!.File.Name);
         // The tab is where the mouse has let it go.
         Assert.InRange((Grip(page) - there).Length, 0, 4);
@@ -161,7 +170,9 @@ public sealed partial class WindowTests
         Assert.Same(office, _frame.Current);
         Assert.Same(_frame, panel.Floating.Owner);
         Assert.True(panel.Floating.IsVisible);
+        Assert.Same(_frame, followed.Owner);
         Assert.Contains("1.1.2", (string)office.TablePage.ToolTip);
+        followed.Close();
     });
 
     [Fact]

@@ -8,7 +8,7 @@ using SixSeven.Core;
 namespace SixSeven.Host;
 
 /// <summary>What the addresses on the bus are called in the project, and what the values are there.</summary>
-internal sealed class BusNames
+internal sealed class BusNames : IFrameNames
 {
     private ProjectWorkspace? _model;
     private int _version;
@@ -42,6 +42,7 @@ internal sealed class BusNames
 
     public string NameOfDevice(ushort address) => Device(address) is { } d ? ProjectTree.NameOf(d) : "";
     public string NameOfGroup(ushort address) => Group(address)?.Name ?? "";
+    public string TitleOfDevice(ushort address) => $"{KnxAddress.Individual(address)} {NameOfDevice(address)}".TrimEnd();
     /// <summary>A group address with its name.</summary>
     public string Title(ushort group) => $"{Text(group)} {NameOfGroup(group)}".TrimEnd();
 
@@ -59,6 +60,8 @@ internal sealed class BusNames
     /// <summary>The datapoint type in words.</summary>
     public string NameOfType(string? type) => string.IsNullOrEmpty(type) || _model == null ? "" : Tables.NameOf(_model.Find(type));
 
+    public string TypeOfValue(ushort group) => NameOfType(TypeOf(group));
+
     /// <summary>A value that was read or written.</summary>
     public string Value(Telegram t) => Value(t, TypeOf(t.Destination));
     /// <summary>The same value as if it were of another type.</summary>
@@ -69,7 +72,7 @@ internal sealed class BusNames
     public async Task<string> Read(BusLink link, ushort group, string? type = null)
     {
         var answer = await Task.Run(() => link.ReadGroup(group));
-        return $"{Title(group)}: {(answer == null ? "no answer" : Value(answer, type ?? TypeOf(group)))}";
+        return $"{Title(group)}: {(answer == null ? "no response" : Value(answer, type ?? TypeOf(group)))}";
     }
 
     internal static readonly BusValues Raw = new(new System.Xml.Linq.XElement("MasterData"));

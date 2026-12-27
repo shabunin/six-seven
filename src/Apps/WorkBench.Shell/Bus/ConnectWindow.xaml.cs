@@ -118,14 +118,14 @@ internal sealed partial class ConnectWindow : DialogWindow
     private void Remove(object sender, RoutedEventArgs e)
     {
         if (_shown is not { } c) return;
-        if (c.Way.IsKept && MessageBox.Show(this, $"The connection {c.Name} is forgotten, with its settings and its password.", $"Remove {c.Name}?", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
+        if (c.Way.IsKept && MessageBox.Show(this, $"The connection {c.Name}, its settings and its password will be deleted.", $"Remove {c.Name}?", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
         var at = Found.SelectedIndex;
         _interfaces.Known.Remove(c.Way);
         _shown = _first = null;
         Fill();
         // What answers is there all the same, and can be chosen.
         Choose(_all.FirstOrDefault(o => o.IsLike(c)) ?? _all.ElementAtOrDefault(Math.Min(Math.Max(at, 0), _all.Count - 1)));
-        State.Text = $"{c.Name} is forgotten";
+        State.Text = $"{c.Name} removed";
     }
 
     // ------------------------------------------------------------ the settings
@@ -166,10 +166,10 @@ internal sealed partial class ConnectWindow : DialogWindow
         User.IsEnabled = Password.IsEnabled = Code.IsEnabled = isTunnel;
         Backbone.IsEnabled = IsRouting;
         RemoveButton.IsEnabled = _shown is { } c && _interfaces.Known.All.Any(w => Connections.AreSame(w, c.Way));
-        var why = IsElsewhere ? "The interface is at the other computer of the session. Connect to try it."
-            : _now is { State: not BusState.Off, Way: { } used } && _shown?.Way.IsLike(used) == true ? "The bus is reached through this one now." : null;
+        var why = IsElsewhere ? "Not available: the interface belongs to another computer of the session."
+            : _now is { State: not BusState.Off, Way: { } used } && _shown?.Way.IsLike(used) == true ? "This connection is active." : null;
         TestButton.IsEnabled = why == null && !_isTesting;
-        TestButton.ToolTip = why ?? "Connect for a moment, to see whether the interface answers";
+        TestButton.ToolTip = why ?? "Test the connection";
         Ok.IsEnabled = !_isTesting;
     }
 
@@ -178,10 +178,10 @@ internal sealed partial class ConnectWindow : DialogWindow
     {
         var (name, host, user) = (Called.Text.Trim(), Host.Text.Trim(), (byte)2);
         if (IsUsb) return Named(_shown!.Way);
-        if (host.Length == 0) throw new ValueException("Type where the interface is.");
-        if (User.IsEnabled && (!byte.TryParse(User.Text.Trim(), out user) || user is < 1 or > 127)) throw new ValueException("The tunnel user is a number from 1 to 127.");
+        if (host.Length == 0) throw new ValueException("Enter the address of the interface.");
+        if (User.IsEnabled && (!byte.TryParse(User.Text.Trim(), out user) || user is < 1 or > 127)) throw new ValueException("The tunnel user must be between 1 and 127.");
         var typed = WayTo(host) with { Kind = IsRouting ? BusKind.Routing : BusKind.Tunnel };
-        if (IsRouting && (!IPAddress.TryParse(typed.Host, out var group) || group.GetAddressBytes()[0] is < 224 or > 239)) throw new ValueException($"{typed.Host} is no group of routers, like {Routers}.");
+        if (IsRouting && (!IPAddress.TryParse(typed.Host, out var group) || group.GetAddressBytes()[0] is < 224 or > 239)) throw new ValueException($"{typed.Host} is not a multicast address, e.g. {Routers}.");
         var (password, code, key) = (Typed(Password), Typed(Code), Typed(Backbone));
         // Whoever types nothing but the address means the one that is known there.
         if (_shown == null && name.Length == 0 && Kind.SelectedIndex == 0 && user == 2 && password == null && _interfaces.Known.Meant(typed) is var known && known != typed) return _interfaces.Known.Whole(known);
@@ -209,7 +209,7 @@ internal sealed partial class ConnectWindow : DialogWindow
         var port = Port;
         if (host.LastIndexOf(':') is > 0 and var at && host.IndexOf(':') == at)
         {
-            if (!int.TryParse(host[(at + 1)..], out port) || port is < 1 or > 65535) throw new ValueException($"{host[(at + 1)..]} is not a port.");
+            if (!int.TryParse(host[(at + 1)..], out port) || port is < 1 or > 65535) throw new ValueException($"{host[(at + 1)..]} is not a valid port.");
             host = host[..at];
         }
         return new(BusKind.Tunnel, host) { Host = host, Port = port };
@@ -227,12 +227,12 @@ internal sealed partial class ConnectWindow : DialogWindow
     {
         BusWay kept;
         try { kept = _interfaces.Known.Keep(way, _shown?.Way, Remembers); }
-        catch (IOException x) { throw new ValueException($"The password cannot be remembered: {x.Message}"); }
+        catch (IOException x) { throw new ValueException($"The password cannot be saved: {x.Message}"); }
         _shown = BusChoice.Before(kept);
         Fill();
         Called.Text = kept.Name;
         ShowFields();
-        State.Text = $"{kept.Name} is saved";
+        State.Text = $"{kept.Name} saved";
     });
 
     /// <summary>Connects for a moment, so that nobody has to rely on what was only typed.</summary>
@@ -247,7 +247,7 @@ internal sealed partial class ConnectWindow : DialogWindow
         {
             await using var link = await Task.Run(() => way.Connect(_over.Token));
             // Among routers there is nobody who would answer.
-            State.Text = way.Kind == BusKind.Routing ? $"Telegrams can go to {way.Host}. Whether a router is there, only telegrams can tell" : $"{way.Name} answers, and gives the address {KnxAddress.Individual(link.Address)}";
+            State.Text = way.Kind == BusKind.Routing ? $"Multicast {way.Host} available. The presence of a router is not verified" : $"{way.Name} responds, individual address {KnxAddress.Individual(link.Address)}";
         }
         catch (OperationCanceledException) { }
         catch (Exception x) when (x is BusException or SocketException) { (State.Text, Error.Text) = ("", x.Message); }
@@ -301,7 +301,7 @@ internal sealed partial class ConnectWindow : DialogWindow
         {
             // What is set up is as it stands here from now on. Whatever becomes of its password, one can connect with it now.
             try { Way = way.IsKept && _shown != null ? _interfaces.Known.Keep(way, _shown.Way, Remembers) : _shown == null && way.Secret != null ? way : _interfaces.Known.Hide(way, Remembers); }
-            catch (IOException x) { Log.Write("Bus", "ERROR", $"The password is not remembered: {x.Message}"); Way = way; }
+            catch (IOException x) { Log.Write("Bus", "ERROR", $"The password cannot be saved: {x.Message}"); Way = way; }
         })) DialogResult = true;
     }
 }

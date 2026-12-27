@@ -24,7 +24,7 @@
                 <StackPanel>
                   <DockPanel>
                     <e:Glyph DockPanel.Dock="Left" Source="{x:Static e:Icons.Grip}" Width="12" Height="12" Margin="-4,0,3,0" VerticalAlignment="Center" Cursor="SizeNS"
-                             Visibility="{Binding IsWaiting, Mode=OneWay, Converter={StaticResource Seen}}" ToolTip="Drag the card to another place in the queue. Ctrl+Up and Ctrl+Down move it too" />
+                             Visibility="{Binding IsWaiting, Mode=OneWay, Converter={StaticResource Seen}}" ToolTip="Drag to reorder (Ctrl+Up, Ctrl+Down)" />
                     <e:ToolButton x:Name="Cancel" DockPanel.Dock="Right" Icon="{x:Static e:Icons.Close}" Padding="3,1" Click="CancelOne" ToolTip="Cancel" />
                     <TextBlock DockPanel.Dock="Right" x:Name="Time" Text="{Binding Time, Mode=OneWay}" Foreground="{DynamicResource Theme.Faint}" VerticalAlignment="Center" />
                     <TextBlock TextTrimming="CharacterEllipsis" FontWeight="SemiBold" VerticalAlignment="Center"><Run Text="{Binding Address, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding Name, Mode=OneWay}" /></TextBlock>
@@ -38,8 +38,8 @@
                   <TextBlock x:Name="State" Text="{Binding State, Mode=OneWay}" TextWrapping="Wrap" />
                   <StackPanel x:Name="Button" Visibility="{Binding IsSerialPossible, Converter={StaticResource Seen}}" Margin="0,5,0,0">
                     <e:PushButton HorizontalAlignment="Left" Content="Use Serial Number" Click="UseSerial"
-                            ToolTip="The project knows the serial number of this device, so nobody has to go to it" />
-                    <CheckBox Margin="0,5,0,0" Content="Try this for all remaining devices" IsChecked="{Binding IsForAll}" />
+                            ToolTip="Assign the address by the serial number from the project, without the programming button" />
+                    <CheckBox Margin="0,5,0,0" Content="Apply to all remaining devices" IsChecked="{Binding IsForAll}" />
                   </StackPanel>
                   <ItemsControl ItemsSource="{Binding Details, Mode=OneWay}" Visibility="{Binding IsOpen, Mode=OneWay, Converter={StaticResource Seen}}" Focusable="False" Margin="0,5,0,0">
                     <ItemsControl.ItemTemplate>

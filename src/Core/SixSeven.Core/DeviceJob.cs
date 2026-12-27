@@ -139,15 +139,15 @@ public sealed class DeviceJob
             {
                 case DeviceTask.Overwrite: await Overwrite(link, _from ?? throw new BusException("The address that the device has now is missing."), Address, Tell, cancel); break;
                 case DeviceTask.AddressBySerial:
-                    Tell($"Look for the device with the serial number {DeviceIdentity.Text(_serial!)}");
+                    Tell($"Searching for serial number {DeviceIdentity.Text(_serial!)}");
                     if (!await GiveBySerial(link, Address, _serial!, cancel)) throw new BusException($"No device has answered to the serial number {DeviceIdentity.Text(_serial!)}.");
                     break;
                 default: await GiveAddress(link, Tell, cancel); break;
             }
             _hasGivenAddress = true;
-            Tell($"The device is {who} now and starts again");
+            Tell($"Individual address {who} assigned, restarting the device");
             await Settle(link, cancel);
-            if (Task != DeviceTask.All) return $"The device is {who} now";
+            if (Task != DeviceTask.All) return $"Individual address {who} assigned";
         }
         if (Task == DeviceTask.Compare) return await Compare(link, progress, cancel);
         // The keys may be in a keyring, and not in the project.
@@ -159,10 +159,10 @@ public sealed class DeviceJob
             // Nothing starts it again, and that is what else would end its programming mode.
             var unloader = new Loader(device, WithKeys(unload.Options)) { BeforeLeaving = c => new DeviceReader(_master, device, unload.Options.Mask).SetProgramming(false, c) };
             try { await unloader.Run(unload.Steps, progress, cancel); } finally { _hasBegun = unloader.HasBegun; }
-            if (Task == DeviceTask.Unload) { _isDone = true; return "Its program is gone"; }
+            if (Task == DeviceTask.Unload) { _isDone = true; return "Application unloaded"; }
             await TakeAddress(link, Tell, cancel);
             _hasLostAddress = _isDone = true;
-            return "Its program and its address are gone";
+            return "Application and individual address unloaded";
         }
         var plan = _plan!;
         await CheckSerial(device, cancel);
@@ -190,12 +190,12 @@ public sealed class DeviceJob
                 _refused = loader.Refused;
                 return (plan.Kind switch
                 {
-                    DownloadKind.Full when plan != _plan => "Loaded completely: a part of it was not possible",
+                    DownloadKind.Full when plan != _plan => "Loaded completely, a partial download was not possible",
                     DownloadKind.Full => "Loaded",
-                    DownloadKind.Parameters => "The parameters are loaded",
-                    DownloadKind.Groups => "The group addresses are loaded",
-                    _ => "The parameters and the group addresses are loaded",
-                }) + (_refused.Count > 0 ? $", but the device has not taken {string.Join(", ", _refused)}" : "");
+                    DownloadKind.Parameters => "Parameters loaded",
+                    DownloadKind.Groups => "Group addresses loaded",
+                    _ => "Parameters and group addresses loaded",
+                }) + (_refused.Count > 0 ? $", not accepted by the device: {string.Join(", ", _refused)}" : "");
             }
             catch (MovedException) when (_whole != null && plan != _whole) { }
             catch (MovedException) when (_noWhole != null) { throw new DownloadException($"All of the device has to be loaded, and that is not possible. {_noWhole.Message}"); }
@@ -233,12 +233,16 @@ public sealed class DeviceJob
             var there = await link.Ping(Address, cancel, _key);
             _isMissing = there == null;
             // One that only confirms the telegrams is there all the same, and nobody has to look for it.
-            _error = there is { Mask: null } && e is SilentException ? "It is on the bus, but it does not answer" : e.Message;
+            _error = there is { Mask: null } && e is SilentException ? "The device acknowledges telegrams but does not respond" : e.Message;
             throw;
         }
         var error = Differences.FirstOrDefault(d => d.Error != null)?.Error;
         var unloaded = Differences.Where(d => d.Part.IsState).Select(d => d.Part.Name).ToList();
-        return Differences.Count == 0 ? "It has what the project has" : error ?? (unloaded.Count > 0 ? $"Not loaded: {string.Join(", ", unloaded)}" : $"{Differences.Sum(d => d.Places.Count())} bytes are different: {string.Join(", ", Differences.Select(d => d.Part.Name).Distinct())}");
+        if (Differences.Count == 0) return "No differences";
+        if (error != null) return error;
+        if (unloaded.Count > 0) return $"Not loaded: {string.Join(", ", unloaded)}";
+        var bytes = Differences.Sum(d => d.Places.Count());
+        return $"{(bytes == 1 ? "1 byte differs" : $"{bytes} bytes differ")}: {string.Join(", ", Differences.Select(d => d.Part.Name).Distinct())}";
     }
 
     /// <summary>What has come out, in words. It is made where the project may be read.</summary>
@@ -247,7 +251,7 @@ public sealed class DeviceJob
         DeviceComparison Result(DeviceMatch match, string? why, IReadOnlyList<DeviceFinding> found, DeviceParts known, DeviceParts loaded) => new(_file, Device, _modified, _taken, _plan?.Filter, match, why, found, known, loaded);
         // Nobody can say more of one that is not there than that it does not have its address.
         if (_isMissing) return Result(DeviceMatch.Missing, _error, [], DeviceParts.Address | DeviceParts.Settings, DeviceParts.None);
-        if (!_isCompared) return Result(DeviceMatch.Failed, _error ?? "It was not compared", [], DeviceParts.None, DeviceParts.None);
+        if (!_isCompared) return Result(DeviceMatch.Failed, _error ?? "Not compared", [], DeviceParts.None, DeviceParts.None);
         var found = new DeviceDifferences(_file, _plan!, Differences, _groups).Findings().ToList();
         if (_serial != null && _found != null && !_found.AsSpan().SequenceEqual(_serial)) found.Insert(0, new(DeviceParts.Address, "Serial number", DeviceIdentity.Text(_serial), DeviceIdentity.Text(_found)));
         var wrong = found.Aggregate(DeviceParts.None, (all, f) => all | f.Part);
@@ -294,7 +298,7 @@ public sealed class DeviceJob
             lock (_wish) { (bySerial, _wantsSerial) = (_wantsSerial, false); if (!bySerial) _wait = wait; }
             if (bySerial)
             {
-                tell($"Look for the device with the serial number {DeviceIdentity.Text(_serial!)}");
+                tell($"Searching for serial number {DeviceIdentity.Text(_serial!)}");
                 if (await GiveBySerial(link, Address, _serial!, cancel)) return;
                 before = $"No device has answered to the serial number {DeviceIdentity.Text(_serial!)}. ";
                 continue;
@@ -348,7 +352,7 @@ public sealed class DeviceJob
     private async Task<bool> IsThere(BusLink link, Action<string> tell, CancellationToken cancel)
     {
         if (_serial == null) return false;
-        tell($"Look for the device with the serial number {DeviceIdentity.Text(_serial)}");
+        tell($"Searching for serial number {DeviceIdentity.Text(_serial)}");
         if (await link.BySerialNumber(_serial, cancel) is not { } at) return false;
         if (at == Address) return true;
         try { if (!await GiveBySerial(link, Address, _serial, cancel)) return false; }
@@ -390,7 +394,9 @@ public sealed class DeviceJob
     {
         if (_found is { } serial)
         {
-            tell($"{KnxAddress.Individual(Address)} gets the address {KnxAddress.Individual(BusNetwork.NoAddress)}");
+            tell($"Changing the individual address from {KnxAddress.Individual(Address)} to {KnxAddress.Individual(BusNetwork.NoAddress)}");
+            // Some write down only now what they were told, and hear nothing in that time. ETS waits as long.
+            await System.Threading.Tasks.Task.Delay(500, cancel);
             try { if (await GiveBySerial(link, BusNetwork.NoAddress, serial, cancel)) return; }
             // A secured one takes it in no other way.
             catch (BusException e) when (!e.IsNoBus && !_security.IsSecure) { }
@@ -401,12 +407,12 @@ public sealed class DeviceJob
     private async Task Overwrite(BusLink link, ushort from, ushort to, Action<string> tell, CancellationToken cancel)
     {
         if (from == to) return;
-        tell($"{KnxAddress.Individual(from)} gets the address {KnxAddress.Individual(to)}");
+        tell($"Changing the individual address from {KnxAddress.Individual(from)} to {KnxAddress.Individual(to)}");
         // Both take some seconds, and before both are known nothing is changed.
         var (pressed, isTaken) = (link.Programming(cancel), link.IsTaken(to, cancel));
         await System.Threading.Tasks.Task.WhenAll(pressed, isTaken);
-        if (await isTaken) throw BusNetwork.Taken(to);
         if (await pressed is { Count: > 0 } others && !others.SequenceEqual([from])) throw new BusException($"{string.Join(", ", others.Select(KnxAddress.Individual))}: in programming mode already. Press the button there once more.");
+        if (await isTaken) throw BusNetwork.Taken(to);
         byte[]? serial = null;
         await using (var d = new BusDevice(link, from, toolKey: _security.IsSecure ? null : link.Security?.ToolKey(from)))
         {
@@ -450,7 +456,12 @@ public sealed class DeviceJob
             Set("IndividualAddressLoaded", hasAddress);
             if (_found != null) Device.SetAttributeValue("SerialNumber", Convert.ToBase64String(_found));
         }
-        if (_hasLostAddress) Set("IndividualAddressLoaded", false);
+        if (_hasLostAddress)
+        {
+            Set("IndividualAddressLoaded", false);
+            // It is free for any place now, also in another house. Nobody should fetch it from there by its number.
+            Device.SetAttributeValue("SerialNumber", null);
+        }
         if (_hasBegun)
         {
             // It is not what it was. What ETS has kept of it would only lead it astray.

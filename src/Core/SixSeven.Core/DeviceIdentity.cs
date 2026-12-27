@@ -34,8 +34,8 @@ public sealed class DeviceIdentity(ushort? mask, byte[]? serial)
     public IReadOnlyList<string> Differences(DeviceIdentity found)
     {
         var all = new List<string>();
-        if (mask is { } wanted && found.Mask is { } other && other != wanted) all.Add($"it has the mask version {other:X4}, and its program in the project is for {wanted:X4}");
-        if (serial is { } known && found.Serial is { } told && !told.AsSpan().SequenceEqual(known)) all.Add($"it has the serial number {Text(told)}, and the one in the project {Text(known)}");
+        if (mask is { } wanted && found.Mask is { } other && other != wanted) all.Add($"mask version {other:X4} instead of {wanted:X4}");
+        if (serial is { } known && found.Serial is { } told && !told.AsSpan().SequenceEqual(known)) all.Add($"serial number {Text(told)} instead of {Text(known)}");
         return all;
     }
 

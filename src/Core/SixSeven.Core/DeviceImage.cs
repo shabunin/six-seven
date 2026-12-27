@@ -163,6 +163,17 @@ public sealed class DeviceImage
         if (Model == "BimM112" || Model is "Bcu1" or "Bcu2" && Place("AddressTable") != null) PutTables();
     }
 
+    /// <summary>How many bytes an element of a property has when it is written, as far as the data of KNX tell it.</summary>
+    /// <param name="kind">The kind of its object, where that is known. The properties up to 50 are the same in all objects.</param>
+    internal int? SizeOf(ushort? kind, uint property)
+    {
+        if (property > 50 && kind == null) return null;
+        var types = (string?)_file.FindMaster(property > 50 ? $"PID-{kind}-{property}" : $"PID-G-{property}")?.Attribute("PDT");
+        // Some have one of two types, and only the device knows which. Those without a size may be as long as they like.
+        var sizes = (types ?? "").Split(' ').Select(t => int.TryParse((string?)_file.FindMaster(t)?.Attribute("Size"), CultureInfo.InvariantCulture, out var n) ? n : (int?)null).ToList();
+        return sizes.Contains(null) ? null : sizes.Max();
+    }
+
     /// <summary>What a parameter is, by its reference.</summary>
     internal string ValueOf(string reference) => Program.Dynamic.Value(Program.Full(reference), _values);
 

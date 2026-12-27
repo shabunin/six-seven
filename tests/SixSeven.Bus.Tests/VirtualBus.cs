@@ -37,6 +37,8 @@ internal sealed class VirtualDevice(ushort address)
     public byte[]? DomainAddress { get; set; }
     public bool IsProgramming { get; set; }
     public uint? Key { get; init; }
+    /// <summary>What it says when it has taken something with the services for memory beyond 64 KB.</summary>
+    public byte TakenCode { get; set; }
     /// <summary>How many telegrams it says nothing to, as if they were lost.</summary>
     public int Deaf { get; set; }
     /// <summary>How many it hears before that. A device that does not even answer the first one is taken for absent.</summary>
@@ -49,6 +51,8 @@ internal sealed class VirtualDevice(ushort address)
     public byte ResetTime { get; set; } = 5;
     /// <summary>How long it takes to start again, in milliseconds. Until then it hears nothing.</summary>
     public int StartTime { get; set; }
+    /// <summary>How long it hears nothing when a connection is closed, in milliseconds. Some only write down then what they were told.</summary>
+    public int RestTime { get; set; }
     public bool IsStarting => Environment.TickCount64 < _awake;
     private long _awake;
     /// <summary>How long it takes until it takes an address after its programming mode was turned on from afar, in milliseconds. It says at once that it is in it.</summary>
@@ -267,7 +271,7 @@ internal sealed class VirtualDevice(ushort address)
         switch (t.Kind)
         {
             case TransportKind.Connect: (_peer, _in, _out, _level) = (t.Source, 0, 0, Key == null ? 0 : LastLevel); Connections++; break;
-            case TransportKind.Disconnect: _peer = null; break;
+            case TransportKind.Disconnect: _peer = null; if (RestTime > 0) _awake = Environment.TickCount64 + RestTime; break;
             case TransportKind.NumberedData when _peer == t.Source:
                 yield return From(Telegram.Control(t.Source, TransportKind.Ack, t.Sequence));
                 if (t.Sequence != _in) break;
@@ -310,6 +314,10 @@ internal sealed class VirtualDevice(ushort address)
             case Service.MemoryRead:
                 var at = d[0] << 8 | d[1];
                 return Key != null && _level > 0 && !IsReadable ? Say(Service.MemoryResponse, 0, d) : Say(Service.MemoryResponse, t.Short, [.. d, .. Memory.AsSpan(at, t.Short)]);
+            case Service.MemoryExtRead: return Say(Service.MemoryExtResponse, 0, [0, .. d[1..4], .. Memory.AsSpan(d[1] << 16 | d[2] << 8 | d[3], d[0])]);
+            case Service.MemoryExtWrite:
+                d.AsSpan(4).CopyTo(Memory.AsSpan(d[1] << 16 | d[2] << 8 | d[3]));
+                return Say(Service.MemoryExtWriteResponse, 0, [TakenCode, .. d[1..4]]);
             case Service.UserMemoryRead: return Say(Service.UserMemoryResponse, 0, [.. d, .. UserMemory.AsSpan((d[0] & 0xF0) << 12 | d[1] << 8 | d[2], d[0] & 15)]);
             case Service.UserMemoryWrite: d.AsSpan(3).CopyTo(UserMemory.AsSpan((d[0] & 0xF0) << 12 | d[1] << 8 | d[2])); return null;
             case Service.FunctionPropertyState when FunctionStates.TryGetValue((d[0], d[1]), out var asked): return Say(Service.FunctionPropertyResponse, 0, [d[0], d[1], .. asked(d[2..])]);
@@ -336,6 +344,8 @@ internal sealed class VirtualDevice(ushort address)
             case Service.PropertyValueWrite:
                 if (!Properties.TryGetValue((d[0], d[1]), out var w)) return Say(Service.PropertyValueResponse, 0, d[0], d[1], 0, d[3]);
                 if (d[1] == 5 && d.Length == 14) { Tell(d[0], d[4..]); return Say(Service.PropertyValueResponse, 0, [.. d[..4], w.Data[0]]); }
+                // It takes nothing of what is longer than the elements that are told.
+                if (d.Length - 4 > (d[2] >> 4) * w.Size) return Say(Service.PropertyValueResponse, 0, d[0], d[1], 0, d[3]);
                 d.AsSpan(4).CopyTo(w.Data.AsSpan((d[3] - 1) * w.Size));
                 if ((d[0], d[1]) == (0, 54)) (IsProgramming, _programmable) = ((d[4] & 1) != 0, Environment.TickCount64 + ProgrammingTime);
                 return Say(Service.PropertyValueResponse, 0, d);
@@ -458,6 +468,8 @@ internal sealed class VirtualInterface : IDisposable
     public int RefuseStates { get; set; }
     public int StatesAsked { get; private set; }
     public bool IsClosed { get; private set; }
+    /// <summary>What it makes of a confirmation. Some interfaces fill in the rest of a telegram anew.</summary>
+    public Func<byte[], byte[]> Confirming { get; set; } = f => f;
     /// <summary>Whether it can pass on the frames as they are on the line.</summary>
     public bool HasBusMonitor { get; set; } = true;
     /// <summary>How long telegrams it takes, as its management tells. Null for one without management, and 0 for one that says nothing.</summary>
@@ -595,7 +607,7 @@ internal sealed class VirtualInterface : IDisposable
                 if (!isTcp) await back(Packet.Make(IpService.TunnellingAck, [4, b[1], b[2], 0]));
                 Telegram.TryRead(b.AsSpan(4), out var t);
                 var (heard, answers) = _bus.Hear(t!.AsSent(0x11FA, false));
-                await Tell(t.AsSent(0x11FA, !heard).ToFrame(Telegram.Confirmation));
+                await Tell(Confirming(t.AsSent(0x11FA, !heard).ToFrame(Telegram.Confirmation)));
                 foreach (var a in answers) await Tell(a.ToFrame(Telegram.Indication));
                 break;
         }

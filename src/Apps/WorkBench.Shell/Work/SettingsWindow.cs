@@ -378,10 +378,10 @@ internal sealed class SettingsWindow : DialogWindow
 
     private ScrollViewer Diagnostics() => Pack(
         Title_("Monitor"),
-        Row("Time of a telegram", Choose([new("Time", "The time"), new("Date", "The date and the time"), new("First", "Since the first telegram"), new("Before", "Since the telegram before")], P.MonitorTime, v => P.MonitorTime = v)),
-        Check("Ask before telegrams are cleared that are in no file", P.WarnOnClear, v => P.WarnOnClear = v),
+        Row("Time of a telegram", Choose([new("Time", "Time of day"), new("Date", "Date and time"), new("First", "Relative to the first telegram"), new("Before", "Relative to the previous telegram")], P.MonitorTime, v => P.MonitorTime = v)),
+        Check("Warn before unsaved telegrams are deleted", P.WarnOnClear, v => P.WarnOnClear = v),
         Title_("Record"),
-        Say(P.RecordFolder.Length == 0 ? "What is heard is not written down. The options of the monitor begin a record." : $"All that is heard is written to {P.RecordFolder}"));
+        Say(P.RecordFolder.Length == 0 ? "Telegrams are not recorded to a file. The folder is set in the options of a monitor." : $"Telegrams are recorded to {P.RecordFolder}"));
 
     private sealed record AppLine(AppPackage App)
     {

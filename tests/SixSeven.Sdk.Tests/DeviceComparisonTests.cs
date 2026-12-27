@@ -123,11 +123,11 @@ public sealed class DeviceComparisonTests : IDisposable
         await Load();
         _bus.Devices.Clear();
         var c = await Compare();
-        Assert.Equal((DeviceMatch.Missing, "-Adr -Cfg", "It was not found"), (c.Match, c.Changes, c.Text));
+        Assert.Equal((DeviceMatch.Missing, "-Adr -Cfg", "Device not found"), (c.Match, c.Changes, c.Text));
         // It is there and says nothing: then nobody has to look for it, and nothing is known.
         _bus.Devices.Add(new VirtualDevice(0x1102) { IsMute = true });
         c = await Compare();
-        Assert.Equal((DeviceMatch.Failed, "", "It is on the bus, but it does not answer"), (c.Match, c.Changes, c.Text));
+        Assert.Equal((DeviceMatch.Failed, "", "The device acknowledges telegrams but does not respond"), (c.Match, c.Changes, c.Text));
         _bus.Devices.Clear();
         // Another kind of device is there: nothing is known of the one in the project.
         _bus.Devices.Add(new VirtualDevice(0x1102) { Mask = 0x0705 });

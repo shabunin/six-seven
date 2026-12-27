@@ -318,7 +318,9 @@ public sealed class DownloadPlan
             case "LdCtrlMasterReset":
                 Step(new ResetStep(Byte("EraseCode"), Byte("ChannelNumber")));
                 // It may have lost its program with that, whatever it had before.
-                _isReset |= Byte("EraseCode") != BusDevice.ConfirmedRestart;
+                if (Byte("EraseCode") == BusDevice.ConfirmedRestart) break;
+                _isReset = true;
+                _fills.Clear();
                 break;
             case "LdCtrlClearLCFilterTable" when Is(e, "UseFunctionProp"):
                 Step(new ClearFilterStep());
@@ -346,7 +348,7 @@ public sealed class DownloadPlan
                 _rooms[machine] = size;
                 Step(new MachineStep((byte)machine, LoadEvent.Additional, Room(size, Byte("Mode"), Byte("Fill"))));
                 // What the device has is gone then, also what belongs to the program.
-                if (machine > 3 && Byte("Mode") != 0) _fill = Byte("Fill");
+                if (machine > 3 && Byte("Mode") != 0) _fills[machine] = Byte("Fill");
                 break;
             case "LdCtrlWriteRelMem" when Inline(e) is { } bytes:
                 // Some do this when the project has errors, so that the download breaks off. That is better done before the device is changed.
@@ -357,13 +359,21 @@ public sealed class DownloadPlan
             case "LdCtrlWriteMem" when IsCoupler(Image.Mask): WriteImage(e); break;
             case "LdCtrlWriteRelMem" when index <= 3: Step(new MemoryStep((byte)index, Number(e, "Offset"), Image.Table((int)index), Is(e, "Verify"), Tables[index])); break;
             case "LdCtrlWriteRelMem":
-                foreach (var r in Ranges(PartOf(index), Number(e, "Offset"), Number(e, "Size"), Kind == DownloadKind.Full, _fill)) Step(new MemoryStep((byte)index, r.Address, r.Data, Is(e, "Verify"), r.IsProgram ? "the program" : "the parameters") { IsProgram = r.IsProgram && _fill == null && !_isReset });
+                byte? fill = _fills.TryGetValue(index, out var f) ? f : null;
+                var before = _steps.OfType<MemoryStep>().Where(s => s.Object == index).ToList();
+                foreach (var r in Ranges(PartOf(index), Number(e, "Offset"), Number(e, "Size"), Kind == DownloadKind.Full, fill))
+                    Step(new MemoryStep((byte)index, r.Address, r.Data, Is(e, "Verify"), r.IsProgram ? "the program" : "the parameters")
+                    {
+                        IsProgram = r.IsProgram && fill == null && !_isReset,
+                        Fill = before.Any(s => s.Address < r.Address + r.Data.Length && r.Address < s.Address + s.Data.Length) ? null : fill
+                    });
                 break;
             // The version of the program has only a place in the master data.
             case "LdCtrlWriteProp" when Number(e, "PropId") == 13 && type == null && index is 4 or 5 && Uses(index): Step(new PropertyStep((byte)index, 13, start, Image.Version, Is(e, "Verify"))); break;
             case "LdCtrlWriteProp" when type != null || HasObject(index):
                 // Without data there is nothing to write: the program leaves it to the device.
-                if (DataOf(e, type, index, start) is { Length: > 0 } value) Place(new PropertyStep((byte)index, Byte("PropId"), start, value, Is(e, "Verify")));
+                if (DataOf(e, type, index, start) is { Length: > 0 } value)
+                    Place(new PropertyStep((byte)index, Byte("PropId"), start, value, Is(e, "Verify")) { Count = SizeOf(e, type, index) is { } one ? Math.Clamp(value.Length / one, 1, CountOf(e)) : CountOf(e) });
                 break;
             case "LdCtrlInvokeFunctionProp" when type != null || HasObject(index): Place(new FunctionStep((byte)index, Byte("PropId"), Inline(e) ?? [])); break;
             case "LdCtrlLoadImageProp" when type != null: Place(new KeepStep(0, Byte("PropId"), start, (int)Math.Max(1, Number(e, "Count")))); break;
@@ -409,6 +419,8 @@ public sealed class DownloadPlan
     private byte[]? DataOf(XElement e, ushort? type, uint index, int start)
     {
         var own = Inline(e);
+        // Some programs have more bytes than the property has. ETS leaves out the rest, and a device takes nothing of it at all.
+        if (own != null && SizeOf(e, type, index) * CountOf(e) is { } room && own.Length > room) own = own[..room];
         // An area coupler is one step nearer to the backbone, and what it sends there needs one step less.
         if (type == Router && Number(e, "PropId") == HopCount && own is [0, 5] && Filter is { } f && (f.CouplerAddress & 0xFFF) == 0) own = [0, 4];
         if (_isUnloading || Image.Properties.FirstOrDefault(p => IsFor(p, type, index, e)) is not { } from) return own;
@@ -421,6 +433,12 @@ public sealed class DownloadPlan
         return data;
     }
 
+    private static int CountOf(XElement e) => (int)Math.Max(1, Number(e, "Count"));
+
+    /// <summary>How many bytes an element of the property has that a step is about. For its own properties the program tells it.</summary>
+    private int? SizeOf(XElement e, ushort? type, uint index) =>
+        _sizes.TryGetValue((type, index, Number(e, "PropId")), out var told) ? told : Image.SizeOf(type ?? (index == 0 ? (ushort)0 : null), Number(e, "PropId"));
+
     /// <summary>Whether the program has a step for a property that a parameter is in.</summary>
     private bool HasStep(ImageProperty p) => Image.Static.Elements().Where(e => e.Name.LocalName == "LoadProcedures").Descendants()
         .Any(e => e.Name.LocalName is "LdCtrlWriteProp" or "LdCtrlCompareProp" && IsFor(p, Number(e, "ObjType") is > 0 and var o ? (ushort)o : null, Number(e, "ObjIdx"), e));
@@ -428,8 +446,8 @@ public sealed class DownloadPlan
     /// <summary>The properties that some step has written already.</summary>
     private readonly HashSet<ImageProperty> _used = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>What the device has put everywhere before something is written.</summary>
-    private byte? _fill;
+    /// <summary>What the device has put everywhere in a part of the program as it made the room for it.</summary>
+    private readonly Dictionary<uint, byte> _fills = [];
     /// <summary>The device was put back to an earlier state before that.</summary>
     private bool _isReset;
 
@@ -616,7 +634,7 @@ public sealed class DownloadPlan
         {
             foreach (var p in _direct) yield return p;
             foreach (var s in _steps.OfType<PropertyStep>().Where(s => s.IsChecked && s.Start == 1))
-                yield return new(s.Kind == Router ? "what goes through" : "the parameters", s.Object, s.Property, 0, s.Data) { Kind = s.Kind, Occurrence = s.Occurrence };
+                yield return new(s.Kind == Router ? "what goes through" : "the parameters", s.Object, s.Property, 0, s.Data) { Kind = s.Kind, Occurrence = s.Occurrence, Count = s.Count };
             if (_table != null) yield return _table;
         }
         else if (Image.Model == "SystemB")

@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Knx.Ets.Common.Types;
 using Knx.Ets.Sdk;
 using Knx.Ets.Sdk.Project;
@@ -40,6 +41,7 @@ public sealed partial class ProjectView
             // The interface is told, or it would keep the place for a while.
             if (_usedBus != null) _usedBus.Changed -= BusChanged;
             Monitors.Use(null, goesOn: false);
+            EndFollowing();
             _runtime.Dispose();
         };
     }
@@ -67,20 +69,76 @@ public sealed partial class ProjectView
     {
         (view.Do, view.Saving) = (WithBus, SaveTelegrams);
         view.Picking = take => ShowStep(() => GroupStep(take));
+        const string follow = "_Follow";
         Act?[] acts =
         [
             new("_Read this group address", () => Bus.Info is { CanSend: true } && GroupsOf(view).Count > 0, () => ReadValues(GroupsOf(view))),
             new("_Device info", () => Bus.Info is { CanSend: true } && DeviceOf(view) != null, () => DeviceInfo(DeviceOf(view)!.Value)),
             new("_Go to it in the project", () => view.Selected is [{ HasTelegram: true } l] && ObjectOf(l) != null, () => GoTo(ObjectOf(view.Selected[0])!)),
             new("_Only these", () => view.Selected is [{ HasTelegram: true, Telegram.IsGroup: true }], () => view.Filter.Text = view.Selected[0].To),
+            // All that is in a window of a conversation belongs together already.
+            .. view.Mode == MonitorMode.Conversation ? Array.Empty<Act>() : [new(follow, () => view.Selected is [{ HasTelegram: true }], () => { if (view.Selected is [var line]) Follow(view, line); })],
             null,
             new("_Copy", () => view.Selected.Count > 0, () => Clipboard.SetText(string.Join(Environment.NewLine, view.Selected.Select(l => string.Join('\t', l.Cells))))),
         ];
         var menu = new ContextMenu();
         FillMenu(menu.Items, acts);
-        menu.Opened += (_, _) => Check(menu.Items);
+        var item = menu.Items.OfType<MenuItem>().FirstOrDefault(i => i.Tag is Act { Header: follow });
+        menu.Opened += (_, _) =>
+        {
+            Check(menu.Items);
+            item?.Header = !item.IsEnabled ? follow : $"{follow} {Conversation.ModeOf(view.Selected[0].Telegram) switch
+            {
+                CommunicationMode.Connection => "connection",
+                CommunicationMode.Connectionless => "connectionless communication",
+                CommunicationMode.Group => "group address",
+                _ => "broadcast communication",
+            }}";
+        };
         view.Telegrams.ContextMenu = menu;
     }
+
+    /// <summary>The windows with telegrams that belong together.</summary>
+    private readonly List<(Window Window, Conversation Talk)> _following = [];
+
+    /// <summary>Shows the telegrams that belong to this one in a window of their own. When there is one already, it goes there.</summary>
+    private void Follow(BusView from, BusLine line)
+    {
+        // The menu gives the keys back when it closes, and only then a window can take them.
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () => ShowConversation(new(from.Recording, line), line, from.Mode == MonitorMode.File ? null : Monitors));
+    }
+
+    private void ShowConversation(Conversation talk, BusLine line, Monitors? monitors)
+    {
+        var at = _following.Find(f => f.Talk.Covers(talk));
+        if (at.Window != null)
+        {
+            talk.Leave();
+            at.Window.Activate();
+        }
+        else
+        {
+            var view = new BusView(talk, monitors);
+            Equip(view);
+            var window = ShowApart(view, talk.Title);
+            // It does not hide the one before.
+            var step = _following.Count % 8 * Looks.Grow(32);
+            (window.Left, window.Top) = (window.Left + step, window.Top + step);
+            void Name() => window.Title = talk.Title;
+            if (monitors != null) monitors.Renamed += Name;
+            _following.Add(at = (window, talk));
+            window.Closed += (_, _) =>
+            {
+                _following.RemoveAll(f => f.Window == window);
+                if (monitors != null) monitors.Renamed -= Name;
+            };
+        }
+        // What still goes on is seen at its end.
+        ((BusView)at.Window.Content).TakeKeys(at.Talk.IsOver ? at.Talk.Lines.FirstOrDefault(l => l.Of == line) : null);
+    }
+
+    /// <summary>The monitors that they are from are not those of this window any more. What is from a file stays, as the file does.</summary>
+    private void EndFollowing() { foreach (var (window, talk) in _following.ToList()) if (!talk.IsWhole) window.Close(); }
 
     /// <summary>The telegram that is chosen where the user is now, for the properties.</summary>
     private BusLine? ChosenTelegram =>
@@ -128,6 +186,7 @@ public sealed partial class ProjectView
         if (_usedMonitors != Monitors)
         {
             if (_usedMonitors != null) _usedMonitors.Received -= LiveTool.Observe;
+            EndFollowing();
             (_usedMonitors = Monitors).Received += LiveTool.Observe;
             Diagnosis.Monitors = Monitors;
         }
@@ -170,7 +229,7 @@ public sealed partial class ProjectView
             BusState.On => "Bus connected",
             _ => "Bus offline"
         };
-        BusQuick.ToolTip = now.State == BusState.Off ? "Choose the interface to the bus" : $"{BusView.TextOf(now)}. Choose another interface, or disconnect";
+        BusQuick.ToolTip = now.State == BusState.Off ? "Select interface" : BusView.TextOf(now);
         BusWord.Text = now.State == BusState.Off ? "" : $"Bus: {BusView.TextOf(now)}{(_session != null && now.By is { Length: > 0 } by && by != Person ? $" ({by})" : "")}";
         BusWord.Visibility = BusWord.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (ReferenceEquals(was, now)) return;
@@ -180,7 +239,7 @@ public sealed partial class ProjectView
             _hasAsked = false;
             if (now is { State: BusState.Off, Error: { } error, Way: var way })
             {
-                if (way is not { IsBusMonitor: true }) Refuse($"There is no connection to {way?.Name}: {error}");
+                if (way is not { IsBusMonitor: true }) Refuse($"Connection to {way?.Name} failed: {error}");
                 else
                 {
                     // Everything else goes on as before, and then the user hears why this does not.
@@ -189,10 +248,10 @@ public sealed partial class ProjectView
                 }
             }
         }
-        if (was.ListensOnly != now.ListensOnly && IsFirst) Log.Write("Bus", "INFO", now.ListensOnly ? "Listen only is on: nothing is sent to the bus." : "Listen only is off: telegrams can be sent again.");
+        if (was.ListensOnly != now.ListensOnly && IsFirst) Log.Write("Bus", "INFO", now.ListensOnly ? "Listen only on." : "Listen only off.");
         if (was.State == now.State || !IsFirst) return;
-        if (now.IsOn) Log.Write("Bus", "INFO", now.IsBusMonitor ? $"Connected to {now.Way?.Name} for the Bus Monitor alone." : $"Connected to {now.Way?.Name} as {KnxAddress.Individual(now.Address)}.");
-        else if (now is { State: BusState.Lost, Error: { } why } && was.IsOn) Log.Write("Bus", "ERROR", $"The connection to {now.Way?.Name} is lost: {why}");
+        if (now.IsOn) Log.Write("Bus", "INFO", now.IsBusMonitor ? $"Connected to {now.Way?.Name} (bus monitor mode)." : $"Connected to {now.Way?.Name} as {KnxAddress.Individual(now.Address)}.");
+        else if (now is { State: BusState.Lost, Error: { } why } && was.IsOn) Log.Write("Bus", "ERROR", $"Connection to {now.Way?.Name} lost: {why}");
     }
 
     // ------------------------------------------------------------ the menu
@@ -214,12 +273,12 @@ public sealed partial class ProjectView
             null,
             new("_Monitor", () => true, () => ShowBus(this, new()), "Ctrl+B") { Panel = "Diagnostics" },
             new("Load _keyring…", () => true, LoadKeyringFile),
-            new("_Save telegrams…", _ => Diagnosis.Monitor.Save()) { Lacks = _ => Monitors[Diagnosis.LastSeen].Count > 0 ? null : "There are none yet" },
+            new("_Save telegrams…", _ => Diagnosis.Monitor.Save()) { Lacks = _ => Monitors[Diagnosis.LastSeen].Count > 0 ? null : "No telegrams" },
             new("_Open telegrams…", () => true, OpenTelegrams),
             null,
             _readValue,
             _writeValue,
-            new("Device info by _address…", _ => AskFor("Device info", "Read", "Address of the device", DeviceToRead is { } d ? KnxAddress.Individual(d) : "", null, t => DeviceInfo(KnxAddress.TryIndividual(t, out var a) ? a : throw new ValueException($"{t} is no address of a device, like 1.1.5.")))) { Lacks = _ => NoBus },
+            new("Device info by _address…", _ => AskFor("Device info", "Read", "Individual address", DeviceToRead is { } d ? KnxAddress.Individual(d) : "", null, t => DeviceInfo(KnxAddress.TryIndividual(t, out var a) ? a : throw new ValueException($"{t} is not a valid individual address.")))) { Lacks = _ => NoBus },
             new("_Find devices…", _ => FindDevices()) { Lacks = _ => NoBus, Also = "scan line" },
             new("Devices in _programming mode…", _ => WatchProgramming()) { Lacks = _ => NoBus, Also = "button" },
         ]));
@@ -245,7 +304,7 @@ public sealed partial class ProjectView
         new FormWindow(Frame, new("Set USB interface address", "Set", [line], () =>
         {
             var text = line.Value.Trim();
-            if (!KnxAddress.TryIndividual(text, out var addr) || addr == 0) throw new ValueException($"{text} is not a valid individual address, like 1.1.255.");
+            if (!KnxAddress.TryIndividual(text, out var addr) || addr == 0) throw new ValueException($"{text} is not a valid individual address.");
             chosen = addr;
             return [];
         })).ShowDialog();
@@ -278,7 +337,7 @@ public sealed partial class ProjectView
         new FormWindow(Frame, new(title, ok, hint == null ? [line] : [line, Form.Note(hint)], () => { var text = line.Value.Trim(); Validate(text); then = () => work(text); return []; })).ShowDialog();
         then?.Invoke();
 
-        void Validate(string text) { if (text.Length == 0) throw new ValueException($"{label}: this is needed."); if (check != null) check(text); else if (BusNetwork.Addresses(text) == null) throw new ValueException($"{text} is no such address."); }
+        void Validate(string text) { if (text.Length == 0) throw new ValueException($"{label} is required."); if (check != null) check(text); else if (BusNetwork.Addresses(text) == null) throw new ValueException($"{text} is not a valid address."); }
     }
 
     private void LoadKeyringFile()
@@ -335,7 +394,7 @@ public sealed partial class ProjectView
         var (isOff, isOfBus) = (info.State == BusState.Off, info is { State: not BusState.Off, Way.IsBusMonitor: true });
         if (mode != MonitorMode.Bus)
         {
-            if (isOfBus) { Refuse("The Bus Monitor has the interface, and it passes on nothing else in that time. Stop it first."); return; }
+            if (isOfBus) { Refuse("Not possible in bus monitor mode. Stop the Bus Monitor first."); return; }
             Monitors.Want(mode, true);
             if (isOff) ConnectAgain(isBusMonitor: false);
             return;
@@ -362,10 +421,10 @@ public sealed partial class ProjectView
         get
         {
             if (Bus.Work is { } work) return $"{work}";
-            if (_operating?.Line is { } line) return $"{line.What} {line.Address} is not over yet. Wait for it, or cancel it in Pending Operations.";
+            if (_operating?.Line is { } line) return $"The interface is in use: {line.What} {line.Address}.";
             var views = _together.Views;
             return views.SelectMany(v => v._work).SelectMany(w => w.AllPanels).Select(p => p.Busy).Concat(views.Select(v => v.Diagnosis.Busy)).Concat(views.SelectMany(v => v._asking).Where(w => !w.IsOver).Select(w => w.Title))
-                .FirstOrDefault(what => what != null) is { } user ? $"The interface is in use: {user}. Stop that first." : null;
+                .FirstOrDefault(what => what != null) is { } user ? $"The interface is in use: {user}." : null;
         }
     }
 
@@ -392,7 +451,7 @@ public sealed partial class ProjectView
     /// <summary>Does something with the bus; what goes wrong is shown.</summary>
     private async void WithBus(Func<BusLink, Task> work)
     {
-        try { await work(Bus.Link ?? throw new BusException("There is no connection to the bus.")); }
+        try { await work(Bus.Link ?? throw new BusException("No connection to the bus.")); }
         catch (Exception e) when (e is BusException or ValueException) { Refuse(e.Message); }
         catch (OperationCanceledException) { }
     }
@@ -431,7 +490,13 @@ public sealed partial class ProjectView
     {
         var view = RecordView();
         view.ShowRecord(BusRecord.Read(path), _model);
-        var window = new Window { Title = Path.GetFileName(path), Owner = Frame, Width = Looks.Grow(1080), Height = Looks.Grow(600), WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        return ShowApart(view, Path.GetFileName(path));
+    }
+
+    /// <summary>Shows telegrams in a window of their own.</summary>
+    private Window ShowApart(BusView view, string title)
+    {
+        var window = new Window { Title = title, Owner = Frame, Width = Looks.Grow(1080), Height = Looks.Grow(600), WindowStartupLocation = WindowStartupLocation.CenterOwner };
         Dress(window);
         window.Content = view;
         window.Closed += (_, _) => (window.Content as BusView)?.Close();
@@ -480,16 +545,16 @@ public sealed partial class ProjectView
         var names = Names;
         var all = groups.Order().Select(g => (Address: g, Text: names.Text(g), Name: names.NameOfGroup(g), Type: names.TypeOf(g))).ToList();
         var values = names.Values!;
-        Ask("Values from the bus", 620, [("Address", 80), ("Name", 270), ("Value", 200)], async (window, link, cancel) =>
+        Ask("Group values", 620, [("Address", 80), ("Name", 270), ("Value", 200)], async (window, link, cancel) =>
         {
             var answers = 0;
             foreach (var g in all)
             {
                 window.Tell($"{g.Text} {g.Name}");
                 var answer = await link.ReadGroup(g.Address, cancel: cancel);
-                if (answer?.Value is { } v) { answers++; window.Add(g.Text, g.Name, values.Text(g.Type, v, answer.IsShortValue)); } else window.Add(g.Text, g.Name, "– no answer –");
+                if (answer?.Value is { } v) { answers++; window.Add(g.Text, g.Name, values.Text(g.Type, v, answer.IsShortValue)); } else window.Add(g.Text, g.Name, "No response");
             }
-            return $"{answers} of {all.Count} have answered";
+            return $"{answers} of {all.Count} responded";
         });
     }
 
@@ -499,7 +564,7 @@ public sealed partial class ProjectView
     private BusWindow Ask(string title, double width, (string, double)[] columns, BusWork work)
     {
         var link = Bus.Link;
-        var window = new BusWindow(Frame, title, width, columns, (w, cancel) => work(w, link ?? throw new BusException("There is no connection to the bus."), cancel));
+        var window = new BusWindow(Frame, title, width, columns, (w, cancel) => work(w, link ?? throw new BusException("No connection to the bus."), cancel));
         _asking.Add(window);
         window.Closed += (_, _) => _asking.Remove(window);
         window.Show();
@@ -522,7 +587,7 @@ public sealed partial class ProjectView
         ShowProgress();
     }
 
-    private const string NeedsProject = "Open a project first: what is where in a device is told by the data of KNX in it.";
+    private const string NeedsProject = "Open a project first. Its KNX master data are required.";
 
     /// <summary>The key that the devices of the project ask for, null when there is none.</summary>
     private static uint? KeyOf(ProjectWorkspace m) => uint.TryParse(m.Project.DefaultInstallation.Read("BCUKey"), out var k) && k != uint.MaxValue ? k : null;
@@ -545,7 +610,7 @@ public sealed partial class ProjectView
             if (key is { } those) await d.Authorize(those, cancel);
             var report = await DeviceReader.Report(file, d, isWithGroups, progress, cancel);
             if (!isWithGroups) return DeviceAnswer.Of(report, name, [], "");
-            if (report.Groups is not { } groups) return DeviceAnswer.Of(report, name, [], "It does not tell its group addresses");
+            if (report.Groups is not { } groups) return DeviceAnswer.Of(report, name, [], "Group addresses cannot be read");
             var there = groups.ToDictionary(g => g.Object, g => g.Addresses);
             var objects = new List<(string, string)>();
             var others = 0;
@@ -555,9 +620,9 @@ public sealed partial class ProjectView
                 // Their order says only which of them is sent to.
                 var isSame = wanted == null || should?.Groups is { } g && g.Order().SequenceEqual(has.Order());
                 if (!isSame) others++;
-                objects.Add(($"Object {n}{(should?.Name is { Length: > 0 } called ? $" {called}" : "")}", $"{(has.Count == 0 ? "no group address" : List(has))}{(isSame ? "" : $"  (in the project: {(should?.Groups is { Count: > 0 } p ? List(p) : "none")})")}"));
+                objects.Add(($"Object {n}{(should?.Name is { Length: > 0 } called ? $" {called}" : "")}", $"{(has.Count == 0 ? "none" : List(has))}{(isSame ? "" : $"  (in the project: {(should?.Groups is { Count: > 0 } p ? List(p) : "none")})")}"));
             }
-            return DeviceAnswer.Of(report, name, objects, wanted == null ? "The device is not in the project" : others == 0 ? "The group addresses are those of the project" : $"{others} group objects have other group addresses in the project");
+            return DeviceAnswer.Of(report, name, objects, wanted == null ? "Device not in the project" : others == 0 ? "Group addresses match the project" : others == 1 ? "1 group object differs from the project" : $"{others} group objects differ from the project");
         };
     }
 
@@ -568,23 +633,23 @@ public sealed partial class ProjectView
         if (lamp != Lamp.AsItIs && master == null) throw new ValueException(NeedsProject);
         return async (to, link, cancel) =>
         {
-            string Say(string answer) { to.Add($"{DateTime.Now:T}", KnxAddress.Individual(address), name.Length > 0 ? name : "– not there –", answer); return answer; }
+            string Say(string answer) { to.Add($"{DateTime.Now:T}", KnxAddress.Individual(address), name.Length > 0 ? name : "–", answer); return answer; }
             if (lamp == Lamp.AsItIs)
             {
-                to.Tell($"{KnxAddress.Individual(address)} is asked");
+                to.Tell($"Checking {KnxAddress.Individual(address)}…");
                 var found = await link.Ping(address, cancel);
-                return Say(found == null ? "– no answer –" : found.Mask is { } mask ? $"It is there: {DeviceReader.NameOf(master, mask)}" : found.Error ?? "It is there");
+                return Say(found == null ? "No response" : found.Mask is { } mask ? $"Device found: {DeviceReader.NameOf(master, mask)}" : found.Error ?? "Device found");
             }
             await using var d = new BusDevice(link, address, toolKey: link.Security?.ToolKey(address));
             if (key is { } those) await d.Authorize(those, cancel);
             var reader = new DeviceReader(master!, d, await d.Descriptor(cancel));
-            async Task Switch(bool isOn, CancellationToken until) { if (!await reader.SetProgramming(isOn, until)) throw new BusException("This kind of device has no lamp that can be switched from the bus."); }
-            if (lamp != Lamp.Flash) { await Switch(lamp == Lamp.On, cancel); return Say(lamp == Lamp.On ? "The lamp is on, and the device is in programming mode" : "The lamp is off"); }
-            to.Tell("The lamp flashes");
+            async Task Switch(bool isOn, CancellationToken until) { if (!await reader.SetProgramming(isOn, until)) throw new BusException("The programming mode of this device cannot be switched over the bus."); }
+            if (lamp != Lamp.Flash) { await Switch(lamp == Lamp.On, cancel); return Say(lamp == Lamp.On ? "Programming mode on" : "Programming mode off"); }
+            to.Tell("Lamp flashing…");
             try { for (var i = 0; i < 20; i++) { await Switch(i % 2 == 0, cancel); await Task.Delay(500, cancel); } }
             // It must not stay in programming mode, also when somebody has stopped this.
             finally { await Switch(false, default); }
-            return Say("The lamp has flashed, and is off");
+            return Say("Lamp flashed, programming mode off");
         };
     }
 
@@ -610,8 +675,8 @@ public sealed partial class ProjectView
             while (true)
             {
                 var now = await link.InProgrammingMode(hops, cancel);
-                foreach (var d in now) window.Insert(d.Address, KnxAddress.Individual(d.Address), known.GetValueOrDefault(d.Address) ?? "– not there –", $"{d.Hops}", $"{DateTime.Now:T}");
-                window.Tell(now.Count switch { 0 => "No device is in programming mode. Press the button of one.", 1 => "One device is in programming mode", _ => $"{now.Count} devices are in programming mode" });
+                foreach (var d in now) window.Insert(d.Address, KnxAddress.Individual(d.Address), known.GetValueOrDefault(d.Address) ?? "–", $"{d.Hops}", $"{DateTime.Now:T}");
+                window.Tell(now.Count switch { 0 => "No device in programming mode", 1 => "1 device in programming mode", _ => $"{now.Count} devices in programming mode" });
             }
         };
     }

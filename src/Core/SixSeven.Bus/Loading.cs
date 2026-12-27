@@ -38,7 +38,7 @@ public sealed record MachineStep(byte Machine, LoadEvent Event, byte[] Data) : L
 {
     /// <summary>What the machine is there for.</summary>
     public string Name { get; init; } = LoadPart.NameOf(Machine);
-    public override string Text => $"{Event switch { LoadEvent.Load => "Begin to load", LoadEvent.Completed => "Complete", LoadEvent.Unload => "Unload", _ => "Make room for" }} {Name}";
+    public override string Text => $"{Event switch { LoadEvent.Load => "Start loading", LoadEvent.Completed => "Finish loading", LoadEvent.Unload => "Unload", _ => "Allocate memory for" }} {Name}";
 }
 
 /// <summary>Writes memory, within the room of an object or at an address of the device.</summary>
@@ -47,6 +47,8 @@ public sealed record MemoryStep(byte? Object, uint Address, byte[] Data, bool Is
 {
     /// <summary>It belongs to the program itself, and is left out when the device has this version of it.</summary>
     public bool IsProgram { get; init; }
+    /// <summary>What the device has put everywhere in this place itself, so that it needs no writing. Null when it has not.</summary>
+    public byte? Fill { get; init; }
     public override int Size => Data.Length;
     public override string Text => $"Write {Name}";
 }
@@ -68,7 +70,12 @@ public sealed record RouterMemoryStep(bool IsFilter, ushort Address, byte[] Data
     public override string Text => $"Write {Name}";
 }
 
-public sealed record PropertyStep(byte Object, byte Property, int Start, byte[] Data, bool IsChecked) : LoadStep { public override string Text => $"Write property {Property} of {Of(Object)}"; }
+public sealed record PropertyStep(byte Object, byte Property, int Start, byte[] Data, bool IsChecked) : LoadStep
+{
+    /// <summary>How many elements the data are.</summary>
+    public int Count { get; init; } = 1;
+    public override string Text => $"Write property {Property} of {Of(Object)}";
+}
 /// <summary>Reads a property, to compare with it later.</summary>
 public sealed record KeepStep(byte Object, byte Property, int Start, int Count) : LoadStep { public override string Text => $"Read property {Property} of object {Object}"; }
 /// <summary>Compares a property with what it has to be.</summary>
@@ -81,9 +88,9 @@ public sealed record ComparePropertyStep(byte Object, byte Property, int Start, 
     /// <summary>How long it may take until it is so, and how often to look.</summary>
     public TimeSpan Patience { get; init; }
     public TimeSpan Pause { get; init; }
-    public override string Text => Data == null ? "Compare with what was there" : "Is it the right device?";
+    public override string Text => Data == null ? "Check the stored value" : "Check the device type";
 }
-public sealed record CompareMemoryStep(uint Address, byte[] Data, byte[]? Mask = null) : LoadStep { public override string Text => "Is it the right device?"; }
+public sealed record CompareMemoryStep(uint Address, byte[] Data, byte[]? Mask = null) : LoadStep { public override string Text => "Check the device type"; }
 
 /// <summary>A piece of what a device should have, to compare it.</summary>
 /// <param name="Object">The object whose room or property it is; null for an address.</param>
@@ -95,6 +102,8 @@ public sealed record LoadPart(string Name, byte? Object, byte Property, uint Add
     /// <summary>The kind of the object, where its place has to be looked up in the device.</summary>
     public ushort? Kind { get; init; }
     public int Occurrence { get; init; } = 1;
+    /// <summary>How many elements of a property it is.</summary>
+    public int Count { get; init; } = 1;
     /// <summary>What the load state machine of the object says. When it does not say that the object is loaded, the rest of it means nothing.</summary>
     public bool IsState { get; init; }
     /// <summary>For the IP settings, which are read in their own way.</summary>
@@ -234,7 +243,9 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
             case MemoryStep { IsProgram: true } when _hasProgram == true: break;
             case MemoryStep s:
                 HasBegun = true;
-                await device.WriteMemory((s.Object is { } o ? await Room(o, cancel) : 0) + s.Address, s.Data, s.IsChecked, progress, cancel);
+                var start = (s.Object is { } o ? await Room(o, cancel) : 0) + s.Address;
+                if (s.Fill is { } fill) await device.WriteFilled(start, s.Data, fill, s.IsChecked, progress, cancel);
+                else await device.WriteMemory(start, s.Data, s.IsChecked, progress, cancel);
                 break;
             case ClearFilterStep s:
                 HasBegun = true;
@@ -256,7 +267,7 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
                 HasBegun = true;
                 try
                 {
-                    var got = await device.WriteProperty(s.Object, s.Property, s.Start, 1, s.Data, cancel);
+                    var got = await device.WriteProperty(s.Object, s.Property, s.Start, s.Count, s.Data, cancel);
                     if (s.IsChecked && !got.AsSpan().SequenceEqual(s.Data)) throw new BusException($"{Who} has {Convert.ToHexString(got)} in property {s.Property} of object {s.Object} after {Convert.ToHexString(s.Data)} was written.");
                 }
                 // Some answer so when they have taken it, and the manufacturer does not want to know.
@@ -454,7 +465,7 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
                 // Reading begins with opening it, and that alone would make an unloaded one a loaded one.
                 if (p.IsRouterFilter && await FilterState(options.FilterObject ?? 1, cancel) is { } state and not Loaded) throw new RefusedException($"{Who} has no filter table: it is {NameOf(state)}.");
                 var got = p.IsRouterFilter ? await device.RouterMemory(true, (ushort)p.Address, p.Data.Length, new Part(n => progress?.Report(new(before + (long)p.Data.Length * n / 100, size, $"Read {p.Name}"))), cancel)
-                    : p.Property != 0 ? await device.Property(p.Object!.Value, p.Property, 1, 1, null, cancel)
+                    : p.Property != 0 ? await device.Property(p.Object!.Value, p.Property, 1, p.Count, null, cancel)
                     : await device.Memory((p.Object is { } i ? await Room(i, cancel) : 0) + p.Address, p.Data.Length, new Part(n => progress?.Report(new(before + (long)p.Data.Length * n / 100, size, $"Read {p.Name}"))), cancel);
                 if (!got.AsSpan().SequenceEqual(p.Data)) all.Add(new(p, got, null));
             }

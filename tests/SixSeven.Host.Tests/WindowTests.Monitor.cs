@@ -61,6 +61,32 @@ public sealed partial class WindowTests
         Preferences.Current.Reset(set);
     });
 
+    /// <summary>The project does not have the interface of this program. What the devices answer to it is no surprise all the same.</summary>
+    [Fact]
+    public void A_telegram_to_this_program_is_not_for_an_unknown_device() => WithBus((bus, at) =>
+    {
+        HearSome(at);
+        Select("1.1.1");
+        _window.Tree.Focus();
+        Press('I', true);
+        UntilOver(1);
+        Settle(300);
+        var answers = Telegrams.Lines.Where(l => l.To == "1.1.250").ToList();
+        Assert.NotEmpty(answers);
+        Assert.All(answers, l => Assert.Equal(("(this connection)", ""), (l.ToName, string.Join(", ", l.Marks))));
+        // This one is not in the project either, but it is another device.
+        Hear(at, Between(0x1101, 0x1163, 3, 0));
+        Assert.Equal([LineMark.UnknownDestination], Telegrams.Lines[^1].Marks);
+        // It is the same in a file, and in a window for this connection.
+        var file = Path.Combine(_folder, "asked.xml");
+        _window.Save(file, _window.Monitors[MonitorMode.Groups].ForFile(Telegrams.Lines));
+        var record = _window.ShowTelegrams(file);
+        Settle();
+        Assert.Equal(answers.Count, ((BusView)record.Content).Lines.Count(l => l.ToName == "(this connection)" && !l.Marks.Any()));
+        record.Close();
+        Assert.Contains(new Conversation(_window.Monitors[MonitorMode.Groups], answers[0]).Lines, l => l.ToName == "(this connection)" && !l.Marks.Any());
+    });
+
     private static IEnumerable<string> HeadsOf(BusView view) => view.Telegrams.Columns.Select(c => c.Header is TextBlock t ? t.Text : $"{c.Header}");
 
     /// <summary>All rows of the monitor that is seen, as the columns Service and Info tell them.</summary>
@@ -98,23 +124,55 @@ public sealed partial class WindowTests
         Until(() => _window.Bus.Last.Count == 4);
         Settle();
         Assert.Equal(3, Telegrams.Lines.Count);
-        Assert.Equal("Stop By hand", Rows[^1]);
+        Assert.Equal("Stop By user", Rows[^1]);
         Assert.Contains("3 telegrams", Text);
         Click("Start");
         at.Tell(Group(0x1102, 1, 0, 0x80)).Wait();
         Until(() => Telegrams.Lines.Count == 4);
         // Nobody has to wonder where the one in between is: the rows tell when it was stopped and started.
-        Assert.Equal(["Stop By hand", "Start Connected to Lab as 1.1.250", "from bus $00 | Off"], Rows[^3..]);
+        Assert.Equal(["Stop By user", "Start Connected to Lab as 1.1.250", "from bus $00 | Off"], Rows[^3..]);
         Assert.Equal(["1", "2", "3", "4", "5", "6", "7"], Telegrams.Telegrams.Items.Cast<BusLine>().Select(l => $"{l.Number}"));
 
         // What is in no file is not thrown away without a question.
-        Assert.Contains("4 telegrams are in no file yet", Answer(false, () => Click("Clear")));
+        Assert.Contains("4 telegrams are not saved", Answer(false, () => Click("Clear")));
         Assert.Equal(4, Telegrams.Lines.Count);
         Answer(true, () => Click("Clear"));
         Assert.Empty(Rows);
         // It still runs.
         at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
         Until(() => Telegrams.Lines.Count == 1);
+    });
+
+    /// <summary>The recording goes on without its page. When the page is opened, or comes back, it stands at the end as if it had been there.</summary>
+    [Fact]
+    public void A_page_of_a_monitor_opens_at_the_last_telegram() => WithBus((bus, at) =>
+    {
+        void Hear(int all)
+        {
+            var recording = _window.Monitors[MonitorMode.Groups];
+            while (recording.Count < all) { at.Tell(Group(0x1102, 1, 0, 0x81)).Wait(); var n = recording.Count; Until(() => recording.Count > n); }
+        }
+        ScrollViewer Rolled() => Below(Telegrams.Telegrams).OfType<ScrollViewer>().First();
+        Hear(80);
+        Watch();
+        Assert.Equal(80, Telegrams.Lines.Count);
+        Assert.True(Rolled().ScrollableHeight > 0);
+        Assert.Equal(Rolled().ScrollableHeight, Rolled().VerticalOffset);
+
+        GoToPage("Bus Monitor");
+        Hear(120);
+        GoToPage("Group Monitor");
+        Assert.Equal(120, Telegrams.Lines.Count);
+        Assert.Equal(Rolled().ScrollableHeight, Rolled().VerticalOffset);
+
+        // Who looks at an old one finds it where it was.
+        Click(Telegrams.AutoScroll);
+        Telegrams.Telegrams.ScrollIntoView(Telegrams.Telegrams.Items[0]);
+        Settle();
+        GoToPage("Bus Monitor");
+        Hear(130);
+        GoToPage("Group Monitor");
+        Assert.Equal(0, Rolled().VerticalOffset);
     });
 
     /// <summary>There are three as in ETS: for what the interface passes on, for the frames of the line, and for what the program does itself.</summary>
@@ -171,8 +229,8 @@ public sealed partial class WindowTests
         // The interface does nothing else in that time. The other monitor says so, and cannot be started.
         GoToPage("Group Monitor");
         Assert.Equal(3, Telegrams.Lines.Count);
-        Assert.Equal("Stop The Bus Monitor takes the interface", Rows[^1]);
-        Assert.Contains("Stop it first", Answer(true, () => Click("Start")));
+        Assert.Equal("Stop Interface in bus monitor mode", Rows[^1]);
+        Assert.Contains("Stop the Bus Monitor first", Answer(true, () => Click("Start")));
         Assert.True(_window.Bus.Info.IsBusMonitor);
 
         // When it is stopped, everything is as before, and what ran goes on.
@@ -243,7 +301,7 @@ public sealed partial class WindowTests
         string[] Saved(int answer)
         {
             File.Delete(file);
-            Portable.Windows.HiddenHost.Answer = text => { Assert.Contains("only the 2 telegrams", text); return answer; };
+            Portable.Windows.HiddenHost.Answer = text => { Assert.Contains("only the 2 selected telegrams", text); return answer; };
             Portable.Windows.HiddenHost.Picker = _ => [file];
             try { Click("Save…"); } finally { (Portable.Windows.HiddenHost.Answer, Portable.Windows.HiddenHost.Picker) = (null, null); }
             return File.Exists(file) ? [.. BusRecord.Read(file).Select(e => e.Cut is { } c ? c.IsStart ? $"Start {c.Connection}" : "Stop" : KnxAddress.Individual(e.Heard!.Telegram.Source))] : [];
@@ -266,11 +324,11 @@ public sealed partial class WindowTests
         Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
         TellFrames(at, OnTheLine(0x1102, 1, 1), Acknowledged);
         Until(() => Telegrams.Lines is [{ Ack: "Ack" }]);
-        var asked = Answer(text => !text.StartsWith("The Bus Monitor", StringComparison.Ordinal), () => Assert.False(_window.CloseProject()));
-        Assert.Contains(asked, q => q.StartsWith("The Bus Monitor has 1 telegram in no file", StringComparison.Ordinal));
+        var asked = Answer(text => !text.Contains("of the Bus Monitor"), () => Assert.False(_window.CloseProject()));
+        Assert.Contains(asked, q => q.StartsWith("1 telegram of the Bus Monitor is not saved", StringComparison.Ordinal));
         Assert.NotNull(_window.Model);
         Click("Clear");
-        Assert.DoesNotContain(Answer(_ => true, () => Assert.True(_window.CloseProject())), q => q.StartsWith("The Bus Monitor", StringComparison.Ordinal));
+        Assert.DoesNotContain(Answer(_ => true, () => Assert.True(_window.CloseProject())), q => q.Contains("of the Bus Monitor"));
     });
 
     /// <summary>A line can carry about 50 of the shortest telegrams in a second, and then it is full.</summary>
@@ -315,7 +373,7 @@ public sealed partial class WindowTests
         _window.FocusPanel(null);
         Chord('R', ControlKey, ShiftKey);
         var values = Application.Current.Windows.OfType<BusWindow>().Single();
-        Assert.Contains("Values from the bus", Answer(true, () => Click(Telegrams.StartButton)));
+        Assert.Contains("Group values", Answer(true, () => Click(Telegrams.StartButton)));
         Assert.False(_window.Bus.Info.IsBusMonitor);
         values.Close();
         Settle();
@@ -325,7 +383,7 @@ public sealed partial class WindowTests
         // And while it runs, whoever wants to ask something is told what to do first.
         Select("1.1.1");
         Asked(DiagnosticsView.Check, "Check");
-        Assert.Contains("The Bus Monitor has the interface", Diagnosis.Answers!.State);
+        Assert.Contains("Not possible in bus monitor mode", Diagnosis.Answers!.State);
     });
 
     [Fact]
@@ -390,7 +448,7 @@ public sealed partial class WindowTests
         at.Tell(Group(0x1102, 1, 0, 0x81)).Wait();
         Until(() => _window.Bus.Last.Count == 4);
         Watch();
-        Assert.Equal((3, "Stop By hand"), (Telegrams.Lines.Count, Rows[^1]));
+        Assert.Equal((3, "Stop By user"), (Telegrams.Lines.Count, Rows[^1]));
 
         // It is one recording, however many panels there are.
         var first = Telegrams;
@@ -423,7 +481,7 @@ public sealed partial class WindowTests
             other.Bus.Open(other.Bus.Info.Way! with { IsBusMonitor = true });
             Until(() => _window.Bus.Info is { IsOn: true, IsBusMonitor: true });
             Assert.Equal("Bus monitor", _window.BusQuick.Content);
-            Assert.Equal("Stop The Bus Monitor takes the interface", Rows[^1]);
+            Assert.Equal("Stop Interface in bus monitor mode", Rows[^1]);
             GoToPage("Bus Monitor");
             at.Tell(OnTheLine(0x1102, 1, 1)).Wait();
             Until(() => Telegrams.Lines.Count == 1);
@@ -465,15 +523,15 @@ public sealed partial class WindowTests
         m.Value.Text = "On";
         Click("Send cyclically");
         // Once a second at most: a mistake must not fill the bus.
-        Assert.Contains("1 second or more", Answer(true, () => Click("Write")));
+        Assert.Contains("at least 1 second", Answer(true, () => Click("Write")));
         Assert.DoesNotContain(bus.All, t => t.Service == Service.GroupValueWrite && t.Source == 0x11FA);
         m.Delay.Text = "1";
         Click("Write");
         Until(() => bus.All.Count(t => t.Service == Service.GroupValueWrite && t.Source == 0x11FA) >= 2);
-        Assert.Contains("0/0/1 Kitchen: On is sent every 1 s", Text);
+        Assert.Contains("0/0/1 Kitchen: On (every 1 s", Text);
         // It ends with the connection.
         _window.Bus.Close();
-        Until(() => m.About.Text.Contains("is not sent any more", StringComparison.Ordinal));
+        Until(() => m.About.Text.Contains("(stopped)", StringComparison.Ordinal));
         Assert.Equal("_Write", m.WriteButton.Content);
     });
 
@@ -482,7 +540,7 @@ public sealed partial class WindowTests
     {
         var folder = Path.Combine(_folder, "records");
         var form = BusView.OptionsForm();
-        ((TextLine)form.Lines.Single(l => l.Label == "Record into the folder")).Value = folder;
+        ((TextLine)form.Lines.Single(l => l.Label == "Recording folder")).Value = folder;
         ((ChoiceLine)form.Lines.Single(l => l.Label == "Repeated")).Value = "#CFE4FA";
         form.Do();
         Assert.Equal("#CFE4FA", BusLine.ColourOf(LineMark.Repeated));
@@ -510,16 +568,33 @@ public sealed partial class WindowTests
         {
             CaptureDemo(w, "monitor-statistics");
             var all = ((System.Windows.Documents.FlowDocument)w.View.Document!) is var d ? new System.Windows.Documents.TextRange(d.ContentStart, d.ContentEnd).Text : "";
-            Assert.Contains("Devices without any telegram (1)", all);
+            Assert.Contains("Devices without telegrams (1)", all);
             w.Close();
         });
 
         // There is a question first.
         Answer(false, () => Click("Replay…"));
         Assert.DoesNotContain(bus.All, t => t.Source == 0x11FA);
-        Assert.Contains("3 telegrams are sent to the bus again", Answer(true, () => Click("Replay…")));
+        Assert.Contains("3 telegrams will be sent to the bus", Answer(true, () => Click("Replay…")));
         Until(() => bus.All.Count(t => t.Source == 0x11FA) == 3 && Telegrams.ReplayButton.IsEnabled);
         Assert.Equal([0], bus.Devices[0].Groups[1]);
+    });
+
+    /// <summary>Somebody closes the last window while a value is on its way. Then there is nobody left who could be told what has become of it.</summary>
+    [Fact]
+    public void The_window_is_closed_while_a_value_is_sent() => WithBus((bus, at) =>
+    {
+        // The interface sends it, and does not confirm it.
+        at.Confirming = f => [0x29, .. f[1..]];
+        _window.ShowDiagnostics("Group Monitor");
+        Settle();
+        (Telegrams.Address.Text, Telegrams.Value.Text) = ("0/0/1", "On");
+        Click(Telegrams.WriteButton);
+        Until(() => bus.All.Any(t => t is { Source: 0x11FA, Destination: 1 }));
+        Leave(_frame);
+        Assert.Empty(_frame.Desk.Windows);
+        // Longer than a confirmation is waited for.
+        Settle(3500);
     });
 
     private static Button ButtonOf(DiagnosticPage p, string text) => Below(p).OfType<Button>().Single(b => Equals(b.Content, text));
@@ -547,7 +622,7 @@ public sealed partial class WindowTests
         var told = Diagnosis.Told!;
         Assert.Equal(["Device info of 1.1.1 Switch 2-fold", "General", "Individual address\t1.1.1", "Mask version\t07B0 (7.B0)"], told.AsText.Split(Environment.NewLine)[..4]);
         Assert.Contains("Object 9\t0/0/2  (in the project: none)", told.AsText);
-        Assert.EndsWith("2 group objects have other group addresses in the project", told.AsText.TrimEnd());
+        Assert.EndsWith("2 group objects differ from the project", told.AsText.TrimEnd());
         // A layout still remembers the page, for the answer is gone with the project.
         Assert.Equal("Device Info", Diagnosis.Page);
         CaptureDemo(_frame, "diagnostics-device");
@@ -577,18 +652,18 @@ public sealed partial class WindowTests
         CaptureDemo(_frame, "diagnostics-device-silent");
 
         var check = Asked("Address Check", "Check");
-        Assert.Equal("It is there: 07B0 (7.B0)", check.State);
+        Assert.Equal("Device found: 07B0 (7.B0)", check.State);
         Assert.Empty(bus.Changes);
         // The project of the tests does not tell where such a device has its lamp.
         Asked("Address Check", "On");
-        Assert.Equal("This kind of device has no lamp that can be switched from the bus.", check.State);
+        Assert.Equal("The programming mode of this device cannot be switched over the bus.", check.State);
         ((TextBox)check.Tag).Text = "1.1.99";
         Asked("Address Check", "Check");
-        Assert.Equal("– no answer –", check.State);
+        Assert.Equal("No response", check.State);
         Assert.Equal(2, check.Lines.Count);
         ((TextBox)check.Tag).Text = "kitchen";
         Asked("Address Check", "Check");
-        Assert.Equal("kitchen is no address of a device, like 1.1.5.", check.State);
+        Assert.Equal("kitchen is not a valid individual address.", check.State);
 
         // The list of devices in programming mode goes on until it is stopped.
         _window.ShowDiagnostics("Programming Mode");
@@ -597,8 +672,8 @@ public sealed partial class WindowTests
         Click(ButtonOf(programming, "Start"));
         // The program listens for three seconds before it tells what it has heard. So this waits by the clock: how long a
         // number of rounds takes depends on the machine.
-        for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.Elapsed < TimeSpan.FromSeconds(10) && !programming.State.StartsWith("One device", StringComparison.Ordinal);) { Thread.Sleep(5); Settle(); }
-        Assert.StartsWith("One device", programming.State);
+        for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.Elapsed < TimeSpan.FromSeconds(10) && !programming.State.StartsWith("1 device", StringComparison.Ordinal);) { Thread.Sleep(5); Settle(); }
+        Assert.StartsWith("1 device", programming.State);
         Assert.Single(programming.Lines);
         Assert.Equal(("1.1.1", "Switch 2-fold", "6"), (programming.Lines[0][0], programming.Lines[0][1], programming.Lines[0][2]));
         CaptureDemo(_frame, "diagnostics-programming");
@@ -652,7 +727,7 @@ public sealed partial class WindowTests
         var where = (ComboBox)page.Tag;
         where.IsDropDownOpen = true;
         Settle();
-        Assert.Equal(["The whole installation", "The line of the interface", "Also in line 1.1 Living", "Also in line 1.2 Garden"], where.Items.Cast<string>());
+        Assert.Equal(["Entire installation", "Line of the interface", "Up to line 1.1 Living", "Up to line 1.2 Garden"], where.Items.Cast<string>());
         where.IsDropDownOpen = false;
         foreach (var (at2, hops) in new[] { (1, 0), (3, 2) })
         {
@@ -669,7 +744,7 @@ public sealed partial class WindowTests
         finally { Portable.Windows.HiddenHost.Answer = null; }
         _window.ShowDiagnostics(DiagnosticsView.Programming);
         Settle();
-        Assert.Equal(["The whole installation", "The line of the interface"], ((ComboBox)Diagnosis.Answers!.Tag).Items.Cast<string>());
+        Assert.Equal(["Entire installation", "Line of the interface"], ((ComboBox)Diagnosis.Answers!.Tag).Items.Cast<string>());
     });
 
     /// <summary>They look at the bus, and not at what is selected: so they are no page beside the parameters.</summary>

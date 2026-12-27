@@ -244,11 +244,11 @@ public sealed partial class CouplerTests
         // An address more in the table stays when only the parameters are loaded.
         coupler.Table[0x100] = 1;
         coupler.Device.Properties[setting].Data[0] = 0x7F;
-        Assert.Equal("The parameters are loaded", await house.Job(0x1100, DeviceTask.Parameters).Run(house.Link, cancel: Cancel));
+        Assert.Equal("Parameters loaded", await house.Job(0x1100, DeviceTask.Parameters).Run(house.Link, cancel: Cancel));
         Assert.True(coupler.IsInTable(0x800));
         Assert.NotEqual(0x7F, coupler.Device.Properties[setting].Data[0]);
         coupler.Device.Properties[setting].Data[0] = 0x7F;
-        Assert.Equal("The group addresses are loaded", await house.Job(0x1100, DeviceTask.Groups).Run(house.Link, cancel: Cancel));
+        Assert.Equal("Group addresses loaded", await house.Job(0x1100, DeviceTask.Groups).Run(house.Link, cancel: Cancel));
         Assert.False(coupler.IsInTable(0x800));
         Assert.Equal(0x7F, coupler.Device.Properties[setting].Data[0]);
         // One that is not loaded gets everything.
@@ -295,7 +295,7 @@ public sealed partial class CouplerTests
             Assert.Equal([0, 0, 0, 0], memory[278..282]);
         }
         Assert.Equal(0, house.Couplers[0x1100].Clears);
-        Assert.Equal("The parameters are loaded", await house.Job(0x1100, DeviceTask.Parameters).Run(house.Link, cancel: Cancel));
+        Assert.Equal("Parameters loaded", await house.Job(0x1100, DeviceTask.Parameters).Run(house.Link, cancel: Cancel));
     }
 
     [Fact]

@@ -295,7 +295,7 @@ public sealed partial class ProjectView
     {
         if (_model == null) return;
         if (!Bus.Info.IsOn) { Word.Text = "Connect to the bus, then download."; AskToConnect(); }
-        else if (Bus.Info.ListensOnly) Word.Text = "The program only listens to the bus. Turn off Listen only in the menu Bus, then download.";
+        else if (Bus.Info.ListensOnly) Word.Text = "Listen only is on. Turn it off in the menu Bus, then download.";
         else if (NoBusFor(BusDeed.Load) is { } why) Word.Text = $"{why.TrimEnd('.')}.";
         else if (_download.Can(Here)) _download.Do(Here);
         else Word.Text = "Select devices that have an address.";

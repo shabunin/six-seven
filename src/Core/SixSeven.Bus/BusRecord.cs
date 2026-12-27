@@ -34,7 +34,7 @@ public static class BusRecord
         if (e.Cut is { } end) return new(Ns + "RecordStop", Time(end.Time));
         var h = e.Heard!;
         return new(Ns + "Telegram", Time(h.Time), Name(connection),
-            new XAttribute("Service", h.Monitor != null ? "L_Busmon.ind" : h.Telegram.IsOwn ? "L_Data.con" : "L_Data.ind"),
+            new XAttribute("Service", Dissector.NameOfCode(h.Frame[0])),
             new XAttribute("FrameFormat", "CommonEmi"),
             new XAttribute("RawData", RawOf(h)));
     }
@@ -43,7 +43,7 @@ public static class BusRecord
     private static XAttribute? Name(string? connection) => connection == null ? null : new("ConnectionName", connection);
 
     /// <summary>The whole frame as it is in a file.</summary>
-    public static string RawOf(Heard h) => Convert.ToHexString(h.Monitor != null ? h.Monitor.ToCemi() : h.Telegram.ToFrame(h.Telegram.IsOwn ? Telegram.Confirmation : Telegram.Indication));
+    public static string RawOf(Heard h) => Convert.ToHexString(h.Frame);
 
     /// <summary>A file that telegrams are written into as they come. After each of them it is whole, so nothing is lost when the program ends.</summary>
     public sealed class Running : IDisposable

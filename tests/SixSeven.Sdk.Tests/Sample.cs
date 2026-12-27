@@ -58,6 +58,8 @@ internal static class Sample
                 <LdCtrlLoadCompleted LsmIdx="3" /><LdCtrlLoadCompleted LsmIdx="2" /><LdCtrlLoadCompleted LsmIdx="1" /><LdCtrlRestart /></Procedure>
               <Procedure ProcedureType="Unload" ProcedureSubType="all"><LdCtrlConnect /><LdCtrlUnload LsmIdx="4" /><LdCtrlUnload LsmIdx="3" /><LdCtrlUnload LsmIdx="2" /><LdCtrlUnload LsmIdx="1" /><LdCtrlDisconnect /></Procedure>
             </Procedures></HawkConfigurationData></MaskVersion></MaskVersions>
+          <InterfaceObjectProperties><InterfaceObjectProperty Id="PID-G-27" Number="27" Name="PID_MCB_TABLE" PDT="PDT-24" Array="true" /></InterfaceObjectProperties>
+          <PropertyDataTypes><PropertyDataType Id="PDT-24" Number="24" Name="PDT_GENERIC_08" Size="8" /></PropertyDataTypes>
           <SpaceUsages><SpaceUsage Id="SU-1" Number="1" Text="Kitchen" /></SpaceUsages>
           <FunctionTypes><FunctionType Id="FT-1" Number="1" Text="switchable light" /></FunctionTypes>
           <Manufacturers><Manufacturer Id="M-00FA" KnxManufacturerId="250" Name="Test maker" /></Manufacturers>

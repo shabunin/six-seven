@@ -98,7 +98,7 @@ public sealed record BusInfo(BusState State, BusWay? Way = null, ushort Address 
     /// <summary>There is a connection, and telegrams can go out over it.</summary>
     [JsonIgnore] public bool CanSend => IsOn && !IsBusMonitor && !ListensOnly;
     /// <summary>Why nothing goes out. It says that there is no bus, or it would be taken for a device that does not answer.</summary>
-    public static BusException OnlyListening() => new("The program only listens to the bus now, and nothing was sent. To send, turn off Listen only in the menu Bus.") { IsNoBus = true };
+    public static BusException OnlyListening() => new("Listen only is on, and nothing was sent. Turn it off in the menu Bus.") { IsNoBus = true };
     public string ToText() => JsonSerializer.Serialize(this);
     public static BusInfo Of(string text) => JsonSerializer.Deserialize<BusInfo>(text)!;
 }
@@ -108,6 +108,9 @@ public sealed record Heard(long Number, DateTime Time, Telegram Telegram, Busmon
 {
     private static readonly Telegram EmptyMonitor = new() { Content = [0] };
     public static Heard FromMonitor(long number, DateTime time, BusmonFrame frame) => new(number, time, frame.Telegram ?? EmptyMonitor, frame);
+
+    /// <summary>The whole frame in the common form (cEMI): as it came, or as it would have come.</summary>
+    public byte[] Frame => Monitor?.ToCemi() ?? Telegram.Frame ?? Telegram.ToFrame(Telegram.IsOwn ? Bus.Telegram.Confirmation : Bus.Telegram.Indication);
 }
 
 /// <summary>Somebody works with devices.</summary>
@@ -400,7 +403,8 @@ public sealed class BusStation : BusMemory, IBusStation, IAsyncDisposable
                 {
                     if (!t.IsOwn && !t.IsGroup) lock (_gate)
                         if (_talks.TryGetValue(t.Source, out var talk)) { if (t.Kind == TransportKind.Disconnect) _talks.Remove(t.Source); else _talks[t.Source] = talk with { Last = Environment.TickCount64 }; }
-                    var shown = !t.IsGroup && t.Service == Service.Secure && Security.TryUnwrap(t, out var unwrapped, checkReplay: false) ? unwrapped : t;
+                    // What has keys in it stays closed: it would stand on the screen, in files, and with everyone in the session.
+                    var shown = !t.IsGroup && t.Service == Service.Secure && Security.TryUnwrap(t, out var unwrapped, checkReplay: false) && !DeviceTalk.HasKeys(unwrapped) ? unwrapped : t;
                     Keep(new(++_number, DateTime.Now, shown));
                     (seat ?? _seat)?.Hear(t);
                 }

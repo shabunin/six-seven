@@ -22,7 +22,7 @@ internal sealed class CompareRow(Device device) : INotifyPropertyChanged
     public string Product { get; } = device.Product?.Text ?? "";
     /// <summary>What has come out; nothing as long as it has not been its turn.</summary>
     public DeviceComparison? Result { get; private set; }
-    public string State { get; private set; } = "Waits";
+    public string State { get; private set; } = "Waiting";
     /// <summary>What the project would note of the device.</summary>
     public string Changes => Result?.Changes ?? "";
     public object Ink => Result?.Match switch { DeviceMatch.Same => Palette.Good, DeviceMatch.Different => Palette.Error, DeviceMatch.Doubtful => Palette.Warning, DeviceMatch.Missing or DeviceMatch.Failed => Palette.Dim, _ => Palette.Faint };
@@ -84,7 +84,7 @@ internal sealed class CompareWindow : DialogWindow
         CloseButton.Click += (_, _) => Close();
         PrintButton.Click += (_, _) => { try { _word.Text = Printing.Print("Compared devices", Document); } catch (Exception e) when (Printing.IsTrouble(e)) { _word.Text = e.Message; } };
         Update.Click += (_, _) => UpdateStates();
-        Update.ToolTip = "Notes in the project for the devices in the list what they have, as far as the column “Program State” tells it. This cannot be taken back.";
+        Update.ToolTip = "Apply the changes of the column “Program State” to the project. This cannot be undone.";
         DockPanel.SetDock(buttons, Dock.Right);
         bottom.Children.Add(buttons);
         bottom.Children.Add(_word);
@@ -116,8 +116,8 @@ internal sealed class CompareWindow : DialogWindow
     internal ObservableCollection<CompareRow> Rows { get; } = [];
     internal ListView List { get; } = new() { SelectionMode = SelectionMode.Single };
     internal ToggleButton Differences { get; } = new();
-    internal ToggleButton Warnings { get; } = new() { ToolTip = "Only parameters are different, and the manufacturer does not say that these can be compared: some devices change their parameters themselves." };
-    internal ToggleButton Failures { get; } = new() { ToolTip = "Devices that were not found or could not be read" };
+    internal ToggleButton Warnings { get; } = new() { ToolTip = "Only parameters differ, and the application program is not marked as comparable." };
+    internal ToggleButton Failures { get; } = new() { ToolTip = "Devices not found or not readable" };
     internal ToggleButton Successes { get; } = new();
     internal Button PrintButton { get; } = new PushButton { Content = "_Print…" };
     internal Button Update { get; } = new PushButton { Content = "_Update Programming State" };
@@ -185,11 +185,11 @@ internal sealed class CompareWindow : DialogWindow
         _note.Text = row == null ? "" : $"{row.Address} {row.Name}".TrimEnd() + row.Result?.Match switch
         {
             null => "",
-            DeviceMatch.Same => " has what the project has.",
-            DeviceMatch.Doubtful => ": other parameters. The manufacturer does not say that this program can be compared, so the device may have changed them itself.",
-            DeviceMatch.Missing => ": nobody has answered at this address.",
+            DeviceMatch.Same => ": no differences",
+            DeviceMatch.Doubtful => ": parameters differ. The application program is not marked as comparable, so the device may have changed them itself.",
+            DeviceMatch.Missing => ": no response from this address",
             DeviceMatch.Failed => $": {row.Result!.Error}",
-            _ => " is different:",
+            _ => ": differences",
         };
     }
 
@@ -199,7 +199,7 @@ internal sealed class CompareWindow : DialogWindow
         var old = wanted.Count(r => !r.Result!.IsCurrent);
         var done = wanted.Count(r => r.Result!.Note());
         Renew();
-        _word.Text = $"{(done == 1 ? "1 device is" : $"{done} devices are")} noted in the project now.{(old > 0 ? $" {old} changed since then: compare them again." : "")}";
+        _word.Text = $"{(done == 1 ? "1 device" : $"{done} devices")} updated.{(old > 0 ? $" {old} changed since the comparison: compare again." : "")}";
         if (done > 0) Updated?.Invoke();
     }
 

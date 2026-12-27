@@ -131,8 +131,8 @@ internal sealed class DiagnosticPage : DockPanel, IBusAnswers, IWorkingPage
         BusWork what;
         try { what = work(); }
         catch (ValueException e) { Show(e.Message, true); return; }
-        if (Link() is not { } link) { Show("There is no connection to the bus. Connect first.", true); return; }
-        if (link.IsBusMonitor) { Show("The Bus Monitor has the interface, and nothing can be asked in that time. Stop it first.", true); return; }
+        if (Link() is not { } link) { Show("No connection to the bus.", true); return; }
+        if (link.IsBusMonitor) { Show("Not possible in bus monitor mode. Stop the Bus Monitor first.", true); return; }
         if (!keeps) Lines.Clear();
         using var stop = _now = new CancellationTokenSource();
         Busy(true);

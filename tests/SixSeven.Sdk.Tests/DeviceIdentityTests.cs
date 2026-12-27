@@ -7,7 +7,7 @@ namespace SixSeven.Sdk.Tests;
 /// <summary>Whether a device that answers is the one of the project.</summary>
 public class DeviceIdentityTests
 {
-    private const string Mask = "it has the mask version 0012, and its program in the project is for 07B0", Serial = "it has the serial number 0001:09090909, and the one in the project 00FA:01020304";
+    private const string Mask = "mask version 0012 instead of 07B0", Serial = "serial number 0001:09090909 instead of 00FA:01020304";
 
     [Theory]
     [InlineData(0x07B0, "00FA01020304", "00FA01020304", "")]

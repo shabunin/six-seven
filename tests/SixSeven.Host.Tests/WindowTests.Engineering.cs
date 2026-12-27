@@ -230,7 +230,7 @@ public sealed partial class WindowTests
         Click(panel.ScanButton);
         Until(() => !panel.IsBusy);
         Assert.Equal(["✓ 1.1.1 Mask matched 6", " 1.1.2 Not checked ", "✓ 1.1.7 Outside project 6"], Found(panel));
-        Assert.StartsWith("Stopped. Who is missing", panel.Status.Text);
+        Assert.Equal("Stopped, range not completed", panel.Status.Text);
 
         // At the end it is known who is missing, and each has told what it is.
         bus.Devices.RemoveAt(2);

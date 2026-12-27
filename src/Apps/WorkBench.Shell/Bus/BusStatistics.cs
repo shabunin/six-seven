@@ -82,48 +82,48 @@ internal sealed class BusStatistics
     public FlowDocument Document(Size page)
     {
         var s = new Sheets(page);
-        s.Head("Statistics of the telegrams", 0);
-        if (Total == 0) { s.Text("There are no telegrams."); return s.Document; }
+        s.Head("Telegram statistics", 0);
+        if (Total == 0) { s.Text("No telegrams"); return s.Document; }
         var time = To - From;
         s.Table([1, 3], null,
         [
-            ["First telegram", From.ToString("G", CultureInfo.CurrentCulture)], ["Last telegram", To.ToString("G", CultureInfo.CurrentCulture)], ["Time between them", Long(time)],
-            ["Telegrams", time.TotalMinutes >= 1 ? $"{Total}, {(Total / time.TotalMinutes).ToString("0.#", CultureInfo.CurrentCulture)} in a minute" : $"{Total}"], ["Repeated or not confirmed", $"{Bad}"],
+            ["First telegram", From.ToString("G", CultureInfo.CurrentCulture)], ["Last telegram", To.ToString("G", CultureInfo.CurrentCulture)], ["Duration", Long(time)],
+            ["Telegrams", time.TotalMinutes >= 1 ? $"{Total}, {(Total / time.TotalMinutes).ToString("0.#", CultureInfo.CurrentCulture)} per minute" : $"{Total}"], ["Repeated or not confirmed", $"{Bad}"],
         ]);
         void Top(string title, string what, IReadOnlyList<Amount> all)
         {
             if (all.Count == 0) return;
             s.Head(title, 2);
-            s.Table([.8, 3, .8, .8], ["Address", what, "Telegrams", "Part"], all.Select(a => new[] { a.Address, a.Name, $"{a.Count}", $"{(100.0 * a.Count / Total).ToString("0.#", CultureInfo.CurrentCulture)} %" }));
+            s.Table([.8, 3, .8, .8], ["Address", what, "Telegrams", "Share"], all.Select(a => new[] { a.Address, a.Name, $"{a.Count}", $"{(100.0 * a.Count / Total).ToString("0.#", CultureInfo.CurrentCulture)} %" }));
         }
-        Top("Devices that send most", "Device", Senders);
-        Top("Devices that are spoken to most", "Device", Receivers);
-        Top("Group addresses with most telegrams", "Group address", Groups);
-        Top("Senders of repeated or unconfirmed telegrams", "Device", BadSenders);
-        Top("Group addresses of repeated or unconfirmed telegrams", "Group address", BadReceivers);
+        Top("Top senders", "Device", Senders);
+        Top("Top receivers", "Device", Receivers);
+        Top("Top group addresses", "Group address", Groups);
+        Top("Repeated or not confirmed, by sender", "Device", BadSenders);
+        Top("Repeated or not confirmed, by group address", "Group address", BadReceivers);
         if (Talks.Count > 0)
         {
             s.Head("Group addresses", 1);
-            s.Text("The times are between one telegram to an address and the next.");
+            s.Text("Shortest, longest and mean interval between two telegrams");
             s.Table([.8, 2.6, .6, .6, .8, .8, .8, .8], ["Address", "Name", "Read", "Write", "Response", "Shortest", "Longest", "Mean"],
                 Talks.Select(t => new[] { t.Address, t.Name, $"{t.Reads}", $"{t.Writes}", $"{t.Responses}", Long(t.Shortest), Long(t.Longest), Long(t.Mean) }));
         }
         if (_names.HasProject)
         {
-            s.Head("Compared with the project", 1);
+            s.Head("Comparison with the project", 1);
             void Those(string title, string what, IReadOnlyList<Amount> all)
             {
                 s.Head($"{title} ({all.Count})", 2);
-                if (all.Count == 0) s.Text("There are none."); else s.Table([.8, 4], ["Address", what], all.Select(a => new[] { a.Address, a.Name }));
+                if (all.Count == 0) s.Text("None"); else s.Table([.8, 4], ["Address", what], all.Select(a => new[] { a.Address, a.Name }));
             }
-            Those("Group addresses without any telegram", "Group address", Silent);
-            Those("Group addresses that were never read", "Group address", NeverRead);
-            Those("Group addresses that were read and gave no value", "Group address", NeverSent);
-            Those("Devices without any telegram", "Device", SilentDevices);
+            Those("Group addresses without telegrams", "Group address", Silent);
+            Those("Group addresses never read", "Group address", NeverRead);
+            Those("Group addresses read without a response", "Group address", NeverSent);
+            Those("Devices without telegrams", "Device", SilentDevices);
         }
         if (Changes.Count > 0)
         {
-            s.Head("The connection", 1);
+            s.Head("Connection", 1);
             s.Table([1, 4], ["Time", ""], Changes.Select(c => new[] { c.Time.ToString("G", CultureInfo.CurrentCulture), c.Text }));
         }
         return s.Document;

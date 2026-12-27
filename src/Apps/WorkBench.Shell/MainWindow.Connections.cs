@@ -115,7 +115,7 @@ public sealed partial class ProjectView
     {
         if (!MayEndLoading()) return false;
         return _session?.Me is not { } me || Bus.Work is not { } work || work.Who == me.Name ||
-            MessageBox.Show(Frame, $"{work.Who} is working with devices now: {work.What}. If the connection ends, that is cut off in the middle.", "End the connection?", MessageBoxButton.OKCancel, MessageBoxImage.Warning) == MessageBoxResult.OK;
+            MessageBox.Show(Frame, $"{work.Who} is using the interface: {work.What}. Disconnecting cancels this operation.", "Disconnect?", MessageBoxButton.OKCancel, MessageBoxImage.Warning) == MessageBoxResult.OK;
     }
 
     private void AskToConnect() => AskToConnect(null);

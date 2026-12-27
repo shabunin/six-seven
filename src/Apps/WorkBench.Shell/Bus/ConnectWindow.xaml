@@ -14,8 +14,8 @@
       </GridView></ListView.View>
     </ListView>
     <DockPanel Grid.Row="1" Margin="0,8,0,0">
-      <e:PushButton x:Name="NewButton" Content="_New" Click="BeginNew" MinWidth="{e:Size 80}" Margin="0,0,8,0" ToolTip="Set up a connection that is not in the list" />
-      <e:PushButton x:Name="RemoveButton" Content="Remo_ve" Click="Remove" MinWidth="{e:Size 80}" Margin="0,0,8,0" ToolTip="Forget this connection and its password" />
+      <e:PushButton x:Name="NewButton" Content="_New" Click="BeginNew" MinWidth="{e:Size 80}" Margin="0,0,8,0" ToolTip="Create a connection" />
+      <e:PushButton x:Name="RemoveButton" Content="Remo_ve" Click="Remove" MinWidth="{e:Size 80}" Margin="0,0,8,0" ToolTip="Delete the connection and its password" />
       <e:PushButton x:Name="Again" Content="Search a_gain" Click="SearchAgain" MinWidth="{e:Size 90}" Margin="0,0,12,0" />
       <TextBlock x:Name="State" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
     </DockPanel>
@@ -23,7 +23,7 @@
       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
       <Label Content="Nam_e:" Target="{Binding ElementName=Called}" Padding="0,0,8,0" VerticalAlignment="Center" />
-      <TextBox x:Name="Called" Grid.Column="1" VerticalAlignment="Center" ToolTip="How the connection is called in the lists. Without a name it is called by its address" />
+      <TextBox x:Name="Called" Grid.Column="1" VerticalAlignment="Center" ToolTip="Display name. Default: the address" />
       <Label Grid.Column="2" Content="T_ype:" Target="{Binding ElementName=Kind}" Padding="16,0,8,0" VerticalAlignment="Center" />
       <ComboBox x:Name="Kind" Grid.Column="3" VerticalAlignment="Center" SelectedIndex="0" SelectionChanged="ChangeKind">
         <ComboBoxItem Content="IP tunnelling (UDP)" />
@@ -32,21 +32,21 @@
         <ComboBoxItem x:Name="UsbKind" Content="USB" IsEnabled="False" />
       </ComboBox>
       <Label Grid.Row="1" Margin="0,4,0,0" Content="_Address:" Target="{Binding ElementName=Host}" Padding="0,0,8,0" VerticalAlignment="Center" />
-      <TextBox x:Name="Host" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Margin="0,4,0,0" ToolTip="The name or the number of an interface in the network, with :port if it is another than 3671" />
+      <TextBox x:Name="Host" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Margin="0,4,0,0" ToolTip="Host name or IP address, with :port if it is not 3671" />
       <Label Grid.Row="1" Grid.Column="2" Margin="0,4,0,0" Content="Tunnel use_r:" Target="{Binding ElementName=User}" Padding="16,0,8,0" VerticalAlignment="Center" />
-      <TextBox x:Name="User" Grid.Row="1" Grid.Column="3" Text="2" VerticalAlignment="Center" Margin="0,4,0,0" ToolTip="Only for a secure interface: 2 is the first of its tunnels" />
+      <TextBox x:Name="User" Grid.Row="1" Grid.Column="3" Text="2" VerticalAlignment="Center" Margin="0,4,0,0" ToolTip="KNX IP Secure: user ID of the tunnel, 2 for the first one" />
       <Label Grid.Row="2" Margin="0,4,0,0" Content="_Password:" Target="{Binding ElementName=Password}" Padding="0,0,8,0" VerticalAlignment="Center" />
-      <PasswordBox x:Name="Password" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center" Margin="0,4,0,0" ToolTip="Only for a secure interface: the one of the tunnel" />
+      <PasswordBox x:Name="Password" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center" Margin="0,4,0,0" ToolTip="KNX IP Secure: password of the tunnel" />
       <Label Grid.Row="2" Grid.Column="2" Margin="0,4,0,0" Content="A_uthentication code:" Target="{Binding ElementName=Code}" Padding="16,0,8,0" VerticalAlignment="Center" />
-      <PasswordBox x:Name="Code" Grid.Row="2" Grid.Column="3" VerticalAlignment="Center" Margin="0,4,0,0" ToolTip="Only for a secure interface; without it the interface itself is not checked" />
+      <PasswordBox x:Name="Code" Grid.Row="2" Grid.Column="3" VerticalAlignment="Center" Margin="0,4,0,0" ToolTip="KNX IP Secure: device authentication code (optional)" />
       <Label Grid.Row="3" Margin="0,4,0,0" Content="_Backbone key:" Target="{Binding ElementName=Backbone}" Padding="0,0,8,0" VerticalAlignment="Center" />
-      <PasswordBox x:Name="Backbone" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" VerticalAlignment="Center" Margin="0,4,0,0" ToolTip="Only for KNX IP Secure Routing: Base64-encoded 16-byte backbone key" />
-      <CheckBox x:Name="Keep" Grid.Row="4" Grid.ColumnSpan="4" Margin="0,8,0,0" ToolTip="Without this it is asked for each time" />
-      <CheckBox x:Name="Listen" Grid.Row="5" Grid.ColumnSpan="4" Content="_Listen only: send nothing to the bus" Margin="0,6,0,0" ToolTip="Telegrams are shown, but nothing is read, written or loaded, not by apps and scripts either. It stays on until it is turned off." />
+      <PasswordBox x:Name="Backbone" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" VerticalAlignment="Center" Margin="0,4,0,0" ToolTip="KNX IP Secure routing: 16-byte key in Base64" />
+      <CheckBox x:Name="Keep" Grid.Row="4" Grid.ColumnSpan="4" Margin="0,8,0,0" ToolTip="Otherwise the password is asked for each time" />
+      <CheckBox x:Name="Listen" Grid.Row="5" Grid.ColumnSpan="4" Content="_Listen only" Margin="0,6,0,0" ToolTip="Receive telegrams only. Sending, device access and downloads are blocked, also for apps and scripts." />
     </Grid>
     <TextBlock x:Name="Error" Grid.Row="3" Foreground="{DynamicResource Theme.Error}" TextWrapping="Wrap" Margin="0,8,0,0" />
     <DockPanel Grid.Row="4" Margin="0,8,0,0" LastChildFill="False">
-      <e:PushButton x:Name="SaveButton" Content="_Save" Click="Save" MinWidth="{e:Size 80}" Margin="0,0,8,0" ToolTip="Keep the connection with its name, also when nothing answers" />
+      <e:PushButton x:Name="SaveButton" Content="_Save" Click="Save" MinWidth="{e:Size 80}" Margin="0,0,8,0" ToolTip="Save the connection" />
       <e:PushButton x:Name="TestButton" Content="_Test" Click="Test" MinWidth="{e:Size 80}" Margin="0,0,8,0" ToolTipService.ShowOnDisabled="True" />
       <e:PushButton x:Name="KeyringButton" Content="_Keyring…" Click="LoadKeyring" MinWidth="{e:Size 90}" ToolTip="Load passwords and keys from a .knxkeys file" />
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">

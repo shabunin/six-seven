@@ -29,13 +29,15 @@ internal interface IReports : IDisposable
 public sealed class UsbLink : ConfirmingLink
 {
     private const byte Tunnel = 1, Access = 0x0F, Emi2 = 2, Cemi = 3;
-    private const byte PropertyRead = 0xFC, PropertyReadDone = 0xFB, PropertyWrite = 0xF6, PropertyWriteDone = 0xF5, Identify = 0xA7, Identified = 0xA8;
+    private const byte PropertyRead = 0xFC, PropertyReadDone = 0xFB, PropertyWrite = 0xF6, PropertyWriteDone = 0xF5, Identify = 0xA7, Identified = 0xA8, Reset = 0xF1, ResetDone = 0xF0;
     private readonly IReports _reports;
     private readonly CancellationTokenSource _over = new();
     private readonly SemaphoreSlim _writing = new(1);
     private readonly Joiner _joiner = new();
     private byte _emi = Cemi;
     private byte? _modeBefore;
+    // It has no bus for a moment, and that is no news.
+    private volatile bool _isStarting;
     private (Func<byte, byte, byte[], bool> Is, TaskCompletionSource<byte[]> Answer)? _asked;
     private Task _listening = Task.CompletedTask;
 
@@ -75,7 +77,7 @@ public sealed class UsbLink : ConfirmingLink
         if (known is not { Length: >= 2 }) throw new BusException($"{Name} does not answer: it may be in use by another program.") { IsNoBus = true };
         _emi = (known[1] & 4) != 0 ? Cemi : (known[1] & 2) != 0 ? Emi2 : throw new BusException($"{Name} is too old: it knows EMI1 only.") { IsNoBus = true };
         await Write(Access, 3, [5, _emi], cancel);
-        if (await Feature(3, cancel) is [0, ..]) throw new BusException($"{Name} has no connection to the bus.") { IsNoBus = true };
+        if (!await HasBus(cancel)) throw NoBus();
         if (_emi == Emi2)
         {
             if (isBusMonitor) throw new BusException($"{Name} has no bus monitor that this program can use: it knows EMI2 only.") { IsNoBus = true };
@@ -96,6 +98,8 @@ public sealed class UsbLink : ConfirmingLink
         {
             _modeBefore = currentMode;
             isSet = await SetMode(wantedMode, cancel) != null;
+            // Another program has left it so.
+            if (currentMode == 1 && !await StartAgain(cancel)) throw NoBus();
         }
         else if (isBusMonitor)
         {
@@ -118,6 +122,32 @@ public sealed class UsbLink : ConfirmingLink
     }
 
     private Task<byte[]?> SetMode(byte mode, CancellationToken cancel) => WriteProperty(8, 52, [mode], cancel);
+
+    private BusException NoBus() => new($"{Name} has no connection to the bus.") { IsNoBus = true };
+    private async Task<bool> HasBus(CancellationToken cancel) => await Feature(3, cancel) is not [0, ..];
+
+    /// <summary>
+    /// Has the interface start again after the bus monitor. A real one has lost the first telegram that came after it, however long that
+    /// took, and that may be the answer of a device.
+    /// </summary>
+    /// <returns>False when it has no bus after that.</returns>
+    private async Task<bool> StartAgain(CancellationToken cancel)
+    {
+        _isStarting = true;
+        try
+        {
+            // One that does not know this goes on as it is.
+            if (await Ask(Tunnel, Cemi, [Reset], (p, _, b) => p == Tunnel && b is [ResetDone, ..], 1000, cancel) == null) return true;
+            // It takes half a second.
+            for (var i = 0; i < 40; i++)
+            {
+                if (await HasBus(cancel)) return true;
+                await Task.Delay(50, cancel);
+            }
+            return false;
+        }
+        finally { _isStarting = false; }
+    }
 
     private async Task<byte[]?> WriteProperty(byte type, byte id, byte[] data, CancellationToken cancel) =>
         await Ask(Tunnel, Cemi, [PropertyWrite, 0, type, 1, id, 0x10, 1, .. data], (p, _, b) => p == Tunnel && b.Length >= 7 && b[0] == PropertyWriteDone && b[2] == type && b[4] == id, 1000, cancel) is { } b && b[5] >> 4 != 0 ? b[7..] : null;
@@ -173,7 +203,7 @@ public sealed class UsbLink : ConfirmingLink
             {
                 if (_joiner.Add(report.AsSpan(0, n)) is not var (protocol, service, body)) continue;
                 if (_asked is { } q && q.Is(protocol, service, body)) q.Answer.TrySetResult(body);
-                else if (protocol == Access && service == 4 && body is [3, 0, ..]) { Fail("the bus was unplugged."); return; }
+                else if (protocol == Access && service == 4 && body is [3, 0, ..]) { if (!_isStarting) { Fail("the bus was unplugged."); return; } }
                 else if (protocol == Tunnel && _emi == Cemi) Take(body);
                 else if (protocol == Tunnel && body.Length >= 8 && body[0] is Telegram.Indication or Telegram.Confirmation or Telegram.Request)
                     Take([body[0], 0, body[1], (byte)(body[6] & 0xF0), body[2], body[3], body[4], body[5], (byte)(body[6] & 15), .. body[7..]]);
@@ -191,7 +221,11 @@ public sealed class UsbLink : ConfirmingLink
             try
             {
                 if (_emi == Emi2) await Write(Tunnel, Emi2, [0xA9, 0x1E, 0x12, 0x34, 0x56, 0x78, 0x9A], default);
-                else if (IsBusMonitor) await SetMode(_modeBefore is 1 or null ? (byte)0 : _modeBefore.Value, default);
+                else if (IsBusMonitor)
+                {
+                    await StartAgain(default);
+                    await SetMode(_modeBefore is 1 or null ? (byte)0 : _modeBefore.Value, default);
+                }
                 else if (_modeBefore is { } mode) await SetMode(mode, default);
             }
             catch (BusException) { }

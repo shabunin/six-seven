@@ -36,35 +36,35 @@ public static class IpSettings
         if (!IsFor(file, device)) return null;
         var ns = file.Ns;
         var all = new List<IpSetting>();
-        if (NumberOf(file, device) is { } number) all.Add(new("the number of the project", IpSetting.Installation, number));
+        if (NumberOf(file, device) is { } number) all.Add(new("the project installation ID", IpSetting.Installation, number));
 
         var (multicast, ttl) = Routing(file, device);
         if (multicast.GetAddressBytes()[0] >> 4 != 14) throw new DownloadException($"{multicast} is not an address for routing: these are between 224.0.0.0 and 239.255.255.255.");
-        all.Add(new("the routing address", IpSetting.Multicast, multicast.GetAddressBytes()) { NeedsRestart = true, IsNeeded = !multicast.Equals(UsualMulticast) });
-        all.Add(new("the reach of routing", IpSetting.Ttl, [ttl]) { NeedsRestart = true });
+        all.Add(new("the routing multicast address", IpSetting.Multicast, multicast.GetAddressBytes()) { NeedsRestart = true, IsNeeded = !multicast.Equals(UsualMulticast) });
+        all.Add(new("the multicast TTL", IpSetting.Ttl, [ttl]) { NeedsRestart = true });
 
         var name = Read(device, "Name") is { Length: > 0 } own ? own : Read(file.FindProduct(Read(device, "ProductRefId")), "Text") ?? "";
         var text = new byte[30];
         Encoding.Latin1.GetBytes(name.Length > 30 ? name[..30] : name).CopyTo(text, 0);
-        if (name.Length > 0) all.Add(new("the name in the network", IpSetting.FriendlyName, text, text.Length));
+        if (name.Length > 0) all.Add(new("the friendly name", IpSetting.FriendlyName, text, text.Length));
 
         var more = (device.Element(ns + "AdditionalAddresses")?.Elements(ns + "Address") ?? []).Select(a => ushort.TryParse(Read(a, "Address"), CultureInfo.InvariantCulture, out var n) ? n : (ushort)0).ToList();
         if (more.Count > 0 && Read(file.ProgramOf(device)?.Xml, "AdditionalAddressesCount") is not null && Tunnels(file, device) is var most && more.Count > most)
             throw new DownloadException($"The device has {most} tunnels, and the project has {more.Count} addresses for them.");
         // Those in the file have only the last part of the address.
-        if (more.Count > 0) all.Add(new("the addresses of the tunnels", IpSetting.MoreAddresses, [.. more.Select(a => Full(device, a)).SelectMany(a => new[] { (byte)(a >> 8), (byte)a })], more.Count) { IsNeeded = true });
+        if (more.Count > 0) all.Add(new("the additional individual addresses", IpSetting.MoreAddresses, [.. more.Select(a => Full(device, a)).SelectMany(a => new[] { (byte)(a >> 8), (byte)a })], more.Count) { IsNeeded = true });
 
         var ip = device.Element(ns + "IPConfig");
         if (Read(ip, "Assign") != "Fixed")
         {
-            all.Add(new("where the IP address comes from", IpSetting.Method, [4]) { IsAutomatic = true, NeedsRestart = true });
+            all.Add(new("the IP assignment method", IpSetting.Method, [4]) { IsAutomatic = true, NeedsRestart = true });
             return [.. all, .. SecureRouting(file, device, multicast)];
         }
         IPAddress? Address(string what) => IPAddress.TryParse(Read(ip, what), out var a) && a.AddressFamily == AddressFamily.InterNetwork && !a.Equals(IPAddress.Any) && !a.Equals(IPAddress.None) ? a : null;
         var (address, mask, gateway) = (Address("IPAddress"), Address("SubnetMask"), Address("DefaultGateway"));
         Check(address, mask, gateway);
         void Fixed(string what, byte property, IPAddress? value) => all.Add(new(what, property, (value ?? IPAddress.Any).GetAddressBytes()) { NeedsRestart = true, IsNeeded = value != null });
-        all.Add(new("where the IP address comes from", IpSetting.Method, [1]) { NeedsRestart = true, IsNeeded = true });
+        all.Add(new("the IP assignment method", IpSetting.Method, [1]) { NeedsRestart = true, IsNeeded = true });
         Fixed("the IP address", IpSetting.Address, address);
         Fixed("the subnet mask", IpSetting.Mask, mask);
         Fixed("the gateway", IpSetting.Gateway, gateway);
@@ -115,13 +115,13 @@ public static class IpSettings
         }
         // One that is not secured itself takes no key, and has none.
         if (!HasToolKey(file, device)) return [];
-        const string what = "whether routing is secured";
+        const string what = "secure routing";
         if (!isCommon || !IsRoutingSecured(file, installation)) return [new(what, IpSetting.SecuredServices, [0])];
         var latency = ushort.TryParse(Read(installation, "IPRoutingLatencyTolerance"), CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : (ushort)2000;
         return
         [
-            new("the key for secure routing", IpSetting.BackboneKey, KeyOf(installation)!) { IsNeeded = true },
-            new("how late a secured telegram may come", IpSetting.Latency, [(byte)(latency >> 8), (byte)latency]),
+            new("the backbone key", IpSetting.BackboneKey, KeyOf(installation)!) { IsNeeded = true },
+            new("the latency tolerance", IpSetting.Latency, [(byte)(latency >> 8), (byte)latency]),
             new(what, IpSetting.SecuredServices, [1]) { IsNeeded = true },
         ];
     }

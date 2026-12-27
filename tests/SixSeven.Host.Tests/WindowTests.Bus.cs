@@ -102,7 +102,7 @@ public sealed partial class WindowTests
         Select("1.1.2");
         Click(_window.DownloadQuick);
         Settle();
-        Assert.Contains("Turn off Listen only", _window.Word.Text);
+        Assert.Contains("Listen only is on", _window.Word.Text);
         Press('I', true);
         Assert.Empty(_window.Jobs.Lines);
         Assert.Empty(bus.Said);
@@ -219,7 +219,7 @@ public sealed partial class WindowTests
         Assert.Empty(bus.All);
         Telegrams.Value.Text = "off";
         Click("Write");
-        Until(() => Text.Contains("0/0/1 Kitchen: Off was written", StringComparison.Ordinal));
+        Until(() => Text.Contains("0/0/1 Kitchen: Off (sent)", StringComparison.Ordinal));
         Assert.Equal([0], bus.Devices[0].Groups[1]);
         _window.Bus.Close();
         Until(() => !Telegrams.WriteButton.IsEnabled);
@@ -301,7 +301,7 @@ public sealed partial class WindowTests
         // The panel has the same list, and opens the results too.
         Menu("View", "Pending O_perations");
         var list = Assert.Single(_window.WorkPanels, p => p.Kind == "Pending Operations").Jobs!;
-        Assert.Equal("2 done, 1 not done", list.About.Text);
+        Assert.Equal("2 finished, 1 failed", list.About.Text);
         list.Jobs.SelectedIndex = 1;
         Settle();
         Assert.False(list.OpenButton.IsEnabled);
@@ -392,7 +392,7 @@ public sealed partial class WindowTests
         Settle();
         Ask("1.4.1", 2);
         // It is said, and nobody has to wait for the user: the device has answered.
-        Assert.Equal(["Warning: The interface has the address 1.1.250, and the project has no line 1.1. When devices do not answer, give it a free address of the line where it is connected: couplers may lead the answers elsewhere."], NoticesNow);
+        Assert.Equal(["Warning: Interface address 1.1.250: line 1.1 is not in the project. If devices do not respond, assign a free individual address of the connected line to the interface."], NoticesNow);
         Assert.Equal("Connection Settings…", Assert.Single(_window.Notices[0].Actions).Name);
         Assert.EndsWith("| Device info | 100 | Finished", Jobs);
         _window.Notices.CloseAll();
@@ -468,7 +468,7 @@ public sealed partial class WindowTests
         Assert.Empty(Application.Current.Windows.OfType<BusWindow>());
         Assert.True(_window.SidebarOperations.IsVisible);
         // The first was asked with its group addresses, and these are compared with the project.
-        Assert.Equal("2 group objects have other group addresses in the project", _window.Jobs.Lines[0].State);
+        Assert.Equal("2 group objects differ from the project", _window.Jobs.Lines[0].State);
         Assert.Equal(["Object 1 Channel A: Switch: 0/0/1  (in the project: 0/0/1, 2/1/1)", "Object 9: 0/0/2  (in the project: none)"],
             _window.Jobs.Lines[0].Details.SkipWhile(d => d.Name != "Group communication").Skip(1).TakeWhile(d => !d.IsHead).Select(d => $"{d.Name}: {d.Value}"));
         Assert.Equal(1, bus.Devices[0].Restarts);
@@ -527,7 +527,7 @@ public sealed partial class WindowTests
             // The window hears of it a moment later.
             Settle(100);
         });
-        Assert.Contains("There is no connection to Nowhere: 127.0.0.1:1 cannot be reached", told);
+        Assert.Contains("Connection to Nowhere failed: 127.0.0.1:1 cannot be reached", told);
         Assert.Contains("No connection to the bus", Text);
     }, false);
 }

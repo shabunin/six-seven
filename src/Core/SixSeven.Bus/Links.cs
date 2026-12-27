@@ -138,7 +138,11 @@ public abstract class ConfirmingLink : BusLink
         if (t.IsOwn)
             lock (_gate)
                 // An interface may fill in the rest anew, but it goes to where it was sent.
-                if (_pending is { } p && p.Destination == t.Destination && p.IsGroup == t.IsGroup) (t, confirmed, _pending) = (p.AsSent(t.Source == 0 ? Address : t.Source, t.IsFailed), _confirmed, null);
+                if (_pending is { } p && p.Destination == t.Destination && p.IsGroup == t.IsGroup)
+                {
+                    var isWhole = t.Source != 0 && t.Content.AsSpan().SequenceEqual(p.Content);
+                    (t, confirmed, _pending) = (p.AsSent(t.Source == 0 ? Address : t.Source, t.IsFailed, isWhole ? t.Frame : null), _confirmed, null);
+                }
         Tell(t);
         confirmed?.TrySetResult(!t.IsFailed);
     }

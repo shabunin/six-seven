@@ -49,7 +49,7 @@
 
         <!-- Right-side utility strip -->
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Stretch">
-          <e:ToolButton Style="{StaticResource TopButton}" x:Name="BusQuick" Icon="{x:Static e:Icons.BusLight}" Content="Bus offline" HasList="True" Click="ShowInterfaces" ToolTip="Choose the interface to the bus" />
+          <e:ToolButton Style="{StaticResource TopButton}" x:Name="BusQuick" Icon="{x:Static e:Icons.BusLight}" Content="Bus offline" HasList="True" Click="ShowInterfaces" ToolTip="Select interface" />
           <e:ToolButton Style="{StaticResource TopButton}" x:Name="Quick" Icon="{x:Static e:Icons.CommandLight}" Content="Quick" Click="ShowQuick" ToolTip="Quick menu (Ctrl+Space)" />
           <e:ToolButton Style="{StaticResource TopButton}" x:Name="SettingsQuick" Icon="{x:Static e:Icons.SettingsLight}" Padding="10,0" Click="ShowSettings" ToolTip="Settings" />
           <e:ToolButton Style="{StaticResource TopButton}" x:Name="MenuButton" Icon="{x:Static e:Icons.MenuLight}" Padding="10,0" Click="ToggleMenuBar" ToolTip="Show or hide the menu bar (Alt shows it)" />

@@ -17,7 +17,7 @@ Connect to the bus ([bus.md](bus.md)), select a device, a line, a room or severa
 | Download Application (Ctrl+Shift+Alt+D), Download Parameters, Download Group Addresses | The selected part. If one part is not enough (the device has another program), everything is downloaded |
 | Compare Device | Reads the device and shows the differences: the name of the parameter, the value in the project, the value in the device. Writes nothing to the device. See [Compare](#compare) |
 | Restart Device (Ctrl+R), Master Reset… | Restart, or a master reset after confirmation. Before that it is checked [who the device is](#what-protects-from-mistakes). The reset sends the erase code 2, "Factory Reset" in the KNX specification (Management Procedures, table 4). The device loses its address. What else it loses is up to the device, so the project counts nothing in it as loaded any more, and the next download is a whole one |
-| Unload Application…, Unload Application and Address… (Ctrl+U) | Removes the program, and in the second case the address too: the device gets 15.15.255. The address goes by the serial number, or in programming mode when the device does not know that way. Nobody has to press its button. Afterwards the device is not in programming mode |
+| Unload Application…, Unload Application and Address… (Ctrl+U) | Removes the program, and in the second case the address too: the device gets 15.15.255. The address goes by the serial number, or in programming mode when the device does not know that way. Nobody has to press its button. Afterwards the device is not in programming mode. With the address the project forgets the serial number, as ETS does: the device is free for any place, and the next **Download All** asks for its button |
 
 What is being done and how it ended is seen under **Pending Operations**: in the sidebar, or in a panel with the whole list (**View** → **Pending Operations**). Devices are downloaded one by one, the queue is shared with apps and with **Device Info**. In a session only one works with devices at a time, also when it is an AI agent; the others are told who it is. What waits can be put into another order: drag it to another place, or move it with Ctrl+Up, Ctrl+Down or its context menu. What is done now stays the first. Any line can be stopped alone, and the others go on. In the meantime you can go on working with the project. A device that starts again gets 3 seconds for it, as in ETS, before something else is sent to it. The others do not wait for that.
 
@@ -45,7 +45,7 @@ A device of System B also tells of each part whether it is loaded. A part that i
 ### What protects from mistakes
 
 - The program asks before it downloads into more than one device, unloads or resets. A download into one device starts at once, unless a part of it was never tried on real devices or another device of the project has its address. Downloads that an app starts begin without a question.
-- What was never tried on real devices stands in the question before the download. The program knows it from the project, so nothing is sent before the answer. It is what the table below calls "not checked on hardware", and also: writing the code of the program when the device has another version of it, waiting for the programming button, and loading over routing. The code is named only as long as the project does not know that the device has this version. An [agent](scripting.md#an-agent-on-the-bus) is told the same.
+- What was never tried on real devices stands in the question before the download. The program knows it from the project, so nothing is sent before the answer. It is what the table below calls "not checked on hardware", and also loading over routing. An [agent](scripting.md#an-agent-on-the-bus) is told the same.
 - Before the first write, the mask and the serial number are checked. If the project has another number, the device is not touched: so you cannot spoil someone else's installation that has the same address.
 - Before a master reset the devices are asked who they are. If one has another mask or another serial number than in the project, the program names it and asks once more, in one question for all of them, before the first one is reset. So you can still reset a device of another building when you want just that. If a device does not tell its serial number, or the project does not have it, only the mask is compared. An [agent](scripting.md#what-is-known) resets a device only when both are those of the project.
 - An address is not given if someone already answers at it.
@@ -53,6 +53,7 @@ A device of System B also tells of each part whether it is loaded. A part that i
 - If a download broke off, the marks for what did not arrive are taken off in the project, and **Download Partial** downloads it again.
 - Download marks cannot be undone: they tell what is in the device, not in the project.
 - The device keeps what it was loaded with when you undo or redo a step. If it was loaded since that step, the marks go off for all that the step has changed in it, and **Download Partial** downloads it again. A download that broke off counts too, and so does one of somebody else in the session.
+- A serial number belongs to one device of the project. When a device is taken off and gets the address of another place, the place where it was before forgets the number. So a download there asks for the button of the next device, and does not take this one away from its new place. ETS does the same.
 - If two devices of the project have the same address, the question before the download says so. Without a serial number in the project, nothing tells which of the two answers there. Loading one of them takes the marks off the other. An agent does not load such a device.
 - The parameters tell which group objects a device has. When other parameters bring other ones, the mark of the group addresses goes off too, and **Download Partial** downloads both. Otherwise it leaves the group addresses alone.
 - A new number for an area, a line or a group of addresses changes all addresses below it. The marks go off in all devices that have one of them, so they are loaded again. The same happens when a group address goes into another group.
@@ -80,6 +81,7 @@ Most programs for System B add their own steps to those of the mask version. The
 - A reset in the middle of the steps (`LdCtrlMasterReset`). The device starts again for it, and the download goes on with a new connection. The device may lose its program with the reset, so a full download writes the code too then, even if the version is the same.
 - Objects that are named by their kind instead of their place.
 - A parameter in a property, also one that is spread over several elements.
+- More bytes than the property has. Some programs have ten for the eight of `PID_MCB_TABLE`, which tells who may write the memory. The rest is left out, as ETS does it: a device takes nothing at all otherwise.
 - The messages of the manufacturer for a wrong device and for something missing.
 
 Some programs write to an impossible place when the project has an error, to break the download off. Here this is found before the start: the message of the manufacturer is shown, and the device is not touched.
@@ -138,11 +140,29 @@ On 2026-12-21 a push button (07B0) got another version of its program from **Upd
 
 The steps of other manufacturers were tried on the same push button on 2026-12-21. Its program got other loading steps for the test, with the same data: all the steps in the program, a check of the device, a choice by a parameter and waiting for a property. A full download, the parameters alone and the group addresses alone went through, and comparing found no differences. Calling a function, objects of a manufacturer's own kind and parameters in properties were tried on virtual devices only.
 
+On 2026-12-26 the same line was loaded beside ETS 6.3, to see where the two differ. This took out what had made our downloads slower: see [How memory is written](#how-memory-is-written). The times are after that. The USB interface passes on long telegrams, the tunnel only those with 15 bytes.
+
+| Device | What was done | Time |
+|---|---|---|
+| Binary input, 07B0 | the program with parameters and group addresses, USB | 12 s |
+| Push button, 07B0 | the same, USB | 21 s |
+| | the same, tunnel over TCP | 41 s, ETS 38 s |
+| | the address for a device in programming mode, then all the rest | works |
+| | unload with the address | 3 s |
+| Inputs and sensors, 07B0, code 39 KB | the same without the code, for the device has this version, USB | 10 s |
+| | the same, tunnel over TCP | 50 s, ETS 47 s |
+| | a changed link; a changed parameter that changes objects, USB | 4 s; 10 s |
+| | unload, then everything with the code, USB | 1 s and 90 s |
+| | stopped in the middle of the code, and once more in the middle of the parameters. Each time **Download Partial** loaded all of it | 90 s |
+| | another address and back, by the serial number | 3 s each |
+
+All that can be read of the three devices was the same afterwards as before, byte by byte, with the code. ETS compared the last of them too, and found no difference. The programming mode was turned on from afar. On the bus that is the same as the button.
+
 With `SIXSEVEN_PRODUCTS` set to a folder with product databases, the test `DownloadSweep` plans the download of every program there. On 2026-12-21, 107 of 110 real programs could be planned, 79 before these steps were known. The others are two for KNX IoT and one that is for no device.
 
 To compare: tiny-knx-go downloads the first of them in 124 s. The gain is that the device itself confirms what was written, and it does not have to be read a second time.
 
-Not checked on hardware yet: writing the program code into a device with another version, the programming button and routing.
+Not checked on hardware yet: routing, a master reset, and what the table above says so of.
 
 ## How it is made
 
@@ -155,6 +175,11 @@ Not checked on hardware yet: writing the program code into a device with another
 | `Loading.cs` and `BusNetwork.cs` in `SixSeven.Bus` | Run the steps, compare, give an address. Does not depend on the project |
 | `MainWindow.Load.cs`, `JobsView` in `WorkBench.Shell` | Menu and tab |
 | `Root.StartDownload`, `StartUnload`, `StartOverwritingIndividualAddress` in the SDK | The same for apps |
+
+### How memory is written
+
+- Nothing is read a second time when the device confirms what it got. With the services for extended memory it always does. The others are asked to tell after each write what they have then, as far as they can do that.
+- Many programs have the device fill their memory with one value before it is written. What has this value is not sent then, as in ETS. In some programs that is two thirds of the memory. Up to 40 such bytes between others go along with them, because one more telegram takes longer.
 
 ### Couplers
 
@@ -172,11 +197,11 @@ Some settings of a device in an IP network belong to the project, not to its pro
 
 | Setting | From |
 |---|---|
-| Number of the project | the ID of the project |
-| Routing address and reach (TTL) | the line in the IP network, or else the installation |
-| Name in the network | the name of the device, or else of the product; 30 characters at most |
-| IP address, subnet mask, gateway | the device, when its address is fixed. Otherwise the device gets them from the network in every way it can |
-| Addresses of the tunnels | the device |
+| Project installation ID | the ID of the project |
+| Routing multicast address and TTL | the line in the IP network, or else the installation |
+| Friendly name | the name of the device, or else of the product; 30 characters at most |
+| IP assignment method, IP address, subnet mask, gateway | the device, when its address is static. Otherwise the device gets them from the network in every way it can |
+| Additional individual addresses (tunnels) | the device |
 
 - Each setting is read first and written only when it is different. The device restarts when it has to.
 - They come last, because the device may have another IP address afterwards.
@@ -187,7 +212,7 @@ Some settings of a device in an IP network belong to the project, not to its pro
 
 #### Secure routing
 
-All routers of an installation share one key. When the project has it, a router with a tool key also gets the key, how late a secured telegram may come, and the order to secure its routing.
+All routers of an installation share one key. When the project has it, a router with a tool key also gets the backbone key, the latency tolerance and the order to secure its routing.
 
 - They go over the connection that is secured with the tool key. Without a tool key nothing of this is written.
 - **Routing security** in the properties of the project tells when: **When all can** (every router in the project has its tool key), **On** or **Off**. With **On** a router without a tool key is refused, because it would hear none of the others.

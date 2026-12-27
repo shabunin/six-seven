@@ -139,8 +139,8 @@ public sealed partial class ProjectView
     private void Overwrite(IReadOnlyList<Device> devices)
     {
         var device = devices[0];
-        AskFor($"Overwrite an address with {device.IndividualAddressString}", "Overwrite", "Address that the device has now", "", "15.15.255 for one that never had another. Nobody has to press its button.",
-            t => Load(DeviceTask.Overwrite, [device], KnxAddress.TryIndividual(t, out var a) ? a : throw new ValueException($"{t} is no address of a device, like 1.1.5.")));
+        AskFor($"Overwrite an address with {device.IndividualAddressString}", "Overwrite", "Current individual address", "", "15.15.255 for a new device. The programming button is not needed.",
+            t => Load(DeviceTask.Overwrite, [device], KnxAddress.TryIndividual(t, out var a) ? a : throw new ValueException($"{t} is not a valid individual address.")));
     }
 
     /// <param name="each">What is done with each device, when it is not the same for all of them.</param>
@@ -156,10 +156,10 @@ public sealed partial class ProjectView
             if (task == DeviceTask.Compare) return null;
             var (isOne, what) = devices is [var one] ? (true, $"{one.IndividualAddressString} {ProjectTree.NameOf(one)}".TrimEnd()) : (false, $"{devices.Count} devices, {devices[0].IndividualAddressString} – {devices[^1].IndividualAddressString}");
             var twins = Twins(devices);
-            if (isUnload) return ($"{what}: {(isOne ? "it does" : "they do")} nothing any more until {(isOne ? "it is" : "they are")} loaded again{(task == DeviceTask.UnloadAll ? ", and the address is gone too" : "")}.{twins}", MessageBoxImage.Warning);
+            if (isUnload) return ($"{what}: the application {(task == DeviceTask.UnloadAll ? "and the individual address " : "")}will be unloaded. {(isOne ? "The device does" : "The devices do")} not work until the next download.{twins}", MessageBoxImage.Warning);
             var untried = twins + await Untried(workspace!.File, devices, d => each?.Invoke(d) ?? task, from);
             if (isOne && review == null && untried == "") return null;
-            return ($"{what}: what the project has is written into {(isOne ? "it" : "them")}, and {(isOne ? "it starts" : "they start")} again.{untried}", untried == "" ? MessageBoxImage.Question : MessageBoxImage.Warning);
+            return ($"{what}: the project data will be written and the {(isOne ? "device" : "devices")} restarted.{untried}", untried == "" ? MessageBoxImage.Question : MessageBoxImage.Warning);
         }
         if (!Current()) { Word.Text = "Project or connection changed. Check the selection again."; return; }
         for ((string, MessageBoxImage)? asked = null; ;)
@@ -199,7 +199,7 @@ public sealed partial class ProjectView
         if (some.Count == 0) return "";
         // A device with another serial number than in the project is not touched.
         var isKnown = some.All(d => d.SerialNumber is { Length: 6 });
-        return $"\n\n{(devices.Count == 1 ? "" : List([.. some.Select(d => d.IndividualAddressString).Distinct()]) + ": ")}Another device of the project has the same address.{(isKnown ? "" : " The one that answers there is taken.")}";
+        return $"\n\n{(devices.Count == 1 ? "" : List([.. some.Select(d => d.IndividualAddressString).Distinct()]) + ": ")}Another device of the project has the same address.{(isKnown ? "" : " The device that responds is loaded.")}";
     }
 
     /// <summary>The first ones by their names, and how many more there are.</summary>
@@ -217,12 +217,12 @@ public sealed partial class ProjectView
         _looksThrough = true;
         try
         {
-            if (!isOne) Word.Text = $"Look through {devices.Count} devices…";
+            if (!isOne) Word.Text = $"Checking {devices.Count} devices…";
             foreach (var d in devices)
             {
                 // Many of them take some seconds, and the window goes on meanwhile.
                 if (!isOne) await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
-                try { all.Add((d.IndividualAddressString, UntriedLoading.Of(new DeviceJob(file, d.Element(), task(d), from), Bus.Info.Way?.Kind, Preferences.Current.UseSerialNumbers || _wantsSerials))); }
+                try { all.Add((d.IndividualAddressString, UntriedLoading.Of(new DeviceJob(file, d.Element(), task(d), from), Bus.Info.Way?.Kind))); }
                 // Why it cannot be loaded is told when its turn comes.
                 catch (Exception e) when (e is not OutOfMemoryException) { }
             }
@@ -241,7 +241,7 @@ public sealed partial class ProjectView
     {
         var isOne = devices.Count == 1;
         var what = isOne ? $"{devices[0].IndividualAddressString} {ProjectTree.NameOf(devices[0])}".TrimEnd() : $"{devices.Count} devices, {devices[0].IndividualAddressString} – {devices[^1].IndividualAddressString}";
-        if (MessageBox.Show(Frame, $"{what}: {(isOne ? "it goes" : "they go")} back to the state of a new device. The address, the program, the parameters and the keys in {(isOne ? "it" : "them")} are lost, and that cannot be undone. {(isOne ? "It does" : "They do")} nothing any more until everything is loaded again, the address too.",
+        if (MessageBox.Show(Frame, $"{what}: reset to the ex-factory state. Individual address, application, parameters and keys will be deleted. This cannot be undone.",
             "Master reset", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
         ShowProgress();
         Dictionary<Device, (DeviceIdentity?, string?)> round = [];
@@ -250,7 +250,7 @@ public sealed partial class ProjectView
 
     private async Task<string> Reset(Operation o, BusLink link, ushort address)
     {
-        if (address == link.Address) throw new BusException($"{KnxAddress.Individual(address)} is the address of the interface itself. It is not touched.");
+        if (address == link.Address) throw new BusException($"{KnxAddress.Individual(address)} is the address of the interface and cannot be reset.");
         var device = o.Device!;
         if (!o.Round!.ContainsKey(device))
         {
@@ -259,10 +259,10 @@ public sealed partial class ProjectView
         }
         var (who, error) = o.Round[device];
         if (error != null) throw new BusException(error);
-        o.Line!.State = "Resets it";
+        o.Line!.State = "Resetting…";
         await using var d = new BusDevice(link, address, toolKey: link.Security?.ToolKey(address));
         // Some time may have gone since then.
-        if (who!.Differences(await DeviceIdentity.Ask(d, o.Over.Token)).Count > 0) throw new BusException($"Another device answers at {KnxAddress.Individual(address)} now than a moment ago. It was not reset.");
+        if (who!.Differences(await DeviceIdentity.Ask(d, o.Over.Token)).Count > 0) throw new BusException($"A different device responds at {KnxAddress.Individual(address)} now. It was not reset.");
         var model = _model;
         if (model != null && KeyOf(model) is { } key) await d.Authorize(key, o.Over.Token);
         var wait = await d.Reset(BusDevice.FactoryReset, 0, o.Over.Token);
@@ -271,7 +271,7 @@ public sealed partial class ProjectView
             DeviceJob.NoteReset(model.File, device.Element());
             Refresh();
         }
-        return $"It resets itself{(wait > TimeSpan.Zero ? $", which takes up to {(int)wait.TotalSeconds} s" : "")}. Nothing is loaded in it any more";
+        return $"Reset to the ex-factory state{(wait > TimeSpan.Zero ? $", takes up to {(int)wait.TotalSeconds} s" : "")}";
     }
 
     /// <summary>
@@ -288,7 +288,7 @@ public sealed partial class ProjectView
         {
             // It may be stopped in the meantime. What else stands against it is told when its turn comes.
             if (o.Line!.IsOver || o.Device is not { } device || o.Destination is not { } address || address == link.Address) continue;
-            first.Line!.State = $"Asks {o.Line.Address} who it is";
+            first.Line!.State = $"Identifying {o.Line.Address}…";
             try
             {
                 await using var d = new BusDevice(link, address, toolKey: link.Security?.ToolKey(address));
@@ -304,8 +304,8 @@ public sealed partial class ProjectView
                 others.Add($"{o.Line!.Address} {o.Line.Name}".TrimEnd() + $": {string.Join("; ", what)}.");
         const int most = 12;
         var names = string.Join("\n", others.Take(most)) + (others.Count > most ? $"\nand {others.Count - most} more" : "");
-        if (others.Count > 0 && MessageBox.Show(Frame, all.Count == 1 ? $"Another device than the one of the project has answered.\n{names}\n\nIt may belong to another building. Reset it all the same?"
-            : $"{others.Count} of {all.Count} devices are others than those of the project.\n{names}\n\nThey may belong to another building. Reset all {all.Count} devices all the same? With Cancel none of them is reset.",
+        if (others.Count > 0 && MessageBox.Show(Frame, all.Count == 1 ? $"The device does not match the project.\n{names}\n\nIt may belong to another installation. Reset it anyway?"
+            : $"{others.Count} of {all.Count} devices do not match the project.\n{names}\n\nThey may belong to another installation. Reset all {all.Count} devices anyway? Cancel resets none of them.",
             "Master reset", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK)
         {
             foreach (var o in _operations.Where(o => o.Round == first.Round).ToList()) _together.Stop(o.Line!);
@@ -357,7 +357,7 @@ public sealed partial class ProjectView
     private static void Stop(Operation o)
     {
         if (o.Over.IsCancellationRequested) return;
-        o.Line!.State = "Stops…";
+        o.Line!.State = "Canceling…";
         o.Tell(OnlineOperationState.Canceling);
         o.Over.Cancel();
     }
@@ -382,7 +382,7 @@ public sealed partial class ProjectView
             try { return await Run(o, task); }
             catch (ClosedException e)
             {
-                if (AskForKey(tried is { } wrong ? $"{wrong:X8} does not open {o.Line!.Address}." : e.Message) is not { } key) throw;
+                if (AskForKey(tried is { } wrong ? $"Wrong BCU key {wrong:X8} for {o.Line!.Address}." : e.Message) is not { } key) throw;
                 o.Over.Token.ThrowIfCancellationRequested();
                 tried = key;
                 if (!_together.Keys.Contains(key)) _together.Keys.Add(key);
@@ -392,23 +392,23 @@ public sealed partial class ProjectView
     private uint? AskForKey(string why)
     {
         uint? key = null;
-        AskFor("BCU key", "Use", "Key", "", $"{why} Enter its eight digits, as ETS shows them. The key is also tried with the other devices of this project. It is not stored.", t => key = Read(t), t => Read(t));
+        AskFor("BCU key", "Use", "Key", "", $"{why} Enter the key with its 8 hexadecimal digits. It is used for all devices of this project and is not stored.", t => key = Read(t), t => Read(t));
         return key;
-        static uint Read(string t) => t.Length == 8 && uint.TryParse(t, System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture, out var k) ? k : throw new ValueException($"{t} is no key: it has eight digits, 0 to 9 and A to F.");
+        static uint Read(string t) => t.Length == 8 && uint.TryParse(t, System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture, out var k) ? k : throw new ValueException($"{t} is not a valid BCU key (8 hexadecimal digits).");
     }
 
     /// <summary>Does what is to do with a device, and notes in the project what has become of it.</summary>
     private async Task<string> Run(Operation o, DeviceTask task)
     {
-        var link = Bus.Link ?? throw new BusException("There is no connection to the bus.");
-        if (_model is not { } model || o.Device is not { } device || device.Workspace() != model || device.Element().Document == null) throw new BusException("The device is not in the project any more.");
+        var link = Bus.Link ?? throw new BusException("No connection to the bus.");
+        if (_model is not { } model || o.Device is not { } device || device.Workspace() != model || device.Element().Document == null) throw new BusException("The device is no longer in the project.");
         var line = o.Line!;
         line.State = "Prepares";
         // It is seen before the program is looked through, which may take a moment.
         await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
         o.Over.Token.ThrowIfCancellationRequested();
         ValidateTarget(o);
-        o.Compared?.Tell(device, "Compares");
+        o.Compared?.Tell(device, "Comparing");
         var job = new DeviceJob(model.File, device.Element(), task, o.From) { Keys = [.. _together.Keys] };
         job.WaitsForButton += isSo => Dispatcher.BeginInvoke(() => (line.WaitsForButton, line.IsSerialPossible) = (isSo && !line.IsOver, isSo && !line.IsOver && job.KnowsSerial));
         o.UseSerial = job.UseSerial;
@@ -463,7 +463,7 @@ public sealed partial class ProjectView
     private bool MayEndLoading()
     {
         if (_operating is not { Task: not null } now || _together.Operator != this) return true;
-        if (MessageBox.Show(Frame, $"{now.Line!.Address}: {now.Line.What}. This is not over yet, and if it stops now, the device has to be loaded again.", "Stop it?", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return false;
+        if (MessageBox.Show(Frame, $"{now.Line!.Address}: {now.Line.What} is not finished. If it is canceled, the device has to be loaded again.", "Cancel the operation?", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return false;
         ((IShellCallbacks)this).CancelOperations();
         // The project still has to hear of it.
         var until = DateTime.UtcNow.AddSeconds(5);

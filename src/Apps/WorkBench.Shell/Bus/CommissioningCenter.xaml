@@ -24,7 +24,7 @@
    </ComboBox>
    <TextBlock Text="Line or range" VerticalAlignment="Center" Margin="0,0,8,0" />
    <ComboBox x:Name="Range" Width="{e:Size 177}" VerticalAlignment="Center" IsEditable="True" IsTextSearchEnabled="False" DisplayMemberPath="Title" TextSearch.TextPath="Range"
-     DropDownOpened="ShowLines" PreviewKeyDown="RangeKey" ToolTip="A line of the project, or something like 1.1, 1.1.1 - 1.1.20 or 1 for a whole area" />
+     DropDownOpened="ShowLines" PreviewKeyDown="RangeKey" ToolTip="Line (1.1), range (1.1.1 - 1.1.20) or area (1)" />
    <e:PushButton x:Name="ScanButton" Content="Scan" MinWidth="{e:Size 60}" Margin="6,0,14,0" VerticalAlignment="Center" Click="Scan" />
    <e:SearchBox x:Name="Find" Hint="Search devices" MinWidth="{e:Size 120}" MaxWidth="{e:Size 420}" Margin="0,1,8,1" VerticalAlignment="Center" TextChanged="Filter" />
   </e:ToolRow></e:Band>
@@ -47,7 +47,7 @@
     <DataGridTextColumn Header="Room" Binding="{Binding Room, Mode=OneWay}" Width="*" />
     <DataGridTextColumn Header="Bus check" Binding="{Binding Result, Mode=OneWay}" Width="1.2*" />
     <DataGridTextColumn Binding="{Binding Hops, Mode=OneWay}" Width="{e:Size 58}">
-     <DataGridTextColumn.Header><TextBlock Text="Hops" ToolTip="How many couplers the answer could still have gone through: 6 in the line of the interface, and one less for each coupler between them" /></DataGridTextColumn.Header>
+     <DataGridTextColumn.Header><TextBlock Text="Hops" ToolTip="Hop count of the response: 6 in the line of the interface, one less per coupler" /></DataGridTextColumn.Header>
     </DataGridTextColumn>
     <DataGridTextColumn Header="Mask" Binding="{Binding Mask, Mode=OneWay}" Width="{e:Size 62}" />
     <DataGridTextColumn Header="Serial number" Binding="{Binding Serial, Mode=OneWay}" Width="1.2*" />
