@@ -53,6 +53,24 @@ public sealed partial class WindowTests
     });
 
     [Fact]
+    public void A_toolbar_makes_room_for_a_text_that_becomes_longer() => With(() =>
+    {
+        TextBlock name = new() { Text = "–" }, last = new() { Text = "Last" };
+        var row = new ToolRow { VerticalAlignment = VerticalAlignment.Top, Children = { new StackPanel { Orientation = Orientation.Horizontal, Children = { name } }, last } };
+        Beside(row, 700, 300, _ =>
+        {
+            var before = RoomOf(last, row).Left;
+            name.Text = "Something longer";
+            Settle();
+            Assert.InRange(RoomOf(last, row).Left, before + 50, 300);
+            Assert.Equal(RoomOf(last, row).Left, RoomOf(name, row).Right, 1.0);
+            name.Text = "–";
+            Settle();
+            Assert.Equal(before, RoomOf(last, row).Left);
+        });
+    });
+
+    [Fact]
     public void Pages_without_tabs_have_no_empty_row() => With(() =>
     {
         var text = new TextBlock { Text = "A page" };
