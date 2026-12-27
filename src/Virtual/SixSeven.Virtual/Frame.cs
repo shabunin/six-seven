@@ -7,6 +7,7 @@ public enum Service
     AddressWrite = 0x0C0, AddressRead = 0x100, AddressResponse = 0x140,
     AdcRead = 0x180, AdcResponse = 0x1C0,
     SystemParameterRead = 0x1C8, SystemParameterResponse = 0x1C9,
+    FarMemoryWrite = 0x1FB, FarMemoryWritten = 0x1FC, FarMemoryRead = 0x1FD, FarMemoryResponse = 0x1FE,
     MemoryRead = 0x200, MemoryResponse = 0x240, MemoryWrite = 0x280,
     DescriptorRead = 0x300, DescriptorResponse = 0x340, Restart = 0x380,
     Authorize = 0x3D1, AuthorizeResponse = 0x3D2, KeyWrite = 0x3D3, KeyResponse = 0x3D4,

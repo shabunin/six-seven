@@ -4,29 +4,31 @@ using Knx.Ets.Sdk.Project;
 using SixSeven.Bus;
 using SixSeven.Core;
 using SixSeven.Sdk.Tests;
-using SixSeven.TryDevices;
+using VirtualDevices;
 
 namespace SixSeven.Virtual.Tests;
 
 /// <summary>A virtual device of a project is loaded with that project over the network, as a real one is.</summary>
-public sealed class LoadedTests : IDisposable
+public abstract class WithProject : IDisposable
 {
-    private const ushort Two = 0x1102;
-    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+    protected const ushort Two = 0x1102;
+    protected static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    private readonly KnxProject _file = KnxProject.Open(Sample.Zip());
+    protected readonly KnxProject _file = KnxProject.Open(Sample.Zip());
+    private protected readonly ProjectDevices _project = new();
+    protected readonly Device _source;
     private readonly LiveClock _clock = new();
-    private readonly VirtualLine _line;
+    protected readonly VirtualLine _line;
     private readonly IpInterface _door;
-    private readonly VirtualDevice _device;
+    protected readonly VirtualDevice _device;
     private readonly List<Exception> _failed = [];
 
-    public LoadedTests()
+    protected WithProject()
     {
         _clock.Failed += _failed.Add;
         _line = new(_clock);
-        var d = new Model(_file).Project.Installations.Cast<Installation>().SelectMany(i => i.AllDevices.Cast<Device>()).Single(d => d.IndividualAddress == Two);
-        _device = new(_line, ProjectDevices.Read(d)!);
+        _source = new Model(_file).Project.Installations.Cast<Installation>().SelectMany(i => i.AllDevices.Cast<Device>()).Single(d => d.IndividualAddress == Two);
+        _device = new(_line, _project.Read(_source)!);
         _door = new(_line, [0x11FE, 0x11FD], port: 0);
     }
 
@@ -38,11 +40,11 @@ public sealed class LoadedTests : IDisposable
         Assert.Empty(_failed);
     }
 
-    private XElement Element => _file.Data.Descendants(_file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2");
+    protected XElement Element => _file.Data.Descendants(_file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2");
 
-    private Task<TunnelLink> Open() => TunnelLink.Open(new("127.0.0.1", _door.Port), Cancel);
+    private protected Task<TunnelLink> Open() => TunnelLink.Open(new("127.0.0.1", _door.Port), Cancel);
 
-    private async Task<string> Do(TunnelLink link, DeviceTask task)
+    private protected async Task<string> Do(TunnelLink link, DeviceTask task)
     {
         var job = new DeviceJob(_file, Element, task, null);
         try { return await job.Run(link, new Progress<LoadProgress>(), Cancel); }
@@ -50,7 +52,7 @@ public sealed class LoadedTests : IDisposable
     }
 
     /// <summary>Whether the device has what the project has.</summary>
-    private async Task<DeviceMatch> Compare(TunnelLink link)
+    private protected async Task<DeviceMatch> Compare(TunnelLink link)
     {
         var job = new DeviceJob(_file, Element, DeviceTask.Compare, null);
         await job.Run(link, new Progress<LoadProgress>(), Cancel);
@@ -58,27 +60,22 @@ public sealed class LoadedTests : IDisposable
     }
 
     /// <summary>Asks for something on the thread of the line.</summary>
-    private async Task<T> See<T>(Func<T> what)
+    protected async Task<T> See<T>(Func<T> what)
     {
         var seen = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         _clock.Post(() => { try { seen.SetResult(what()); } catch (Exception e) { seen.SetException(e); } });
         return await seen.Task.WaitAsync(TimeSpan.FromSeconds(5), Cancel);
     }
 
-    [Fact]
-    public async Task A_new_device_gets_its_address_and_its_program()
+    /// <summary>In what the device is otherwise than the project is now.</summary>
+    protected Task<Difference> Differences()
     {
-        await using var link = await Open();
-        await See(() => { _device.PressProgrammingButton(); return true; });
-        await Do(link, DeviceTask.All);
-        Assert.Equal(Two, _device.Address);
-        Assert.False(_device.IsProgramming);
-        Assert.True(await See(() => _device.IsRunning));
-        Assert.Equal(DeviceMatch.Same, await Compare(link));
+        var now = _project.Read(_source)!;
+        return See(() => { _device.Learn(now); return _device.Differences; });
     }
 
     /// <summary>Loads the program into the device. It has its address already, because looking for a pressed button takes some seconds.</summary>
-    private async Task Load(TunnelLink link)
+    private protected async Task Load(TunnelLink link)
     {
         await See(() => { _line.Say(new(0, 0, true, Frame.Pack(Service.SerialWrite, 0, [.. _device.Info.Serial, 0x11, 2, 0, 0, 0, 0])), new Somebody()); return true; });
         await Do(link, DeviceTask.Program);
@@ -90,7 +87,10 @@ public sealed class LoadedTests : IDisposable
         public bool IsMeant(Frame f) => false;
         public void Hear(Frame f) { }
     }
+}
 
+public sealed class LoadedTests : WithProject
+{
     [Fact]
     public async Task What_is_said_to_its_groups_moves_what_people_see()
     {
@@ -100,7 +100,7 @@ public sealed class LoadedTests : IDisposable
         Assert.Equal(["Channel A", "Channel B"], lamps.Select(l => l.Name));
         // Only the second one is linked, with 0/0/2.
         Assert.True(await link.Send(Bus.Telegram.ToGroup(Bus.Service.GroupValueWrite, 2, [1], isShort: true), Cancel));
-        Assert.Equal("off on", await See(() => string.Join(" ", lamps.Select(l => l.State))));
+        Assert.Equal("Off On", await See(() => string.Join(" ", lamps.Select(l => l.State))));
         // Nobody has this one.
         Assert.False(await link.Send(Bus.Telegram.ToGroup(Bus.Service.GroupValueWrite, 1, [1], isShort: true), Cancel));
     }
@@ -115,29 +115,19 @@ public sealed class LoadedTests : IDisposable
         _line.Said += (f, _) => { if (f.Service == Service.PropertyWrite && f.Data is [var part, 5, _, _, 1, ..]) written.Add(part); };
         Element.Element(_file.Ns + "ParameterInstanceRefs")!.Add(new XElement(_file.Ns + "ParameterInstanceRef", new XAttribute("RefId", "M-00FA_A-0001-10-ABCD_P-2_R-2"), new XAttribute("Value", "9")));
         Assert.NotEqual(DeviceMatch.Same, await Compare(link));
+        Assert.Equal(Difference.Parameters, await Differences());
         await Do(link, DeviceTask.Parameters);
         Assert.Equal(DeviceMatch.Same, await Compare(link));
+        Assert.Equal(Difference.None, await Differences());
         Assert.Equal("4", await See(() => string.Join(" ", written)));
         written.Clear();
         Element.Descendants(_file.Ns + "ComObjectInstanceRef").Single().SetAttributeValue("Links", "GA-1 GA-2");
+        Assert.Equal(Difference.Groups, await Differences());
         await Do(link, DeviceTask.Groups);
+        Assert.Equal(Difference.None, await Differences());
         Assert.Equal(DeviceMatch.Same, await Compare(link));
         Assert.Equal("1 2 3", await See(() => string.Join(" ", written.Order())));
         Assert.Equal("0/0/1 0/0/2", await See(() => string.Join(" ", _device.Objects.Last().Addresses.Select(a => Address.Group(a)))));
-    }
-
-    [Fact]
-    public async Task An_unloaded_device_is_as_it_was_in_its_box()
-    {
-        await using var link = await Open();
-        await Load(link);
-        await Do(link, DeviceTask.Unload);
-        Assert.Equal((Two, false, LoadState.Unloaded), await See(() => (_device.Address, _device.IsRunning, _device.State(4))));
-        await Do(link, DeviceTask.UnloadAll);
-        Assert.Equal((VirtualDevice.NoAddress, false), await See(() => (_device.Address, _device.IsProgramming)));
-        await See(() => { _device.PressProgrammingButton(); return true; });
-        await Do(link, DeviceTask.All);
-        Assert.Equal((Two, true), await See(() => (_device.Address, _device.IsRunning)));
     }
 
     [Fact]
@@ -152,6 +142,71 @@ public sealed class LoadedTests : IDisposable
         Assert.Equal("two", info.Parameters[0].Choices![2]);
         // The second parameter and the second object are in the same channel.
         Assert.Equal(info.Objects[1].Channel, info.Parameters[1].Channel);
-        Assert.Equal(["Channel A", "Channel B"], info.Objects.Select(o => info.Channels[o.Channel]));
+        // Nobody has given them names of their own.
+        Assert.Equal([new("", "Channel A"), new("", "Channel B")], info.Objects.Select(o => info.Channels[o.Channel]));
+        // Only the second one is linked, and both are there already before anything is loaded.
+        Assert.Equal(["Channel A", "Channel B 0/0/2"], _device.Planned.Select(t => $"{t.Name} {string.Join(" ", t.Channel.Objects.SelectMany(o => o.Addresses).Select(a => Address.Group(a)))}".Trim()));
+        Assert.Equal([1, 2, 3, 4], info.Parts.Keys.Order());
+    }
+
+    [Fact]
+    public void A_channel_can_have_a_name_of_its_own()
+    {
+        _source.ChannelInstances.Cast<ChannelInstance>().Single(c => c.Text == "Channel B").Name = "Ceiling";
+        Assert.Equal([new("", "Channel A"), new("Ceiling", "Channel B")], _project.Read(_source)!.Channels.Values);
+    }
+
+    [Fact]
+    public void The_kind_of_the_hardware_can_stand_in_a_parameter_that_nobody_sees()
+    {
+        const string id = "M-00FA_A-0001-10-ABCD";
+        using var file = KnxProject.Open(Sample.Zip(body: Sample.Program
+            .Replace("</ParameterTypes>", $"""<ParameterType Id="{id}_PT-HW" Name="hardware"><TypeRestriction Base="BinaryValue" SizeInBit="48"><Enumeration Text="hardware" Value="0" Id="{id}_PT-HW_EN-0" BinaryValue="APoAAAAB" /></TypeRestriction></ParameterType></ParameterTypes>""")
+            .Replace("</Parameters>", $"""<Parameter Id="{id}_P-3" Name="hardware" ParameterType="{id}_PT-HW" Text="" Access="None" Value="0"><Property ObjectIndex="0" PropertyId="78" Offset="0" BitOffset="0" /></Parameter></Parameters>""")
+            .Replace("</ParameterRefs>", $"""<ParameterRef Id="{id}_P-3_R-3" RefId="{id}_P-3" /></ParameterRefs>""")));
+        var d = new Model(file).Project.Installations.Cast<Installation>().SelectMany(i => i.AllDevices.Cast<Device>()).First();
+        Assert.Equal("0,78 00FA00000001", string.Join(" ", new ProjectDevices().Read(d)!.Expected.Select(e => $"{e.Key.Object},{e.Key.Property} {Convert.ToHexString(e.Value)}")));
+    }
+
+    [Fact]
+    public void A_device_of_another_kind_cannot_be_here()
+    {
+        Assert.Null(ProjectDevices.Hindrance(_source));
+        Element.Attribute("Hardware2ProgramRefId")!.Remove();
+        Assert.Equal(("", null), (ProjectDevices.Hindrance(_source), _project.Read(_source)));
+    }
+}
+
+/// <summary>These take the longest, so they run beside the others.</summary>
+public sealed class NewTests : WithProject
+{
+    [Fact]
+    public async Task A_new_device_gets_its_address_and_its_program()
+    {
+        await using var link = await Open();
+        await See(() => { _device.PressProgrammingButton(); return true; });
+        await Do(link, DeviceTask.All);
+        Assert.Equal(Two, _device.Address);
+        Assert.False(_device.IsProgramming);
+        Assert.True(await See(() => _device.IsRunning));
+        Assert.Equal(DeviceMatch.Same, await Compare(link));
+        Assert.Equal(Difference.None, await Differences());
+    }
+}
+
+public sealed class UnloadedTests : WithProject
+{
+    [Fact]
+    public async Task An_unloaded_device_is_as_it_was_in_its_box()
+    {
+        await using var link = await Open();
+        await Load(link);
+        await Do(link, DeviceTask.Unload);
+        Assert.Equal((Two, false, LoadState.Unloaded), await See(() => (_device.Address, _device.IsRunning, _device.State(4))));
+        await Do(link, DeviceTask.UnloadAll);
+        Assert.Equal((VirtualDevice.NoAddress, false), await See(() => (_device.Address, _device.IsProgramming)));
+        await See(() => { _device.PressProgrammingButton(); return true; });
+        await Do(link, DeviceTask.All);
+        Assert.Equal((Two, true), await See(() => (_device.Address, _device.IsRunning)));
     }
 }

@@ -5,12 +5,17 @@ namespace SixSeven.Virtual;
 /// <summary>A part of a device that works for itself, such as one of its outputs, with its group objects and parameters.</summary>
 public sealed class Channel
 {
-    internal Channel(VirtualDevice device, string id, IReadOnlyList<GroupObject> objects) => (Device, Id, Objects) = (device, id, objects);
+    private readonly DeviceProgram _program;
+
+    internal Channel(VirtualDevice device, DeviceProgram program, string id, IReadOnlyList<GroupObject> objects) => (Device, _program, Id, Objects) = (device, program, id, objects);
 
     public VirtualDevice Device { get; }
     public string Id { get; }
-    /// <summary>That of the device, when it has no parts.</summary>
-    public string Name => Device.Info.Channels.TryGetValue(Id, out var name) && name != "" ? name : Id != "" ? Id : Device.Info.Name;
+    /// <summary>What somebody has called it in the project; empty when nobody has.</summary>
+    public string OwnName => Device.NameOf(Id, _program)?.Name ?? "";
+    /// <summary>What its manufacturer calls it. When the device has no parts, it is the name of the device.</summary>
+    public string Text => Device.NameOf(Id, _program)?.Text is { Length: > 0 } text ? text : Id != "" ? Id : Device.Info.Name;
+    public string Name => OwnName is { Length: > 0 } own ? own : Text;
     public IReadOnlyList<GroupObject> Objects { get; }
 
     /// <summary>An object that only takes values from the bus.</summary>
@@ -21,11 +26,13 @@ public sealed class Channel
     /// <summary>A time that is chosen by a parameter with this word in its name, as in "3 seconds". Null when there is none, or when it is off.</summary>
     internal TimeSpan? Time(string word)
     {
-        foreach (var p in Device.Info.Parameters.Where(p => p.Channel == Id && p.Name.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0))
-            if (Device.Read(p) is { } value && p.Choices != null && p.Choices.TryGetValue(value, out var text) && Regex.Match(text, @"(\d+)\s*([smh])", RegexOptions.IgnoreCase) is { Success: true } m)
+        foreach (var (p, value) in _program.Parameters(Id).Where(p => IsAbout(p.Info.Name, word)))
+            if (p.Choices != null && p.Choices.TryGetValue(value, out var text) && Regex.Match(text, @"(\d+)\s*([smh])", RegexOptions.IgnoreCase) is { Success: true } m)
                 return TimeSpan.FromSeconds(int.Parse(m.Groups[1].Value) * m.Groups[2].Value.ToLowerInvariant() switch { "s" => 1, "m" => 60, _ => 3600 });
         return null;
     }
+
+    internal static bool IsAbout(string name, string word) => name.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0;
 }
 
 /// <summary>
@@ -48,6 +55,11 @@ public abstract class Thing(Channel channel)
     /// <summary>It looks different now.</summary>
     public event Action<Thing>? Changed;
     private protected void Show() => Changed?.Invoke(this);
+
+    /// <summary>The light of a staircase goes out by itself. A parameter with this word in its name tells when.</summary>
+    private protected const string Staircase = "stair";
+    /// <summary>Whether anything here asks for a parameter with such a name.</summary>
+    public static bool Uses(string parameter) => Channel.IsAbout(parameter, Staircase);
 
     internal static Thing Of(Channel c)
     {

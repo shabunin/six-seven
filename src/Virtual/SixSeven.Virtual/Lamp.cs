@@ -12,7 +12,7 @@ public sealed class Lamp : Thing
     {
         (_state, _brightness) = (c.Out(IsSwitch), c.Out(IsLevel));
         IsDimmable = c.In(IsDim) != null || c.In(IsLevel) != null;
-        OffAfter = c.Time("stair");
+        OffAfter = c.Time(Staircase);
         Hear(c.In(IsSwitch), v => Turn(v[0] != 0));
         Hear(c.In(IsLevel), v => Set(v[0] / 255.0));
         Hear(c.In(IsDim), v => Dim((v[0] & 8) != 0, v[0] & 7));
@@ -33,7 +33,7 @@ public sealed class Lamp : Thing
     /// </summary>
     public bool GoesOn { get; set; } = true;
 
-    public override string State => !IsOn ? "off" : IsDimmable ? $"{100 * Level:0} %" : "on";
+    public override string State => !IsOn ? "Off" : IsDimmable ? $"{100 * Level:0} %" : "On";
 
     public void Turn(bool isOn) => Set(isOn ? 1 : 0);
 

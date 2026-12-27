@@ -34,7 +34,7 @@ public sealed class Button : Thing
     public bool? Held => _held;
     /// <summary>What its light shows: whether the lamp is on that it belongs to. Null when it has not heard of it.</summary>
     public bool? IsLit => _light == null ? null : _light.Value[0] != 0;
-    public override string State => $"{(_held == null ? "" : "pressed, ")}{(_light == null ? "–" : _light.Shown)}";
+    public override string State => $"{(_held == null ? "" : "Pressed, ")}{(_light == null ? "–" : _light.Shown)}";
 
     private bool HasLongPress => _dim != null || _move != null || _scene != null;
 

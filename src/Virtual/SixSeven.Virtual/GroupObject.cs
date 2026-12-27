@@ -9,12 +9,14 @@ public sealed class GroupObject
     // The low byte tells the size. Two bits of the high one are the priority, and the others the flags.
     private readonly int _word;
     private readonly List<ushort> _addresses = [];
+    private ObjectInfo? _info;
 
     internal GroupObject(VirtualDevice device, int number, int word, ObjectInfo? info)
     {
         (_device, Number, _word) = (device, number, word);
-        Type = info?.Type is { Main: > 0 } told ? told : DataType.OfSize(SizeCode);
-        (Channel, Text) = (info?.Channel ?? "", info?.Text ?? $"Object {number}");
+        // One with values of another size is not the one that the project tells of.
+        _info = info?.Type.Fits(SizeCode) == true ? info : null;
+        Type = _info?.Type is { Main: > 0 } told ? told : DataType.OfSize(SizeCode);
         var code = SizeCode;
         Value = new byte[code < Sizes.Length ? Sizes[code] : code - 6];
     }
@@ -26,8 +28,10 @@ public sealed class GroupObject
     public int Number { get; }
     public DataType Type { get; }
     /// <summary>Which part of the device it belongs to.</summary>
-    public string Channel { get; }
-    public string Text { get; }
+    public string Channel => _info?.Channel ?? "";
+    public string Text => _info?.Text ?? $"Object {Number}";
+    /// <summary>The project calls it something else now. When it is for something else there, it keeps the name that it was loaded with.</summary>
+    internal void Learn(ObjectInfo now) { if (_info != null && now.Channel == _info.Channel && now.Type == _info.Type) _info = now; }
 
     /// <summary>Whether it takes part at all. Who loads a device sets this only for objects that have a group address.</summary>
     public bool Talks => (_word & 1 << 10) != 0;
@@ -45,6 +49,8 @@ public sealed class GroupObject
     /// <summary>The group addresses. It sends to the first one, and hears all.</summary>
     public IReadOnlyList<ushort> Addresses => _addresses;
     internal void Link(ushort address) => _addresses.Add(address);
+    /// <summary>Whether another one does the same on the bus. Which of the group addresses is the first one matters, and the order of the others does not.</summary>
+    internal bool IsSame(GroupObject other) => _word == other._word && _addresses[0] == other._addresses[0] && _addresses.Count == other._addresses.Count && !_addresses.Except(other._addresses).Any();
 
     /// <summary>What it has now. One of less than a byte is in the low bits.</summary>
     public byte[] Value { get; private set; }

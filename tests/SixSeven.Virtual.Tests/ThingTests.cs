@@ -226,7 +226,7 @@ public sealed class ThingTests
         var values = _bench.See<Values>(new Obj(1, "RT", Temperature, G1));
         values.Set(values.Channel.Objects[0], DataType.OfDouble(21.5));
         Assert.Equal(["0.00 1/1/1 0C33"], _bench.Said);
-        Assert.Equal("Object 1 21.5", values.State);
+        Assert.Equal("Object 1 21.5 °C", values.State);
         Assert.Throws<ArgumentException>(() => values.Set(values.Channel.Objects[0], 1));
     }
 

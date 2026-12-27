@@ -22,7 +22,9 @@ public sealed class DeviceInfo
     public IReadOnlyList<ObjectInfo> Objects { get; init; } = [];
     public IReadOnlyList<ParameterInfo> Parameters { get; init; } = [];
     /// <summary>The parts of the device, such as its outputs, with their names.</summary>
-    public IReadOnlyDictionary<string, string> Channels { get; init; } = new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, ChannelInfo> Channels { get; init; } = new Dictionary<string, ChannelInfo>();
+    /// <summary>What a download of the project puts into the parts of the memory, by their numbers. Without it nobody can tell before a download what the device will be.</summary>
+    public IReadOnlyDictionary<int, PartInfo> Parts { get; init; } = new Dictionary<int, PartInfo>();
 }
 
 /// <summary>What a group object is for.</summary>
@@ -35,43 +37,40 @@ public sealed record ObjectInfo(int Number, string Channel, string Text, DataTyp
 /// <param name="Choices">What its values mean, when there are only some.</param>
 public sealed record ParameterInfo(string Channel, string Name, int Bit, int Size, IReadOnlyDictionary<long, string>? Choices = null);
 
-/// <summary>The type of a value, such as 1.001. It is 0.000 when the project does not tell it, and 1.000 when it tells only the first part.</summary>
-public readonly record struct DataType(int Main, int Sub = 0)
+/// <summary>The names of a part of a device.</summary>
+/// <param name="Name">What somebody has called it in the project. It is empty when nobody has.</param>
+/// <param name="Text">What its manufacturer calls it.</param>
+public sealed record ChannelInfo(string Name, string Text);
+
+/// <summary>What a download puts into a part of the memory.</summary>
+/// <param name="Known">Which of the bytes the project tells. The others are the business of the device. Null when it tells all.</param>
+public sealed record PartInfo(byte[] Data, bool[]? Known = null);
+
+/// <summary>What a device keeps without power: its address, its keys, and what was loaded into it, with the names that the project had for that then.</summary>
+public sealed class DeviceState
 {
-    /// <summary>A type for what is only known by its size.</summary>
-    public static DataType OfSize(int code) => code switch { 0 => new(1), 1 => new(2), 3 => new(3), 7 => new(5), 8 => new(9), 10 => new(14), 14 => new(16), _ => default };
+    public ushort Address { get; init; } = VirtualDevice.NoAddress;
+    public uint[] Keys { get; init; } = [];
+    /// <summary>The first one is number 1.</summary>
+    public PartState[] Parts { get; init; } = [];
+    public ObjectInfo[] Objects { get; init; } = [];
+    public ParameterInfo[] Parameters { get; init; } = [];
+    public Dictionary<string, ChannelInfo> Channels { get; init; } = [];
+}
 
-    /// <summary>The value in words.</summary>
-    public string Show(byte[] v) => (Main, Sub, v.Length) switch
-    {
-        (1, 8, 1) => v[0] == 0 ? "up" : "down",
-        (1, 7, 1) => v[0] == 0 ? "step up" : "step down",
-        (1, _, 1) => v[0] == 0 ? "off" : "on",
-        (3, _, 1) => (v[0] & 7) == 0 ? "stop" : $"{((v[0] & 8) != 0 ? "+" : "−")}{100.0 / (1 << (v[0] & 7) - 1):0.#} %",
-        (5, 1, 1) => $"{v[0] / 2.55:0} %",
-        (5, 3, 1) => $"{v[0] * 360 / 255.0:0}°",
-        (17 or 18, _, 1) => $"{((v[0] & 0x80) != 0 ? "learn " : "")}scene {(v[0] & 0x3F) + 1}",
-        (6, _, 1) => $"{(sbyte)v[0]}",
-        (7, _, 2) => $"{v[0] << 8 | v[1]}",
-        (8, _, 2) => $"{(short)(v[0] << 8 | v[1])}",
-        (9, _, 2) => $"{ToDouble(v):0.##}",
-        (12, _, 4) => $"{(uint)(v[0] << 24 | v[1] << 16 | v[2] << 8 | v[3])}",
-        (13, _, 4) => $"{v[0] << 24 | v[1] << 16 | v[2] << 8 | v[3]}",
-        (14, _, 4) => $"{BitConverter.ToSingle([v[3], v[2], v[1], v[0]], 0):0.###}",
-        (16, _, 14) => new string([.. v.TakeWhile(b => b != 0).Select(b => (char)b)]),
-        (_, _, 1) => $"{v[0]}",
-        _ => BitConverter.ToString(v).Replace("-", " "),
-    };
+/// <summary>A part of the memory.</summary>
+/// <param name="Program">Which program it was loaded with.</param>
+public sealed record PartState(LoadState State, byte[] Program, byte[] Data);
 
-    /// <summary>A number of two bytes, as temperatures have: an exponent and a mantissa, in steps of 0.01.</summary>
-    public static double ToDouble(byte[] v) => (((v[0] & 0x80) != 0 ? -2048 : 0) + ((v[0] & 7) << 8 | v[1])) * (1 << (v[0] >> 3 & 15)) / 100.0;
-    public static byte[] OfDouble(double value)
-    {
-        var (steps, exponent) = (value * 100, 0);
-        while (Math.Round(steps) is < -2048 or > 2047 && exponent < 15) (steps, exponent) = (steps / 2, exponent + 1);
-        var m = (int)Math.Max(-2048, Math.Min(2047, Math.Round(steps)));
-        return [(byte)((m < 0 ? 0x80 : 0) | exponent << 3 | m >> 8 & 7), (byte)m];
-    }
-
-    public override string ToString() => Main == 0 ? "" : $"{Main}.{Sub:000}";
+/// <summary>In what a device is otherwise than the project has it.</summary>
+[Flags]
+public enum Difference
+{
+    None = 0,
+    Address = 1,
+    /// <summary>It has another program, and then nothing else can be compared.</summary>
+    Program = 2,
+    /// <summary>The group addresses, the links, or the flags of the group objects.</summary>
+    Groups = 4,
+    Parameters = 8,
 }

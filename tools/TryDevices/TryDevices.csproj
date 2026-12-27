@@ -7,5 +7,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Sdk/Knx.Ets.Sdk/Knx.Ets.Sdk.csproj" />
     <ProjectReference Include="../../src/Virtual/SixSeven.Virtual/SixSeven.Virtual.csproj" />
+    <Compile Include="../../src/Apps/VirtualDevices/ProjectDevices.cs" />
   </ItemGroup>
 </Project>

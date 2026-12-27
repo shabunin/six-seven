@@ -5,6 +5,8 @@ namespace SixSeven.Virtual.Tests;
 internal sealed record Obj(int Number, string Flags, DataType Type, params ushort[] Groups)
 {
     public string Channel { get; init; } = "A";
+    /// <summary>What the project calls it.</summary>
+    public string Text { get; init; } = $"Object {Number}";
 
     /// <summary>What a table has for it.</summary>
     public int Word =>
@@ -95,42 +97,63 @@ internal sealed class Bench : IOnTheLine
     public byte[]? Ask(Service s, int small, byte[] data, ushort to = Device) =>
         Say(Frame.Numbered(Frame.Pack(s, small, data), _number++), to).FirstOrDefault(f => f.Transport == Transport.Numbered)?.Data;
 
-    /// <summary>Gives a new device its address and its program, with telegrams as real ones get them.</summary>
+    /// <summary>What a project tells of a device with these objects.</summary>
     /// <param name="memory">What its parameters are to be.</param>
-    public VirtualDevice Load(Obj[] objects, byte[]? memory = null, ParameterInfo[]? parameters = null, ushort address = Device)
+    public static DeviceInfo Info(Obj[] objects, byte[]? memory = null, ParameterInfo[]? parameters = null, ushort address = Device)
     {
-        var d = new VirtualDevice(Line, new()
-        {
-            Name = "Test",
-            Serial = [0, 0xFA, 0, 0, 0, (byte)address],
-            Program = [0, 0xFA, 0, 1, 0x10],
-            Order = "T1",
-            Objects = [.. objects.Select(o => new ObjectInfo(o.Number, o.Channel, $"Object {o.Number}", o.Type))],
-            Parameters = parameters ?? [],
-        });
-        d.PressProgrammingButton();
-        SayToAll(Service.AddressWrite, Two(address));
         ushort[] groups = [.. objects.SelectMany(o => o.Groups).Distinct().Order()];
         var links = objects.SelectMany(o => o.Groups.Select(g => (Place: Array.IndexOf(groups, g) + 1, o.Number))).ToArray();
         var words = Enumerable.Range(1, objects.Max(o => o.Number)).Select(n => objects.FirstOrDefault(o => o.Number == n)?.Word ?? 0).ToArray();
-        byte[][] parts =
-        [
-            [], [.. Two(groups.Length), .. groups.SelectMany(g => Two(g))], [.. Two(links.Length), .. links.SelectMany(l => (byte[])[.. Two(l.Place), .. Two(l.Number)])],
-            [.. Two(words.Length), .. words.SelectMany(Two)], memory ?? [0],
-        ];
-        Connect(address);
+        return new()
+        {
+            Name = "Test",
+            Address = address,
+            Serial = [0, 0xFA, 0, 0, 0, (byte)address],
+            Program = [0, 0xFA, 0, 1, 0x10],
+            Order = "T1",
+            Objects = [.. objects.Select(o => new ObjectInfo(o.Number, o.Channel, o.Text, o.Type))],
+            Parameters = parameters ?? [],
+            Channels = objects.GroupBy(o => o.Channel).ToDictionary(g => g.Key, g => new ChannelInfo("", $"Channel {g.Key}")),
+            Parts = new Dictionary<int, PartInfo>
+            {
+                [1] = new([.. Two(groups.Length), .. groups.SelectMany(g => Two(g))]),
+                [2] = new([.. Two(links.Length), .. links.SelectMany(l => (byte[])[.. Two(l.Place), .. Two(l.Number)])]),
+                [3] = new([.. Two(words.Length), .. words.SelectMany(Two)]),
+                [4] = new(memory ?? [0]),
+            },
+        };
+    }
+
+    /// <summary>Puts a new device on the line, and gives it its address and its program.</summary>
+    public VirtualDevice Load(Obj[] objects, byte[]? memory = null, ParameterInfo[]? parameters = null, ushort address = Device)
+    {
+        var d = new VirtualDevice(Line, Info(objects, memory, parameters, address));
+        Load(d);
+        return d;
+    }
+
+    /// <summary>Loads what the project has for a device, with telegrams as real ones get them.</summary>
+    public void Load(VirtualDevice d)
+    {
+        var to = d.Info.Address;
+        if (d.Address != to)
+        {
+            d.PressProgrammingButton();
+            SayToAll(Service.AddressWrite, Two(to));
+        }
+        Connect(to);
         for (byte p = 1; p <= 4; p++)
         {
-            Load(p, [1], address);
-            Load(p, [3, 0x0B, 0, 0, .. Two(parts[p].Length), 1, 0], address);
-            var place = Place(p, address);
-            foreach (var (piece, i) in parts[p].Chunk(63).Select((c, i) => (c, i))) Assert.Equal(piece, Ask(Service.MemoryWrite, piece.Length, [.. Two(place + 63 * i), .. piece], address)?.Skip(2));
-            if (p == 4) Ask(Service.PropertyWrite, 0, [p, 13, 0x10, 1, .. d.Info.Program], address);
-            Assert.Equal(LoadState.Loaded, Load(p, [2], address));
+            var data = d.Info.Parts[p].Data;
+            Load(p, [1], to);
+            Load(p, [3, 0x0B, 0, 0, .. Two(data.Length), 1, 0], to);
+            var place = Place(p, to);
+            foreach (var (piece, i) in data.Chunk(63).Select((c, i) => (c, i))) Assert.Equal(piece, Ask(Service.MemoryWrite, piece.Length, [.. Two(place + 63 * i), .. piece], to)?.Skip(2));
+            if (p == 4) Ask(Service.PropertyWrite, 0, [p, 13, 0x10, 1, .. d.Info.Program], to);
+            Assert.Equal(LoadState.Loaded, Load(p, [2], to));
         }
-        Ask(Service.Restart, 0, [], address);
+        Ask(Service.Restart, 0, [], to);
         Assert.True(d.IsRunning);
-        return d;
     }
 
     /// <summary>Loads a device with one channel, and shows what people see of it.</summary>

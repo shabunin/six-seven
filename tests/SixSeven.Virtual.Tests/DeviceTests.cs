@@ -193,10 +193,68 @@ public sealed class DeviceTests
         Assert.Equal(At(place + 3), _bench.Ask(Service.MemoryWrite, 2, At(place + 3, 9, 9)));
         Assert.Equal(At(0x20), _bench.Ask(Service.MemoryRead, 1, At(0x20)));
         // More than there is room for is an error, and only unloading helps then.
-        Assert.Equal(LoadState.Error, _bench.Load(4, [3, 0x0B, 0, 1, 0, 0, 0, 0]));
+        Assert.Equal(LoadState.Error, _bench.Load(4, [3, 0x0B, 0, 0x70, 0, 1, 0, 0]));
         Assert.Equal(LoadState.Error, _bench.Load(4, [1]));
         Assert.Equal(LoadState.Unloaded, _bench.Load(4, [4]));
         Assert.Equal(LoadState.Loading, _bench.Load(4, [1]));
+    }
+
+    [Fact]
+    public void A_large_program_lies_where_other_services_reach_it()
+    {
+        var d = _bench.Load([new(1, "W", Percent, G1)]);
+        _bench.Connect();
+        _bench.Load(4, [1]);
+        // 70000 bytes are too many for the place that others get.
+        Assert.Equal(LoadState.Loading, _bench.Load(4, [3, 0x0B, 0, 1, 0x11, 0x70, 1, 0xAA]));
+        Assert.Equal("04 07 10 01 00 10 00 00", Hex(_bench.Ask(Service.PropertyRead, 0, [4, 7, 0x10, 1])));
+        // The last three bytes. An answer begins with 0 when it went well, and then has the place.
+        Assert.Equal("00 11 11 6D", Hex(_bench.Ask(Service.FarMemoryWrite, 0, Hex("03 11 11 6D 01 02 03"))));
+        Assert.Equal("00 11 11 6C AA 01 02 03", Hex(_bench.Ask(Service.FarMemoryRead, 0, Hex("04 11 11 6C"))));
+        Assert.Equal("F1 11 11 6E", Hex(_bench.Ask(Service.FarMemoryWrite, 0, Hex("03 11 11 6E 01 02 03"))));
+        Assert.Equal("F1 11 11 6E", Hex(_bench.Ask(Service.FarMemoryRead, 0, Hex("03 11 11 6E"))));
+        Assert.Equal(LoadState.Loaded, _bench.Load(4, [2]));
+        Assert.Equal("F1 11 11 6D", Hex(_bench.Ask(Service.FarMemoryWrite, 0, Hex("01 11 11 6D 09"))));
+        _bench.Ask(Service.Restart, 0, []);
+        Assert.True(d.IsRunning);
+        // Whoever wants to can reach what is near this way too.
+        _bench.Connect();
+        Assert.Equal($"00 00 {Hex(Two(_bench.Place(1)))} 00 01 09 01", Hex(_bench.Ask(Service.FarMemoryRead, 0, [4, 0, .. Two(_bench.Place(1))])));
+    }
+
+    [Fact]
+    public void It_tells_how_far_a_download_is()
+    {
+        var d = _bench.Load([new(1, "W", Percent, G1)], new byte[4]);
+        var seen = new List<int?>();
+        d.Changed += _ => seen.Add(d.Percent);
+        // To be connected is not yet to be loaded.
+        _bench.Connect();
+        Assert.Null(d.Percent);
+        // Who loads it asks for all the room first, and then writes.
+        for (byte p = 1; p <= 4; p++) _bench.Load(p, [4]);
+        Assert.Null(d.Percent);
+        for (byte p = 1; p <= 4; p++) { _bench.Load(p, [1]); _bench.Load(p, [3, 0x0B, 0, 0, 0, 100, 1, 0]); }
+        Assert.Equal(0, d.Percent);
+        void Write(byte part, int at, int count) => _bench.Ask(Service.MemoryWrite, count, [.. Two(_bench.Place(part) + at), .. new byte[count]]);
+        Write(4, 0, 40);
+        Assert.Equal(10, d.Percent);
+        // What is not written there was the same already.
+        Write(4, 80, 20);
+        Assert.Equal(25, d.Percent);
+        for (byte p = 4; p >= 2; p--) _bench.Load(p, [2]);
+        Assert.Equal(75, d.Percent);
+        // Without a connection nobody loads it. Whoever comes back goes on.
+        _bench.Say(Frame.Control(Transport.Disconnect));
+        Assert.Null(d.Percent);
+        _bench.Connect();
+        Assert.Equal(75, d.Percent);
+        // It is over only when the program begins.
+        _bench.Load(1, [2]);
+        Assert.Equal((99, false), (d.Percent, d.IsRunning));
+        _bench.Ask(Service.Restart, 0, []);
+        Assert.Equal((null, true), (d.Percent, d.IsRunning));
+        Assert.Equal([null, 0, 10, 25, 50, 75, null, 75, 99, null, null], seen);
     }
 
     [Fact]

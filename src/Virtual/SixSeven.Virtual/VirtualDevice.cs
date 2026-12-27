@@ -4,29 +4,31 @@ namespace SixSeven.Virtual;
 /// A device as it comes out of its box: it has a serial number, a programming button and an empty memory. What it does it knows from
 /// what is loaded into it. It is one of System B on twisted pair, as most new devices are (mask 07B0).
 /// </summary>
-/// <remarks>
-/// Loading it, asking it and restarting it are in the other half of the class. It knows nothing of Data Secure, and has no more memory
-/// than 64 KB.
-/// </remarks>
+/// <remarks>Loading it, asking it and restarting it are in the other half of the class. It knows nothing of Data Secure.</remarks>
 public sealed partial class VirtualDevice : IOnTheLine
 {
     /// <summary>What a device has for an address before it gets one.</summary>
     public const ushort NoAddress = 0xFFFF;
 
-    private readonly Dictionary<ushort, List<GroupObject>> _links = [];
-    private readonly SortedDictionary<int, GroupObject> _objects = [];
-    private readonly List<Thing> _things = [];
+    // Null while it does not work.
+    private DeviceProgram? _program, _planned;
+    // What the project has told when it was loaded. The project can be another one after that, and the device stays what it is.
+    private DeviceInfo _loadedWith;
+    // Something was loaded since it has begun to work.
+    private bool _isNew;
+    private Difference? _differences;
 
     /// <summary>Puts a new device on a line.</summary>
     /// <param name="info">What the project tells of it. Without that it can be loaded too, but nothing has a name.</param>
     public VirtualDevice(VirtualLine line, DeviceInfo info)
     {
-        (Line, Info) = (line, info);
+        (Line, Info, _loadedWith) = (line, info, info);
         line.Add(this);
     }
 
     public VirtualLine Line { get; }
-    public DeviceInfo Info { get; }
+    /// <summary>What the project tells of it now.</summary>
+    public DeviceInfo Info { get; private set; }
     public ushort Address { get; private set; } = NoAddress;
 
     /// <summary>The red light beside the programming button.</summary>
@@ -40,14 +42,58 @@ public sealed partial class VirtualDevice : IOnTheLine
     }
 
     /// <summary>Whether its program works. It does when all is loaded, and stands still while something is.</summary>
-    public bool IsRunning { get; private set; }
+    public bool IsRunning => _program != null;
     /// <summary>The group objects of the loaded program. There are none while it does not run.</summary>
-    public IEnumerable<GroupObject> Objects => _objects.Values;
+    public IEnumerable<GroupObject> Objects => _program?.Objects.Values ?? Enumerable.Empty<GroupObject>();
     /// <summary>What people see of it: its lamps, blinds and buttons.</summary>
-    public IReadOnlyList<Thing> Things => _things;
+    public IReadOnlyList<Thing> Things => _program?.Things ?? [];
+    /// <summary>What people will see of it after a download of the project as it is now. They do nothing yet.</summary>
+    public IReadOnlyList<Thing> Planned => Plan?.Things ?? [];
+    private DeviceProgram? Plan => _planned ??= Enumerable.Range(1, 3).All(Info.Parts.ContainsKey) ? new(this, Info, p => Info.Parts.TryGetValue(p, out var part) ? part.Data : []) : null;
 
-    /// <summary>What can be seen of it from outside has changed: its address, its light, or what is loaded.</summary>
+    /// <summary>What can be seen of it from outside has changed: its address, its light, its names, or what is loaded.</summary>
     public event Action<VirtualDevice>? Changed;
+
+    /// <summary>The project tells something else of it now. Its names change at once, and all others when somebody loads it.</summary>
+    public void Learn(DeviceInfo info)
+    {
+        (Info, _planned, _differences) = (info, null, null);
+        var known = info.Objects.GroupBy(o => o.Number).ToDictionary(g => g.Key, g => g.First());
+        foreach (var o in Objects) if (known.TryGetValue(o.Number, out var i)) o.Learn(i);
+        Changed?.Invoke(this);
+    }
+
+    /// <summary>In what it is otherwise than the project has it. A download makes it the same. One that does not run is not compared.</summary>
+    public Difference Differences => _differences ??= Compare();
+
+    private Difference Compare()
+    {
+        if (_program == null) return Difference.None;
+        var all = Address == Info.Address ? Difference.None : Difference.Address;
+        // Who loads it need not say which program that is.
+        if (_parts[4].Program.Any(b => b != 0) && !_parts[4].Program.SequenceEqual(Info.Program)) return all | Difference.Program;
+        if (Plan is { } plan && !plan.IsSame(_program)) all |= Difference.Groups;
+        if (Info.Parts.TryGetValue(4, out var p) && !IsSame(p, _parts[4].Data)) all |= Difference.Parameters;
+        return all;
+    }
+
+    private static bool IsSame(PartInfo plan, byte[] data)
+    {
+        if (plan.Data.Length != data.Length) return false;
+        for (var i = 0; i < data.Length; i++) if (plan.Data[i] != data[i] && plan.Known?[i] != false) return false;
+        return true;
+    }
+
+    /// <summary>What a part of it is called now, or what it was called when it was loaded.</summary>
+    internal ChannelInfo? NameOf(string channel, DeviceProgram of) => Info.Channels.TryGetValue(channel, out var name) ? name : of.NameOf(channel);
+
+    /// <summary>Takes it off its line.</summary>
+    public void Remove()
+    {
+        Stop();
+        Leave();
+        Line.Remove(this);
+    }
 
     // ------------------------------------------------------------ the program
 
@@ -56,38 +102,24 @@ public sealed partial class VirtualDevice : IOnTheLine
     {
         Stop();
         if (Enumerable.Range(1, 4).Any(p => _parts[p].State != LoadState.Loaded)) return;
-        IsRunning = true;
-        // The first word of a table tells how much is in it. It may be wrong, but it does not reach beyond the table.
-        int Count(int part, int size) => Math.Min(Word(part, 0), Math.Max(0, _parts[part].Size - 2) / size);
-        var known = Info.Objects.GroupBy(o => o.Number).ToDictionary(g => g.Key, g => g.First());
-        for (int n = 1, all = Count(3, 2); n <= all; n++)
-            if (Word(3, n) is not 0 and var word) _objects[n] = new(this, n, word, known.TryGetValue(n, out var i) ? i : null);
-        for (int n = 0, all = Count(2, 4), addresses = Count(1, 2); n < all; n++)
-        {
-            // An entry has the place of a group address in the other table, and the number of an object.
-            var (place, number) = (Word(2, 1 + 2 * n), Word(2, 2 + 2 * n));
-            if (place < 1 || place > addresses || !_objects.TryGetValue(number, out var o)) continue;
-            var address = (ushort)Word(1, place);
-            o.Link(address);
-            if (!_links.TryGetValue(address, out var some)) _links[address] = some = [];
-            some.Add(o);
-        }
-        foreach (var c in _objects.Values.GroupBy(o => o.Channel)) _things.Add(Thing.Of(new Channel(this, c.Key, [.. c])));
-        foreach (var o in _objects.Values.Where(o => o.Talks && o.AsksAtStart && o.Addresses.Count > 0)) Line.Say(new(Address, o.Addresses[0], true, Frame.Pack(Service.GroupRead, 0), o.Priority), this);
+        // Who loads it does that with the project as it is now.
+        if (_isNew) (_loadedWith, _isNew) = (Info, false);
+        _loading.Clear();
+        _program = new(this, _loadedWith, p => _parts[p].Data);
+        foreach (var o in Objects.Where(o => o.Talks && o.AsksAtStart && o.Addresses.Count > 0)) Line.Say(new(Address, o.Addresses[0], true, Frame.Pack(Service.GroupRead, 0), o.Priority), this);
     }
 
     private void Stop()
     {
-        foreach (var t in _things) t.Stop();
-        _things.Clear();
-        _objects.Clear();
-        _links.Clear();
-        IsRunning = false;
+        foreach (var t in Things) t.Stop();
+        (_program, _differences) = (null, null);
     }
 
     // ------------------------------------------------------------ telegrams
 
-    bool IOnTheLine.IsMeant(Frame f) => !f.IsGroup ? f.To == Address : f.To == 0 || _links.ContainsKey(f.To);
+    private List<GroupObject>? LinkedTo(ushort address) => _program?.Links.TryGetValue(address, out var some) == true ? some : null;
+
+    bool IOnTheLine.IsMeant(Frame f) => !f.IsGroup ? f.To == Address : f.To == 0 || LinkedTo(f.To) != null;
 
     void IOnTheLine.Hear(Frame f)
     {
@@ -98,7 +130,7 @@ public sealed partial class VirtualDevice : IOnTheLine
 
     private void HearGroup(Frame f, GroupObject? sender)
     {
-        if (!_links.TryGetValue(f.To, out var linked)) return;
+        if (LinkedTo(f.To) is not { } linked) return;
         var some = linked.Where(o => o.Talks && o != sender).ToList();
         switch (f.Service)
         {
@@ -112,11 +144,44 @@ public sealed partial class VirtualDevice : IOnTheLine
 
     internal void Send(GroupObject o)
     {
-        if (!IsRunning || !o.Talks || !o.Transmits || o.Addresses.Count == 0) return;
+        // What was planned is no part of what works.
+        if (!Has(o) || !o.Talks || !o.Transmits || o.Addresses.Count == 0) return;
         var f = new Frame(Address, o.Addresses[0], true, o.Pack(Service.GroupWrite), o.Priority);
         Line.Say(f, this);
         // Other objects of the same device can have the same group address.
         HearGroup(f, o);
+    }
+
+    internal bool Has(GroupObject o) => _program != null && _program.Objects.TryGetValue(o.Number, out var own) && own == o;
+
+    // ------------------------------------------------------------ without power
+
+    /// <summary>What it keeps when the power is off.</summary>
+    public DeviceState Save() => new()
+    {
+        Address = Address,
+        Keys = [.. _keys],
+        Parts = [.. _parts.Skip(1).Select(p => new PartState(p.State, p.Program, [.. p.Data]))],
+        Objects = [.. _loadedWith.Objects],
+        // Nobody asks for the others.
+        Parameters = [.. _loadedWith.Parameters.Where(p => Thing.Uses(p.Name))],
+        Channels = _loadedWith.Channels.ToDictionary(c => c.Key, c => c.Value),
+    };
+
+    /// <summary>Gives a new device what it has kept, and lets it begin.</summary>
+    /// <returns>False when that is broken. Then it stays as it came out of its box.</returns>
+    public bool Restore(DeviceState state)
+    {
+        if (state.Keys.Length != _keys.Length || state.Parts.Length != _parts.Length - 1 || state.Parts.Where((p, i) => p.Program is not { Length: 5 } || p.Data == null || p.Data.Length > _parts[i + 1].Room).Any()) return false;
+        Stop();
+        Address = state.Address;
+        state.Keys.CopyTo(_keys, 0);
+        for (var i = 0; i < state.Parts.Length; i++) _parts[i + 1].Take(state.Parts[i]);
+        _loadedWith = new() { Objects = state.Objects, Parameters = state.Parameters, Channels = state.Channels };
+        _isNew = false;
+        Start();
+        Changed?.Invoke(this);
+        return true;
     }
 
     public override string ToString() => $"{(Address == NoAddress ? "–" : Virtual.Address.Individual(Address))} {Info.Name}";

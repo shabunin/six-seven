@@ -2,6 +2,7 @@ using Knx.Ets.Sdk;
 using Knx.Ets.Sdk.Project;
 using SixSeven.Core;
 using SixSeven.Virtual;
+using VirtualDevices;
 
 namespace SixSeven.TryDevices;
 
@@ -29,8 +30,9 @@ internal static class Program
         clock.Failed += e => Console.WriteLine($"! {e}");
         var line = new VirtualLine(clock);
         var model = new Model(KnxProject.Open(args[0]));
+        var project = new ProjectDevices();
         foreach (var d in model.Project.Installations.Cast<Installation>().SelectMany(i => i.AllDevices.Cast<Device>()))
-            if (ProjectDevices.Read(d) is { } info) Show(new VirtualDevice(line, info));
+            if (project.Read(d) is { } info) Show(new VirtualDevice(line, info));
             else Console.WriteLine($"{d.IndividualAddressString} {d.Name} is of a kind that cannot be here.");
         line.Said += (f, isHeard) => Console.WriteLine($"{clock.Now:mm\\:ss\\.fff} {f}{(isHeard || !f.IsGroup ? "" : "  (nobody)")}");
         // Those who come over the network get the last addresses of the line that the first device is on.

@@ -10,20 +10,35 @@ public sealed partial class VirtualDevice
     public const int MaxApdu = 254;
 
     /// <summary>A part of the memory that is loaded for itself.</summary>
-    private sealed class Part(int place, int room)
+    /// <param name="room">How much fits there.</param>
+    /// <param name="far">Another place, for more than that. Services for memory have only two bytes for an address, and there are others for what is that far.</param>
+    private sealed class Part(int place, int room, int far = 0, int farRoom = 0)
     {
         /// <summary>Where it lies. That is the business of the device, and who loads it has to ask.</summary>
-        public int Place => place;
-        public int Room => room;
-        public int Size { get; set; }
+        public int Place => Data.Length > room ? far : place;
+        public int Room => Math.Max(room, farRoom);
+        public byte[] Data { get; private set; } = [];
         public LoadState State { get; set; }
         /// <summary>Which program it was loaded with.</summary>
         public byte[] Program { get; set; } = new byte[5];
+        /// <summary>How much of it was written since its room was given out.</summary>
+        public int Written { get; set; }
+
+        public void Allocate(int size, byte? fill)
+        {
+            var data = Data;
+            Array.Resize(ref data, size);
+            if (fill is { } f) for (var i = 0; i < size; i++) data[i] = f;
+            (Data, Written) = (data, 0);
+        }
+
+        public void Unload() => (State, Data, Program, Written) = (LoadState.Unloaded, [], new byte[5], 0);
+        public void Take(PartState s) => (State, Data, Program, Written) = (s.State, s.Data, s.Program, 0);
+        public bool Has(int at, int count) => at >= Place && at + count <= Place + Data.Length;
     }
 
-    // The group addresses, the links, the group objects, the program with its parameters, and a second program that nobody has.
-    private readonly Part[] _parts = [new(0, 0), new(0x1000, 0x2000), new(0x3000, 0x4000), new(0x7000, 0x2000), new(0x9000, 0x7000), new(0, 0)];
-    private readonly byte[] _memory = new byte[0x10000];
+    // The group addresses, the links, the group objects, the program with its parameters, and a second program that hardly anybody has.
+    private readonly Part[] _parts = [new(0, 0), new(0x1000, 0x2000), new(0x3000, 0x4000), new(0x7000, 0x2000), new(0x9000, 0x7000, 0x100000, 0x700000), new(0, 0, 0x800000, 0x800000)];
     // Everybody may read. The first three levels of access may write, and each can have a key.
     private readonly uint[] _keys = [Open, Open, Open];
     private const uint Open = 0xFFFFFFFF;
@@ -31,18 +46,30 @@ public sealed partial class VirtualDevice
     private const byte Verifies = 4;
     private byte _control = Verifies;
 
-    private int Word(int part, int index) => _memory[_parts[part].Place + 2 * index] << 8 | _memory[_parts[part].Place + 2 * index + 1];
+    public LoadState State(int part) => _parts[part].State;
 
-    /// <summary>What a parameter has in the memory, or null when the program is not that of the project.</summary>
-    internal long? Read(ParameterInfo p)
+    // What was loaded since the program has begun, and how far that was when others were told of it.
+    private readonly HashSet<Part> _loading = [];
+    private int? _told;
+
+    /// <summary>How far a download is, from 0 to 99. It is over when the program begins to work. Null while nobody loads anything.</summary>
+    public int? Percent
     {
-        if (!_parts[4].Program.SequenceEqual(Info.Program) || p.Size is < 1 or > 32 || p.Bit + p.Size > 8 * _parts[4].Size) return null;
-        var value = 0L;
-        for (var b = p.Bit; b < p.Bit + p.Size; b++) value = value << 1 | (uint)(_memory[_parts[4].Place + b / 8] >> 7 - b % 8 & 1);
-        return value;
+        get
+        {
+            if (_peer == null || _loading.Count == 0) return null;
+            var all = _loading.Sum(p => (long)p.Data.Length);
+            return all == 0 ? 0 : (int)Math.Min(99, 100 * _loading.Sum(p => (long)p.Written) / all);
+        }
     }
 
-    public LoadState State(int part) => _parts[part].State;
+    private void TellPercent(bool isOther = false)
+    {
+        var now = Percent;
+        if (now == _told && !isOther) return;
+        _told = now;
+        Changed?.Invoke(this);
+    }
 
     // ------------------------------------------------------------ telegrams to everyone
 
@@ -93,6 +120,7 @@ public sealed partial class VirtualDevice
                 _peer = f.From;
                 _level = LevelOf(Open);
                 Stay();
+                TellPercent();
                 break;
             // It talks with one only.
             case Transport.Connect: SayTo(f.From, Frame.Control(Transport.Disconnect)); break;
@@ -156,6 +184,7 @@ public sealed partial class VirtualDevice
         _leaves?.Dispose();
         _answers.Clear();
         (_peer, _in, _out) = (null, 0, 0);
+        TellPercent();
     }
 
     // ------------------------------------------------------------ questions
@@ -174,14 +203,15 @@ public sealed partial class VirtualDevice
             case Service.PropertyWrite when d.Length > 4: return WriteProperty(d);
             case Service.DescriptionRead when d.Length == 3: return Describe(d);
             case Service.MemoryRead when d.Length == 2:
-                var from = d[0] << 8 | d[1];
-                return IsLoaded(from, f.Small) ? Frame.Pack(Service.MemoryResponse, f.Small, [.. d, .. _memory.Skip(from).Take(f.Small)]) : Frame.Pack(Service.MemoryResponse, 0, d);
+                return Read(d[0] << 8 | d[1], f.Small) is { } some ? Frame.Pack(Service.MemoryResponse, f.Small, [.. d, .. some]) : Frame.Pack(Service.MemoryResponse, 0, d);
             case Service.MemoryWrite when d.Length > 2 && d.Length == 2 + f.Small:
-                var at = d[0] << 8 | d[1];
-                // Only what is being loaded can be written.
-                var isTaken = MayWrite && IsLoaded(at, f.Small) && _parts.Any(p => p.State == LoadState.Loading && at >= p.Place && at < p.Place + p.Size);
-                if (isTaken) d.Skip(2).ToArray().CopyTo(_memory, at);
+                var isTaken = Write(d[0] << 8 | d[1], [.. d.Skip(2)]);
                 return (_control & Verifies) == 0 ? null : isTaken ? Frame.Pack(Service.MemoryResponse, f.Small, d) : Frame.Pack(Service.MemoryResponse, 0, d[0], d[1]);
+            // The same with three bytes for the address. These answer in any case, and with a code that says how it went.
+            case Service.FarMemoryRead when d.Length == 4:
+                return Read(d[1] << 16 | d[2] << 8 | d[3], d[0]) is { } far ? Frame.Pack(Service.FarMemoryResponse, 0, [0, .. d.Skip(1), .. far]) : Frame.Pack(Service.FarMemoryResponse, 0, [NoSuchMemory, .. d.Skip(1)]);
+            case Service.FarMemoryWrite when d.Length > 4 && d.Length == 4 + d[0]:
+                return Frame.Pack(Service.FarMemoryWritten, 0, [Write(d[1] << 16 | d[2] << 8 | d[3], [.. d.Skip(4)]) ? (byte)0 : NoSuchMemory, .. d.Skip(1).Take(3)]);
             case Service.Authorize when d.Length == 5:
                 _level = LevelOf(Number(d, 1));
                 return Frame.Pack(Service.AuthorizeResponse, 0, (byte)_level);
@@ -202,8 +232,23 @@ public sealed partial class VirtualDevice
         }
     }
 
-    /// <summary>Whether all of this lies in one part that has got its room.</summary>
-    private bool IsLoaded(int at, int count) => _parts.Any(p => at >= p.Place && at + count <= p.Place + p.Size);
+    // ------------------------------------------------------------ memory
+
+    private const byte NoSuchMemory = 0xF1;
+
+    /// <returns>Null when not all of it lies in one part that has got its room.</returns>
+    private byte[]? Read(int at, int count) => Array.Find(_parts, p => p.Has(at, count)) is { } part ? [.. part.Data.Skip(at - part.Place).Take(count)] : null;
+
+    /// <summary>Only what is being loaded can be written.</summary>
+    private bool Write(int at, byte[] data)
+    {
+        if (!MayWrite || Array.Find(_parts, p => p.State == LoadState.Loading && p.Has(at, data.Length)) is not { } part) return false;
+        data.CopyTo(part.Data, at - part.Place);
+        // Who loads it leaves out what the memory has already.
+        part.Written = Math.Max(part.Written, at - part.Place + data.Length);
+        TellPercent();
+        return true;
+    }
 
     // ------------------------------------------------------------ properties
 
@@ -233,7 +278,7 @@ public sealed partial class VirtualDevice
         (0, 83) => (Generic2, 2, Two(Mask)),
         (> 0 and < 6, 5) => (Control, 1, [(byte)_parts[o].State]),
         (4 or 5, 6) => (Control, 1, [(byte)(_parts[o].State == LoadState.Loaded ? 1 : 0)]),
-        (> 0 and < 6, 7) => (ULong, 4, [0, 0, .. Two(_parts[o].State == LoadState.Unloaded ? 0 : _parts[o].Place)]),
+        (> 0 and < 6, 7) => (ULong, 4, _parts[o].State == LoadState.Unloaded ? new byte[4] : [.. Two(_parts[o].Place >> 16), .. Two(_parts[o].Place)]),
         (4 or 5, 13) => (Generic5, 5, _parts[o].Program),
         (1 or 3, 23) => (Generic2, 2, Table(o, 2)),
         (2, 23) => (Generic4, 4, Table(o, 4)),
@@ -241,7 +286,7 @@ public sealed partial class VirtualDevice
     };
 
     /// <summary>A table without the word that tells how long it is.</summary>
-    private byte[] Table(int part, int size) => _memory.Skip(_parts[part].Place + 2).Take(Math.Min(size * Word(part, 0), Math.Max(0, _parts[part].Size - 2))).ToArray();
+    private byte[] Table(int part, int size) => _parts[part].Data is { Length: > 2 } d ? [.. d.Skip(2).Take(size * (d[0] << 8 | d[1]))] : [];
 
     private byte[] ReadProperty(byte[] d)
     {
@@ -289,27 +334,34 @@ public sealed partial class VirtualDevice
     private void Load(int part, byte[] what)
     {
         var p = _parts[part];
+        var wasRunning = IsRunning;
         // While something is loaded, the program does not work.
-        if (what[0] != 0 && IsRunning) { Stop(); Changed?.Invoke(this); }
+        if (what[0] != 0) Stop();
         switch (what[0])
         {
             case 0: break;
-            case 1: p.State = p.State == LoadState.Error ? LoadState.Error : LoadState.Loading; break;
-            case 2: p.State = p.State is LoadState.Loading or LoadState.Loaded ? LoadState.Loaded : LoadState.Error; break;
-            // So many bytes are needed, and the device looks for a place.
-            case 3 when p.State == LoadState.Loading && what.Length >= 8 && what[1] == 0x0B && Number(what, 2) is var size && size <= p.Room:
-                p.Size = (int)size;
-                if ((what[6] & 1) != 0) for (var i = 0; i < p.Size; i++) _memory[p.Place + i] = what[7];
+            case 1:
+                p.State = p.State == LoadState.Error ? LoadState.Error : LoadState.Loading;
+                _loading.Add(p);
+                (p.Written, _isNew) = (0, true);
                 break;
+            case 2:
+                p.State = p.State is LoadState.Loading or LoadState.Loaded ? LoadState.Loaded : LoadState.Error;
+                // What nobody has written has been there already.
+                p.Written = p.Data.Length;
+                break;
+            // So many bytes are needed, and the device looks for a place.
+            case 3 when p.State == LoadState.Loading && what.Length >= 8 && what[1] == 0x0B && Number(what, 2) is var size && size <= p.Room: p.Allocate((int)size, (what[6] & 1) != 0 ? what[7] : null); break;
             case 4: Unload(p); break;
             default: p.State = LoadState.Error; break;
         }
+        TellPercent(wasRunning && !IsRunning);
     }
 
     private void Unload(Part p)
     {
-        Array.Clear(_memory, p.Place, p.Room);
-        (p.State, p.Size, p.Program) = (LoadState.Unloaded, 0, new byte[5]);
+        p.Unload();
+        _loading.Remove(p);
     }
 
     /// <summary>Puts something back to what it was in the box.</summary>
@@ -327,10 +379,11 @@ public sealed partial class VirtualDevice
                 return true;
             case 3: Address = NoAddress; return true;
             // The program is in the middle of a download when this comes: it keeps its room and its state, and gets its data after that.
-            case 4 or 5: Array.Clear(_memory, _parts[4].Place, _parts[4].Room); return true;
-            case 6: foreach (var p in _parts.Skip(1).Take(2)) Array.Clear(_memory, p.Place, p.Room); return true;
+            case 4 or 5: Empty(_parts[4]); return true;
+            case 6: foreach (var p in _parts.Skip(1).Take(2)) Empty(p); return true;
             default: return false;
         }
+        static void Empty(Part p) => Array.Clear(p.Data, 0, p.Data.Length);
     }
 
     /// <summary>Begins anew, as after a power failure. What is loaded stays.</summary>

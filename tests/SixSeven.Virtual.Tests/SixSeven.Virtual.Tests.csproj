@@ -17,7 +17,7 @@
     <!-- The virtual devices know nothing of the rest. Here they are loaded by our own loader. -->
     <ProjectReference Include="..\..\src\Sdk\Knx.Ets.Sdk\Knx.Ets.Sdk.csproj" />
     <Compile Include="..\SixSeven.Sdk.Tests\Sample.cs" />
-    <Compile Include="..\..\tools\TryDevices\ProjectDevices.cs" />
+    <Compile Include="..\..\src\Apps\VirtualDevices\ProjectDevices.cs" />
     <Using Include="Xunit" />
   </ItemGroup>
 
