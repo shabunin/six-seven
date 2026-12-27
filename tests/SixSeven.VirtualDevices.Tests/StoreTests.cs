@@ -54,6 +54,56 @@ public sealed class StoreTests : IDisposable
         Assert.StartsWith("The state of a device cannot be read: ", Assert.Single(said));
     }
 
+    // ------------------------------------------------------------ the copy in the project
+
+    private DeviceStore Open(string computer, byte[]? copy = null) => DeviceStore.Open(Path.Combine(_folder, computer), Project, copy)!;
+
+    [Fact]
+    public void A_copy_in_the_project_counts_when_it_is_newer()
+    {
+        byte[] first, second;
+        using (var home = Open("home"))
+        {
+            // Nobody has loaded anything.
+            Assert.Null(home.Pack([(4, "SW2")]));
+            home.Write(4, "SW2", State(0x1101));
+            first = home.Pack([(4, "SW2"), (5, "SW2")])!;
+        }
+        using (var work = Open("work", first))
+        {
+            Assert.Null(work.Read(5, "SW2"));
+            Assert.Equal(0x1101, work.Read(4, "SW2")!.Address);
+        }
+        // It stays there when the project comes without a copy.
+        using (var work = Open("work"))
+        {
+            Assert.Equal(0x1101, work.Read(4, "SW2")!.Address);
+            work.Write(4, "SW2", State(0x1102));
+            second = work.Pack([(4, "SW2")])!;
+        }
+        // The older one brings nothing back.
+        using (var work = Open("work", first)) Assert.Equal(0x1102, work.Read(4, "SW2")!.Address);
+        using (var home = Open("home", second)) Assert.Equal(0x1102, home.Read(4, "SW2")!.Address);
+    }
+
+    [Fact]
+    public void A_copy_has_only_what_the_project_has_and_changes_only_with_the_devices()
+    {
+        using var home = Open("home");
+        foreach (var id in new[] { 4, 5, 6 }) home.Write(id, "SW2", State(0x1100 + id));
+        var copy = home.Pack([(4, "SW2"), (5, "SW4")])!;
+        // Written once more as it was.
+        home.Write(4, "SW2", State(0x1104));
+        Assert.Equal(copy, home.Pack([(4, "SW2"), (5, "SW4")]));
+        // Another product with the number of that device is another device.
+        using var work = Open("work", home.Pack([(4, "SW2"), (6, "SW2")]));
+        Assert.Null(work.Read(4, "SW4"));
+        Assert.Null(work.Read(5, "SW2"));
+        // Those that nobody has asked for yet are in the next copy too.
+        using var last = DeviceStore.InMemory(work.Pack([(6, "SW2")]));
+        Assert.Equal(0x1106, last.Read(6, "SW2")!.Address);
+    }
+
     [Fact]
     public void Without_a_folder_it_is_kept_as_long_as_the_window_is_open()
     {

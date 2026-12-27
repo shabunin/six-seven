@@ -280,13 +280,14 @@ public partial class DevicesView
 
     private void SetView(object sender, RoutedEventArgs e)
     {
-        _isByRoom = _settings.IsByRoom = sender == ByRoom;
+        _isByRoom = sender == ByRoom;
+        Set(_settings with { IsByRoom = sender == ByRoom });
         if (_watch != null) Arrange();
     }
 
     private void SwitchOthers(object sender, RoutedEventArgs e)
     {
-        _hasOthers = !_hasOthers;
+        Set(_settings with { HasOthers = _hasOthers = !_hasOthers });
         if (_watch != null) Arrange();
     }
 }

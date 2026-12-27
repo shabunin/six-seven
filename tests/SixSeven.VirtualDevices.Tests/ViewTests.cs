@@ -2,6 +2,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media.Imaging;
 using Knx.Ets.Sdk;
 using Knx.Ets.Sdk.Project;
+using SixSeven.Core;
 using SixSeven.Toolkits.Tests;
 using SixSeven.Virtual;
 using SixSeven.Virtual.Tests;
@@ -13,8 +14,7 @@ namespace VirtualDevices.Tests;
 public sealed class ViewTests : Desk, IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("devices-").FullName;
-    private readonly Model _model = House.Open();
-    private readonly ViewSettings _settings = new();
+    private Model _model = House.Open();
     private readonly List<DevicesView> _views = [];
     private HandClock _clock = new();
     private DevicesView _view = null!;
@@ -55,7 +55,7 @@ public sealed class ViewTests : Desk, IDisposable
     {
         _clock = new();
         var clock = _clock;
-        _view = new(_model.Project, _settings, () => clock, 0) { Width = width, Height = height };
+        _view = new(_model.Project, () => clock, 0) { Width = width, Height = height };
         _views.Add(_view);
         _window = Show("Virtual devices", new UserControl { Content = _view });
         Go();
@@ -87,6 +87,8 @@ public sealed class ViewTests : Desk, IDisposable
     // ------------------------------------------------------------ what is seen
 
     private T Part<T>(string name) where T : class => (T)_view.FindName(name);
+    /// <summary>The settings that the project has.</summary>
+    private ViewSettings Settings => ProjectData.SettingsIn(_model.File);
     private IEnumerable<DeviceRow> Rows => Part<ListBox>("Devices").Items.Cast<DeviceRow>();
     private DeviceRow Row(int id) => Rows.Single(r => r.Id == id);
     private IEnumerable<TileGroup> Groups => Part<ItemsControl>("Groups").Items.Cast<TileGroup>();
@@ -130,7 +132,7 @@ public sealed class ViewTests : Desk, IDisposable
         // The same by devices.
         Click("Devices");
         Assert.Equal("1.1.1 Push button: Button Worktop light, Button Terrace; 1.1.2 Dimmer: Lamp Worktop light = Off; 1.1.3 Blind actuator: Blind Terrace = 0 %; 1.1.4 Sensor: Values Temperature = 0 °C, Values Terrace door = Closed, Values Measured values Counter = 0", Shown);
-        Assert.False(_settings.IsByRoom);
+        Assert.False(Settings.IsByRoom);
         Shot("devices");
         Click("Not linked: 2");
         Assert.Contains("– Spare: Button Button 1 = Not loaded, Button Button 2 = Not loaded", Shown);
@@ -339,7 +341,7 @@ public sealed class ViewTests : Desk, IDisposable
         // Without anybody.
         Click("Automatic programming mode");
         Go();
-        Assert.True(_settings.IsAutomatic);
+        Assert.True(Settings.IsAutomatic);
         _view.Line!.Expect(House.Dimmer);
         Ask();
         Assert.False(strip.IsVisible);
@@ -452,12 +454,71 @@ public sealed class ViewTests : Desk, IDisposable
     });
 
     [Fact]
-    public void The_program_keeps_how_the_window_was()
+    public void The_project_keeps_how_the_window_was() => With(() =>
     {
-        Assert.Equal((true, false), (ViewSettings.Read(null).IsByRoom, ViewSettings.Read(null).IsAutomatic));
-        var kept = ViewSettings.Read(new ViewSettings { IsByRoom = false, IsAutomatic = true }.Write());
-        Assert.Equal((false, true), (kept.IsByRoom, kept.IsAutomatic));
-    }
+        // Who only looks, and presses what is there, changes nothing in it.
+        HoldOn(By<HoldButton>("Worktop light, up"), 0.1);
+        Click("Rooms");
+        Click("1×");
+        Go(3);
+        Assert.Equal((false, new ViewSettings()), (_model.File.IsChanged, Settings));
+
+        Click("Devices");
+        Click("Not linked: 2");
+        Click("10×");
+        Click("Automatic programming mode");
+        Assert.Equal(new() { IsByRoom = false, HasOthers = true, IsFast = true, IsAutomatic = true }, Settings);
+        // It is something to save, and no step that can be undone. The SDK has it where it has the data of all apps.
+        Assert.True(_model.File.IsChanged);
+        Assert.Empty(_model.File.History.Undoable);
+        var data = Assert.Single(_model.Project.AddinData.Of<AddinData>());
+        Assert.Equal(("LOCAL-VirtualDevices", "Settings"), (data.AddinId, data.Name));
+
+        _view.Leave();
+        Open();
+        Assert.Contains("1.1.2 Dimmer: Lamp Worktop light", Shown);
+        Assert.Contains("– Spare: ", Shown);
+        Assert.Equal((true, true, true, true), (Part<ToolButton>("ByDevice").IsOn, Part<ToolButton>("Others").IsOn, Part<ToolButton>("Fast").IsOn, Part<CheckBox>("Automatic").IsChecked));
+        Assert.Equal(10, _view.Line!.Line.Pace);
+    });
+
+    [Fact]
+    public void A_project_has_its_devices_with_it_on_another_computer() => With(() =>
+    {
+        var file = Path.Combine(_folder, "house.knxproj");
+        _model.Project.DefaultInstallation.Name = "House";
+        // Something is loaded, and it is saved at once.
+        _view.Line!.PressProgrammingButton(House.Button);
+        _model.File.Save(file);
+        Assert.False(_model.File.IsChanged);
+        Assert.Equal(["Devices"], _model.Project.AddinData.Of<AddinData>().Select(d => d.Name));
+        _view.Leave();
+
+        using var here = _model.File;
+        _model = new(KnxProject.Open(file));
+        AppContext.SetData("SixSeven.VirtualDevices", Path.Combine(_folder, "elsewhere"));
+        Open();
+        Assert.All(new[] { House.Button, House.Dimmer, House.Blind, House.Sensor }, id => Assert.Equal("Running", Row(id).State));
+        HoldOn(By<HoldButton>("Worktop light, up"), 0.1);
+        Assert.Equal("100 %", One("Worktop light", Look.Lamp).State);
+        Assert.False(_model.File.IsChanged);
+    });
+
+    [Fact]
+    public void What_nobody_can_read_in_a_project_counts_as_nothing() => On(() =>
+    {
+        foreach (var (name, text) in new[] { ("Settings", "no base64"), ("Devices", Convert.ToBase64String([1, 2, 3])) }) AppData.Add(_model.File, "LOCAL-VirtualDevices", name, text);
+        Assert.Equal(new ViewSettings(), Settings);
+        Open();
+        try
+        {
+            Assert.Equal("No address", Row(House.Button).State);
+            Assert.Empty(Notices);
+            Click("Devices");
+            Assert.False(Settings.IsByRoom);
+        }
+        finally { _view.Leave(); }
+    });
 
     [Fact]
     public void Somebody_who_is_in_a_hurry_has_faster_blinds() => With(() =>

@@ -57,6 +57,21 @@ public sealed class SimulationTests
     }
 
     [Fact]
+    public void A_state_that_makes_no_sense_is_told_and_the_device_is_new()
+    {
+        var info = Loaded(1, new Obj(1, "W", Switch, G1));
+        _store.Write(1, info.Order, new() { Keys = null! });
+        var said = new List<string>();
+        _line.Failed += said.Add;
+        _line.Put(1, info);
+        Go();
+        Assert.Equal((false, 0xFFFF), (Last(1).IsRunning, Last(1).Address));
+        Assert.StartsWith("The state of a device cannot be read: ", Assert.Single(said));
+        // It is there once, and can be loaded.
+        Assert.Single(_line.Line.Devices);
+    }
+
+    [Fact]
     public void News_come_not_more_often_than_they_are_shown()
     {
         _line.Put(1, Loaded(1, new Obj(1, "W", UpDown, G1)));

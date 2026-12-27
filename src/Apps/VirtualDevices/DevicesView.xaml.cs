@@ -7,6 +7,8 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Knx.Ets.Sdk.Project;
+using SixSeven.Core;
+using SixSeven.Host;
 using SixSeven.Virtual;
 
 namespace VirtualDevices;
@@ -21,7 +23,8 @@ public partial class DevicesView : UserControl
     public static ImageSource Down { get; } = Icons.Draw("M2.5,5.5 L8,11 L13.5,5.5", null, "▼");
 
     private readonly Project _project;
-    private readonly ViewSettings _settings;
+    private readonly KnxProject _file;
+    private ViewSettings _settings;
     private readonly NoticeList _notices = [];
     private readonly ObservableCollection<DeviceRow> _rows = [];
     private readonly ObservableCollection<TileGroup> _groups = [];
@@ -34,15 +37,16 @@ public partial class DevicesView : UserControl
     private int? _asked;
 
     /// <param name="clock">The time on the line. Tests turn it by hand.</param>
-    internal DevicesView(Project project, ViewSettings settings, Func<Clock>? clock = null, int port = IpInterface.UsualPort)
+    internal DevicesView(Project project, Func<Clock>? clock = null, int port = IpInterface.UsualPort)
     {
-        (_project, _settings, _clock, _port, _mine) = (project, settings, clock ?? (() => new LiveClock()), port, $"VirtualDevices {project.ProjectGuid}");
+        (_project, _file, _clock, _port, _mine) = (project, project.Workspace().File, clock ?? (() => new LiveClock()), port, $"VirtualDevices {project.ProjectGuid}");
+        _settings = ProjectData.SettingsIn(_file);
         InitializeComponent();
         News.Notices = _notices;
         (Devices.ItemsSource, Groups.ItemsSource, Telegrams.ItemsSource, Objects.ItemsSource) = (_rows, _groups, _telegrams, _objects);
         _heard.Tick += (_, _) => FadeOut();
         _moved.Tick += (_, _) => SendMoved();
-        Automatic.IsChecked = settings.IsAutomatic;
+        (Automatic.IsChecked, _hasOthers) = (_settings.IsAutomatic, _settings.HasOthers);
         Begin();
     }
 
@@ -60,11 +64,12 @@ public partial class DevicesView : UserControl
     private void Begin()
     {
         DeviceStore? store;
+        var copy = ProjectData.DevicesIn(_file);
         // A project that was made by another program may have no number.
-        try { store = _project.ProjectGuid == Guid.Empty ? DeviceStore.InMemory() : DeviceStore.Open(DeviceStore.DefaultFolder, _project.ProjectGuid); }
+        try { store = _project.ProjectGuid == Guid.Empty ? DeviceStore.InMemory(copy) : DeviceStore.Open(DeviceStore.DefaultFolder, _project.ProjectGuid, copy); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            store = DeviceStore.InMemory();
+            store = DeviceStore.InMemory(copy);
             Warn($"The state of the devices cannot be saved: {e.Message}", "store");
         }
         ShowWhere(store != null);
@@ -79,9 +84,11 @@ public partial class DevicesView : UserControl
         line.Failed += text => Dispatcher.BeginInvoke(() => Warn(text, "failed"));
         _line = line;
         line.SetAutomatic(_settings.IsAutomatic);
-        ShowPace(1);
+        line.SetPace(Pace);
+        ShowPace(Pace);
         _watch = new(_project, line, _port);
         _watch.Changed += ShowProject;
+        _file.Saving += KeepDevices;
         AppContext.SetData(_mine, _giveUp = () => Dispatcher.Invoke(() => { End(); ShowWhere(false); }));
         _watch.Start();
     }
@@ -96,6 +103,7 @@ public partial class DevicesView : UserControl
     {
         if (_line == null) return;
         if (AppContext.GetData(_mine) == (object?)_giveUp) AppContext.SetData(_mine, null);
+        _file.Saving -= KeepDevices;
         _watch!.Dispose();
         _line.Dispose();
         (_line, _watch) = (null, null);
@@ -121,6 +129,9 @@ public partial class DevicesView : UserControl
         Begin();
         if (_line == null) Where.Text = "The virtual devices of this project are open in another program. Close them there first.";
     }
+
+    /// <summary>The project is being saved, and gets a copy of what is loaded.</summary>
+    private void KeepDevices() { if (_line!.TryPack([.. _watch!.Devices.Select(d => (d.Id, d.Order))], out var all)) ProjectData.KeepDevices(_file, all); }
 
     private void Warn(string text, string topic) => _notices.Tell(new(text) { Kind = NoticeKind.Warning, Topic = topic });
 
@@ -192,10 +203,22 @@ public partial class DevicesView : UserControl
 
     // ------------------------------------------------------------ what a person does
 
-    private void SetPace(object sender, RoutedEventArgs e) => _line?.SetPace(sender == Fast ? 10 : 1);
+    private void Set(ViewSettings settings) => ProjectData.Keep(_file, _settings = settings);
+
+    private double Pace => _settings.IsFast ? 10 : 1;
     private void ShowPace(double pace) => (Slow.IsOn, Fast.IsOn) = (pace == 1, pace != 1);
 
-    private void SetAutomatic(object sender, RoutedEventArgs e) => _line?.SetAutomatic(_settings.IsAutomatic = Automatic.IsChecked == true);
+    private void SetPace(object sender, RoutedEventArgs e)
+    {
+        Set(_settings with { IsFast = sender == Fast });
+        _line?.SetPace(Pace);
+    }
+
+    private void SetAutomatic(object sender, RoutedEventArgs e)
+    {
+        Set(_settings with { IsAutomatic = Automatic.IsChecked == true });
+        _line?.SetAutomatic(_settings.IsAutomatic);
+    }
 
     private void PressProgrammingButton(object sender, RoutedEventArgs e) { if (((FrameworkElement)sender).DataContext is DeviceRow r) _line?.PressProgrammingButton(r.Id); }
     private void PressRequestedButton(object sender, RoutedEventArgs e) { if (_asked is { } id) _line?.PressProgrammingButton(id); }
@@ -256,28 +279,5 @@ public partial class DevicesView : UserControl
     {
         t.IsDragged = false;
         if (t.Wanted is { } value && t.Object is { } o && !value.SequenceEqual(o.Value)) Send(t, value);
-    }
-}
-
-/// <summary>What the window is like the next time. The program keeps it for the app.</summary>
-internal sealed class ViewSettings
-{
-    public bool IsByRoom { get; set; } = true;
-    public bool IsAutomatic { get; set; }
-
-    public static ViewSettings Read(System.Xml.XmlDocument? from) => new()
-    {
-        IsByRoom = from?.DocumentElement?.GetAttribute("View") != "Devices",
-        IsAutomatic = from?.DocumentElement?.GetAttribute("Automatic") == "true",
-    };
-
-    public System.Xml.XmlDocument Write()
-    {
-        var to = new System.Xml.XmlDocument();
-        var all = to.CreateElement("VirtualDevices");
-        all.SetAttribute("View", IsByRoom ? "Rooms" : "Devices");
-        all.SetAttribute("Automatic", IsAutomatic ? "true" : "false");
-        to.AppendChild(all);
-        return to;
     }
 }

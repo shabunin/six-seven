@@ -422,6 +422,37 @@ public class ModelTests
         }
         finally { File.Delete(path); }
     }
+
+    [Fact]
+    public void A_project_tells_when_there_is_something_to_save_and_before_it_is_saved()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"net-{Guid.NewGuid():N}.knxproj");
+        var said = new List<string>();
+        _model.File.BecameChanged += () => said.Add("changed");
+        _model.File.Saving += () =>
+        {
+            said.Add("saving");
+            // An app writes what it has, and that is no step.
+            _model.File.History.Quietly(() => AppData.Add(_model.File, "TEST", $"{said.Count}", ""));
+        };
+        try
+        {
+            // As it is, it is only copied.
+            _model.File.Save(path);
+            Assert.Empty(said);
+            House.AllGroupAddresses[(ushort)1].Name = "First";
+            House.AllGroupAddresses[(ushort)1].Name = "Second";
+            Assert.Equal(["changed"], said);
+            _model.File.Save(path);
+            Assert.Equal(["changed", "saving"], said);
+            Assert.Equal((false, 2), (_model.File.IsChanged, _model.File.History.Undoable.Count));
+            using (var again = KnxProject.Open(path)) Assert.Equal("2", AppData.NameOf(Assert.Single(AppData.In(again))));
+            // Data of an app count as a change too.
+            _model.File.History.Quietly(() => AppData.Add(_model.File, "TEST", "0", ""));
+            Assert.Equal(["changed", "saving", "changed"], said);
+        }
+        finally { File.Delete(path); }
+    }
 }
 
 public class ValueTests

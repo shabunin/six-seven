@@ -93,7 +93,19 @@ public sealed partial class KnxProject : IDisposable
     /// <summary>Where the file is, for the user: the path, and the computer when it is not on this one. Null when there is none yet.</summary>
     public string? FilePlace => PlaceElsewhere ?? Path;
     internal string? PlaceElsewhere { get; set; }
-    public bool IsChanged { get; private set { field = value; if (value) Changes++; } }
+    public bool IsChanged
+    {
+        get;
+        private set
+        {
+            var isFirst = value && !field;
+            field = value;
+            if (value) Changes++;
+            if (isFirst) BecameChanged?.Invoke();
+        }
+    }
+    /// <summary>Raised when there is something to save, and there was nothing before. That can be in the middle of a step.</summary>
+    public event Action? BecameChanged;
     /// <summary>Grows with each change, for those who want to know whether there was another one since they looked.</summary>
     public int Changes { get; private set; }
 
@@ -122,6 +134,9 @@ public sealed partial class KnxProject : IDisposable
     /// <summary>Raised when the password was changed here.</summary>
     internal event Action? PasswordChanged;
 
+    /// <summary>Raised before a project with changes is saved. What is written into it then goes into the file too.</summary>
+    public event Action? Saving;
+
     public void Save(string? path = null)
     {
         path ??= Path ?? throw new InvalidOperationException("The project has no file yet.");
@@ -134,6 +149,7 @@ public sealed partial class KnxProject : IDisposable
     internal void Stamp()
     {
         if (!IsChanged) return;
+        Saving?.Invoke();
         // The signature of ETS is no longer true, and nobody else can make a new one.
         History.Quietly(() =>
         {

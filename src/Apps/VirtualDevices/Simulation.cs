@@ -77,8 +77,7 @@ internal sealed class Simulation : IDisposable
             // Somebody has taken another product in its place.
             Take(known);
         }
-        var device = new VirtualDevice(_line, info);
-        if (_store.Read(id, info.Order) is { } state) device.Restore(state);
+        var device = Make(id, info);
         var made = _all[id] = new(id, device);
         device.Changed += _ =>
         {
@@ -88,6 +87,21 @@ internal sealed class Simulation : IDisposable
         };
         Differ(made);
     });
+
+    private VirtualDevice Make(int id, DeviceInfo info)
+    {
+        var device = new VirtualDevice(_line, info);
+        if (_store.Read(id, info.Order) is not { } state) return device;
+        try { device.Restore(state); }
+        // A project can come from anywhere, and with it what it says of its devices.
+        catch (Exception e)
+        {
+            Failed?.Invoke($"The state of a device cannot be read: {e.Message}");
+            device.Remove();
+            device = new(_line, info);
+        }
+        return device;
+    }
 
     /// <summary>It is not in the project any more. When it comes back, it is what it was.</summary>
     public void Remove(int id) => _clock.Post(() => { if (_all.TryGetValue(id, out var e)) Take(e); });
@@ -99,6 +113,31 @@ internal sealed class Simulation : IDisposable
         _all.Remove(e.Id);
         _changed.Remove(e);
         Tell();
+    }
+
+    /// <summary>What is loaded into some devices, to be kept in the project, see <see cref="DeviceStore.Pack"/>. It waits for the clock.</summary>
+    /// <returns>False when the clock has no time for it.</returns>
+    public bool TryPack(IReadOnlyList<(int Id, string Order)> devices, out byte[]? all)
+    {
+        byte[]? packed = null;
+        var isDone = Now(() =>
+        {
+            SaveNew();
+            packed = _store.Pack(devices);
+        });
+        all = isDone ? packed : null;
+        return isDone;
+    }
+
+    private void SaveNew() { foreach (var e in _all.Values.Where(e => e.Saving != null)) Save(e); }
+
+    /// <summary>Has the clock do something, and waits until it is done.</summary>
+    private bool Now(Action work)
+    {
+        var isOver = new ManualResetEventSlim();
+        _clock.Post(() => { work(); isOver.Set(); });
+        if (_clock is HandClock hand) hand.Go();
+        return isOver.Wait(1000);
     }
 
     private void Save(Entry e)
@@ -203,19 +242,14 @@ internal sealed class Simulation : IDisposable
     /// <summary>Says goodbye to all who are connected, and writes down what is new.</summary>
     public void Dispose()
     {
-        var isOver = new ManualResetEventSlim();
-        _clock.Post(() =>
+        Now(() =>
         {
-            foreach (var e in _all.Values.Where(e => e.Saving != null)) Save(e);
-            // It says goodbye after this, and then the clock may stop.
+            SaveNew();
             _interface?.Dispose();
-            _clock.Post(isOver.Set);
         });
-        switch (_clock)
-        {
-            case LiveClock live: isOver.Wait(1000); live.Dispose(); break;
-            case HandClock hand: hand.Go(); break;
-        }
+        // It has said goodbye when the clock gets to this, and then the clock may stop.
+        Now(() => { });
+        (_clock as IDisposable)?.Dispose();
         _store.Dispose();
     }
 }
