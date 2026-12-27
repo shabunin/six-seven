@@ -331,7 +331,7 @@ public sealed partial class WindowTests
         string[] Last()
         {
             Press(32, true);
-            var last = Under("Used last", LinesOf(QuickNow));
+            var last = Under("Recent", LinesOf(QuickNow));
             Press(EscapeKey);
             return last;
         }
@@ -411,7 +411,7 @@ public sealed partial class WindowTests
     public void Quick_without_a_project_has_the_projects() => With(() =>
     {
         Press(32, true);
-        Assert.Equal(["To begin with:", "*New project…", "Open project…", "Attach to a session…"], LinesOf(QuickNow));
+        Assert.Equal(["Start:", "*New project…", "Open project…", "Attach to a session…"], LinesOf(QuickNow));
         // What needs a project comes only when nothing else fits better, and says what it needs.
         Type("new");
         Assert.Equal("New project…", ChosenOf(QuickNow));
@@ -439,7 +439,7 @@ public sealed partial class WindowTests
         Press(32, true);
         QuickNow.Finish();
         // Enter is for the first that can be done.
-        Assert.Equal(("Example", "The file is not there any more"), (QuickNow.Rows[1].Line!.Name, QuickNow.Rows[1].Line!.Off));
+        Assert.Equal(("Example", "The file no longer exists"), (QuickNow.Rows[1].Line!.Name, QuickNow.Rows[1].Line!.Off));
         Assert.Equal("New project…", ChosenOf(QuickNow));
     });
 
@@ -475,14 +475,14 @@ public sealed partial class WindowTests
         Select("1.1  ");
         Press(32, true);
         Type("download");
-        Assert.Equal(("Download", "2 devices, asks for the bus first"), (ChosenOf(QuickNow), QuickNow.Chosen!.Line!.Details));
+        Assert.Equal(("Download", "2 devices, requires a bus connection"), (ChosenOf(QuickNow), QuickNow.Chosen!.Line!.Details));
         Press(EnterKey);
         Assert.Contains("Connect to", Text);
         Press(EscapeKey); Press(EscapeKey);
         // Where nothing fits, one can look elsewhere with the same words.
         Press(32, true);
         Type("zzz");
-        Assert.Equal("Look for “zzz” in the whole project", ChosenOf(QuickNow));
+        Assert.Equal("Search the project for “zzz”", ChosenOf(QuickNow));
         Press(EnterKey);
         Settle();
         Assert.Equal("zzz", _window.WorkPanels.Single(p => p.Search != null).Search!.Query.Text);

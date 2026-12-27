@@ -33,7 +33,7 @@ public class Library(Terminal terminal)
             Assert.Equal(["Fruit", "+  Apple red", "Pear", "", "Trees", "Oak"], rows.Skip(top + 2).Take(6).Select(r => r.Replace("old", "").Trim(' ', '›')));
             Assert.EndsWith("›", rows[top + 4].TrimEnd());
             Assert.EndsWith("old", rows[top + 7].TrimEnd());
-            Assert.Equal("↑ ↓ choose   Enter open   Esc close", rows[top + 9].Trim());
+            Assert.Equal("↑ ↓ select   Enter open   Esc close", rows[top + 9].Trim());
             // What is below is still seen, but it stands back.
             Assert.True(InkOf("What is below") < before / 2);
 

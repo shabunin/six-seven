@@ -126,7 +126,7 @@ Press **Ctrl+Space**, or the button **Quick**. One field goes anywhere and does 
 | Command | What you type |
 | --- | --- |
 | Add device… | A product. The keys at the bottom tell the address that the device gets. `3x` before the text adds three. |
-| Add areas, lines, groups, group addresses, rooms, functions, trades | A name, with `3x` for three of them. A group address can have its number before the name. **With all questions…** opens the window with all fields. |
+| Add areas, lines, groups, group addresses, rooms, functions, trades | A name, with `3x` for three of them. A group address can have its number before the name. **All options…** opens the window with all fields. |
 | Link with… | A group address, or the name of a new one. Those that fit by their names and by their size come first. From a group address it asks for the group objects. |
 | Put into Room…, Move to… | A place. A room can also be a new one. |
 | Replace Device…, Update Application Program… | A product, or a version. See [below](#replace-a-device). |

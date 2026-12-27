@@ -161,7 +161,7 @@ While the field is empty, the first lines are what can be done with the chosen t
 
 - The words of the things are read on the thread of the window, in small slices, because only one thread may read a project. The search itself runs beside it.
 - A device is not moved, linked or replaced in a window any more, but two windows are left: the one that assigns group objects when the new device has another program, and the one that tells what an update has lost. They open only when there is something to decide.
-- **Add …** in the menus still opens the window with all fields. The quick menu asks for the name alone, and **With all questions…** leads to that window.
+- **Add …** in the menus still opens the window with all fields. The quick menu asks for the name alone, and **All options…** leads to that window.
 - An interface that wants a password is asked for it in a window. Passwords are not typed into this field.
 
 **Times**, in a debug build on a computer with 16 cores, with made-up data:

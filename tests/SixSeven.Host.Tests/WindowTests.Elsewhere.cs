@@ -116,7 +116,7 @@ public sealed partial class WindowTests
     {
         File.WriteAllText(there.At("ssh"), "# mine\nHost there building\n  HostName 192.168.7.2\nHost *\n  User anna\nhost=garage.local\n");
         using var other = there.Begin("house.knxproj");
-        Assert.Equal(["There are no sessions here. Open a project to begin one.", "*On another computer…"], AttachLines());
+        Assert.Equal(["No sessions", "*On another computer…"], AttachLines());
         Press(Enter);
         // Those that the user has told ssh about are there to choose.
         Assert.Equal(["Computers:", "*there", "building", "garage.local"], LinesOf(QuickNow));

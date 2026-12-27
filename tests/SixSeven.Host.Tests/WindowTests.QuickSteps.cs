@@ -138,7 +138,7 @@ public sealed partial class WindowTests
         Take(stays: true);
         Assert.Equal(["1.1.1", "1.1.2", "1.1.3", "1.1.4"], AddressesOfDevices);
         // Nothing fits: the makers give more products away.
-        Assert.Equal(["Nothing fits “zzz”:", "Products:", "*Add product databases…"], Now("zzz"));
+        Assert.Equal(["No matches for “zzz”:", "Products:", "*Add product databases…"], Now("zzz"));
         CloseQuick();
         Assert.Equal(2, m.File.History.Undoable.Count);
     });
@@ -150,7 +150,7 @@ public sealed partial class WindowTests
         Select("1.1  ");
         StepTo("Add device…");
         // A room is found here too. Then the product is asked for this room.
-        Assert.Equal(["Somewhere else:", "*Kitchen"], Now("kitchen"));
+        Assert.Equal(["Other location:", "*Kitchen"], Now("kitchen"));
         Press(EnterKey);
         Assert.Contains("Add device to Kitchen (1.1)", Text);
         Take();
@@ -161,8 +161,8 @@ public sealed partial class WindowTests
         Now("2x sw");
         Press(TabKey);
         Settle();
-        Assert.Equal(["Product:", "*Add 2 to 1.1 Living", "Show it in the catalog", "Add 2 somewhere else:", "House", "Kitchen"], LinesOf(QuickNow));
-        Assert.Equal("as 1.1.4 and so on", Told("Add 2 to 1.1 Living").Details);
+        Assert.Equal(["Product:", "*Add 2 to 1.1 Living", "Show in the catalog", "Add 2 to another location:", "House", "Kitchen"], LinesOf(QuickNow));
+        Assert.Equal("from 1.1.4", Told("Add 2 to 1.1 Living").Details);
         GoTo("House");
         Take();
         Assert.Equal("House", DeviceAt("1.1.4").Building?.Name);
@@ -172,7 +172,7 @@ public sealed partial class WindowTests
         Look("fold");
         Assert.Contains("Catalog:", LinesOf(QuickNow));
         GoTo("Switch 2-fold");
-        Assert.StartsWith("↑ ↓  choose     Enter  add to 1.1 Living ", QuickNow.Keys);
+        Assert.StartsWith("↑ ↓  select     Enter  add to 1.1 Living ", QuickNow.Keys);
         Take();
         Assert.Equal(6, AddressesOfDevices.Length);
         // The new device is chosen in the table then, and the tree has the line all the time.
@@ -209,7 +209,7 @@ public sealed partial class WindowTests
         Workbench.Delete([.. Site.Areas.Of<Area>()]);
         Settle();
         Select("Topology");
-        Assert.Equal(["*The project has no line for a device yet"], StepTo("Add device…"));
+        Assert.Equal(["*No line in the project"], StepTo("Add device…"));
         Press(EnterKey);
         Settle();
         // An area comes with it.
@@ -263,9 +263,9 @@ public sealed partial class WindowTests
         Assert.Contains("*New line 1.7 “Garden”", Now("1.7 Garden"));
         Assert.Equal("in 1  Ground floor", Told("New line 1.7 “Garden”").Details);
         Now("1.1 Garden");
-        Assert.Equal("It is in use: 1.1  Living", Told("1.1").Off);
+        Assert.Equal("In use: 1.1  Living", Told("1.1").Off);
         Now("3.2 Attic");
-        Assert.Equal("with a new area for it", Told("New line 3.2 “Attic”").Details);
+        Assert.Equal("in a new area", Told("New line 3.2 “Attic”").Details);
         Take();
         Assert.Equal("3.2", Site.Areas.Of<Area>().Single(a => a.Address == 3).Lines.Of<Line>().Single().AddressString);
         Undo();
@@ -276,7 +276,7 @@ public sealed partial class WindowTests
         Assert.Equal("Garden, path", GroupAt("0/0/9").Name);
         CloseQuick();
         Assert.Contains("*New group address 4/2/7 “Pump”", Look("4/2/7 Pump"));
-        Assert.Equal("with a new group for it", Told("New group address 4/2/7 “Pump”").Details);
+        Assert.Equal("in a new group", Told("New group address 4/2/7 “Pump”").Details);
         Take();
         Assert.Equal("Pump", GroupAt("4/2/7").Name);
         Undo();
@@ -294,12 +294,12 @@ public sealed partial class WindowTests
         Open();
         Select("0/0  Switching");
         StepTo("Add group addresses…");
-        Assert.Equal(["New:", "*New group address 0/0/3 “Garden”", "More:", "With all questions…"], Now("Garden"));
+        Assert.Equal(["New:", "*New group address 0/0/3 “Garden”", "More:", "All options…"], Now("Garden"));
         // To the right: the data type, another group, or the window with all that can be told.
         Press(TabKey);
         Settle();
-        Assert.Contains("Somewhere else:", LinesOf(QuickNow));
-        Assert.Contains("With all questions…", LinesOf(QuickNow));
+        Assert.Contains("Other location:", LinesOf(QuickNow));
+        Assert.Contains("All options…", LinesOf(QuickNow));
         Now("5.001");
         Assert.StartsWith("5.001 ", ChosenOf(QuickNow));
         Take();
@@ -317,7 +317,7 @@ public sealed partial class WindowTests
         Select("0/0  Switching");
         StepTo("Add group addresses…");
         Now("4x Balcony");
-        GoTo("With all questions…");
+        GoTo("All options…");
         InWindow<FormWindow>(() => Press(EnterKey), w =>
         {
             Assert.Equal(("Balcony", "4"), (((ValueLine)w.Form.Lines.First(l => l.Label == "Name")).Value, ((ValueLine)w.Form.Lines.First(l => l.Label == "Count")).Value));
@@ -343,7 +343,7 @@ public sealed partial class WindowTests
         Open();
         Select("0/0  Switching");
         var lines = Look("Conservatory");
-        Assert.Equal(["Nothing fits “Conservatory”:", "Elsewhere:"], lines.Where(l => l.EndsWith(':')).Take(2));
+        Assert.Equal(["No matches for “Conservatory”:", "Search:"], lines.Where(l => l.EndsWith(':')).Take(2));
         GoTo("New group address 0/0/3 “Conservatory”");
         Take();
         Assert.Equal("Conservatory", GroupAt("0/0/3").Name);
@@ -391,13 +391,13 @@ public sealed partial class WindowTests
         Press('L', true);
         Assert.Contains("Link 1: Channel A, Switch", Text);
         Assert.Equal(["New:", "*New group address 0/0/4 “Channel A, Switch”", "Group addresses:", "0/0/1  Kitchen", "0/0/2  Hall", "0/0/3  Kitchen dimmer"], LinesOf(QuickNow));
-        Assert.Equal(["New:", "*New group address 0/0/4 “everything”", "Of another size:", "2/1/1  Everything off"], Now("everything"));
-        Assert.Equal("1 byte, and here it is 1 bit", Told("2/1/1  Everything off").Off);
+        Assert.Equal(["New:", "*New group address 0/0/4 “everything”", "Different size:", "2/1/1  Everything off"], Now("everything"));
+        Assert.Equal("1 byte instead of 1 bit", Told("2/1/1  Everything off").Off);
         // With Ctrl it stays: an object can have several addresses.
         Now("kitchen");
         Take(stays: true);
         Assert.Equal("0/0/1", Workbench.LinksOf(ObjectOf("1.1.2", 1)));
-        Assert.Equal("It is linked already", Told("0/0/1  Kitchen").Off);
+        Assert.Equal("Already linked", Told("0/0/1  Kitchen").Off);
         // The next one after the last is what mostly follows, when no other object has it yet.
         Assert.DoesNotContain("Suggested:", Now(""));
         Now("hall");
@@ -473,14 +473,14 @@ public sealed partial class WindowTests
     {
         Open();
         Select("1.1.2");
-        Assert.Equal(["Rooms and other parts of buildings:", "*Kitchen", "House"], StepTo("Put into Room…"));
+        Assert.Equal(["Rooms and other building parts:", "*Kitchen", "House"], StepTo("Put into Room…"));
         Take();
         Assert.Equal("Kitchen", DeviceAt("1.1.2").Building?.Name);
-        Assert.Equal("1.1.2 Two channels: in Kitchen now", _window.Word.Text);
+        Assert.Equal("1.1.2 Two channels assigned to Kitchen", _window.Word.Text);
         // The device stays the chosen one, so the next question can follow.
         Assert.Equal(DeviceAt("1.1.2"), Assert.Single(_window.Selection));
         StepTo("Put into Room…");
-        Assert.Equal("now", Told("Kitchen").Note);
+        Assert.Equal("current", Told("Kitchen").Note);
         // A new room comes beside the one of now.
         Assert.Equal(["New:", "*New room “Bath”"], Now("Bath"));
         Assert.Equal("in House", Told("New room “Bath”").Details);
@@ -500,13 +500,13 @@ public sealed partial class WindowTests
         Assert.Equal("Kitchen", RoomOf("Lamp store").ParentBuildingPart?.Name);
         // The rooms of before are the first ones.
         Select("1.1.1");
-        Assert.Equal(["Used last:", "*Lamp store"], StepTo("Put into Room…").Take(2));
+        Assert.Equal(["Recent:", "*Lamp store"], StepTo("Put into Room…").Take(2));
         // Out of it.
-        GoTo("In no room");
+        GoTo("Remove from the room");
         Take();
         Assert.Null(DeviceAt("1.1.1").Building);
         // Without a room there is nothing to take it out of.
-        Assert.DoesNotContain("In no room", StepTo("Put into Room…"));
+        Assert.DoesNotContain("Remove from the room", StepTo("Put into Room…"));
         CloseQuick();
     });
 
@@ -515,7 +515,7 @@ public sealed partial class WindowTests
     {
         Open();
         Select("1.1.2");
-        Assert.Equal(["There is no other place for it."], StepTo("Move to…"));
+        Assert.Equal(["No other destination"], StepTo("Move to…"));
         CloseQuick();
         var line = Site.Areas.Of<Area>().First().Lines.Add("Garden", 1).First();
         Settle();
@@ -523,7 +523,7 @@ public sealed partial class WindowTests
         Move("1.1.2", "1.2  Garden", "1.2.2");
         Assert.Equal("Two channels", DeviceAt("1.2.2").Name);
         Assert.Equal(DeviceAt("1.2.2"), Assert.Single(_window.Selection));
-        Assert.Equal("1.2.2 Two channels: in 1.2 Garden now", _window.Word.Text);
+        Assert.Equal("1.2.2 Two channels moved to 1.2 Garden", _window.Word.Text);
         Undo();
         line.Workspace().Project.DefaultInstallation.AllDevices.Copy([DeviceAt("1.1.2")], line, 1);
         Settle();
@@ -549,7 +549,7 @@ public sealed partial class WindowTests
         Move("Kitchen", "Garage", null);
         Assert.Equal("Garage", RoomOf("Kitchen").ParentBuildingPart?.Name);
         // Something in another one can stand by itself too.
-        Move("Kitchen", "In none of them", null);
+        Move("Kitchen", "Top level", null);
         Assert.Null(RoomOf("Kitchen").ParentBuildingPart);
         Undo();
         // Nothing goes into itself, or into what is in it.
@@ -628,12 +628,12 @@ public sealed partial class WindowTests
         // An address is taken as it is typed. The one before is there at once, also when nothing answers any more.
         _window.SearchInterfaces = (_, _) => Task.FromResult<IReadOnlyList<BusChoice>>([]);
         Assert.Contains("*Lab", StepTo("Connect…"));
-        Assert.Equal(["Address:", "*The interface at 127.0.0.1:1"], Now("127.0.0.1:1"));
+        Assert.Equal(["Address:", "*Interface at 127.0.0.1:1"], Now("127.0.0.1:1"));
         Now("127.0.0.1:99999");
         Assert.Equal("99999 is not a valid port.", QuickNow.Chosen!.Line!.Off);
         // One that is known is there with its name.
         Assert.Equal(["Interfaces:", "*Lab"], Now($"127.0.0.1:{at.Port}"));
-        Assert.Contains($"*The interface at localhost:{at.Port}", Now($"localhost:{at.Port}"));
+        Assert.Contains($"*Interface at localhost:{at.Port}", Now($"localhost:{at.Port}"));
         Take();
         Until(() => _window.Bus.Info.IsOn);
         _window.Bus.Close();
@@ -729,7 +729,7 @@ public sealed partial class WindowTests
         Take();
         Assert.Equal(2, DeviceAt("1.1.1").ActiveComObjectInstanceRefs.Count);
         Assert.Equal(("9", "0/0/1, 2/1/1", ""), (DelayOf(DeviceAt("1.1.1")), Workbench.LinksOf(ObjectOf("1.1.1", 1)), Workbench.LinksOf(ObjectOf("1.1.1", 2))));
-        Assert.StartsWith("1.1.1 is replaced. Download it", _window.Word.Text);
+        Assert.StartsWith("1.1.1 replaced. Download required", _window.Word.Text);
         Undo();
         Assert.Single(DeviceAt("1.1.1").ActiveComObjectInstanceRefs);
         // A template is such a device too, kept for all projects.
@@ -773,10 +773,10 @@ public sealed partial class WindowTests
         SetDelay("1.1.2", "9");
         Select("1.1.2  ");
         Assert.Equal(["Versions:", "*1.1  Switch 2-fold"], StepTo("Update Application Program…"));
-        Assert.Equal(("takes the place of 1.0", "catalog"), (Told("1.1  Switch 2-fold").Details!.Split(" · ")[^1], Told("1.1  Switch 2-fold").Note));
+        Assert.Equal(("replaces 1.0", "catalog"), (Told("1.1  Switch 2-fold").Details!.Split(" · ")[^1], Told("1.1  Switch 2-fold").Note));
         Take();
         Assert.Equal(ProgramUpdateTests.New, DeviceAt("1.1.2").Hardware2Program.ApplicationProgram.Id);
-        Assert.StartsWith("1.1.2 Two channels: the program is version 1.1 now, and nothing is lost. Download it", _window.Word.Text);
+        Assert.StartsWith("1.1.2 Two channels updated to version 1.1, no data lost. Download required", _window.Word.Text);
         Assert.Equal(("9", "0/0/2"), (DelayOf(DeviceAt("1.1.2")), Workbench.LinksOf(ObjectOf("1.1.2", 2))));
         Select("1.1.2  ");
         Assert.Equal(["Versions:", "*1.0  Switch 2-fold"], StepTo("Update Application Program…"));
@@ -809,13 +809,13 @@ public sealed partial class WindowTests
             StepTo(step);
             m.File.History.Do("Somebody else", () => Workbench.Delete([thing]));
             Settle();
-            Assert.Equal(["It is not there any more."], LinesOf(QuickNow));
+            Assert.Equal(["The object no longer exists"], LinesOf(QuickNow));
             // Enter does nothing with it, and the way back is open.
             Press(EnterKey);
             Assert.True(QuickNow.IsOpen);
             Press(EscapeKey);
             Settle();
-            Assert.DoesNotContain("It is not there any more.", LinesOf(QuickNow));
+            Assert.DoesNotContain("The object no longer exists", LinesOf(QuickNow));
             CloseQuick();
             Drop();
         }
@@ -940,7 +940,7 @@ public sealed partial class WindowTests
         Assert.Contains("Move 1.1.2 Two channels to", Text);
         CloseQuick();
         Menu("Session", "Attach to a session…");
-        Assert.Equal(["There are no sessions here. Open a project to begin one.", "*On another computer…"], LinesOf(QuickNow));
+        Assert.Equal(["No sessions", "*On another computer…"], LinesOf(QuickNow));
         CloseQuick();
     });
 }

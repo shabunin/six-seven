@@ -72,7 +72,7 @@ internal sealed class Chosen(IReadOnlyList<DomObject> things, object? place = nu
     public static string Count(IReadOnlyList<DomObject> things)
     {
         var kinds = things.GroupBy(WordOf).Select(g => $"{g.Count()} {(g.Count() == 1 ? g.Key.One : g.Key.Many)}").ToList();
-        return kinds.Count <= 3 ? string.Join(", ", kinds) : $"{things.Count} things";
+        return kinds.Count <= 3 ? string.Join(", ", kinds) : $"{things.Count} objects";
     }
 
     public static string NameOf(DomObject o) => o switch

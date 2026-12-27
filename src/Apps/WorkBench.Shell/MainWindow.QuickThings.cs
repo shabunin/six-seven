@@ -56,13 +56,13 @@ public sealed partial class ProjectView
         yield return Things("Main and middle groups", ShelfOf.Ranges);
         yield return Things("Buildings and trades", ShelfOf.Buildings);
         if (words.Device is { } device && words.Parameters is { Count: > 0 } parameters)
-            yield return new($"Parameters of {device.IndividualAddressString}", words.ParameterWords, i => LineOf(parameters[i])) { When = QuickWhen.Typed, Does = "go to it", Weight = 0.75 };
+            yield return new($"Parameters of {device.IndividualAddressString}", words.ParameterWords, i => LineOf(parameters[i])) { When = QuickWhen.Typed, Does = "go to", Weight = 0.75 };
         yield return Things("Group objects", ShelfOf.GroupObjects, 0.7);
         // A whole address that nobody has comes first. What may be a part of one, or any other number, comes after what is found.
         var number = _model!.Project.GroupAddressStyle == GroupAddressStyle.Free ? Thing.GroupAddress : Thing.None;
         yield return New((Thing.Device | Thing.GroupAddress) & ~number, 1.2);
         yield return New(Thing.Line | Thing.MiddleGroup | number, 0.6);
-        QuickGroup New(Thing kinds, double weight) => new("New", t => ByAddress(t, c.Target, kinds) is { } one ? [one] : []) { When = QuickWhen.Typed, Does = "make it", Weight = weight };
+        QuickGroup New(Thing kinds, double weight) => new("New", t => ByAddress(t, c.Target, kinds) is { } one ? [one] : []) { When = QuickWhen.Typed, Does = "create", Weight = weight };
 
         QuickGroup Things(string name, ShelfOf kind, double weight = 1)
         {
@@ -71,7 +71,7 @@ public sealed partial class ProjectView
             foreach (var (thing, lift) in used) if (shelf.IndexOf(thing!) is >= 0 and var at) lifts[at] = lift;
             return new(name, shelf.Words, i => LineOf(shelf.Things[i]))
             {
-                When = QuickWhen.Typed, Does = "show it", Weight = weight,
+                When = QuickWhen.Typed, Does = "show", Weight = weight,
                 Lift = i => lifts.GetValueOrDefault(i) + (near.Count > 0 && shelf.Homes[i] is { } home && near.Contains(home) ? 0.03 : 0),
             };
         }
@@ -93,7 +93,7 @@ public sealed partial class ProjectView
 
     private QuickLine LineOf(DomObject o)
     {
-        if (!IsThere(o)) return new("…") { Off = "It is not there any more" };
+        if (!IsThere(o)) return new("…") { Off = "No longer exists" };
         return new(TitleOf(o), () => Visit(o)) { Icon = IconOf(o), Details = DetailsOf(o), Next = () => StepFor(new([o])) };
     }
 
@@ -175,15 +175,15 @@ public sealed partial class ProjectView
             case Device d:
                 yield return Some("Group objects", d.ActiveComObjectInstanceRefs.Of<ComObjectInstanceRef>(), LinkedLine);
                 yield return Some("Group addresses", d.ActiveComObjectInstanceRefs.Of<ComObjectInstanceRef>().SelectMany(GroupsOf).Distinct().OrderBy(g => g.Address));
-                yield return Some("Where it is", [d.Up<Line>(), d.Building, d.Trade]);
+                yield return Some("Location", [d.Up<Line>(), d.Building, d.Trade]);
                 break;
             case ComObjectInstanceRef c:
                 yield return Some("Linked with", GroupsOf(c));
-                yield return Some("Where it is", [c.Parent]);
+                yield return Some("Location", [c.Parent]);
                 break;
             case GroupAddress g:
                 yield return Some("Linked with", g.Connectors.Of<Connector>().Select(c => c.Parent).Distinct(), ObjectLine);
-                yield return Some("Where it is", [g.Parent, .. Functions.Of(g).Select(u => u.Function).Distinct()]);
+                yield return Some("Location", [g.Parent, .. Functions.Of(g).Select(u => u.Function).Distinct()]);
                 break;
             case Area a:
                 yield return Some("Lines", a.Lines.Of<Line>().OrderBy(l => l.Address));
@@ -192,37 +192,37 @@ public sealed partial class ProjectView
             case Line l:
                 if (l.Segments.Count > 1) yield return Some("Segments", l.Segments.Of<Segment>());
                 yield return Some("Devices", new Chosen([l]).Devices);
-                yield return Some("Where it is", [l.Parent]);
+                yield return Some("Location", [l.Parent]);
                 break;
             case Segment s:
                 yield return Some("Devices", new Chosen([s]).Devices);
-                yield return Some("Where it is", [s.Parent]);
+                yield return Some("Location", [s.Parent]);
                 break;
             case GroupRange r:
                 yield return Some(r.ParentRange == null ? "Middle groups" : "Groups", r.GroupRanges.Of<GroupRange>().OrderBy(n => n.RangeStart));
                 yield return Some("Group addresses", AllIn(r));
-                yield return Some("Where it is", [r.ParentRange]);
+                yield return Some("Location", [r.ParentRange]);
                 break;
             case BuildingPart b:
                 yield return Some("Parts", b.BuildingParts.Of<BuildingPart>());
                 yield return Some("Functions", b.BuildingFunctions.Of<BuildingFunction>());
                 yield return Some("Devices", new Chosen([b]).Devices);
-                yield return Some("Where it is", [b.ParentBuildingPart]);
+                yield return Some("Location", [b.ParentBuildingPart]);
                 break;
             case BuildingFunction f:
                 yield return Some("Group addresses", f.GroupAddressRefs.Of<GroupAddressRef>().Select(r => r.GroupAddress));
-                yield return Some("Where it is", [f.ParentBuildingPart]);
+                yield return Some("Location", [f.ParentBuildingPart]);
                 break;
             case Trade t:
                 yield return Some("Trades", t.Trades.Of<Trade>());
                 yield return Some("Devices", new Chosen([t]).Devices);
-                yield return Some("Where it is", [t.ParentTrade]);
+                yield return Some("Location", [t.ParentTrade]);
                 break;
         }
         QuickGroup Some(string name, IEnumerable<DomObject?> things, Func<DomObject, QuickLine>? line = null)
         {
             DomObject[] all = [.. things.OfType<DomObject>()];
-            return new(name, [.. all.Select(t => new Words(TitleOf(t), (DetailsOf(t), 0.6), (t is ComObjectInstanceRef c ? LinkedWith(c) : null, 0.6)))], i => (line ?? LineOf)(all[i])) { Does = "show it" };
+            return new(name, [.. all.Select(t => new Words(TitleOf(t), (DetailsOf(t), 0.6), (t is ComObjectInstanceRef c ? LinkedWith(c) : null, 0.6)))], i => (line ?? LineOf)(all[i])) { Does = "show" };
         }
         // Here the devices are what matters, for all of them have the same group address.
         QuickLine ObjectLine(DomObject o)
@@ -251,10 +251,10 @@ public sealed partial class ProjectView
         var line = new QuickLine(item.Label, () => GoTo(p)) { Icon = Icons.Parameters, Details = p.Path, Note = item.Unit.Length > 0 && value.Length > 0 ? $"{value} {item.Unit}" : value };
         // Where one chooses from a list, that can be done right here.
         var choices = format.IsCheckBox ? [new("1", "on"), new("0", "off")] : format.Choices;
-        if (choices.Count > 0 && !item.IsReadOnly) line.Next = () => new(item.Label, new QuickGroup(p.Path, choices.Select(c => new QuickLine(c.Text, () => Set(p, c.Value)) { Note = c.Value == item.Value ? "now" : null }))
+        if (choices.Count > 0 && !item.IsReadOnly) line.Next = () => new(item.Label, new QuickGroup(p.Path, choices.Select(c => new QuickLine(c.Text, () => Set(p, c.Value)) { Note = c.Value == item.Value ? "current" : null }))
         {
-            Does = "take it", Now = choices.ToList().FindIndex(c => c.Value == item.Value),
-        }) { Hint = $"{Chosen.NameOf(p.Device)}: another value" };
+            Does = "set", Now = choices.ToList().FindIndex(c => c.Value == item.Value),
+        }) { Hint = $"{Chosen.NameOf(p.Device)}: new value" };
         return line;
     }
 

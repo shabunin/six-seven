@@ -18,8 +18,8 @@ public sealed partial class WindowTests
         Select("1.1.2  ");
         var d = m.Project.DefaultInstallation.AllDevices.Of<Device>().Single(x => x.IndividualAddressString == "1.1.2");
         // First the product: one of the project, or a device with all its parameters. The present one is there too, and says so.
-        Assert.Equal(["In this project:", "Switch 2-fold", "*Relay 2-fold", "Devices of this project, with their parameters:", "1.1.1  Switch 2-fold"], StepTo("Replace Device…"));
-        Assert.Equal("It is this one now", QuickNow.Rows[1].Line!.Off);
+        Assert.Equal(["In this project:", "Switch 2-fold", "*Relay 2-fold", "Devices of this project (with parameters):", "1.1.1  Switch 2-fold"], StepTo("Replace Device…"));
+        Assert.Equal("Current product", QuickNow.Rows[1].Line!.Off);
         CaptureDemo(_frame, "replace-product");
         Now("relay");
         // Then its group objects. From there one can go back and take another one.
@@ -46,7 +46,7 @@ public sealed partial class WindowTests
             Assert.Equal("", w.Error);
         });
         Assert.Equal("Relay 2-fold", d.Product.Text);
-        Assert.Contains("1.1.2 is replaced. Download it", _window.Word.Text);
+        Assert.Contains("1.1.2 replaced. Download required", _window.Word.Text);
         Assert.Equal("0/0/2", Workbench.LinksOf(d.ActiveComObjectInstanceRefs.Of<ComObjectInstanceRef>().Last()));
         m.File.History.Undo();
         Assert.Equal("Switch 2-fold", d.Product.Text);

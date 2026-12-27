@@ -109,7 +109,7 @@ public sealed partial class WindowTests
         Press(DownKey);
         Assert.Equal("Apple", ChosenOf(quick));
         Assert.Contains("Enter  open", quick.Keys);
-        Assert.Contains("→  what else", quick.Keys);
+        Assert.Contains("→  more", quick.Keys);
         // Enter counts for what was typed, also when it comes faster than the lines.
         Type("r");
         Press(Enter);
@@ -248,7 +248,7 @@ public sealed partial class WindowTests
         // When nothing fits it says so, and offers what else there is.
         quick.Open(Shop(done));
         Type("zzz");
-        Assert.Equal(["Nothing fits “zzz”:", "Elsewhere:", "*Ask the market for “zzz”"], LinesOf(quick));
+        Assert.Equal(["No matches for “zzz”:", "Elsewhere:", "*Ask the market for “zzz”"], LinesOf(quick));
         Press(Enter);
         Assert.Equal(["plant apple", "ask zzz"], done);
         // A count before the text is no part of what is searched.

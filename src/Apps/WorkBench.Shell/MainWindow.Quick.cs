@@ -82,26 +82,26 @@ public sealed partial class ProjectView
         return
         [
             // Of these only what can be done now is seen at once. The heading leads to all of them.
-            Group(c.Text, first, "do it", QuickWhen.Empty, most: Math.Clamp(first.Count(w => w.Line.Off == null), 1, 8)),
+            Group(c.Text, first, "run", QuickWhen.Empty, most: Math.Clamp(first.Count(w => w.Line.Off == null), 1, 8)),
             // Without a project one opens one, or begins one.
-            Group("Projects", projects, "open it", _model == null ? QuickWhen.Always : QuickWhen.Typed, 0.9),
-            Group("Used last", last, "do it", QuickWhen.Empty),
-            Group("To begin with", _model != null ? [] : commands.Where(w => w.Key is "menu:File/Open project…" or "menu:File/New project…" or "menu:Session/Attach to a session…"), "do it", QuickWhen.Empty),
-            Group("Commands", commands, "do it"),
+            Group("Projects", projects, "open", _model == null ? QuickWhen.Always : QuickWhen.Typed, 0.9),
+            Group("Recent", last, "run", QuickWhen.Empty),
+            Group("Start", _model != null ? [] : commands.Where(w => w.Key is "menu:File/Open project…" or "menu:File/New project…" or "menu:Session/Attach to a session…"), "run", QuickWhen.Empty),
+            Group("Commands", commands, "run"),
             .. ProjectThings(c),
-            Group("Panels", panels, "go to it"),
-            Group("Open views", views, "go to it", weight: 0.95),
-            Group("Apps", apps, "start it", weight: 0.95),
-            Group("Settings", settings, "open it", weight: 0.85),
+            Group("Panels", panels, "go to"),
+            Group("Open views", views, "go to", weight: 0.95),
+            Group("Apps", apps, "start", weight: 0.95),
+            Group("Settings", settings, "open", weight: 0.85),
             Catalogue(c),
-            Group("In a project", waiting, "do it", weight: 0.5),
-            new("Elsewhere", Elsewhere) { When = QuickWhen.Nothing },
-            new("New", t => NewThere(c, t)) { When = QuickWhen.Nothing, Does = "make it" },
+            Group("Requires an open project", waiting, "run", weight: 0.5),
+            new("Search", Elsewhere) { When = QuickWhen.Nothing },
+            new("New", t => NewThere(c, t)) { When = QuickWhen.Nothing, Does = "create" },
         ];
         bool IsWaiting(Way w) => _model == null && w.Line.Off == NoProject;
         // There is no heading over it that would tell that this is a page of the settings.
         Way Told(Way w) => settings.Contains(w) && w.Line is { Act: not null } l ? w with { Line = new(l.Name, l.Act) { Icon = l.Icon, Details = "Settings" } } : w;
-    }) { Hint = "Type what you want to do, or where to go" };
+    }) { Hint = "Command, object, panel or setting" };
 
     private QuickGroup Group(string name, IEnumerable<Way> ways, string does, QuickWhen when = QuickWhen.Typed, double weight = 1, int most = 5)
     {
@@ -134,7 +134,7 @@ public sealed partial class ProjectView
     private IEnumerable<QuickLine> Elsewhere(string text)
     {
         text = text.Trim();
-        if (_model != null) yield return new($"Look for “{text}” in the whole project", () => FindProject(text)) { Icon = Icons.Search };
+        if (_model != null) yield return new($"Search the project for “{text}”", () => FindProject(text)) { Icon = Icons.Search };
         yield return LookInCatalog(text);
     }
 
@@ -145,7 +145,7 @@ public sealed partial class ProjectView
     private QuickGroup Catalogue(Chosen c)
     {
         var group = ProductsOf("Catalog", Offered.All, e => _model != null ? LineOf(e, c.Target) : LineOf(e, () => ShowProduct(e)));
-        (group.When, group.Weight, group.Does) = (QuickWhen.Typed, 0.6, _model == null ? "show it in the catalog" : LineAt(c.Target) is { } line ? $"add to {Chosen.NameOf(c.Things is [BuildingPart or Trade] ? c.Things[0] : line)}" : "add it");
+        (group.When, group.Weight, group.Does) = (QuickWhen.Typed, 0.6, _model == null ? "show in the catalog" : LineAt(c.Target) is { } line ? $"add to {Chosen.NameOf(c.Things is [BuildingPart or Trade] ? c.Things[0] : line)}" : "add");
         return group;
     }
 
@@ -178,8 +178,8 @@ public sealed partial class ProjectView
     private QuickStep StepFor(Chosen c) => new(c.Text, With(c.Things, () =>
     {
         QuickGroup[] inside = c.Things is [var one] ? [.. Inside(one)] : [];
-        return [Group("Actions", ActionsFor(c), "do it", QuickWhen.Always, most: inside.Length > 0 ? 7 : 100), .. inside];
-    })) { Hint = "What to do with it" };
+        return [Group("Actions", ActionsFor(c), "run", QuickWhen.Always, most: inside.Length > 0 ? 7 : 100), .. inside];
+    })) { Hint = "Action" };
 
     /// <summary>1.1.5 Switch actuator, or the 2 devices.</summary>
     private static string The(Chosen c) => c.IsOne ? c.Text : $"the {c.Text}";
@@ -199,7 +199,7 @@ public sealed partial class ProjectView
 
     private Way WayOf(Act a, Chosen c, string? details, string? menu = null)
     {
-        var line = new QuickLine(a.Name, () => a.Do(c)) { Icon = a.Icon, Details = a.IsOn is { } isOn ? isOn() ? "on" : "off" : details, Note = a.Gesture, Also = a.Also, Off = (a.Of != Thing.None ? NoProject : null) ?? (a.WhyNot(c) is { } why ? why.Length > 0 ? why : "Not possible now" : null) };
+        var line = new QuickLine(a.Name, () => a.Do(c)) { Icon = a.Icon, Details = a.IsOn is { } isOn ? isOn() ? "on" : "off" : details, Note = a.Gesture, Also = a.Also, Off = (a.Of != Thing.None ? NoProject : null) ?? (a.WhyNot(c) is { } why ? why.Length > 0 ? why : "Not available" : null) };
         // The next step asks it here, and no window.
         if (a.Asks is { } asks) (line.Act, line.Next) = (null, () => { Used.Note("do:" + a.Name); return asks(c); });
         if (a == _download)
@@ -207,10 +207,10 @@ public sealed partial class ProjectView
             // As the button in the toolbar: without a connection it asks for one.
             if (c.Devices.Count > 0 && !Bus.Info.IsOn)
             {
-                (line.Off, line.Act, line.Details, line.Next) = (null, null, $"{(details == null ? "" : details + ", ")}asks for the bus first", () => { Word.Text = "Connect to the bus, then download."; return ConnectStep(); });
+                (line.Off, line.Act, line.Details, line.Next) = (null, null, $"{(details == null ? "" : details + ", ")}requires a bus connection", () => { Word.Text = "Connect to the bus, then download."; return ConnectStep(); });
                 return Kept(new("do:" + a.Name, line, menu));
             }
-            line.Next = () => new("Download", With(c.Things, () => [Group("Download", _loading.OfType<Act>().Where(l => l.Covers(c)).Select(l => WayOf(l, c, Waits(l, c))), "do it", QuickWhen.Always)])) { Hint = $"What to do with {The(c)}" };
+            line.Next = () => new("Download", With(c.Things, () => [Group("Download", _loading.OfType<Act>().Where(l => l.Covers(c)).Select(l => WayOf(l, c, Waits(l, c))), "run", QuickWhen.Always)])) { Hint = $"Download to {The(c)}" };
         }
         return Kept(new("do:" + a.Name, line, menu));
     }
@@ -266,8 +266,8 @@ public sealed partial class ProjectView
         }, menu));
     }
 
-    private string WhyOff(MenuItem i) => NoProject ?? (i == SaveItem || i == UndoItem || i == RedoItem || i == MergeItem || i == PasswordItem || i == ImportGroupsItem ? Locked : null) ?? (i == SaveItem ? NoFile ?? "All is saved" : i == UndoItem ? "There is nothing to undo" : i == RedoItem ? "Nothing was undone" : i == MergeItem ? "This project is a split one itself"
-        : i == PasswordItem ? "The password is that of the project, and is changed there" : i == BackUpItem ? "Save the project first" : "Not possible now");
+    private string WhyOff(MenuItem i) => NoProject ?? (i == SaveItem || i == UndoItem || i == RedoItem || i == MergeItem || i == PasswordItem || i == ImportGroupsItem ? Locked : null) ?? (i == SaveItem ? NoFile ?? "No unsaved changes" : i == UndoItem ? "Nothing to undo" : i == RedoItem ? "Nothing to redo" : i == MergeItem ? "Already a split project"
+        : i == PasswordItem ? "The password is set in the project, not in a draft" : i == BackUpItem ? "Save the project first" : "Not available");
 
     /// <summary>The text of an entry without the mark of its key.</summary>
     private static string Plain(object? header) => (header as string ?? "").Replace("__", "\0", StringComparison.Ordinal).Replace("_", "", StringComparison.Ordinal).Replace('\0', '_');
@@ -275,27 +275,27 @@ public sealed partial class ProjectView
     /// <summary>What is in no menu of the bar.</summary>
     private Act[] Others()
     {
-        string? NoPanel() => NoProject ?? (ActivePanel == null ? "No panel is open" : null);
+        string? NoPanel() => NoProject ?? (ActivePanel == null ? "No panel open" : null);
         return
         [
             new("New View", _ => NewWorkTab(), "Ctrl+T") { Lacks = _ => NoProject, Also = "tab window" },
-            new("Close View", _ => CloseWorkTab(_workIndex)) { Lacks = _ => NoProject ?? (_work.Count < 2 ? "There is only one" : null), Also = "tab" },
-            new("Move View to a New Window", _ => Frame.Detach(_work[_workIndex], null)) { Lacks = _ => NoProject ?? (CanLeave(_work[_workIndex]) ? null : "It is the only one here"), Also = "tab detach" },
+            new("Close View", _ => CloseWorkTab(_workIndex)) { Lacks = _ => NoProject ?? (_work.Count < 2 ? "Only one view open" : null), Also = "tab" },
+            new("Move View to a New Window", _ => Frame.Detach(_work[_workIndex], null)) { Lacks = _ => NoProject ?? (CanLeave(_work[_workIndex]) ? null : "Only view in this window"), Also = "tab detach" },
             new("Next Panel", _ => Cycle(1), "F6") { Lacks = _ => NoPanel() },
             new("Previous Panel", _ => Cycle(-1), "Shift+F6") { Lacks = _ => NoPanel() },
             new("Float or Dock Panel", _ => FloatOrDock(ActivePanel!), "Ctrl+Shift+Enter") { Lacks = _ => NoPanel(), Also = "window detach", Tells = _ => ActivePanel?.Title },
             new("Move Panel to Another View", _ => ShowStep(() => ViewStep(ActivePanel!))) { Lacks = _ => NoPanel(), Also = "tab detach", Tells = _ => ActivePanel?.Title, Asks = _ => ViewStep(ActivePanel!) },
             new("Close Panel", _ => RemovePanel(ActivePanel!), "Ctrl+Shift+F4") { Lacks = _ => NoPanel(), Tells = _ => ActivePanel?.Title },
-            new("Whole Project Tree", _ => SetTreePart(null), "Ctrl+F11") { Lacks = _ => NoProject ?? (_treePart == null ? "All of it is shown" : null) },
-            new("Only the Topology in the Tree", _ => SetTreePart(Part.Topology)) { Lacks = _ => NoProject ?? (_treePart == Part.Topology ? "It is so now" : null) },
+            new("Whole Project Tree", _ => SetTreePart(null), "Ctrl+F11") { Lacks = _ => NoProject ?? (_treePart == null ? "Already shown" : null) },
+            new("Only the Topology in the Tree", _ => SetTreePart(Part.Topology)) { Lacks = _ => NoProject ?? (_treePart == Part.Topology ? "Already shown" : null) },
             new("Save Workspace", _ => SaveLayout()) { Lacks = _ => NoProject, Also = "layout panels keep" },
-            new("Restore Workspace", _ => LoadLayout()) { Lacks = _ => NoProject ?? (File.Exists(LayoutFile) ? null : "None was saved yet"), Also = "layout panels" },
-            new("Overview of the Projects", _ => SetOverview(true)) { Lacks = _ => NoProject, Also = "home start" },
+            new("Restore Workspace", _ => LoadLayout()) { Lacks = _ => NoProject ?? (File.Exists(LayoutFile) ? null : "No saved workspace"), Also = "layout panels" },
+            new("Project Overview", _ => SetOverview(true)) { Lacks = _ => NoProject, Also = "home start" },
             // For another program, such as a list or a mail.
             new("Copy Address", c => Clipboard.SetText(string.Join(Environment.NewLine, c.Things.Select(AddressOf))))
             {
-                Icon = Icons.Copy, Of = Thing.Line | Thing.Device | Thing.GroupAddress, Also = "text clipboard number", Tells = c => c.Things switch { [] => null, [var one] => AddressOf(one), _ => "one below the other" },
-                Lacks = c => c.Things.Any(t => t is Device { IndividualAddress: null }) ? "It has no address yet" : null,
+                Icon = Icons.Copy, Of = Thing.Line | Thing.Device | Thing.GroupAddress, Also = "text clipboard number", Tells = c => c.Things switch { [] => null, [var one] => AddressOf(one), _ => "one per line" },
+                Lacks = c => c.Things.Any(t => t is Device { IndividualAddress: null }) ? "No individual address" : null,
             },
         ];
     }
@@ -313,8 +313,8 @@ public sealed partial class ProjectView
         {
             if (i.IsCheckable) i.IsChecked = !i.IsChecked;
             i.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        }) { Note = i.IsChecked ? "shown" : null })) { Does = "show or hide it" }];
-    }) { Hint = "Which column", Help = "" };
+        }) { Note = i.IsChecked ? "shown" : null })) { Does = "show or hide" }];
+    }) { Hint = "Column", Help = "" };
 
     // ------------------------------------------------------------ where one can go to
 
@@ -360,7 +360,7 @@ public sealed partial class ProjectView
     private IEnumerable<Way> AppWays() => _runtime.Packages.Select(p => Kept(new("app:" + p.AppId, new(p.Name, () => Start(p))
     {
         Icon = Pictures.Of(p.Icon)?.Source ?? Icons.Cards, Details = _open.ContainsKey(p) ? "open" : null,
-        Off = NoProject ?? (p.IsForDevices && !_open.ContainsKey(p) && !Selection.OfType<Device>().Any() ? "Choose a device first" : null),
+        Off = NoProject ?? (p.IsForDevices && !_open.ContainsKey(p) && !Selection.OfType<Device>().Any() ? "Select a device first" : null),
     })));
 
     /// <summary>The projects that were open before. Those that are open now are among the views.</summary>
@@ -368,7 +368,7 @@ public sealed partial class ProjectView
     {
         Icon = Icons.Project, Details = p.Folder, Also = p.Tags,
         // The file may be on another computer that does not answer.
-    }, p.Folder, Check: () => p.IsMissing ? "The file is not there any more" : null)));
+    }, p.Folder, Check: () => p.IsMissing ? "The file no longer exists" : null)));
 
     // ------------------------------------------------------------ the settings
 
@@ -380,7 +380,7 @@ public sealed partial class ProjectView
         yield return Step("Theme", skin.Name, "look skin appearance style", () => Look("Theme", [.. Skin.All.Select(s => (s.Id, s.Name, (string?)s.About))], v => p.Theme = v, () => p.Theme));
         yield return Step("Light or Dark", NameOf(Taste.Shades, p.Shade), "shade night mode theme", () => Look("Light or Dark", [.. Taste.Shades.Select(s => (s.Value, s.Text, (string?)null))], v => p.Shade = v, () => p.Shade));
         yield return Step("Accent Colour", skin.Choices.FirstOrDefault(a => a.Color == (Theme.Read(p.Accent) ?? skin.OwnAccent)).Name ?? p.Accent, "color theme",
-            () => Look("Accent Colour", [.. skin.Choices.Select(a => (a.Color == skin.OwnAccent ? "" : Theme.Write(a.Color), a.Name, a.Color == skin.OwnAccent ? "The own colour of this theme" : null))], v => p.Accent = v, () => p.Accent));
+            () => Look("Accent Colour", [.. skin.Choices.Select(a => (a.Color == skin.OwnAccent ? "" : Theme.Write(a.Color), a.Name, a.Color == skin.OwnAccent ? "Default of this theme" : null))], v => p.Accent = v, () => p.Accent));
         yield return Step("Size of the Text", NameOf(Taste.Sizes, p.TextSize), "font large small zoom", () => Look("Size of the Text", [.. Taste.Sizes.Select(s => (s.Value, s.Text, (string?)null))], v => p.TextSize = v, () => p.TextSize));
         yield return Page("Presentation", "start reopen overview order cards ask delete columns");
         yield return Page("Appearance", "theme dark accent font size apps light");
@@ -404,9 +404,9 @@ public sealed partial class ProjectView
             try { Theme.Use(p); }
             finally { set(was); }
         }
-        return new(name, new QuickGroup(name, all.Select(a => new QuickLine(a.Text, () => { set(a.Value); p.Save(); }) { Details = a.About, Note = a.Value == was ? "now" : null, Preview = () => See(a.Value) }))
+        return new(name, new QuickGroup(name, all.Select(a => new QuickLine(a.Text, () => { set(a.Value); p.Save(); }) { Details = a.About, Note = a.Value == was ? "current" : null, Preview = () => See(a.Value) }))
         {
-            Does = "keep it", Now = Array.FindIndex(all, a => a.Value == was),
-        }) { Hint = "Go through the list to see them", Left = () => Theme.Use(p) };
+            Does = "apply", Now = Array.FindIndex(all, a => a.Value == was),
+        }) { Hint = "Move through the list to preview", Left = () => Theme.Use(p) };
     }
 }
