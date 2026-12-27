@@ -8,7 +8,10 @@ namespace SixSeven.Bus;
 /// <summary>A way to the bus that telegrams go through.</summary>
 public abstract class BusLink : IAsyncDisposable
 {
-    private int _isLost;
+    private readonly Lock _ending = new();
+    private bool _isLost;
+    private BusException? _why;
+    private Action<BusException?>? _lost;
 
     /// <summary>Who talks to which device: there can be one connection to each.</summary>
     internal readonly System.Collections.Concurrent.ConcurrentDictionary<ushort, BusDevice> Talking = new();
@@ -43,14 +46,25 @@ public abstract class BusLink : IAsyncDisposable
     internal System.Collections.Concurrent.ConcurrentDictionary<byte, bool> AcknowledgesAll { get; } = new();
     /// <summary>The local domain address of the interface (2 bytes for PL110, 6 bytes for RF), empty for TP1/IP.</summary>
     public byte[] DomainAddress { get; protected set; } = [];
-    public bool IsLost => _isLost != 0;
+    public bool IsLost => _isLost;
 
     /// <summary>Tells each telegram in its order, those sent from here too. Whoever listens must not wait for anything.</summary>
     public event Action<Telegram>? Received;
     /// <summary>Tells each raw TP1 bus monitor frame (L_Busmon.ind, 0x2B) when connected in bus monitor mode.</summary>
     public event Action<BusmonFrame>? Monitored;
-    /// <summary>Tells once that this is over, with the reason if it was not closed on purpose.</summary>
-    public event Action<BusException?>? Lost;
+    /// <summary>
+    /// Tells once that this is over, with the reason if it was not closed on purpose. Whoever begins to listen after that is told at once:
+    /// a link can be lost while it is still being opened.
+    /// </summary>
+    public event Action<BusException?>? Lost
+    {
+        add
+        {
+            lock (_ending) if (!_isLost) { _lost += value; return; }
+            value?.Invoke(_why);
+        }
+        remove { lock (_ending) _lost -= value; }
+    }
 
     /// <summary>Sends it and waits until it was on the bus.</summary>
     /// <returns>False when nobody on the bus has acknowledged it.</returns>
@@ -85,8 +99,12 @@ public abstract class BusLink : IAsyncDisposable
 
     protected bool End(BusException? why)
     {
-        if (Interlocked.Exchange(ref _isLost, 1) != 0) return false;
-        Lost?.Invoke(why);
+        lock (_ending)
+        {
+            if (_isLost) return false;
+            (_isLost, _why) = (true, why);
+        }
+        _lost?.Invoke(why);
         return true;
     }
 }
@@ -286,7 +304,7 @@ public sealed class TunnelLink : ConfirmingLink
                 catch (Exception e) when (e is SocketException or IOException or ObjectDisposedException) { }
         }
         cancel.ThrowIfCancellationRequested();
-        // Nobody listens yet who could be told of it.
+        // What is over by now must not look like an open connection.
         if (IsLost) throw new BusException($"{at} closed the connection.") { IsNoBus = true };
     }
 

@@ -779,6 +779,22 @@ public class BusTests
         Assert.Equal(isOld ? "0102 A91E123456789A" : "0103 F600080134100101", reports.Said[^1]);
     }
 
+    /// <summary>The bus can go before anybody listens to the link: while that is still being opened, as with a loose plug. Whoever listens then is told too, and does not take it for a good one for ever.</summary>
+    [Fact]
+    public async Task A_link_says_that_it_is_lost_also_to_those_who_listen_later()
+    {
+        var (bus, _) = House();
+        var reports = new FakeReports(bus, isOld: true);
+        await using var link = new UsbLink(reports) { Name = "USB" };
+        await link.Begin(Cancel);
+        // The interface tells by itself that it has no bus.
+        reports.Inject(0x0F, 4, [3, 0]);
+        Assert.True(await Soon(() => link.IsLost));
+        BusException? why = null;
+        link.Lost += e => why = e;
+        Assert.Equal("Connection to USB lost: bus disconnected.", why?.Message);
+    }
+
     /// <summary>However the listening ends, the link says that it is lost. One that hears nothing more and seems to live is worse than none.</summary>
     [Fact]
     public async Task A_link_that_cannot_listen_any_more_says_so()
