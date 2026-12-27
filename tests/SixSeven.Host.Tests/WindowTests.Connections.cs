@@ -251,9 +251,12 @@ public sealed partial class WindowTests
             // Nobody listens there.
             w.Host.Text = "127.0.0.1:1";
             w.Kind.SelectedIndex = 1;
+            // On some systems the answer is there at once, so the button may be free again right after the click.
+            var states = new List<bool>();
+            w.TestButton.IsEnabledChanged += (_, _) => states.Add(w.TestButton.IsEnabled);
             Click(w.TestButton);
-            Assert.False(w.TestButton.IsEnabled);
-            Until(() => w.TestButton.IsEnabled, 1000);
+            Until(() => states.Count == 2, 1000);
+            Assert.Equal([false, true], states);
             Assert.Contains("127.0.0.1:1", w.Error.Text);
             w.User.Text = "200";
             Click(w.Ok);
