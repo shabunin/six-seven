@@ -207,7 +207,7 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
             await Connect(cancel);
             // Asked now, before it is unloaded.
             if (_needsProgram || options.IsPartial) _hasProgram ??= await HasProgram(cancel);
-            if (options.IsPartial && _hasProgram != true) throw new MovedException($"{Who} has a different application program. A complete download is required.");
+            if (options.IsPartial && _hasProgram != true) throw new MovedException($"{Who} is not loaded with this application program. A complete download is required.");
             await Verify(cancel);
             return;
         }
@@ -370,7 +370,7 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
             int? level = null;
             // Those that know no keys do not answer, or say so.
             try { level = await device.Authorize(key, cancel); } catch (BusException e) when (!e.IsNoBus) { }
-            _closed = !(level > 3) && level != options.LastLevel ? null : options.Key == null ? $"{Who} is protected with an access key that is not in the project." : $"{Who} refused the access key of the project.";
+            _closed = !(level > 3) && level != options.LastLevel ? null : options.Key == null ? $"{Who} is protected with a BCU key that is not in the project." : $"{Who} refused the BCU key of the project.";
             if (_closed == null) break;
         }
         if (isToWrite && _closed != null) throw new ClosedException(_closed);

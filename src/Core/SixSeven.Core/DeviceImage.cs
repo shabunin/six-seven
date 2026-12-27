@@ -329,8 +329,8 @@ public sealed class DeviceImage
     private void PutTables()
     {
         if (Place("AddressTable") is not { } addresses || Place("AssociationTable") is not { } links || Place("ComObjectTable") is not { } objects) throw new DownloadException("The application program does not define the location of its tables.");
-        if (Addresses.Count > Math.Min(addresses.Most, 254)) throw new DownloadException($"Too many group addresses: {Addresses.Count}, maximum {addresses.Most}.");
-        if (Associations.Count > Math.Min(links.Most, 255)) throw new DownloadException($"Too many links to group addresses: {Associations.Count}, maximum {links.Most}.");
+        if (Addresses.Count > Math.Min(addresses.Most, 254)) throw new DownloadException($"Too many group addresses: {Addresses.Count}, maximum {Math.Min(addresses.Most, 254)}.");
+        if (Associations.Count > Math.Min(links.Most, 255)) throw new DownloadException($"Too many links to group addresses: {Associations.Count}, maximum {Math.Min(links.Most, 255)}.");
         // The individual address is counted too; it comes behind the number, and stays as it is.
         addresses.Part.Put(addresses.At, [(byte)(Addresses.Count + 1)]);
         addresses.Part.Leave(addresses.At + 1, 2);
@@ -538,12 +538,12 @@ public sealed class DeviceImage
     }
 
     private static byte[] Binary(XElement type, string value) =>
-        Convert.FromBase64String((string?)type.Elements().FirstOrDefault(e => (string?)e.Attribute("Value") == value)?.Attribute("BinaryValue") ?? throw new DownloadException("no binary value."));
+        Convert.FromBase64String((string?)type.Elements().FirstOrDefault(e => (string?)e.Attribute("Value") == value)?.Attribute("BinaryValue") ?? throw new DownloadException("the application program has no binary value for it."));
 
     /// <summary>The number with two bytes that datapoint type 9 has: the smallest exponent that will do.</summary>
     private static ulong Float16(double v)
     {
-        if (!(v is >= -671088.64 and <= 670760.96)) throw new DownloadException("outside of the range of the parameter.");
+        if (!(v is >= -671088.64 and <= 670760.96)) throw new DownloadException("outside of the range from -671088.64 to 670760.96.");
         var e = 0;
         var m = Math.Round(v * 100, MidpointRounding.AwayFromZero);
         while (m is > 2047 or < -2048) m = Math.Round(v * 100 / (1 << ++e), MidpointRounding.AwayFromZero);

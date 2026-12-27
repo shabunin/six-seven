@@ -84,7 +84,7 @@ public sealed partial class ProjectView
         }
         QuickLine Make(string address, string name) => new($"New group address {address} “{name}”", () => MakeAt(address, name))
         {
-            Icon = Icons.Add, Off = address.Length == 0 ? "No free address" : null,
+            Icon = Icons.Add, Off = address.Length > 0 ? null : LastLinked?.Parent is { } range ? $"No free address in {TitleOf(range)}" : "No free address",
             Next = () => new($"New “{name}”", With(c.Things, () =>
             {
                 var groups = AllOf("Groups", Thing.MiddleGroup | Thing.GroupRange, o => { var free = Workbench.NextFree(site, null, (GroupRange)o); var line = LineTo(o, () => MakeAt(free, name)); (line.Note, line.Off) = (free, free.Length == 0 ? "No free address" : null); return line; }, o => ((GroupRange)o).Up<Installation>() == site);

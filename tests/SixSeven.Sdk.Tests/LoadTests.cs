@@ -478,12 +478,12 @@ public sealed class LoadTests : IDisposable
             _file.Data.Descendants(_file.Ns + "Installation").First().SetAttributeValue("BCUKey", key);
             try { return await Do(task); } catch (BusException e) { return e.Message; }
         }
-        Assert.Equal("1.1.2 is protected with an access key that is not in the project.", await Load(null));
-        Assert.Equal("1.1.2 refused the access key of the project.", await Load("1"));
+        Assert.Equal("1.1.2 is protected with a BCU key that is not in the project.", await Load(null));
+        Assert.Equal("1.1.2 refused the BCU key of the project.", await Load("1"));
         Assert.Empty(_bus.Changes);
         Assert.Equal("Loaded", await Load($"{0x11223344}"));
         Assert.Equal("No differences", await Load($"{0x11223344}", DeviceTask.Compare));
-        Assert.Equal("1.1.2 is protected with an access key that is not in the project.", await Load(null, DeviceTask.Compare));
+        Assert.Equal("1.1.2 is protected with a BCU key that is not in the project.", await Load(null, DeviceTask.Compare));
         // Some let everybody read, and that is enough to compare them.
         _bus.Devices[0] = new VirtualDevice(0x1102) { Key = 0x11223344, LastLevel = lastLevel, IsReadable = true }.Empty(Serial);
         Assert.Equal("Loaded", await Load($"{0x11223344}"));

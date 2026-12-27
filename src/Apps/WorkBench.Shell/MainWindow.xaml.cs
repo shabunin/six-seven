@@ -106,7 +106,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         var (now, next, again) = (Form.Secret("Current password"), Form.Secret("New password", "Leave empty to remove the password"), Form.Secret("Confirm new password"));
         return new("Project Password", "Change",
         [
-            Form.Note("The project file is encrypted with this password. A lost password cannot be recovered."),
+            Form.Note("The project file is encrypted with this password when it is saved. A lost password cannot be recovered."),
             .. file.Password != null ? new FormLine[] { now } : [], next, again, .. remember != null ? new FormLine[] { remember } : [],
         ], () =>
         {

@@ -199,7 +199,7 @@ public sealed partial class ProjectView
         if (some.Count == 0) return "";
         // A device with another serial number than in the project is not touched.
         var isKnown = some.All(d => d.SerialNumber is { Length: 6 });
-        return $"\n\n{(devices.Count == 1 ? "" : List([.. some.Select(d => d.IndividualAddressString).Distinct()]) + ": ")}Another device of the project has the same address.{(isKnown ? "" : $" The device that responds is {(isUnload ? "unloaded" : "loaded")}.")}";
+        return $"\n\n{(devices.Count == 1 ? "" : List([.. some.Select(d => d.IndividualAddressString).Distinct()]) + ": ")}Another device of the project has the same address.{(isKnown ? "" : $" The device that responds will be {(isUnload ? "unloaded" : "loaded")}.")}";
     }
 
     /// <summary>The first ones by their names, and how many more there are.</summary>

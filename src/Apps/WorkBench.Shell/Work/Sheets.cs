@@ -140,7 +140,7 @@ internal static class Printing
         if (ask.ShowDialog() != true) return "";
         var some = ask.PageRangeSelection == PageRangeSelection.UserPages;
         var pages = new ReportPages(make(new(ask.PrintableAreaWidth, ask.PrintableAreaHeight)), name, some ? ask.PageRange.PageFrom : 1, some ? ask.PageRange.PageTo : int.MaxValue);
-        if (pages.PageCount == 0) return "The page range is empty.";
+        if (pages.PageCount == 0) return "The document has no pages in this range.";
         ask.PrintDocument(pages, name);
         return "";
     }

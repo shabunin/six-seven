@@ -18,7 +18,7 @@ internal sealed class MergeWindow : DialogWindow
     private readonly TextBox _details = new() { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, BorderThickness = new(1), Padding = new(6) };
 
     /// <summary>Something has changed since the user has looked at it.</summary>
-    internal const string Again = "The project or the draft was changed in the meantime. Check the list again. Selections without differences are kept.";
+    internal const string Again = "The project or the draft was changed in the meantime. Check the list again. Your selection is kept for all entries that have not changed.";
 
     /// <summary>Somebody wanted all of a proposal, and that is not possible without a look at it.</summary>
     internal const string Crossed = "Conflicts with later changes of the project are marked red. Select which value to keep, then accept.";

@@ -240,7 +240,7 @@ public static class SecurityCommissioning
             var state = isFunction && await device.FunctionState(Security, 1, PidLoadControl, [], cancel) is ( < 0x80, [var told, ..])
                 ? told : (await device.PropertyOf(Security, 1, PidLoadControl, cancel: cancel))[0];
             if (state == wanted) return;
-            if (state == 3 || Environment.TickCount64 > until) throw new BusException($"{KnxAddress.Individual(device.Address)}: load state of the security object is “{state}” instead of “{wanted}”.");
+            if (state == 3 || Environment.TickCount64 > until) throw new BusException($"{KnxAddress.Individual(device.Address)}: load state of the security object is “{Loader.NameOf(state)}” instead of “{Loader.NameOf(wanted)}”.");
             await Task.Delay(200, cancel);
         }
     }

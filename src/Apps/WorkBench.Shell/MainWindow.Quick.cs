@@ -290,7 +290,7 @@ public sealed partial class ProjectView
             new("Only the Topology in the Tree", _ => SetTreePart(Part.Topology)) { Lacks = _ => NoProject ?? (_treePart == Part.Topology ? "Already shown" : null) },
             new("Save Workspace", _ => SaveLayout()) { Lacks = _ => NoProject, Also = "layout panels keep" },
             new("Restore Workspace", _ => LoadLayout()) { Lacks = _ => NoProject ?? (File.Exists(LayoutFile) ? null : "No saved workspace"), Also = "layout panels" },
-            new("Project Overview", _ => SetOverview(true)) { Lacks = _ => NoProject, Also = "home start" },
+            new("Overview of Projects", _ => SetOverview(true)) { Lacks = _ => NoProject, Also = "home start" },
             // For another program, such as a list or a mail.
             new("Copy Address", c => Clipboard.SetText(string.Join(Environment.NewLine, c.Things.Select(AddressOf))))
             {
