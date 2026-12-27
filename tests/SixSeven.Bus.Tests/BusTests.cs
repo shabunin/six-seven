@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Text;
 
 namespace SixSeven.Bus.Tests;
@@ -575,6 +577,17 @@ public class BusTests
         var e = await Assert.ThrowsAsync<BusException>(() => TunnelLink.Open(new("127.0.0.1", rude.Port) { IsTcp = true, Password = password }, Cancel));
         Assert.True(e.IsNoBus);
         Assert.Contains("closed the connection", e.Message);
+    }
+
+    /// <summary>On Linux that can already be heard while the connection is made. So the test before this one can only see it now and then.</summary>
+    [Theory]
+    [InlineData(SocketError.ConnectionReset, "closed the connection")] [InlineData(SocketError.Shutdown, "closed the connection")]
+    [InlineData(SocketError.ConnectionRefused, "cannot be reached")] [InlineData(SocketError.HostUnreachable, "cannot be reached")]
+    public void Who_hangs_up_was_there(SocketError why, string said)
+    {
+        var e = Wire.WhyNot(new(IPAddress.Loopback, 3671), new SocketException((int)why));
+        Assert.True(e.IsNoBus);
+        Assert.StartsWith($"127.0.0.1:3671 {said}: ", e.Message);
     }
 
     /// <summary>The answer that opens a session has a certain length. One that is shorter opens none.</summary>
