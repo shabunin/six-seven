@@ -7,12 +7,12 @@
         {
           "Root": {
             "Kind": "Columns",
-            "Ratio": 0.4,
+            "Ratio": 0.45,
             "First": { "Kind": "Project" },
             "Second": { "Kind": "App/LOCAL-VirtualDevices" }
           },
           "Floating": [],
-          "View": { "Properties": false }
+          "View": { "Properties": false, "TreeWidth": 190 }
         }
       ],
       "Active": 0
