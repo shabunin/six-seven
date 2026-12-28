@@ -18,6 +18,9 @@ internal static class House
     /// <summary>The numbers of its rooms.</summary>
     public const int Kitchen = 203, Living = 204, Cabinet = 205;
 
+    /// <summary>The same switch in another colour.</summary>
+    public const string Black = "M-00FA_H-1-1_P-SW3";
+
     private const string A = "M-00FA_A-0001-10-ABCD";
 
     /// <summary>What the one program can be: the first parameter tells which of these channels there are.</summary>
@@ -156,7 +159,7 @@ internal static class House
                     "0.xml" => Sample.File(Zero),
                     "project.xml" => text.Replace("LastUsedPuid=\"26\"", "LastUsedPuid=\"600\"", StringComparison.Ordinal).Replace("Name=\"Sample\"", "Name=\"House\"", StringComparison.Ordinal),
                     "knx_master.xml" => More.Aggregate(text, (t, m) => t.Replace(m.Old, m.New, StringComparison.Ordinal)),
-                    "Hardware.xml" => text.Insert(text.LastIndexOf("</Hardware>", StringComparison.Ordinal), OldHardware),
+                    "Hardware.xml" => text.Insert(text.LastIndexOf("</Hardware>", StringComparison.Ordinal), OldHardware).Insert(text.IndexOf("</Products>", StringComparison.Ordinal), $"""<Product Id="{Black}" Text="Switch 2-fold, black" OrderNumber="SW3" IsRailMounted="true" DefaultLanguage="en-US" />"""),
                     _ => text,
                 });
             }

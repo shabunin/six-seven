@@ -156,8 +156,9 @@ internal sealed class DeviceStore : IDisposable
             // A light that went on and off again is nothing new.
             if (JsonSerializer.SerializeToUtf8Bytes(last, Form).AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(state, Form))) return;
         }
-        // Neither is another name for a device that nobody has loaded. Its number alone is not worth a file that cannot be read now.
-        else if (state.Address == VirtualDevice.NoAddress && state.Parts.All(p => p.State == LoadState.Unloaded) && (!isMoved || _unread.Contains(id))) return;
+        // Neither is another name for a device that nobody has loaded. Its number alone is not worth a file that cannot be read now, or what
+        // was loaded into another product in its place: that one can come back.
+        else if (state.IsNew && (!isMoved || _unread.Contains(id) || _known[id] != null)) return;
         Keep(id, new(order, state, DateTime.UtcNow), true);
     }
 

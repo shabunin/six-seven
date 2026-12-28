@@ -87,7 +87,11 @@ internal sealed class Simulation : IDisposable
             // Somebody has taken another product in its place.
             Take(known);
         }
-        var device = Make(info);
+        var state = _store.Read(info.Id, info.Order);
+        // The project knows a loaded one by its serial number. A new one that has got the same number by now has to take another one.
+        var other = state is { IsNew: false, Serial: { } its } ? _all.Values.FirstOrDefault(e => e.Device.Serial.SequenceEqual(its) && e.Device.Save().IsNew) : null;
+        if (other != null) Take(other);
+        var device = Make(info, state);
         var made = _all[info.Id] = new(device, info.Id);
         device.Changed += _ =>
         {
@@ -101,12 +105,12 @@ internal sealed class Simulation : IDisposable
             Differ(made);
         };
         Differ(made);
+        if (other != null) PutNow(other.Device.Info);
     }
 
-    private VirtualDevice Make(DeviceInfo info)
+    private VirtualDevice Make(DeviceInfo info, DeviceState? state)
     {
-        var state = _store.Read(info.Id, info.Order);
-        // Version 0.0.3 has taken the number that the project had noted, and did not write it down.
+        // The first packages of version 0.0.3, of 28 December 2026, have taken the number that the project had noted, and did not write it down.
         var device = new VirtualDevice(_line, info, state == null ? null : state.Serial ?? info.Serial);
         if (state == null) return device;
         try { device.Restore(state); }
@@ -120,11 +124,11 @@ internal sealed class Simulation : IDisposable
         return device;
     }
 
-    /// <summary>It is not in the project any more. When it comes back, it is what it was.</summary>
-    public void Remove(int id) => _clock.Post(() => { if (Find(id) is { } e) Take(e); });
     /// <summary>A device was added to the project, and the number that it has can be one that another device had.</summary>
     public void Forget(int id) => _clock.Post(() => { if (Find(id) == null) _store.Forget(id); });
 
+    /// <summary>It is not in the project any more. When it comes back, it is what it was.</summary>
+    public void Remove(int id) => _clock.Post(() => { if (Find(id) is { } e) Take(e); });
 
     private void Take(Entry e)
     {

@@ -638,6 +638,60 @@ public sealed class ViewTests : Desk, IDisposable
         Assert.Equal("Running", Row(House.Dimmer).State);
     });
 
+    /// <summary>Its number is the usual one of the place that it comes from. So the device that is new there needs another one, and has to keep that.</summary>
+    [Fact]
+    public void A_loaded_device_has_its_serial_number_still_when_there_is_a_new_one_where_it_comes_from() => On(() =>
+    {
+        Open();
+        try
+        {
+            // The first one becomes the dimmer, and is loaded. In its place the project gets another product.
+            Click(By<Button>(NewOne(House.Button)));
+            Go();
+            var somebody = Somebody();
+            somebody.SayToAll(Service.AddressWrite, 0x11, 2);
+            somebody.Load(At(0x1102));
+            var serial = At(0x1102).Serial;
+            Change(() => House.Find(_model, House.Button).Element().SetAttributeValue("ProductRefId", House.Black));
+            Go(3);
+            Assert.StartsWith("Switch 2-fold, black\nSW3\n", Row(House.Button).Details);
+            _view.Leave();
+            Open();
+            Assert.Equal(serial, At(0x1102).Serial);
+        }
+        finally { _view.Leave(); }
+    });
+
+    /// <summary>Another product is taken in its place, and that is taken back. Meanwhile somebody has pressed the button of the new one, but has loaded nothing.</summary>
+    [Fact]
+    public void A_loaded_device_is_there_again_when_the_product_in_its_place_was_never_loaded() => On(() =>
+    {
+        Open();
+        try
+        {
+            // Each of the two has the address of the other one, and so none has the usual number of its place.
+            Click(By<Button>(NewOne(House.Button)));
+            Go();
+            var somebody = Somebody();
+            somebody.SayToAll(Service.AddressWrite, 0x11, 2);
+            somebody.Load(At(0x1102));
+            Click(By<Button>(NewOne(House.Dimmer)));
+            Go();
+            somebody.SayToAll(Service.AddressWrite, 0x11, 1);
+            somebody.Load(At(0x1101));
+            Go(3);
+            var (serial, device) = (At(0x1101).Serial, House.Find(_model, House.Button).Element());
+            var product = (string?)device.Attribute("ProductRefId");
+            Change(() => device.SetAttributeValue("ProductRefId", House.Black));
+            Go(3);
+            for (var i = 0; i < 2; i++) { Click(By<Button>(Row(House.Button).ButtonName)); Go(3); }
+            Assert.Equal(("Switch 2-fold, black", "No address"), (Row(House.Button).Title, Row(House.Button).State));
+            Change(() => device.SetAttributeValue("ProductRefId", product));
+            Assert.Equal((true, "Running"), (At(0x1101).Serial.SequenceEqual(serial), Row(House.Button).State));
+        }
+        finally { _view.Leave(); }
+    });
+
     [Fact]
     public void Only_one_window_has_the_devices_and_another_one_can_take_them() => With(() =>
     {

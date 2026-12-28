@@ -60,6 +60,9 @@ public sealed class DeviceState
     public ObjectInfo[] Objects { get; init; } = [];
     public ParameterInfo[] Parameters { get; init; } = [];
     public Dictionary<string, ChannelInfo> Channels { get; init; } = [];
+
+    /// <summary>Nobody has given it an address, or loaded anything into it.</summary>
+    public bool IsNew => Address == VirtualDevice.NoAddress && Parts.All(p => p.State == LoadState.Unloaded);
 }
 
 /// <summary>A part of the memory.</summary>
