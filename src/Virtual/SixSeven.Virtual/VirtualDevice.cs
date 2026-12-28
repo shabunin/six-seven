@@ -109,6 +109,7 @@ public sealed partial class VirtualDevice : IOnTheLine
     {
         Stop();
         Leave();
+        _givesUp?.Dispose();
         Line.Remove(this);
     }
 
@@ -121,7 +122,7 @@ public sealed partial class VirtualDevice : IOnTheLine
         if (Enumerable.Range(1, 4).Any(p => _parts[p].State != LoadState.Loaded)) return;
         // Who loads it does that with the project as it is now.
         if (_isNew) (_loadedWith, _isNew) = (Info, false);
-        _loading.Clear();
+        EndLoading();
         _program = new(this, _loadedWith, p => _parts[p].Data);
         foreach (var o in Objects.Where(o => o.Talks && o.AsksAtStart && o.Addresses.Count > 0)) Line.Say(new(Address, o.Addresses[0], true, Frame.Pack(Service.GroupRead, 0), o.Priority), this);
     }

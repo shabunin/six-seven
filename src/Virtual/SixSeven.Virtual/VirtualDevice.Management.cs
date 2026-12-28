@@ -67,6 +67,35 @@ public sealed partial class VirtualDevice
     // What was loaded since the program has begun, and how far that was when others were told of it.
     private readonly HashSet<Part> _loading = [];
     private int? _told;
+    private IDisposable? _givesUp;
+
+    /// <summary>
+    /// Whether a download goes on. It has stopped the program, and there will be another one. Whoever loads it can hang up in the middle,
+    /// and has some time to come back.
+    /// </summary>
+    public bool IsBeingLoaded { get; private set; }
+
+    private void EndLoading()
+    {
+        _givesUp?.Dispose();
+        IsBeingLoaded = false;
+        _loading.Clear();
+    }
+
+    /// <summary>Who has loaded it has hung up. There is no more to come when all was taken out of it, or when it has refused something.</summary>
+    private void WaitForLoader()
+    {
+        _givesUp?.Dispose();
+        if (!IsBeingLoaded) return;
+        if (_parts.All(p => p.State == LoadState.Unloaded) || _parts.Any(p => p.State == LoadState.Error)) GiveUp();
+        else _givesUp = Line.Clock.After(Idle, GiveUp);
+
+        void GiveUp()
+        {
+            EndLoading();
+            Changed?.Invoke(this);
+        }
+    }
 
     /// <summary>How far a download is, from 0 to 99. It is over when the program begins to work. Null while nobody loads anything.</summary>
     public int? Percent
@@ -141,6 +170,7 @@ public sealed partial class VirtualDevice
         {
             case Transport.Connect when _peer == null || _peer == f.From:
                 Leave();
+                _givesUp?.Dispose();
                 _peer = f.From;
                 _level = LevelOf(Open);
                 Stay();
@@ -209,6 +239,7 @@ public sealed partial class VirtualDevice
         _answers.Clear();
         (_peer, _in, _out) = (null, 0, 0);
         TellPercent();
+        WaitForLoader();
     }
 
     // ------------------------------------------------------------ questions
@@ -361,7 +392,11 @@ public sealed partial class VirtualDevice
         var p = _parts[part];
         var wasRunning = IsRunning;
         // While something is loaded, the program does not work.
-        if (what[0] != 0) Stop();
+        if (what[0] != 0)
+        {
+            Stop();
+            IsBeingLoaded = true;
+        }
         switch (what[0])
         {
             case 0: break;
