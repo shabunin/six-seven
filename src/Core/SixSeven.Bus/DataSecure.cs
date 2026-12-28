@@ -473,6 +473,8 @@ public sealed class SecurityRing
                 _seen[(t.Source, scf.IsTool)] = seq;
             }
         }
+        // The interface has sent it, but that may have been for another program of the same session. The devices take no lower number after it.
+        if (t.IsOwn) AdvanceOwnSequence(seq + 1);
         plain = opened;
         return true;
     }

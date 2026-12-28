@@ -219,6 +219,7 @@ Tests let several people work at random in one session: edits, undo, taking back
 - Before an update on Windows, close the windows and stop each background server from the notification area to release the program files.
 - All in a session need the same version of the program. Before you change to a newer one, stop the session; the new version then goes on with it.
 - There is room for sixteen people and agents in a session.
+- Values with KNX Data Secure can be lost when two computers with different clocks send them to the same device. Each program numbers its telegrams by its own clock, and a device drops one that has a lower number than the last. A program goes on from the highest number that it has heard. So most of its values arrive when the other one rests between two of them, and none while that one sends without a pause. The program says that they were sent. When a clock was ahead, this can go on after the session, until the right time has reached it. So keep the clocks of both computers right.
 - An owner is known by the name that this person has in the session. Two people with the same name count as one.
 - The session believes a program that says whether a person or an agent uses it. It cannot check that, as all of them run as the same user. So the levels hold for our program for agents, and are no lock against a program that lies.
 - An agent that came without an invitation and was taken over has no owner again after its program was started anew. An invited one keeps its owner.
