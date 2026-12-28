@@ -449,6 +449,37 @@ public sealed class LoadTests : IDisposable
         Assert.Equal([Press, "1 device in programming mode", Both, "Individual address 1.1.2 assigned, restarting the device"], Told());
     }
 
+    /// <summary>New devices are all at the same address. Who talks to one of them talks to all of them, and all would get the address.</summary>
+    [Fact]
+    public async Task One_of_several_new_devices_gets_its_address_only_with_its_button()
+    {
+        VirtualDevice[] some = [new VirtualDevice(0xFFFF).Empty(0, 0xFA, 8, 8, 8, 8), new VirtualDevice(0xFFFF).Empty(0, 0xFA, 9, 9, 9, 9)];
+        _bus.Devices.Clear();
+        _bus.Devices.AddRange(some);
+        Assert.Equal("2 devices have the individual address 15.15.255, only one is allowed. Use the programming button instead.", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Overwrite, 0xFFFF))).Message);
+        Assert.All(some, d => Assert.Equal((0xFFFF, false), (d.Address, d.IsProgramming)));
+        Assert.Equal("----", Flags);
+        _bus.Devices.Remove(some[1]);
+        Assert.Equal("Individual address 1.1.2 assigned", await Do(DeviceTask.Overwrite, 0xFFFF));
+        Assert.Equal((0x1102, false), (some[0].Address, some[0].IsProgramming));
+    }
+
+    /// <summary>Nobody has pressed its button. If its programming mode stayed on, it would take the next address that is given to a device.</summary>
+    /// <param name="isLate">The device has its address already, and has not said so yet.</param>
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task A_new_device_is_not_left_in_programming_mode_when_its_address_is_stopped(bool isLate)
+    {
+        var fresh = new VirtualDevice(0xFFFF).Empty(0, 0xFA, 8, 8, 8, 8);
+        lock (_bus) { _bus.Devices.Clear(); _bus.Devices.Add(fresh); }
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+        var work = new DeviceJob(_file, Two, DeviceTask.Overwrite, 0xFFFF).Run(new VirtualLink(_bus) { AnswerTime = TimeSpan.FromSeconds(0.5) }, new Telling(_told), stop.Token);
+        while (!(isLate ? fresh.Address != 0xFFFF : fresh.IsProgramming) && !work.IsCompleted) await Task.Delay(20, Cancel);
+        if (!isLate) await Task.Delay(1000, Cancel);
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => work);
+        Assert.Equal((isLate ? 0x1102 : 0xFFFF, false), (fresh.Address, fresh.IsProgramming));
+    }
+
     [Fact]
     public async Task A_device_can_be_unloaded()
     {

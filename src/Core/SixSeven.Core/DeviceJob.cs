@@ -433,13 +433,23 @@ public sealed class DeviceJob
         {
             if (!await GiveBySerial(link, to, serial, cancel)) throw new BusException($"No device with serial number {DeviceIdentity.Text(serial)} responds.");
         }
-        // Some answer that they are in programming mode, and take an address only a moment later.
-        else try { _mayHaveAddress = true; await System.Threading.Tasks.Task.Delay(250, cancel); await link.GivePressed(to, new(from, IsTaken: false), cancel); }
-        catch (BusException e) when (!e.IsNoBus)
+        else try
         {
-            // It is not left in programming mode.
-            await using var d = new BusDevice(link, from, patience: Patience.Short);
-            try { await d.Restart(CancellationToken.None); } catch (BusException) { }
+            // New devices all have the same address. Each of them has heard that it is to be in programming mode, and all of them would take this one.
+            if (from == BusNetwork.NoAddress && await link.Programming(cancel) is { Count: > 1 } all) throw new BusException($"{all.Count} devices have the individual address {KnxAddress.Individual(from)}, only one is allowed. Use the programming button instead.");
+            _mayHaveAddress = true;
+            // Some answer that they are in programming mode, and take an address only a moment later.
+            await System.Threading.Tasks.Task.Delay(250, cancel);
+            await link.GivePressed(to, new(from, IsTaken: false), cancel);
+        }
+        catch (Exception e) when (e is OperationCanceledException or BusException { IsNoBus: false })
+        {
+            // It is not left in programming mode, for nobody has pressed its button. It can have its new address by now.
+            foreach (var at in new[] { from, to }.Where(a => a != link.Address))
+            {
+                await using var d = new BusDevice(link, at, patience: Patience.Short);
+                try { await d.Restart(CancellationToken.None); } catch (BusException) { }
+            }
             throw;
         }
         if (to != BusNetwork.NoAddress) return;
