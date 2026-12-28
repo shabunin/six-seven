@@ -137,6 +137,41 @@ public sealed class ProjectTests
         Assert.Equal("1: Device 1 at 1.1.2, 2: Device 2 at 1.1.2", Whose(one, two));
     }
 
+    [Theory]
+    // The program of another product, a newer one of its own, one that nobody knows, and none.
+    [InlineData("00FA000210", LoadState.Error)]
+    [InlineData("00FA000220", LoadState.Error)]
+    [InlineData("00FA000120", LoadState.Loaded)]
+    [InlineData("00FA000910", LoadState.Loaded)]
+    [InlineData("0000000000", LoadState.Loaded)]
+    // Two products have this one, and it is one of them.
+    [InlineData("00FA000310", LoadState.Loaded)]
+    public void The_program_of_another_product_is_not_taken(string program, LoadState expected)
+    {
+        var d = New(1, "T1", Push);
+        foreach (var (order, number) in new[] { ("T2", 2), ("T3", 3), ("T1", 3) }) _ = New(number, order, Lamp, (byte)number);
+        Give(d, Device);
+        _bench.Connect();
+        LoadState Load(byte part, byte[] data, string? what = null)
+        {
+            _bench.Load(part, [1]);
+            _bench.Load(part, [3, 0x0B, 0, 0, .. Two(data.Length), 1, 0]);
+            _bench.Ask(Service.MemoryWrite, data.Length, [.. Two(_bench.Place(part)), .. data]);
+            if (what != null) _bench.Ask(Service.PropertyWrite, 0, [part, 13, 0x10, 1, .. Convert.FromHexString(what)]);
+            return _bench.Load(part, [2]);
+        }
+        for (byte p = 1; p < 4; p++) Assert.Equal(LoadState.Loaded, Load(p, d.Info.Parts[p].Data));
+        Assert.Equal(expected, Load(4, [0], program));
+        _bench.Ask(Service.Restart, 0, []);
+        Assert.Equal(expected == LoadState.Loaded, d.IsRunning);
+        // The right one can be loaded after that.
+        _bench.Connect();
+        _bench.Load(4, [4]);
+        Assert.Equal(LoadState.Loaded, Load(4, [0], "00FA000110"));
+        _bench.Ask(Service.Restart, 0, []);
+        Assert.True(d.IsRunning);
+    }
+
     public static TheoryData<string, Difference> Changes => new()
     {
         { "nothing", Difference.None },

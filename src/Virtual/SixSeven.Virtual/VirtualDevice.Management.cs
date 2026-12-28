@@ -371,7 +371,7 @@ public sealed partial class VirtualDevice
                 (p.Written, _isNew) = (0, true);
                 break;
             case 2:
-                p.State = p.State is LoadState.Loading or LoadState.Loaded ? LoadState.Loaded : LoadState.Error;
+                p.State = p.State is LoadState.Loading or LoadState.Loaded && !IsForeign(p.Program) ? LoadState.Loaded : LoadState.Error;
                 // What nobody has written has been there already.
                 p.Written = p.Data.Length;
                 break;
@@ -381,6 +381,18 @@ public sealed partial class VirtualDevice
             default: p.State = LoadState.Error; break;
         }
         TellPercent(wasRunning && !IsRunning);
+    }
+
+    /// <summary>
+    /// Whether a program was made for another product. A device cannot do anything with that. Which program is for which product stands in the
+    /// project, and one that is not there may be right. So may one that is not said to be any.
+    /// </summary>
+    private bool IsForeign(byte[] program)
+    {
+        if (program.All(b => b == 0)) return false;
+        // The last byte is the version.
+        var orders = Line.Devices.Where(d => d.Info.Program.Take(4).SequenceEqual(program.Take(4))).Select(d => d.Info.Order).ToList();
+        return orders.Count > 0 && !orders.Contains(Info.Order);
     }
 
     private void Unload(Part p)
