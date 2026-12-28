@@ -95,7 +95,7 @@ internal static class GridColumns
             column.CellStyle = SignCell;
         }
         // Two group addresses have room side by side.
-        else (column.MinWidth, column.Width) = (Math.Max(TableGrid.RoomOf(c.Header), Looks.Grow(c.Look == ColumnLook.Links ? 124 : c.Width < 0.7 ? 60 : 84)), new DataGridLength(c.Width, DataGridLengthUnitType.Star));
+        else (column.MinWidth, column.Width) = (Math.Max(TableGrid.RoomOf(c.Sample ?? c.Header), Looks.Grow(c.Look == ColumnLook.Links ? 124 : c.Width < 0.7 ? 60 : 84)), new DataGridLength(c.Width, DataGridLengthUnitType.Star));
         return column;
     }
 
