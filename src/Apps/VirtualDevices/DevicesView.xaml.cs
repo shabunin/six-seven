@@ -109,6 +109,8 @@ public partial class DevicesView : UserControl
         _watch!.Dispose();
         _line.Dispose();
         (_line, _watch) = (null, null);
+        _arranging?.Abort();
+        _arranging = null;
         _pictures.Clear();
         _tiles.Clear();
         _rows.Clear();

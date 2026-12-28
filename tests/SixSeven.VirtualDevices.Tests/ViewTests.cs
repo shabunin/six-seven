@@ -1,5 +1,6 @@
 using System.Windows.Controls.Primitives;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using System.Xml.Linq;
 using Knx.Ets.Sdk;
 using Knx.Ets.Sdk.Project;
@@ -705,6 +706,29 @@ public sealed class ViewTests : Desk, IDisposable
         Assert.Null(first.Line);
         Assert.Equal("Running", Row(House.Dimmer).State);
         Assert.Equal(Visibility.Visible, ((FrameworkElement)first.FindName("Elsewhere")).Visibility);
+    });
+
+    /// <summary>Something in the first window was about to be arranged when the other one took the devices.</summary>
+    [Fact]
+    public void A_window_that_has_the_devices_back_shows_them() => With(() =>
+    {
+        var (first, window, clock, count) = (_view, _window, _clock, Rows.Count());
+        Open(600, 400);
+        var open = Below(_view).OfType<Button>().Single(b => b.Content is "Open here");
+        first.Line!.PressProgrammingButton(House.New);
+        for (var i = 0; i < 2; i++) { clock.Go(0.1); Settle(); }
+        new Bench(clock, first.Line.Line).SayToAll(Service.AddressWrite, 0x11, 6);
+        clock.Go(0.1);
+        // The click comes before the window has nothing else to do.
+        open.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => open.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)));
+        Go();
+        Assert.Null(first.Line);
+        _window.Hide();
+        (_view, _window, _clock) = (first, window, clock);
+        Click("Open here");
+        Go(1);
+        Assert.Equal(count, Rows.Count());
+        Assert.NotEmpty(Tiles);
     });
 
     [Fact]
