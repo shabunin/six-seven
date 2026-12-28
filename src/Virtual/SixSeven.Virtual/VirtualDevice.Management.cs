@@ -140,7 +140,7 @@ public sealed partial class VirtualDevice
     private void Move(int address)
     {
         Leave();
-        Address = (ushort)address;
+        (Address, _differences) = ((ushort)address, null);
         if (!TakePlace()) Changed?.Invoke(this);
     }
 

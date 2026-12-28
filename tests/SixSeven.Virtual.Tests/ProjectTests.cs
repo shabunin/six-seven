@@ -260,6 +260,15 @@ public sealed class ProjectTests
     }
 
     [Fact]
+    public void An_address_that_the_project_does_not_have_is_told_at_once()
+    {
+        var d = _bench.Load([new(1, "W", Switch, G1)]);
+        Assert.Equal(Difference.None, d.Differences);
+        _bench.SayToAll(Service.SerialWrite, [.. d.Serial, 0x11, 9, 0, 0, 0, 0]);
+        Assert.Equal((0x1109, Difference.Address), (d.Address, d.Differences));
+    }
+
+    [Fact]
     public void What_was_loaded_is_there_again_after_the_power_was_off()
     {
         var time = new ParameterInfo("A", "Staircase light", 8, 8, new Dictionary<long, string> { [1] = "10 seconds" });
