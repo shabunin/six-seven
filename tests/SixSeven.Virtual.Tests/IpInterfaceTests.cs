@@ -209,6 +209,21 @@ public sealed class IpInterfaceTests : IDisposable
         Assert.Equal(1, _door.Clients);
     }
 
+    /// <summary>An interface is a device on the line too. What is for all is for it as well, and what is for a group is not.</summary>
+    [Fact]
+    public void The_interface_acknowledges_what_is_for_all()
+    {
+        var line = new VirtualLine(_bench.Clock);
+        using var door = new IpInterface(line, [0x11FF], port: 0);
+        using var a = new Guest(_bench.Clock, door.Port);
+        var told = new List<bool>();
+        line.Said += (_, isHeard) => told.Add(isHeard);
+        a.Connect();
+        line.Say(new(0x1101, 0, true, Frame.Pack(Service.AddressResponse, 0)), _bench);
+        line.Say(new(0x1101, G1, true, Frame.Pack(Service.GroupWrite, 0)), _bench);
+        Assert.Equal([true, false], told);
+    }
+
     [Fact]
     public void Who_cannot_come_is_told_why()
     {

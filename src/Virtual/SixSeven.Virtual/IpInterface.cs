@@ -319,7 +319,8 @@ public sealed class IpInterface : IDisposable
 
         // ---- from the line
 
-        bool IOnTheLine.IsMeant(Frame f) => !f.IsGroup && f.To == Address;
+        // An interface is a device too, and acknowledges what is for all.
+        bool IOnTheLine.IsMeant(Frame f) => f.IsGroup ? f.To == 0 : f.To == Address;
         void IOnTheLine.Hear(Frame f) { if (f.IsGroup || f.To == Address) Tell(f.ToCemi(Frame.Indication)); }
 
         /// <summary>
@@ -336,7 +337,7 @@ public sealed class IpInterface : IDisposable
         {
             const byte signals = 0x2B, status = 3, time = 4;
             var now = (int)_door._line.Clock.Now.TotalMilliseconds;
-            // The status has no errors, only a number of three bits by which somebody can see that one is missing.
+            // The status has no errors, only a number of three bits by which somebody can see that one is missing. The time is in milliseconds.
             Tell([signals, 7, status, 1, (byte)(_seen++ & 7), time, 2, (byte)(now >> 8), (byte)now, .. all]);
         }
 
