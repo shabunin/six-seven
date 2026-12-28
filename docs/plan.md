@@ -189,7 +189,7 @@ Extended Copy / Paste in ETS 6 is not an app but part of ETS itself: it has no `
 | The main console | `--ui console` |
 | The old WPF layer (`--ui tui`, `--ui avalonia`) | Removed on 2026-12-16. 9 apps of 21 opened on it, 18 on the port |
 | Repository | Git since 2026-12-17, private on GitHub |
-| License | MIT, since 2026-12-23. Version 0.0.1 is a prototype, not for real installations |
+| License | MIT, since 2026-12-23. The program is a prototype, not for real installations |
 
 ## To decide together
 

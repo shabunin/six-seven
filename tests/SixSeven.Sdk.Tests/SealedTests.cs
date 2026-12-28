@@ -124,6 +124,49 @@ public sealed class SealedTests : SeveralPeople
         Assert.Empty(Files(First));
     }
 
+    /// <summary>What a program keeps beside the project has to have the password that the file is opened with the next time.</summary>
+    [Fact]
+    public void All_know_which_password_the_file_has()
+    {
+        Serve();
+        var path = At("house.knxproj");
+        var (a, b) = (Begin(model: Project(Password)), Attach("Boris", Password));
+        Same(a, b);
+        a.Client.Save(path);
+        b.Wait(() => b.Heard.Contains("Anna saved house.knxproj"));
+        Assert.Equal((false, false), (a.File.IsChanged, b.File.IsChanged));
+        a.File.Password = "new";
+        Same(a, b);
+        // Nobody has saved it yet, and that is so for both.
+        Assert.Equal((Password, Password), (a.File.SavedPassword, b.File.SavedPassword));
+        Assert.Equal((true, true), (a.File.IsChanged, b.File.IsChanged));
+        var told = new List<string?>();
+        a.File.Saved += () => told.Add(a.File.SavedPassword);
+        b.File.Saved += () => told.Add(b.File.SavedPassword);
+        // Anna goes on working before she hears of it.
+        b.Client.Save(path);
+        a.Device(0).Name = Mark;
+        a.Wait(() => told.Count == 2);
+        Assert.Equal(["new", "new"], told);
+        Assert.True(a.File.IsChanged);
+    }
+
+    [Fact]
+    public void Whoever_comes_sees_that_the_file_has_no_password_yet()
+    {
+        Serve();
+        var path = At("house.knxproj");
+        var a = Begin(model: Project(null));
+        a.Client.Save(path);
+        a.File.Password = Password;
+        var b = Attach("Boris", Password);
+        Assert.Equal((Password, null), (b.File.Password, b.File.SavedPassword));
+        Same(a, b);
+        a.Client.Save(path);
+        b.Wait(() => b.Heard.Contains("Anna saved house.knxproj"));
+        Assert.Equal((Password, Password), (b.File.SavedPassword, Attach("Clara", Password).File.SavedPassword));
+    }
+
     /// <summary>
     /// Somebody was away when the project got its first password. The session has not kept it, so it cannot tell it to
     /// them. They hear that there is one now, and come in again with it.

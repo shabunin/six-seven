@@ -101,11 +101,17 @@ public sealed class LoadingTests : IDisposable
         await using var a = await StartWithKey(AgentLevel.ProjectAndBus);
         _two.ToolKey = new byte[16];
         await a.Apply("project.device('1.1.2').number = 3");
-        Assert.Contains("; not asked yet whether it is there, because its telegrams are encrypted\n", await Try(a, "1.1.3", "overwrite", "1.1.2"));
+        const string note = "Its telegrams are encrypted, so the device is checked only when the download starts.";
+        var plan = await Try(a, "1.1.3", "overwrite", "1.1.2");
+        Assert.Contains("; not checked yet\n", plan);
+        Assert.Contains($"\n  Warning: {note}", plan);
         Assert.DoesNotContain(_bus.All, t => t.Destination == 0x1102 && t.Service == Service.Secure);
         var load = a.Do("change_devices", new { devices = new[] { "1.1.3" }, what = "overwrite", from_address = "1.1.2" });
-        await _house.Answer("Load: ", true);
-        Assert.StartsWith("1.1.3: ", await load);
+        // Whoever says yes has to know that nobody has looked yet.
+        Assert.Contains(note, (await _house.Answer("Load: ", true)).Note);
+        var said = await load;
+        Assert.StartsWith("1.1.3: ", said);
+        Assert.Contains(note, said);
         Assert.Equal(0x1103, _two.Address);
     }
 

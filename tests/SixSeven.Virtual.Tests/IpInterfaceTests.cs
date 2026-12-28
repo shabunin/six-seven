@@ -174,6 +174,20 @@ public sealed class IpInterfaceTests : IDisposable
         Assert.StartsWith("206 03 00", Come().Connect(kind: 3));
     }
 
+    /// <summary>All 256 addresses of the line may be in use.</summary>
+    [Fact]
+    public void Without_a_free_address_nobody_can_come()
+    {
+        using (var door = new IpInterface(_bench.Line, [], port: 0))
+        {
+            using var g = new Guest(_bench.Clock, door.Port);
+            Assert.StartsWith("204 ", g.Describe());
+            Assert.StartsWith("204 ", g.Describe(isBusy: true));
+            Assert.Equal("206 00 24", g.Ask(0x205, 8, 1, 0, 0, 0, 0, 0, 0, 8, 1, 0, 0, 0, 0, 0, 0, 4, 4, 2, 0));
+        }
+        _bench.Clock.Go();
+    }
+
     [Fact]
     public void It_tells_how_long_telegrams_may_be()
     {
@@ -263,6 +277,7 @@ public sealed class IpInterfaceTests : IDisposable
     [Fact]
     public async Task Programs_find_it_when_they_search()
     {
+        Assert.SkipUnless(NetworkInterface.GetAllNetworkInterfaces().Any(n => n.OperationalStatus == OperationalStatus.Up && n.SupportsMulticast), "This computer is in no network.");
         using var door = new IpInterface(_bench.Line, [0x11F0]) { Name = "Found" };
         Assert.SkipUnless(door.IsFound, "Another program uses the port 3671.");
         IReadOnlyList<SixSeven.Bus.IpInterface> found = [];
@@ -275,6 +290,41 @@ public sealed class IpInterfaceTests : IDisposable
     /// <summary>Another one that starts asks for that, to see whether somebody has the port. It does not wait for long.</summary>
     [Fact]
     public void It_tells_what_it_is_also_while_the_clock_is_busy() => Assert.StartsWith("204 ", Come().Describe(isBusy: true));
+
+    /// <summary>Somebody who only listens at the port says nothing, so both would find it free. Then the clients of one would come to the other.</summary>
+    [Fact]
+    public async Task Of_two_that_start_together_one_gets_the_usual_port()
+    {
+        await using (RoutingLink.Open(0x11FE, local: IPAddress.Loopback))
+        {
+            var two = await Task.WhenAll(Task.Run(() => new IpInterface(_bench.Line, [0x11F0])), Task.Run(() => new IpInterface(_bench.Line, [0x11F1])));
+            try
+            {
+                Assert.SkipUnless(two.Any(d => d.IsFound), "Another program uses the port 3671.");
+                Assert.Single(two, d => d.IsFound);
+                Assert.Single(two, d => d.Port == IpInterface.UsualPort);
+            }
+            finally { foreach (var d in two) d.Dispose(); }
+            _bench.Clock.Go();
+        }
+        // The next one gets it again.
+        using (var next = new IpInterface(_bench.Line, [0x11F0])) Assert.True(next.IsFound);
+        _bench.Clock.Go();
+    }
+
+    [Fact]
+    public void Only_another_one_with_the_file_keeps_it_from_the_usual_port()
+    {
+        var folder = Directory.CreateTempSubdirectory("interface-").FullName;
+        Assert.True(IpInterface.IsFirst(folder, out var file));
+        using (file) Assert.False(IpInterface.IsFirst(folder, out _));
+        Assert.True(IpInterface.IsFirst(folder, out file));
+        file!.Dispose();
+        Directory.Delete(folder, true);
+        // The folder for temporary files has gone, so there can be no such file.
+        Assert.True(IpInterface.IsFirst(folder, out file));
+        Assert.Null(file);
+    }
 
     /// <summary>Another simulator is there already. Whoever wants that one must not come here.</summary>
     [Fact]

@@ -152,8 +152,51 @@ public sealed class OtherComputerTests : SeveralPeople
         b.File.Password = "another";
         Same(a, b);
         Assert.Equal("another", a.File.Password);
+        Assert.Equal("secret", b.File.SavedPassword);
         b.Client.SaveThere();
+        Assert.Equal("another", b.File.SavedPassword);
         Assert.Equal("Hidden", NameIn(At("house.knxproj"), "another"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Who_comes_back_knows_that_it_was_saved_meanwhile(bool hasWorked)
+    {
+        Serve();
+        var a = Begin(model: new Model(Saved("house.knxproj", "secret")));
+        var b = Far(password: "secret");
+        _road.Trouble = "there cannot be reached.";
+        b.Client.Cut();
+        b.Wait(() => !b.Client.IsConnected);
+        a.File.Password = "another";
+        a.Device(0).Name = "Meanwhile";
+        a.Client.Save(At("house.knxproj"));
+        if (hasWorked) b.Device(1).Name = "Not saved";
+        _road.Trouble = null;
+        b.Wait(() => b.Client.IsConnected);
+        Same(a, b);
+        Assert.Equal(("Meanwhile", "another", "another"), (b.Device(0).Name, b.File.Password, b.File.SavedPassword));
+        Assert.Equal((hasWorked, hasWorked), (a.File.IsChanged, b.File.IsChanged));
+    }
+
+    [Fact]
+    public async Task Nothing_is_called_saved_when_somebody_else_has_just_changed_the_password()
+    {
+        Serve();
+        var a = Begin(model: new Model(Saved("house.knxproj", "secret")));
+        var b = Far(password: "secret");
+        Same(a, b);
+        a.File.Password = "another";
+        // Boris has not heard of it yet.
+        var saving = b.Client.SavingThere();
+        b.Wait(() => saving.IsCompleted);
+        Assert.Contains("Save it again", (await Assert.ThrowsAsync<IOException>(() => saving)).Message, StringComparison.Ordinal);
+        Assert.Equal((true, "secret"), (b.File.IsChanged, b.File.SavedPassword));
+        Assert.Equal("Sample", KnxProject.Open(At("house.knxproj"), "secret").Name);
+        b.Client.SaveThere();
+        Assert.Equal((false, "another"), (b.File.IsChanged, b.File.SavedPassword));
+        using var again = KnxProject.Open(At("house.knxproj"), "another");
     }
 
     [Fact]

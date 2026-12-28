@@ -170,6 +170,8 @@ public sealed class DeviceJob
         var (isNew, hasKeys) = (false, false);
         if (_security.IsSecure)
         {
+            // Its keys are written before all the rest, and the loader would look only after that.
+            await Loader.CheckMask(device, plan.Options.Mask, cancel);
             isNew = await SecurityCommissioning.Enable(device, _security, progress, cancel);
             _key = _security.ToolKey;
         }

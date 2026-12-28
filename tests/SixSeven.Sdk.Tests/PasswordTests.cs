@@ -50,7 +50,9 @@ public sealed class PasswordTests : IDisposable
             Assert.Null(file.Password);
             file.Password = Password;
             Assert.True(file.IsChanged);
+            Assert.Null(file.SavedPassword);
             file.Save(path);
+            Assert.Equal(Password, file.SavedPassword);
             // The signature is gone then, and the time is another.
             before = Whims.Contents(file);
             Assert.False(file.IsChanged);
@@ -68,6 +70,7 @@ public sealed class PasswordTests : IDisposable
         using (var again = KnxProject.Open(path, Password))
         {
             Assert.Equal(before, Whims.Contents(again));
+            Assert.Equal(Password, again.SavedPassword);
             var project = new Model(again).Project;
             Assert.True(project.IsPasswordProtected);
             Assert.Equal(Password, project.ProjectPassword);

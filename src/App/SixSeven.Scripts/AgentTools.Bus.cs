@@ -282,7 +282,7 @@ internal sealed partial class AgentTools
         for (var i = 0; i < all.Count; i++)
         {
             job.Tell(i * 100 / all.Count, $"Ask {all[i].Text}");
-            await Loading.Ask(link, all[i], job.Soon);
+            await Loading.Ask(link, all[i], p.May.Bus == BusRight.Ask, job.Soon);
         }
         var bad = all.Where(d => d.Blockers.Count > 0).ToList();
         if (bad.Count > 0) throw new ScriptMistake($"{(isTry ? "" : "Nothing was done. ")}Something stands against it for {(bad.Count == all.Count ? all.Count == 1 ? "it" : "all of them" : $"{bad.Count} of {all.Count}")}. Put that right, or do the others alone.{Loading.Told(isTry ? all : bad, MostShown)}");

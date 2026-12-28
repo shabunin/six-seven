@@ -123,6 +123,8 @@ public sealed partial class SessionClient : IDisposable
     private int _turn;
     /// <summary>The session has so many steps, and those that are not known here are on their way.</summary>
     private long _until;
+    /// <summary>With so many steps the project is what is in its file. The session tells that to whoever comes back.</summary>
+    private long? _saved;
     /// <summary>The session has asked to wait until then.</summary>
     private DateTime? _pause;
     /// <summary>What has met the work of others just now. It is told when all is in its place again.</summary>
@@ -153,6 +155,7 @@ public sealed partial class SessionClient : IDisposable
         }
         if (r.ReadBoolean()) (Draft, _before) = (r.ReadDraft().On(Computer), project); else _first = [];
         Mark(isChanged, path);
+        if (isChanged && brought == null) File.LookAtFile();
         File.Lane = (lane, SessionServer.Lanes);
         _feed = new(File);
         _feed.Changed += Keep;
@@ -551,6 +554,8 @@ public sealed partial class SessionClient : IDisposable
                 Mark(isChanged || _waiting.Count > 0, file);
                 // What was sent before may have arrived all the same, and then that comes now.
                 _until = r.ReadInt64();
+                _saved = isChanged ? null : _until;
+                WasSaved();
                 if (_selected.Count + _where.Length > 0) line.Send(Looking);
                 Send();
                 StateChanged?.Invoke();
@@ -625,11 +630,13 @@ public sealed partial class SessionClient : IDisposable
             case Say.Saved:
                 var (who, path, number) = (r.ReadString(), r.ReadString(), r.ReadInt64());
                 Mark(number != _done || _waiting.Count > 0, path);
+                File.NoteSaved();
                 Saved?.Invoke(who, path);
                 break;
             case Say.Written:
                 var written = r.ReadString();
                 Mark(r.ReadInt64() != _done || _waiting.Count > 0, written);
+                File.NoteSaved();
                 var before = r.ReadOptional();
                 if (_writing.TryDequeue(out var saver)) saver.TrySetResult(new(written, before));
                 break;
@@ -656,7 +663,7 @@ public sealed partial class SessionClient : IDisposable
             using var keys = File.Keys.Hold();
             if (_waiting.Count > 0) _feed!.Unseen(() => { for (var i = _waiting.Count - 1; i >= 0; i--) _waiting[i].Move.Back(); });
             // What was done here comes back also when a step of the others cannot be taken in. It stays in the copy that is left.
-            try { foreach (var e in all) { _feed!.Unseen(() => Apply(e)); news.Add(_steps[^1]); } }
+            try { foreach (var e in all) { _feed!.Unseen(() => Apply(e)); news.Add(_steps[^1]); WasSaved(); } }
             finally { DoAgain(); }
         }
         catch (Exception e) when (IsUnfit(e))
@@ -674,6 +681,15 @@ public sealed partial class SessionClient : IDisposable
         foreach (var one in met) Met?.Invoke(one);
         foreach (var one in _same.ToList()) Crossed?.Invoke(one);
         if (hasWaited && _waiting.Count == 0) StateChanged?.Invoke();
+    }
+
+    /// <summary>Somebody has saved the project while this one was away. That counts as soon as all is here that was done until then.</summary>
+    private void WasSaved()
+    {
+        if (_done != _saved) return;
+        _saved = null;
+        Mark(_waiting.Count > 0, FilePath);
+        File.NoteSaved();
     }
 
     private Batch Open(Entry e) => Batch.Of(e.Kind == EntryKind.Step ? e.Contents.ToArray() : (_seal ?? throw new InvalidDataException("A step is encrypted, but the project has no password.")).Open(e.Contents));
@@ -901,6 +917,7 @@ public sealed partial class SessionClient : IDisposable
         if (!Arrive()) { File.Save(path); return; }
         File.Archive.Save(path);
         Mark(false, path);
+        File.NoteSaved();
         var data = System.IO.File.ReadAllBytes(path);
         _line!.Send(Message.Of(Say.Save, w => { w.Write(_done); w.Write(path); w.Write(File.Name); w.Write(File.Highest()); w.WriteData(data); }));
     }
@@ -1230,6 +1247,6 @@ public sealed partial class SessionClient : IDisposable
         var (salt, password) = (r.ReadOptional(), r.ReadOptional());
         _seal?.Dispose();
         (_password, _seal) = (password, SessionSeal.For(password, salt));
-        File.Archive.Password = password;
+        File.TakePassword(password);
     }
 }

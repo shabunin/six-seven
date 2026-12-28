@@ -113,7 +113,7 @@ SixSeven.Scripts show project:rooms house.knxproj             the code of one
 
 In a session the changes of a script are a [proposal](sessions.md#proposals), as those of an agent. They go into the project itself when somebody has invited the script with a level that allows it: `--invitation` takes the code that **Copy Settings** gives for an agent.
 
-Output that goes into a file or to another program, such as that of `--json`, is UTF-8 without a BOM, and a script from the standard input (`-` in place of its name) is read as UTF-8 too. PowerShell reads what a program says with the code page of the console. When you keep the output there or pass it on, set `[Console]::OutputEncoding = [Text.UTF8Encoding]::new()` first.
+Output that goes into a file or to another program, such as that of `--json`, is UTF-8 without a BOM, and a script from the standard input (`-` in place of its name) is read as UTF-8 too. PowerShell reads what a program says with the code page of the console, and gives text to a program with another one. When you keep the output there, pass it on, or pipe a script in, run `[Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new()` first. In Windows PowerShell 5.1 `>` still writes UTF-16, and `Get-Content` needs `-Encoding UTF8` for a script that has other letters than the English ones.
 
 The exit code is 0 when all is well, 1 when something has failed, 2 for a wrong command line, and 3 when `--check` has found something to change. The password of a project is read from the variable `KNX_PROJECT_PASSWORD`. `--help` lists the rest.
 
@@ -199,7 +199,7 @@ The connection belongs to the session, and all in it share it. How far the agent
 ### Downloads
 
 1. `change_devices` with `try` takes addresses or a line, and a task: `partial`, `all`, `program`, `parameters`, `groups`, `address`, `address_by_serial` or `overwrite`. Without a task it is what has changed, and all for a device that never got its address. For each device it says whether it answers, what has changed, what will be loaded, warnings, and what stands against it. It also warns of what was never tried on real devices. Nothing is written.
-2. Without `try` it looks once more. If something stands against it for one of the devices, nothing is done at all. If the level says so, the window shows the devices and what each of them gets, and waits for you.
+2. Without `try` it looks once more. If something stands against it for one of the devices, nothing is done at all. If the level says so, the window shows the devices and what each of them gets, and waits for you. Telegrams to a secured device are encrypted, and none of them goes out before your yes. The window says then that this device is checked only when the download starts.
 3. The work goes on as a job. When somebody has to press a programming button, the agent is told so at once. It can stop the job before the next device, or at once.
 
 Couplers are loaded first, the nearest one before the others. After the first device that fails, the others are not begun. How it ended is noted in the project, also when it was broken off. `save_project` keeps that.

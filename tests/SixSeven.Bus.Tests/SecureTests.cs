@@ -433,6 +433,26 @@ public class SecureTests
         Assert.True(IsTaken(session));
     }
 
+    /// <summary>All programs in a session send with the address of the same interface, and the clock of another computer may be ahead.</summary>
+    [Fact]
+    public void What_is_sent_is_new_also_when_another_program_with_the_same_address_is_ahead()
+    {
+        var (device, one, other) = (new SecurityRing(), new SecurityRing(), new SecurityRing());
+        foreach (var r in new[] { device, one, other }) r.SetGroupKey(1, Key(1));
+        Telegram By(SecurityRing r) => r.WrapIfSecured(Telegram.ToGroup(Service.GroupValueWrite, 1, [1], true), 0x11FA);
+        other.AdvanceOwnSequence(SecurityRing.Now + 60_000);
+        var sent = By(other);
+        Assert.True(device.TryUnwrap(sent, out _));
+        // The interface tells everybody what it has sent.
+        Assert.True(one.TryUnwrap(sent.AsSent(0x11FA, isFailed: false), out _));
+        Assert.True(device.TryUnwrap(By(one), out _));
+        // What somebody else sends with an address of their own is no reason for that.
+        var next = one.OwnSequence;
+        other.AdvanceOwnSequence(next + 60_000);
+        Assert.True(one.TryUnwrap(other.WrapIfSecured(Telegram.ToGroup(Service.GroupValueWrite, 1, [1], true), 0x1105), out _));
+        Assert.Equal(next, one.OwnSequence);
+    }
+
     /// <summary>A project gives other keys than before. What has come from a keyring stays, and the last one counts when both have something for an address.</summary>
     [Fact]
     public void Keys_from_a_project_change_and_those_from_a_keyring_stay()

@@ -183,5 +183,6 @@ Two small apps of our own are there for it: a DCA of a made-up DALI gateway (`te
 - Each app of an agent has a copy of the project in memory. With a large project, a few of them take much memory. There can be six in a session at once.
 - Many apps do not look at the project again when something was taken back. So when a step from an app is taken back, the app is opened anew before the agent goes on there.
 - An app without a window, in a session in the background, is not possible.
+- Values for a group address with KNX Data Secure can be lost while they wait for your answer. Their telegrams get their numbers before you are asked. When another secured telegram goes out over the same connection until you have answered, the devices take these for old ones and drop them. The app is told that they were sent. What it sends after your answer arrives.
 - Some apps are slow to begin. The slowest of ours took 15 seconds. The agent waits for that.
 - Names are missing when an app has none: then the agent sees only the kind of a thing, and what stands around it. In our apps this is so for 7 of 100 things that can be used.

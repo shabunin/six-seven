@@ -66,7 +66,7 @@ public partial class DevicesView : UserControl
         DeviceStore? store;
         var copy = ProjectData.DevicesIn(_file);
         // A project that was made by another program may have no number.
-        try { store = _project.ProjectGuid == Guid.Empty ? DeviceStore.InMemory(copy) : DeviceStore.Open(DeviceStore.DefaultFolder, _project.ProjectGuid, copy, !string.IsNullOrEmpty(_file.Password)); }
+        try { store = _project.ProjectGuid == Guid.Empty ? DeviceStore.InMemory(copy) : DeviceStore.Open(DeviceStore.DefaultFolder, _project.ProjectGuid, copy); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             store = DeviceStore.InMemory(copy);
@@ -83,12 +83,14 @@ public partial class DevicesView : UserControl
         }));
         line.Failed += text => Dispatcher.BeginInvoke(() => Warn(text, "failed"));
         _line = line;
+        FollowPassword();
         line.SetAutomatic(_settings.IsAutomatic);
         line.SetPace(Pace);
         ShowPace(Pace);
         _watch = new(_project, line, _port);
         _watch.Changed += ShowProject;
         _file.Saving += KeepDevices;
+        _file.Saved += FollowPassword;
         AppContext.SetData(_mine, _giveUp = () => Dispatcher.Invoke(() => { End(); ShowWhere(false); }));
         _watch.Start();
     }
@@ -104,6 +106,7 @@ public partial class DevicesView : UserControl
         if (_line == null) return;
         if (AppContext.GetData(_mine) == (object?)_giveUp) AppContext.SetData(_mine, null);
         _file.Saving -= KeepDevices;
+        _file.Saved -= FollowPassword;
         _watch!.Dispose();
         _line.Dispose();
         (_line, _watch) = (null, null);
@@ -131,7 +134,13 @@ public partial class DevicesView : UserControl
     }
 
     /// <summary>The project is being saved, and gets a copy of what is loaded.</summary>
-    private void KeepDevices() { if (_line!.TryPack([.. _watch!.Devices.Select(d => (d.Id, d.Order))], out var all)) ProjectData.KeepDevices(_file, all); }
+    private void KeepDevices()
+    {
+        if (_line!.TryPack([.. _watch!.Devices.Select(d => (d.Id, d.Order))], out var all)) ProjectData.KeepDevices(_file, all);
+    }
+
+    /// <summary>The files of the devices have the password that the project has in its file, for with that one it is opened the next time.</summary>
+    private void FollowPassword() => _line?.UsePassword(_file.SavedPassword);
 
     private void Warn(string text, string topic) => _notices.Tell(new(text) { Kind = NoticeKind.Warning, Topic = topic });
 

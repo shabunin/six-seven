@@ -129,6 +129,20 @@ internal sealed class Simulation : IDisposable
         return isDone;
     }
 
+    /// <summary>The project is in its file with this password, or without one, see <see cref="DeviceStore.UsePassword"/>.</summary>
+    public void UsePassword(string? password) => _clock.Post(() =>
+    {
+        foreach (var id in _store.UsePassword(password))
+        {
+            if (!_all.TryGetValue(id, out var e)) continue;
+            // It had nothing, or something older. What it has in its file is not to be written over with that.
+            e.Saving?.Dispose();
+            e.Saving = null;
+            Take(e);
+            Put(id, e.Device.Info);
+        }
+    });
+
     private void SaveNew() { foreach (var e in _all.Values.Where(e => e.Saving != null)) Save(e); }
 
     /// <summary>Has the clock do something, and waits until it is done.</summary>

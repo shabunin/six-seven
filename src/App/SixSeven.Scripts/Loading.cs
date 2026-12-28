@@ -174,18 +174,19 @@ internal static class Loading
     }
 
     /// <summary>Asks the device whether it is there. Nothing is written.</summary>
-    public static async Task Ask(BusLink link, PlannedDevice d, CancellationToken cancel)
+    /// <param name="needsYes">Nothing encrypted goes out before somebody has said yes. They are asked after this.</param>
+    public static async Task Ask(BusLink link, PlannedDevice d, bool needsYes, CancellationToken cancel)
     {
         if (d.Address == link.Address) return;
         var at = d.Task == DeviceTask.Overwrite && d.From is { } from ? from : d.Address;
-        FoundDevice? found;
-        try { found = await link.Ping(at, cancel, d.Key); }
-        // What is encrypted goes out only after somebody has said yes. That comes next, and the download looks again what is there.
-        catch (NotSentException e) when (!e.IsBusy && d.Key != null)
+        if (needsYes && (d.Key ?? link.Security?.ToolKey(at)) != null)
         {
-            d.Answer = "not asked yet whether it is there, because its telegrams are encrypted";
+            // The download looks what is there before it writes. But whoever says yes has to know that nobody has done so yet.
+            d.Answer = "not checked yet";
+            d.Warnings.Add("Its telegrams are encrypted, so the device is checked only when the download starts.");
             return;
         }
+        var found = await link.Ping(at, cancel, d.Key);
         var who = KnxAddress.Individual(at);
         d.Answer = found switch { null => "does not answer", { Mask: { } mask } => $"answers, mask version {mask:X4}", _ => $"is there: {found.Error}" };
         if (found == null)

@@ -63,7 +63,7 @@ These are notices at the bottom of the window. They do not stop you. One that of
 You go on working. What you do waits in your window, and the bottom of the window counts it. The program tries again and again, and sends all of it when the session is back. Nothing has to be repeated.
 
 - **The process of the session has gone**: the program starts it again. It reads its log from the disk, and all that anybody was told of is in there. The same happens when the computer was switched off.
-- **The program was updated** while a session was running: when nobody is in it, whoever comes goes on in the new version. When somebody still is, the program says who. It goes on when they have left.
+- **The program was updated** while a session was running: when nobody is in it, whoever comes goes on in the new version. When somebody still is, the program says who. It goes on when they have left. A new version in a folder of its own can come into the session too, if the two understand each other. The session goes on in the older one then until it is stopped.
 - **Something goes wrong in the process**: it ends, and a new one begins. The reason stays in the file `house.error` in the folder of the sessions as long as the session is there.
 - **The log is damaged**, by a bad disk for example: all that was done before that place is kept. You are told from what time on something is missing. The damaged log stays as `house.damaged`. When the file of the project has more than that, the program says so, and does not write over it.
 
@@ -172,7 +172,7 @@ What it needs:
 
 - `ssh computer` has to sign in with a key, without asking anything. You have to be the same user there whose session it is.
 - The server for `ssh` has to run there. On macOS that is **Remote Login** in the system settings, and on Windows the optional feature **OpenSSH Server**. Both are off at first.
-- The program has to be there, in the same version. Start it there once: it leaves word of where it is.
+- The program has to be there, in a version that understands the one here. Start it there once, and again after an update: it leaves word of where it is.
 
 When something of that is missing, the program says what.
 
@@ -216,9 +216,10 @@ Tests let several people work at random in one session: edits, undo, taking back
 
 ## What is known
 
-- Before an update on Windows, close the windows and stop each background server from the notification area to release the program files.
-- All in a session need the same version of the program. Before you change to a newer one, stop the session; the new version then goes on with it.
+- Before an update on Windows, close the windows, stop each background server from the notification area, and close the programs for AI agents that use `SixSeven.Scripts`. All of them hold the program files. The [README](../README.md#update) says how to update.
+- All in a session need versions of the program that understand each other. The notes of a release say whether it understands the one before, and the program says so when it does not. To change to a newer version, stop the session; the new version then goes on with it.
 - There is room for sixteen people and agents in a session.
+- Values with KNX Data Secure can be lost when two computers with different clocks send them to the same device. Each program numbers its telegrams by its own clock, and a device drops one that has a lower number than the last. A program goes on from the highest number that it has heard. So most of its values arrive when the other one rests between two of them, and none while that one sends without a pause. The program says that they were sent. When a clock was ahead, this can go on after the session, until the right time has reached it. So keep the clocks of both computers right.
 - An owner is known by the name that this person has in the session. Two people with the same name count as one.
 - The session believes a program that says whether a person or an agent uses it. It cannot check that, as all of them run as the same user. So the levels hold for our program for agents, and are no lock against a program that lies.
 - An agent that came without an invitation and was taken over has no owner again after its program was started anew. An invited one keeps its owner.

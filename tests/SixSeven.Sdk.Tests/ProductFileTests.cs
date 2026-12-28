@@ -186,6 +186,22 @@ public sealed class SnapshotTests : IDisposable
     }
 
     [Fact]
+    public void A_copy_with_a_first_password_knows_that_the_file_has_none()
+    {
+        var path = At("house.knxproj");
+        using var file = KnxProject.Open(Sample.Zip());
+        file.Save(path);
+        file.Password = "first";
+        file.Archive.Snapshot()(At("copy.knxproj"));
+        using var again = KnxProject.Recover(At("copy.knxproj"), path, "first");
+        Assert.Equal(("first", null), (again.Password, again.SavedPassword));
+        again.Save(path);
+        Assert.Equal("first", again.SavedPassword);
+        using var next = KnxProject.Recover(At("copy.knxproj"), path, "first");
+        Assert.Equal("first", next.SavedPassword);
+    }
+
+    [Fact]
     public void A_project_that_never_had_a_file_has_a_copy_too()
     {
         using var master = KnxArchive.Open(Sample.Zip());

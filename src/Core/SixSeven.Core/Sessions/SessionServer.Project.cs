@@ -95,6 +95,8 @@ public sealed partial class SessionServer
             var path = PathOf(name);
             if (Path.GetDirectoryName(path) is not { } folder || !Directory.Exists(folder)) { Not($"Folder {Path.GetDirectoryName(path)} does not exist."); return; }
             var isOwn = string.Equals(path, book.Note.Path, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+            // What is in the file has the former password, and nobody has saved it since.
+            if (number < book.Note.Saved && book.Note.IsChanged) { Not("The password of the project was changed at the same time. Save it again."); return; }
             // Somebody else has saved more than that already. What is in the file now has to be the newest.
             if (number < book.Note.Saved && !isOwn || number > book.Safe) { Not("The project was saved by another member at the same time. Save it again."); return; }
             // An agent does not write over other projects, whatever it says.
