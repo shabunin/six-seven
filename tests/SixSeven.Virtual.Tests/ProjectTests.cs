@@ -118,6 +118,49 @@ public sealed class ProjectTests
         Assert.Equal("1: Device 1 at 1.1.9, 2: Device 2 at 1.1.2, 3: Device 3", Whose(one, two, lamp));
         // It still has what was loaded for the other place.
         Assert.Equal((true, Difference.Groups), (two.IsRunning, two.Differences));
+        Assert.Equal((true, true, true), (one.HasUsualNumber, two.HasUsualNumber, lamp.HasUsualNumber));
+        Give(one, 0x1102);
+        // Now both are at that address, and the first one has not lost its place.
+        Assert.Equal("1: Device 1 at 1.1.2, 2: Device 2 at 1.1.2, 3: Device 3", Whose(one, two, lamp));
+    }
+
+    [Fact]
+    public void When_only_the_project_gets_other_addresses_the_devices_stay_what_they_are_until_somebody_loads_them()
+    {
+        var (one, two) = (New(1, "T1", Push), New(2, "T1", [new(1, "T", Switch, G3)]));
+        foreach (var d in new[] { one, two }) _bench.Load(d);
+        DeviceInfo At(VirtualDevice d, ushort address) => new() { Id = d.Info.Id, Name = d.Info.Name, Address = address, Order = d.Info.Order, Program = d.Info.Program, Objects = d.Info.Objects, Channels = d.Info.Channels, Parts = d.Info.Parts };
+        one.Learn(At(one, 0x1102));
+        two.Learn(At(two, 0x1101));
+        Assert.Equal("1: Device 1 at 1.1.1, 2: Device 2 at 1.1.2", Whose(one, two));
+        Assert.Equal((Difference.Address, Difference.Address), (one.Differences, two.Differences));
+        // Who loads it need not give it an address that it has already.
+        _bench.Connect(0x1102);
+        _bench.Load(2, [0], 0x1102);
+        Assert.Equal("1: Device 1 at 1.1.1, 2: Device 2 at 1.1.2", Whose(one, two));
+        _bench.Load(2, [1], 0x1102);
+        Assert.Equal("1: Device 2 at 1.1.1, 2: Device 1 at 1.1.2", Whose(one, two));
+        Assert.Equal((false, false), (one.HasUsualNumber, two.HasUsualNumber));
+        // The first one still has the program that was made for the other place.
+        Assert.Equal((true, Difference.Groups), (one.IsRunning, one.Differences));
+    }
+
+    /// <summary>A product in another colour has another order number, and the same program. A product can also have several programs.</summary>
+    [Theory]
+    [InlineData("T9", 1, true)]
+    [InlineData("T1", 7, true)]
+    [InlineData("T9", 7, false)]
+    public void What_can_have_the_program_of_a_place_can_be_there(string order, byte program, bool isLike)
+    {
+        var (one, other) = (New(1, "T1", Push), New(2, order, Lamp, program));
+        Give(other, 0x1101);
+        Assert.Equal(isLike ? "1: Device 2, 2: Device 1 at 1.1.1" : "1: Device 1, 2: Device 2 at 1.1.1", Whose(one, other));
+        // The program is taken by the same rule.
+        _bench.Connect(0x1101);
+        _bench.Load(4, [1], 0x1101);
+        _bench.Ask(Service.PropertyWrite, 0, [4, 13, 0x10, 1, 0, 0xFA, 0, 1, 0x10], 0x1101);
+        Assert.Equal(isLike ? LoadState.Loaded : LoadState.Error, _bench.Load(4, [2], 0x1101));
+        Assert.Equal(isLike ? Difference.None : Difference.Address | Difference.Program, other.Differences);
     }
 
     [Fact]

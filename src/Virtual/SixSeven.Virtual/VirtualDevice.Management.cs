@@ -141,15 +141,22 @@ public sealed partial class VirtualDevice
     {
         Leave();
         Address = (ushort)address;
-        // Devices of one product are all alike, and who installs them takes any of them for any place. So the one that gets an address is the
-        // one that the project has there. The one that was to be that takes its part, unless it has the address too.
-        if (Address != Info.Address && Address != NoAddress && Line.Devices.FirstOrDefault(d => d.Info.Address == Address && d.Info.Order == Info.Order && d.Address != Address) is { } other)
-        {
-            var mine = Info;
-            Learn(other.Info);
-            other.Learn(mine);
-        }
-        else Changed?.Invoke(this);
+        if (!TakePlace()) Changed?.Invoke(this);
+    }
+
+    /// <summary>
+    /// Devices of one product are all alike, and who installs them takes any of them for any place. So the one that gets an address, or that is
+    /// loaded there, is the one that the project has there. The one that was to be that takes its part, unless it has the address too. When only
+    /// the project gets other addresses, nothing happens to the devices.
+    /// </summary>
+    /// <returns>Whether it is another one now.</returns>
+    private bool TakePlace()
+    {
+        if (Address == Info.Address || Address == NoAddress || Line.Devices.FirstOrDefault(d => d.Info.Address == Address && IsLike(d.Info) && d.Address != Address) is not { } other) return false;
+        var mine = Info;
+        Learn(other.Info);
+        other.Learn(mine);
+        return true;
     }
 
     // ------------------------------------------------------------ a connection
@@ -397,6 +404,8 @@ public sealed partial class VirtualDevice
             Stop();
             IsBeingLoaded = true;
         }
+        // It may have had this address already, or it got it before the project had it there.
+        if (what[0] == 1) TakePlace();
         switch (what[0])
         {
             case 0: break;
@@ -425,10 +434,15 @@ public sealed partial class VirtualDevice
     private bool IsForeign(byte[] program)
     {
         if (program.All(b => b == 0)) return false;
-        // The last byte is the version.
-        var orders = Line.Devices.Where(d => d.Info.Program.Take(4).SequenceEqual(program.Take(4))).Select(d => d.Info.Order).ToList();
-        return orders.Count > 0 && !orders.Contains(Info.Order);
+        var others = Line.Devices.Select(d => d.Info).Where(i => IsSameProgram(i.Program, program)).ToList();
+        return others.Count > 0 && !others.Exists(IsLike);
     }
+
+    /// <summary>Whether it can do what a device of the project does: it is the same product, or another one with the same program, as in another colour.</summary>
+    private bool IsLike(DeviceInfo other) => IsSameProgram(other.Program, Info.Program) || Info.Order != "" && other.Order == Info.Order && other.Program.Take(2).SequenceEqual(Info.Program.Take(2));
+
+    /// <summary>The manufacturer and the number count. After them comes the version.</summary>
+    private static bool IsSameProgram(byte[] one, byte[] other) => one.Take(4).SequenceEqual(other.Take(4));
 
     private void Unload(Part p)
     {

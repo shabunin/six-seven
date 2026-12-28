@@ -78,16 +78,16 @@ public sealed partial class VirtualDevice : IOnTheLine
         Changed?.Invoke(this);
     }
 
-    /// <summary>In what it is otherwise than the project has it. A download makes it the same. One that does not run can only have the address of another device.</summary>
+    /// <summary>In what it is otherwise than the project has it. A download makes it the same. One that does not run can have the address or the program of another device.</summary>
     public Difference Differences => _differences ??= Compare();
 
     private Difference Compare()
     {
         // One without an address is not wrong, as long as nothing works in it.
         var all = Address == Info.Address || _program == null && Address == NoAddress ? Difference.None : Difference.Address;
-        if (_program == null) return all;
         // Who loads it need not say which program that is.
         if (_parts[4].Program.Any(b => b != 0) && !_parts[4].Program.SequenceEqual(Info.Program)) return all | Difference.Program;
+        if (_program == null) return all;
         if (Plan is { } plan && !plan.IsSame(_program)) all |= Difference.Groups;
         if (Info.Parts.TryGetValue(4, out var p) && !IsSame(p, _parts[4].Data)) all |= Difference.Parameters;
         return all;
