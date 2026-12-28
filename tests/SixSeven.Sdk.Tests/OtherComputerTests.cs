@@ -152,8 +152,32 @@ public sealed class OtherComputerTests : SeveralPeople
         b.File.Password = "another";
         Same(a, b);
         Assert.Equal("another", a.File.Password);
+        Assert.Equal("secret", b.File.SavedPassword);
         b.Client.SaveThere();
+        Assert.Equal("another", b.File.SavedPassword);
         Assert.Equal("Hidden", NameIn(At("house.knxproj"), "another"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Who_comes_back_knows_that_it_was_saved_meanwhile(bool hasWorked)
+    {
+        Serve();
+        var a = Begin(model: new Model(Saved("house.knxproj", "secret")));
+        var b = Far(password: "secret");
+        _road.Trouble = "there cannot be reached.";
+        b.Client.Cut();
+        b.Wait(() => !b.Client.IsConnected);
+        a.File.Password = "another";
+        a.Device(0).Name = "Meanwhile";
+        a.Client.Save(At("house.knxproj"));
+        if (hasWorked) b.Device(1).Name = "Not saved";
+        _road.Trouble = null;
+        b.Wait(() => b.Client.IsConnected);
+        Same(a, b);
+        Assert.Equal(("Meanwhile", "another", "another"), (b.Device(0).Name, b.File.Password, b.File.SavedPassword));
+        Assert.Equal((hasWorked, hasWorked), (a.File.IsChanged, b.File.IsChanged));
     }
 
     [Fact]

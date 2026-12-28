@@ -23,7 +23,7 @@ public sealed partial class KnxProject : IDisposable
         Ns = data.Root!.Name.Namespace;
         Data = data.Root.Element(Ns + "Project") ?? throw new InvalidDataException("The file 0.xml contains no project.");
         Information = info.Root!.Element(info.Root.Name.Namespace + "Project")?.Element(info.Root.Name.Namespace + "ProjectInformation") ?? throw new InvalidDataException("The file project.xml contains no project information.");
-        (_data, _information) = (data, info);
+        (_data, _information, SavedPassword) = (data, info, archive.Password);
         foreach (var d in new[] { data, info }) Watch(d);
         _ = new Meeting(this);
         TableWatch.Of(this);
@@ -72,6 +72,7 @@ public sealed partial class KnxProject : IDisposable
         using var s = File.OpenRead(copy);
         var p = Open(s, password);
         p.Mark(true, path == null ? null : System.IO.Path.GetFullPath(path));
+        p.LookAtFile();
         return p;
     }
 
@@ -130,15 +131,35 @@ public sealed partial class KnxProject : IDisposable
         {
             if (string.IsNullOrEmpty(value)) value = null;
             if (value == Archive.Password) return;
-            (Archive.Password, IsChanged) = (value, true);
+            TakePassword(value);
             PasswordChanged?.Invoke();
         }
     }
     /// <summary>Raised when the password was changed here.</summary>
     internal event Action? PasswordChanged;
+    /// <summary>The same, when somebody else has changed it.</summary>
+    internal void TakePassword(string? password) => (Archive.Password, IsChanged) = (password, true);
+
+    /// <summary>
+    /// The password that its file has, null for none. With that one it is opened the next time, when nobody saves it. Whoever is given a project
+    /// with a new password that is not saved yet does not hear of the old one, and takes the new one for it. This is seen only when there was none.
+    /// </summary>
+    public string? SavedPassword { get; private set; }
+
+    /// <summary>It was given to us with changes that are not saved. Its password can be one of them.</summary>
+    internal void LookAtFile()
+    {
+        if (Password == null || Path == null) return;
+        try { if (KnxArchive.ProtectedProject(Path) == null) SavedPassword = null; }
+        // Then nothing is known of it.
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { }
+    }
 
     /// <summary>Raised before a project with changes is saved. What is written into it then goes into the file too.</summary>
     public event Action? Saving;
+    /// <summary>Raised when the project is in its file. In a session somebody else may have saved it, and there can be new changes already.</summary>
+    public event Action? Saved;
+    internal void NoteSaved() { SavedPassword = Password; Saved?.Invoke(); }
 
     public void Save(string? path = null)
     {
@@ -146,6 +167,7 @@ public sealed partial class KnxProject : IDisposable
         Stamp();
         Archive.Save(path);
         IsChanged = false;
+        NoteSaved();
     }
 
     /// <summary>Notes in the project that it is changed. It has to be done before it is saved.</summary>
