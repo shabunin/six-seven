@@ -580,6 +580,22 @@ public sealed class ViewTests : Desk, IDisposable
         Assert.Equal("Off", One("Worktop light", Look.Lamp).State);
     });
 
+    /// <summary>A device that comes from its file has the memory that it is loaded into. What the file has must not change with that, or nothing seems to be new.</summary>
+    [Fact]
+    public void What_is_loaded_into_it_on_the_next_day_is_there_on_the_day_after() => With(() =>
+    {
+        var group = _model.Project.DefaultInstallation.AllGroupAddresses.Cast<GroupAddress>().Single(g => g.AddressString == "1/1/1");
+        Change(() => group.Address = 0x0909);
+        Assert.Equal("Differs from project: group addresses", Row(House.Button).Difference);
+        Somebody().Load(At(0x1101));
+        Go();
+        Assert.Equal(("Running", ""), (Row(House.Button).State, Row(House.Button).Difference));
+        _view.Leave();
+        _window.Close();
+        Open();
+        Assert.Equal(("Running", ""), (Row(House.Button).State, Row(House.Button).Difference));
+    });
+
     [Fact]
     public void Only_one_window_has_the_devices_and_another_one_can_take_them() => With(() =>
     {

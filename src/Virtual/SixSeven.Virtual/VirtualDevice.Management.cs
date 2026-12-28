@@ -49,7 +49,8 @@ public sealed partial class VirtualDevice
             _left = [];
         }
 
-        public void Take(PartState s) => (State, Data, Program, Written) = (s.State, s.Data, s.Program, 0);
+        /// <summary>Who has kept that compares it with the next one, so it stays as it is.</summary>
+        public void Take(PartState s) => (State, Data, Program, Written) = (s.State, [.. s.Data], s.Program, 0);
         public bool Has(int at, int count) => at >= Place && at + count <= Place + Data.Length;
     }
 
