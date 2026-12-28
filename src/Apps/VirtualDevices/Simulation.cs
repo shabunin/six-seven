@@ -202,7 +202,7 @@ internal sealed class Simulation : IDisposable
     /// <summary>Whether programming buttons are pressed without anybody, when somebody waits for one.</summary>
     public void SetAutomatic(bool isOn) => _clock.Post(() => { _button.IsOn = isOn; Tell(); });
     /// <summary>The program has said that it waits for the programming button of this device of the project.</summary>
-    public void Expect(int id) => _clock.Post(() => { if (Find(id) is { } e) _button.Expect(e.Device); });
+    public void Expect(int id) => _clock.Post(() => _button.Expect(Find(id)?.Device));
 
     // ------------------------------------------------------------ pictures
 

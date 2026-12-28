@@ -197,7 +197,7 @@ It is called what somebody has called the channel in the project, or else like t
 
 The behaviour comes from the standard, and from watching the bus while ETS has loaded devices. No other program was looked into.
 
-The question for devices in programming mode does not say which device is meant. A person knows it from the program, and **Automatic programming mode** has to find it out. ETS first tries the address that it is going to give, and nobody has it yet. So the line knows the device. SixSeven tells the app itself, in the window that loads.
+The question for devices in programming mode does not say which device is meant. A person knows it from the program, and **Automatic programming mode** has to find it out. ETS first tries the address that it is going to give, and nobody has it yet. So the line knows the device. When several addresses were tried, as in a line scan, nobody knows which one is meant, and nothing is pressed. SixSeven tells the app itself, in the window that loads. A light that was switched on this way goes off again when nobody has asked for 10 seconds.
 
 A device that is loaded becomes the device of the project that has this address, if it has the same application program. The one that was there before takes its part. So the project tells what the numbers of its group objects mean, wherever it was in the list before.
 
@@ -230,7 +230,7 @@ There are two threads. The devices have the one of their clock, and the window h
 - Properties of the application, and functions of properties. Products that keep their parameters there cannot be loaded.
 - The time that telegrams need on a line. A telegram is over at once, so the line is never busy, and nothing collides or gets lost. In a bus monitor the bus load says nothing.
 - A way to put the project into all devices at once, without a download.
-- When somebody else in a [session](sessions.md) loads a device, such as an agent, the app does not know which programming button is meant. Then **Automatic programming mode** does nothing.
+- When somebody else loads devices with SixSeven, such as an agent in a [session](sessions.md) or another window, the app is not told which programming button is meant. Then **Automatic programming mode** presses nothing as a rule, and somebody has to click **Prog**.
 - Some channels have the text of their group objects for a name, because our SDK does not tell the names of the channels in modules.
 - Rooms in the project that comes with the program. Its devices are only shown by device.
 

@@ -498,6 +498,10 @@ public sealed class ViewTests : Desk, IDisposable
         Go();
         Assert.True(Settings.IsAutomatic);
         Assert.Equal("Programming mode", Row(House.Dimmer).State);
+        // The next one is of a kind that is not simulated. No other one takes its address.
+        _view.Line!.Expect(House.Old);
+        Go();
+        Assert.DoesNotContain(Rows, r => r.IsProgramming);
     });
 
     // ------------------------------------------------------------ the project changes

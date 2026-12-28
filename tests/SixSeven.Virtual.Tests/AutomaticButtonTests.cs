@@ -3,6 +3,7 @@ namespace SixSeven.Virtual.Tests;
 /// <summary>Programming buttons are pressed without anybody, when it is known which one is meant.</summary>
 public sealed class AutomaticButtonTests
 {
+    private const ushort Other = 0x11FD;
     private readonly Bench _bench = new();
     private readonly VirtualDevice _one, _two;
     private readonly AutomaticButton _button;
@@ -18,9 +19,14 @@ public sealed class AutomaticButtonTests
     private void Go(double seconds) => _bench.Clock.Go(seconds);
     /// <summary>Asks who is in programming mode.</summary>
     /// <returns>How many answer.</returns>
-    private int Ask() => _bench.SayToAll(Service.AddressRead).Count;
+    private int Ask(ushort by = Bench.Me)
+    {
+        _bench.Heard();
+        _bench.Line.Say(new(by, 0, true, Frame.Pack(Service.AddressRead, 0)), _bench);
+        return _bench.Heard().Count;
+    }
     /// <summary>Looks whether somebody has this address, as programs do before they give it away.</summary>
-    private void Look(ushort address) => _bench.Say(Frame.Control(Transport.Connect), address);
+    private void Look(ushort address, ushort by = Bench.Me) => _bench.Line.Say(new(by, address, false, Frame.Control(Transport.Connect)), _bench);
 
     [Fact]
     public void Who_was_looked_for_before_the_question_is_the_one()
@@ -38,6 +44,18 @@ public sealed class AutomaticButtonTests
         Assert.Equal((1, "Device 1"), (Ask(), Lit));
     }
 
+    /// <summary>ETS asks once more whether the address has arrived. Others go on with the next device at once.</summary>
+    [Fact]
+    public void The_next_device_is_known_also_when_nobody_has_asked_in_between()
+    {
+        Look(0x1101);
+        Ask();
+        _bench.SayToAll(Service.AddressWrite, 0x11, 1);
+        _one.Restart();
+        Look(0x1102);
+        Assert.Equal((1, "Device 2"), (Ask(), Lit));
+    }
+
     [Fact]
     public void Nothing_is_pressed_when_it_is_not_known_which_one_is_meant()
     {
@@ -45,6 +63,7 @@ public sealed class AutomaticButtonTests
         Go(3);
         Ask();
         Assert.Equal("", Lit);
+        Go(6);
         // Somebody has looked for this one long ago.
         Look(0x1102);
         Go(6);
@@ -65,6 +84,197 @@ public sealed class AutomaticButtonTests
         Assert.Equal(1, Ask());
         _button.Expect(_two);
         Assert.Equal("Device 2", Lit);
+    }
+
+    /// <summary>An agent looks for all the devices that it is going to load before it begins with the first one, and a scan looks for all that there are.</summary>
+    [Fact]
+    public void Nothing_is_pressed_when_several_were_looked_for()
+    {
+        Look(0x1101);
+        Look(0x1102);
+        for (var i = 0; i < 3; i++, Go(3)) Assert.Equal((0, ""), (Ask(), Lit));
+        // A little later somebody loads one of them alone.
+        Go(6);
+        Look(0x1102);
+        Look(0x1102);
+        Assert.Equal((1, "Device 2"), (Ask(), Lit));
+    }
+
+    /// <summary>It can be of a kind that cannot be simulated.</summary>
+    [Fact]
+    public void Nothing_is_pressed_for_a_device_that_is_not_here()
+    {
+        // The one before did not respond, and the question comes before it is said whom it is for.
+        Look(0x1102);
+        Assert.Equal((1, "Device 2"), (Ask(), Lit));
+        _button.Expect(null);
+        Assert.Equal((0, ""), (Ask(), Lit));
+        // Another program does not say it.
+        Go(6);
+        Look(0x1102);
+        Look(0x1109);
+        Assert.Equal((0, ""), (Ask(), Lit));
+        // The question comes at once. After a while it has nothing to do with that.
+        Go(6);
+        Look(0x1102);
+        Go(2);
+        Assert.Equal((0, ""), (Ask(), Lit));
+    }
+
+    /// <summary>Somebody scans the line, or looks whether an address is free. That has nothing to do with the download.</summary>
+    [Fact]
+    public void Who_is_looked_for_while_somebody_waits_is_not_the_one()
+    {
+        _button.IsOn = false;
+        _button.Expect(_one);
+        Ask();
+        // The question comes again after three seconds, and somebody looks just before that.
+        Go(2.9);
+        Look(0x1102);
+        _button.IsOn = true;
+        Go(.1);
+        Assert.Equal((1, "Device 1"), (Ask(), Lit));
+        // Nor is it when nobody has said whom they wait for.
+        _one.PressProgrammingButton();
+        Go(6);
+        Ask();
+        Go(2.9);
+        Look(0x1102);
+        Go(.1);
+        Assert.Equal((0, ""), (Ask(), Lit));
+    }
+
+    /// <summary>Two programs can be at work at the same time.</summary>
+    [Fact]
+    public void Who_is_looked_for_by_somebody_else_is_not_the_one()
+    {
+        Look(0x1102, Other);
+        Assert.Equal((0, ""), (Ask(), Lit));
+        Go(6);
+        Look(0x1101);
+        Look(0x1102, Other);
+        Assert.Equal((1, "Device 1"), (Ask(), Lit));
+    }
+
+    /// <summary>One of a queue may be missing here. Who waits for its button gives up some time, and goes on with the next one.</summary>
+    [Fact]
+    public void The_next_device_is_known_also_when_the_one_before_was_given_up()
+    {
+        Look(0x1109);
+        for (var i = 0; i < 3; i++, Go(3)) Assert.Equal((0, ""), (Ask(), Lit));
+        Ask();
+        Go(1);
+        Look(0x1102);
+        Assert.Equal((1, "Device 2"), (Ask(), Lit));
+        // This one is given up too, and the next one is missing. Its address would go to the one with the light.
+        Go(1);
+        Look(0x1109);
+        Assert.Equal((0, ""), (Ask(), Lit));
+    }
+
+    /// <summary>A person presses two buttons. Both answer, and the program goes on waiting for the same device.</summary>
+    /// <param name="isTold">The program has said whom it waits for. Otherwise it has only looked for the address before.</param>
+    /// <param name="isOff">The person has turned both lights off again.</param>
+    [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
+    public void Two_lights_are_put_right(bool isTold, bool isOff)
+    {
+        _button.IsOn = false;
+        if (isTold) _button.Expect(_one); else Look(0x1101);
+        Ask();
+        void PressBoth() { _one.PressProgrammingButton(); _two.PressProgrammingButton(); }
+        PressBoth();
+        for (var i = 0; i < 3; i++)
+        {
+            Go(3);
+            Assert.Equal(2, Ask());
+            // Somebody can have the address that it is going to give.
+            Look(0x1101);
+        }
+        if (isOff)
+        {
+            PressBoth();
+            Go(3);
+            Assert.Equal((0, ""), (Ask(), Lit));
+        }
+        Go(1);
+        _button.IsOn = true;
+        Assert.Equal("Device 1", Lit);
+        // The other one is pressed once more, and that is put right with the next question.
+        _two.PressProgrammingButton();
+        Go(2);
+        Assert.Equal((1, "Device 1"), (Ask(), Lit));
+    }
+
+    /// <summary>It has answered, but its address is in use. So nothing is given, and the next one of the queue may be asked for when the question would come again.</summary>
+    [Fact]
+    public void The_next_device_is_known_also_when_the_address_of_the_one_before_was_in_use()
+    {
+        Look(0x1101);
+        Assert.Equal((1, "Device 1"), (Ask(), Lit));
+        Go(3);
+        Look(0x1102);
+        Assert.Equal((1, "Device 2"), (Ask(), Lit));
+    }
+
+    /// <summary>A program tells whom it waits for, but not that it has given up. Another one may have waited until it can begin.</summary>
+    [Fact]
+    public void Another_program_goes_on_when_the_first_one_has_given_up()
+    {
+        Ask();
+        _button.Expect(_one);
+        Go(1);
+        Look(0x1102, Other);
+        Assert.Equal((1, "Device 2"), (Ask(Other), Lit));
+        // The same, and the first one goes on itself. It was just about to look whether the address is free.
+        Go(20);
+        Ask();
+        _button.Expect(_one);
+        Look(0x1101);
+        Go(.5);
+        _button.Expect(_two);
+        Assert.Equal((1, "Device 2"), (Ask(), Lit));
+        // It scans the line while it waits for one that is missing here.
+        Go(20);
+        Ask();
+        _button.Expect(null);
+        Go(2.9);
+        Look(0x1102);
+        Go(.1);
+        Assert.Equal((0, ""), (Ask(), Lit));
+    }
+
+    /// <summary>It only looks whether the address has arrived. Nobody waits for a button then.</summary>
+    [Fact]
+    public void The_question_after_an_address_presses_nothing()
+    {
+        Ask();
+        // Somebody presses the button of the other one, and with the address that becomes the first one.
+        _two.PressProgrammingButton();
+        Assert.Equal(1, Ask());
+        Look(0x1101);
+        _bench.SayToAll(Service.AddressWrite, 0x11, 1);
+        Assert.Equal((1, "Device 1", true), (Ask(), Lit, _two.IsProgramming));
+    }
+
+    /// <summary>Nobody else would switch it off, and the next address would go to this device.</summary>
+    [Fact]
+    public void A_light_that_it_has_switched_on_goes_off_when_nobody_asks_any_more()
+    {
+        _button.Expect(_one);
+        Ask();
+        for (var i = 0; i < 5; i++) { Go(3); Ask(); }
+        Go(9);
+        Assert.Equal("Device 1", Lit);
+        Go(2);
+        Assert.Equal("", Lit);
+        // What a person has switched on stays, also when it was this one before.
+        _button.Expect(_one);
+        Ask();
+        _bench.SayToAll(Service.AddressWrite, 0x11, 1);
+        _one.Restart();
+        _one.PressProgrammingButton();
+        Go(20);
+        Assert.Equal("Device 1", Lit);
     }
 
     /// <summary>Otherwise two would answer, or only the wrong one.</summary>
