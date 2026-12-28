@@ -120,22 +120,30 @@ public sealed class IpInterface : IDisposable
     // Why something is not done, with the numbers of the standard.
     private const byte NoSuchClient = 0x21, NoSuchKind = 0x22, IsFull = 0x24, NoSuchLayer = 0x29;
 
-    private void Listen(UdpClient at) => new Thread(() =>
+    private void Listen(UdpClient udp)
     {
-        while (!_isOver)
-            try
-            {
-                var from = new IPEndPoint(IPAddress.Any, 0);
-                var p = at.Receive(ref from);
-                if (!_isOpen && !IsHere(from.Address)) continue;
-                // What it is can be told at any time. Who wants the port asks for that, and does not wait until the clock has done with its work.
-                if (p.Length > 3 && (p[2] << 8 | p[3]) == (int)Packet.Describe) _line.Clock.Try(() => Take(p, from));
-                else _line.Clock.Post(() => Take(p, from));
-            }
-            // Windows tells here that somebody to whom something was sent is not there any more.
-            catch (SocketException e) when (e.SocketErrorCode == SocketError.ConnectionReset) { }
-            catch (Exception e) when (e is SocketException or ObjectDisposedException) { return; }
-    }) { IsBackground = true, Name = "Virtual interface" }.Start();
+        // The client forgets its socket when it is closed.
+        var (at, room) = (udp.Client, new byte[ushort.MaxValue]);
+        new Thread(() =>
+        {
+            while (!_isOver)
+                try
+                {
+                    // On a Mac nobody can break off the wait for a packet, and whoever closes the socket has to wait too. So it is never long.
+                    if (!at.Poll(200_000, SelectMode.SelectRead)) continue;
+                    EndPoint by = new IPEndPoint(IPAddress.Any, 0);
+                    var p = room.Take(at.ReceiveFrom(room, ref by)).ToArray();
+                    var from = (IPEndPoint)by;
+                    if (!_isOpen && !IsHere(from.Address)) continue;
+                    // What it is can be told at any time. Who wants the port asks for that, and does not wait until the clock has done with its work.
+                    if (p.Length > 3 && (p[2] << 8 | p[3]) == (int)Packet.Describe) _line.Clock.Try(() => Take(p, from));
+                    else _line.Clock.Post(() => Take(p, from));
+                }
+                // Windows tells here that somebody to whom something was sent is not there any more.
+                catch (SocketException e) when (e.SocketErrorCode == SocketError.ConnectionReset) { }
+                catch (Exception e) when (e is SocketException or ObjectDisposedException) { return; }
+        }) { IsBackground = true, Name = "Virtual interface" }.Start();
+    }
 
     /// <summary>Whether that is this computer: a socket can only have an address of its own computer.</summary>
     private static bool IsHere(IPAddress address)
