@@ -187,17 +187,10 @@
             <e:ToolButton x:Name="ByRoom" Content="Rooms" Joins="Right" Click="SetView" />
             <e:ToolButton x:Name="ByDevice" Content="Devices" Joins="Left" Click="SetView" />
           </StackPanel>
-          <CheckBox x:Name="Automatic" Content="Automatic programming mode" VerticalAlignment="Center" Margin="0,0,8,0" Click="SetAutomatic" ToolTip="Presses the programming button when it is requested" />
+          <CheckBox x:Name="Automatic" Content="Automatic programming mode" VerticalAlignment="Center" Margin="0,0,8,0" Click="SetAutomatic" ToolTip="Presses the programming button of the device that a download is waiting for" />
         </e:ToolRow>
       </e:Band>
       <e:NoticeBar x:Name="News" DockPanel.Dock="Top" />
-      <e:Relief x:Name="Request" DockPanel.Dock="Top" Visibility="Collapsed" Background="{e:Theme Note}" BorderBrush="{e:Theme NoteEdge}" BorderThickness="0,0,0,1" Padding="12,5">
-        <DockPanel>
-          <Ellipse DockPanel.Dock="Left" Width="{e:Size 9}" Height="{e:Size 9}" Fill="{e:Theme DotBad}" VerticalAlignment="Center" Margin="0,0,8,0" />
-          <e:PushButton x:Name="PressRequested" DockPanel.Dock="Right" Content="Press" Margin="8,0,0,0" Click="PressRequestedButton" />
-          <TextBlock x:Name="Requested" Foreground="{e:Theme NoteText}" TextWrapping="Wrap" VerticalAlignment="Center" />
-        </DockPanel>
-      </e:Relief>
 
       <Grid>
         <Grid.RowDefinitions>

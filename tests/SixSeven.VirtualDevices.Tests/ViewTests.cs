@@ -309,43 +309,16 @@ public sealed class ViewTests : Desk, IDisposable
         Assert.Equal(("Running", false), (Row(House.Dimmer).State, Row(House.Dimmer).IsProgramming));
     });
 
-    /// <summary>Asks who is in programming mode, as one does who gives a device its address.</summary>
-    private void Ask()
-    {
-        _view.Line!.Line.Say(new(Bench.Me, 0, true, SixSeven.Virtual.Frame.Pack(Service.AddressRead, 0)), new Bench());
-        Go();
-    }
-
     [Fact]
-    public void Who_waits_for_a_programming_button_is_told_with_a_button_to_press_it() => With(() =>
+    public void A_programming_button_is_pressed_by_itself_only_when_somebody_wants_that() => With(() =>
     {
-        var strip = Part<FrameworkElement>("Request");
-        Assert.False(strip.IsVisible);
-        // SixSeven has told its apps which device is the next one.
-        _view.Line!.Expect(House.Blind);
-        Ask();
-        Assert.True(Sees("Programming button requested: 1.1.3 Blind actuator"));
-        Shot("request");
-        Click("Press");
+        // SixSeven has told its apps which button it waits for.
+        _view.Line!.Expect(House.Dimmer);
         Go();
-        Assert.False(strip.IsVisible);
-        Assert.Equal("Programming mode", Row(House.Blind).State);
-        Click(By<Button>("Programming button of 1.1.3 Blind actuator"));
-        Go(10);
-        // Nobody knows which one it is. Two questions in a row are needed to see that somebody waits.
-        Ask();
-        Ask();
-        Assert.True(Sees("Programming button requested"));
-        Assert.False(Part<Button>("PressRequested").IsVisible);
-        Go(10);
-        Assert.False(strip.IsVisible);
-        // Without anybody.
+        Assert.False(Row(House.Dimmer).IsProgramming);
         Click("Automatic programming mode");
         Go();
         Assert.True(Settings.IsAutomatic);
-        _view.Line!.Expect(House.Dimmer);
-        Ask();
-        Assert.False(strip.IsVisible);
         Assert.Equal("Programming mode", Row(House.Dimmer).State);
     });
 

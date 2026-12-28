@@ -160,20 +160,16 @@ public sealed class SimulationTests
     }
 
     [Fact]
-    public void Somebody_waits_for_a_programming_button_and_it_is_pressed_by_itself()
+    public void A_programming_button_is_pressed_by_itself_only_when_somebody_wants_that()
     {
         _line.Put(1, Loaded(1, new Obj(1, "W", Switch, G1)));
-        Go();
-        // SixSeven tells whose button it is going to need, and then it asks who is in programming mode.
+        // SixSeven tells whose button it waits for.
         _line.Expect(1);
         Go();
-        Assert.False(_news[^1].Line.IsAsked);
-        _line.Line.Say(new(Me, 0, true, Frame.Pack(Service.AddressRead, 0)), new Bench());
-        Go();
-        Assert.Equal((true, 1, false), (_news[^1].Line.IsAsked, _news[^1].Line.Asked, Last(1).IsProgramming));
+        Assert.Equal((false, false), (_news[^1].Line.IsAutomatic, Last(1).IsProgramming));
         _line.SetAutomatic(true);
         Go();
-        Assert.Equal((false, true, true), (_news[^1].Line.IsAsked, _news[^1].Line.IsAutomatic, Last(1).IsProgramming));
+        Assert.Equal((true, true), (_news[^1].Line.IsAutomatic, Last(1).IsProgramming));
     }
 
     [Fact]

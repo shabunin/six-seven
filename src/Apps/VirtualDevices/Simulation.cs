@@ -30,7 +30,7 @@ internal sealed class Simulation : IDisposable
     private readonly DeviceStore _store;
     private readonly Action<News> _show;
     private readonly VirtualLine _line;
-    private readonly ButtonRequest _request;
+    private readonly AutomaticButton _button;
     private readonly Dictionary<int, Entry> _all = [];
     private IpInterface? _interface;
 
@@ -38,8 +38,7 @@ internal sealed class Simulation : IDisposable
     public Simulation(Clock clock, DeviceStore store, Action<News> show)
     {
         (_clock, _store, _show, _line) = (clock, store, show, new(clock));
-        _request = new(_line);
-        _request.Changed += Tell;
+        _button = new(_line);
         _line.Said += (f, isHeard) =>
         {
             if (!f.IsGroup || f.To == 0 || f.Service is not { } service) return;
@@ -168,8 +167,8 @@ internal sealed class Simulation : IDisposable
     private void Do<T>(int id, string channel, Action<T> work) where T : Thing => Do(id, d => { if (d.Things.OfType<T>().FirstOrDefault(t => t.Channel.Id == channel) is { } thing) work(thing); });
 
     public void PressProgrammingButton(int id) => Do(id, d => d.PressProgrammingButton());
-    /// <summary>The program has said that this device is the next one to get an address.</summary>
-    public void Expect(int id) => Do(id, _request.Expect);
+    /// <summary>The program has said that it waits for the programming button of this device.</summary>
+    public void Expect(int id) => Do(id, _button.Expect);
     public void Press(int id, string channel, bool isUp) => Do<Button>(id, channel, b => b.Press(isUp));
     public void Release(int id, string channel) => Do<Button>(id, channel, b => b.Release());
     /// <summary>Gives a group object a value, as a sensor would do it.</summary>
@@ -178,7 +177,7 @@ internal sealed class Simulation : IDisposable
 
     public void SetPace(double pace) => _clock.Post(() => { _line.Pace = pace; Tell(); });
     /// <summary>Whether programming buttons are pressed without anybody, when somebody waits for one.</summary>
-    public void SetAutomatic(bool isOn) => _clock.Post(() => { _request.IsAutomatic = isOn; Tell(); });
+    public void SetAutomatic(bool isOn) => _clock.Post(() => { _button.IsOn = isOn; Tell(); });
 
     // ------------------------------------------------------------ pictures
 
@@ -224,7 +223,7 @@ internal sealed class Simulation : IDisposable
         {
             (_isDue, _isBusy, _isNew, _last) = (false, true, false, _clock.Now);
             var news = new News([.. _changed.Select(PictureOf)], [.. _telegrams],
-                new(_interface?.Port, _interface?.IsFound == true, _interface?.Clients ?? 0, _request.IsOn, _all.Values.FirstOrDefault(e => e.Device == _request.Device)?.Id, _request.IsAutomatic, _line.Pace));
+                new(_interface?.Port, _interface?.IsFound == true, _interface?.Clients ?? 0, _button.IsOn, _line.Pace));
             _changed.Clear();
             _telegrams.Clear();
             _show(news);

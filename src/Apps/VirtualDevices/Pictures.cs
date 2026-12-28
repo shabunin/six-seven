@@ -51,9 +51,8 @@ internal sealed record Telegram(DateTime Time, ushort From, ushort To, Service S
 /// <summary>What the line is like.</summary>
 /// <param name="Port">Where the interface is; null while it is not open.</param>
 /// <param name="IsFound">Whether programs find the interface when they search.</param>
-/// <param name="IsAsked">Whether somebody waits for a programming button.</param>
-/// <param name="Asked">The device whose button that is; null when nobody knows.</param>
-internal sealed record LinePicture(int? Port, bool IsFound, int Clients, bool IsAsked, int? Asked, bool IsAutomatic, double Pace);
+/// <param name="IsAutomatic">Programming buttons are pressed without anybody.</param>
+internal sealed record LinePicture(int? Port, bool IsFound, int Clients, bool IsAutomatic, double Pace);
 
 /// <summary>What is different since the last time. Devices that are not in it are as they were.</summary>
 internal sealed record News(IReadOnlyList<DevicePicture> Devices, IReadOnlyList<Telegram> Telegrams, LinePicture Line);

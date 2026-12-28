@@ -34,7 +34,6 @@ public partial class DevicesView : UserControl
     private readonly int _port;
     private Simulation? _line;
     private ProjectWatch? _watch;
-    private int? _asked;
 
     /// <param name="clock">The time on the line. Tests turn it by hand.</param>
     internal DevicesView(Project project, Func<Clock>? clock = null, int port = IpInterface.UsualPort)
@@ -180,10 +179,6 @@ public partial class DevicesView : UserControl
         Clients.Text = line.Clients == 1 ? "1 client" : $"{line.Clients} clients";
         if (_port == IpInterface.UsualPort && line is { Port: { } other, IsFound: false }) Tell("port", $"Port {IpInterface.UsualPort} is already in use. The interface is at 127.0.0.1:{other}, and search does not find it.");
         ShowPace(line.Pace);
-        _asked = line.Asked;
-        Request.Visibility = line.IsAsked ? Visibility.Visible : Visibility.Collapsed;
-        PressRequested.Visibility = _asked != null ? Visibility.Visible : Visibility.Collapsed;
-        Requested.Text = $"Programming button requested{(_rows.FirstOrDefault(r => r.Id == _asked) is { } row ? $": {row.Title}" : "")}";
     }
 
     private readonly HashSet<string> _told = [];
@@ -230,7 +225,6 @@ public partial class DevicesView : UserControl
     }
 
     private void PressProgrammingButton(object sender, RoutedEventArgs e) { if (((FrameworkElement)sender).DataContext is DeviceRow r) _line?.PressProgrammingButton(r.Id); }
-    private void PressRequestedButton(object sender, RoutedEventArgs e) { if (_asked is { } id) _line?.PressProgrammingButton(id); }
 
     private void ClearTelegrams(object sender, RoutedEventArgs e) => _telegrams.Clear();
 
