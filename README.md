@@ -57,7 +57,7 @@ Unpack the new version into a folder of its own, not over the older one. On Wind
 - Close the programs for AI agents that use `SixSeven.Scripts`. Their settings have the path of the older folder, so change them, and your shortcuts too.
 - If you may want to go back, copy the folder with the settings: `%APPDATA%\SixSeven` on Windows, `~/.config/SixSeven` on Linux, `~/Library/Application Support/SixSeven` on macOS. An older version may not know what a newer one has written there, and writes over it.
 
-After an update the start page does not show the project with virtual devices. Click **Open Working Copy…** there, take `projects/Virtual devices.knxproj` from the folder of the program, and open **Panels** → **Apps** → **Virtual devices**.
+An update from a version before 0.0.3 does not put the project with virtual devices on the start page. Click **Open Working Copy…** there, take `projects/Virtual devices.knxproj` from the folder of the program, and open **Panels** → **Apps** → **Virtual devices**.
 
 ## Start from the sources
 
