@@ -148,11 +148,16 @@ internal sealed class DeviceStore : IDisposable
     }
 
     /// <summary>Writes it down in the background, one device after the other.</summary>
-    public void Write(int id, string order, DeviceState state)
+    /// <param name="isMoved">It was made for another place, so a new one would not have the same serial number.</param>
+    public void Write(int id, string order, DeviceState state, bool isMoved = false)
     {
-        // A light that went on and off again is nothing new. Neither is another name for a device that nobody has loaded.
-        if (Find(id, order)?.State is { } last ? JsonSerializer.SerializeToUtf8Bytes(last, Form).AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(state, Form))
-            : state.Address == VirtualDevice.NoAddress && state.Parts.All(p => p.State == LoadState.Unloaded)) return;
+        if (Find(id, order)?.State is { } last)
+        {
+            // A light that went on and off again is nothing new.
+            if (JsonSerializer.SerializeToUtf8Bytes(last, Form).AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(state, Form))) return;
+        }
+        // Neither is another name for a device that nobody has loaded. Its number alone is not worth a file that cannot be read now.
+        else if (state.Address == VirtualDevice.NoAddress && state.Parts.All(p => p.State == LoadState.Unloaded) && (!isMoved || _unread.Contains(id))) return;
         Keep(id, new(order, state, DateTime.UtcNow), true);
     }
 

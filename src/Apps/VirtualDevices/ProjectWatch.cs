@@ -4,16 +4,22 @@ using SixSeven.Host;
 
 namespace VirtualDevices;
 
-/// <summary>A device of the project, as it stands in the list of the window.</summary>
+/// <summary>What the project has for a device.</summary>
 /// <param name="Address">Empty for one that has none.</param>
-internal sealed record ProjectDevice(int Id, string Address, string Name, string Order)
+/// <param name="Name">What the project calls it. When nobody has named it, that is its product.</param>
+/// <param name="Product">What stands on the device itself.</param>
+internal sealed record ProjectDevice(int Id, string Address, string Name, string Product, string Order)
 {
     /// <summary>It is not known yet what it is.</summary>
     public bool IsWaiting { get; init; }
+    /// <summary>The name of its application program.</summary>
+    public string Program { get; init; } = "";
     /// <summary>Set for one that cannot be simulated: its mask, or nothing when it has no program.</summary>
     public string? Mask { get; init; }
     /// <summary>Why the project does not tell what it is.</summary>
     public string? Error { get; init; }
+    /// <summary>There can be such a device on the line.</summary>
+    public bool IsPossible => Mask == null && Error == null;
 }
 
 /// <summary>
@@ -31,7 +37,7 @@ internal sealed class ProjectWatch : IDisposable
     private readonly DispatcherTimer _timer;
     /// <summary>What the devices were like when they were read the last time.</summary>
     private readonly Dictionary<int, string> _stamps = [];
-    private readonly Dictionary<int, (string? Mask, string? Error)> _known = [];
+    private readonly Dictionary<int, (string? Mask, string? Error, string Program)> _known = [];
     private readonly List<Device> _waiting = [];
     private int? _version;
     private bool _isReading, _isOver;
@@ -109,8 +115,9 @@ internal sealed class ProjectWatch : IDisposable
     private IReadOnlyList<ProjectDevice> List() => [.. Installation.AllDevices.Cast<Device>().OrderBy(d => d.IndividualAddress ?? int.MaxValue).Select(d =>
     {
         var isKnown = _known.TryGetValue(d.Puid, out var known);
-        return new ProjectDevice(d.Puid, d.IndividualAddress is { } a ? SixSeven.Virtual.Address.Individual(a) : "", d.Name is { Length: > 0 } name ? name : d.Product?.Text ?? "", d.Product?.OrderNumber ?? "")
-            { IsWaiting = !isKnown, Mask = known.Mask, Error = known.Error };
+        var (product, order) = (d.Product?.Text ?? "", d.Product?.OrderNumber ?? "");
+        return new ProjectDevice(d.Puid, d.IndividualAddress is { } a ? SixSeven.Virtual.Address.Individual(a) : "", d.Name is { Length: > 0 } name ? name : product, product != "" ? product : order, order)
+            { IsWaiting = !isKnown, Program = known.Program ?? "", Mask = known.Mask, Error = known.Error };
     })];
 
     private void Tell()
@@ -140,11 +147,12 @@ internal sealed class ProjectWatch : IDisposable
     private void Read(Device d)
     {
         var before = _known.TryGetValue(d.Puid, out var known);
-        var now = (Mask: (string?)null, Error: (string?)null);
+        var now = (Mask: (string?)null, Error: (string?)null, Program: "");
         try
         {
             now.Mask = ProjectDevices.Hindrance(d);
-            if (_reader.Read(d) is { } info) _line.Put(d.Puid, info); else _line.Remove(d.Puid);
+            now.Program = d.Hardware2Program?.ApplicationProgram?.Name ?? "";
+            if (_reader.Read(d) is { } info) _line.Put(info); else _line.Remove(d.Puid);
         }
         // Product data can be broken in many ways, and all other devices are there still.
         catch (Exception e) { now.Error = e.Message; _line.Remove(d.Puid); }

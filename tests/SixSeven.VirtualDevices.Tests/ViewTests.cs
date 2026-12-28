@@ -47,6 +47,13 @@ public sealed class ViewTests : Desk, IDisposable
         {
             var bench = new Bench();
             var d = new VirtualDevice(bench.Line, reader.Read(House.Find(_model, id))!);
+            // It had an address until somebody has taken it away in the project.
+            if (d.Info.Address == VirtualDevice.NoAddress)
+            {
+                d.PressProgrammingButton();
+                bench.SayToAll(Service.AddressWrite, 0x11, 6);
+                d.PressProgrammingButton();
+            }
             bench.Load(d);
             store.Write(id, d.Info.Order, d.Save());
         }
@@ -91,7 +98,8 @@ public sealed class ViewTests : Desk, IDisposable
     /// <summary>The settings that the project has.</summary>
     private ViewSettings Settings => ProjectData.SettingsIn(_model.File);
     private IEnumerable<DeviceRow> Rows => Part<ListBox>("Devices").Items.Cast<DeviceRow>();
-    private DeviceRow Row(int id) => Rows.Single(r => r.Id == id);
+    private DeviceRow Row(int place) => Rows.Single(r => r.Place == place);
+    private string List => string.Join("; ", Rows.Select(r => $"{r.Title}: {r.State}"));
     private IEnumerable<TileGroup> Groups => Part<ItemsControl>("Groups").Items.Cast<TileGroup>();
     private IEnumerable<Tile> Tiles => Groups.SelectMany(g => g.Tiles);
     private Tile One(string name, Look look) => Tiles.Single(t => t.Name == name && t.Key.Look == look);
@@ -125,30 +133,169 @@ public sealed class ViewTests : Desk, IDisposable
     public void Everything_is_in_its_room_and_the_list_says_what_the_devices_are_like() => With(() =>
     {
         Assert.Equal("Kitchen: Button Worktop light, Lamp Worktop light = Off, Button Terrace, Blind Terrace = 0 %; Living room: Values Temperature = 0 °C, Values Terrace door = Closed, Values Measured values Counter = 0", Shown);
-        Assert.Equal(["1.1.1 Push button: Running", "1.1.2 Dimmer: Running", "1.1.3 Blind actuator: Running", "1.1.4 Sensor: Running", "1.1.5 Old switch: Mask 0701: not simulated", "1.1.7 Power supply: No application program", "– Spare: No address"], Rows.Select(r => $"{r.Title}: {r.State}"));
+        Assert.Equal("1.1.1 Push button: Running; 1.1.2 Dimmer: Running; 1.1.3 Blind actuator: Running; 1.1.4 Sensor: Running; 1.1.5 Old switch: Mask 0701: not simulated; 1.1.7 Power supply: No application program; Switch 2-fold: No address", List);
         Assert.All(Rows, r => Assert.Equal("", r.Difference));
-        Assert.Equal([House.Old, House.Bare], Rows.Where(r => !r.IsHere).Select(r => r.Id));
-        foreach (var text in new[] { "Kitchen", "Living room", "Worktop light", "1.1.2 Dimmer", "Mask 0701: not simulated", "Telegrams", "Group objects" }) Assert.True(Sees(text) || text == "Kitchen" || text == "Living room", text);
+        Assert.Equal([House.Old, House.Bare], Rows.Where(r => !r.IsHere).Select(r => r.Place));
+        Assert.Equal("1.1.2 Dimmer\nSwitch 2-fold\nSW2\nHouse\nSerial number 00FA:00000066", Row(House.Dimmer).Details);
+        foreach (var text in new[] { "Kitchen", "Living room", "Worktop light", "1.1.2 Dimmer", "Mask 0701: not simulated", "Group telegrams", "No entries", "Group objects" }) Assert.True(Sees(text) || text == "Kitchen" || text == "Living room", text);
         Shot("rooms");
         // The same by devices.
         Click("Devices");
         Assert.Equal("1.1.1 Push button: Button Worktop light, Button Terrace; 1.1.2 Dimmer: Lamp Worktop light = Off; 1.1.3 Blind actuator: Blind Terrace = 0 %; 1.1.4 Sensor: Values Temperature = 0 °C, Values Terrace door = Closed, Values Measured values Counter = 0", Shown);
         Assert.False(Settings.IsByRoom);
         Shot("devices");
-        Click("Not linked: 2");
-        Assert.Contains("– Spare: Button Button 1 = Not loaded, Button Button 2 = Not loaded", Shown);
-        Shot("others");
+        // A device that nobody has loaded has nothing that is not linked either.
+        Assert.False(Part<ToolButton>("Others").IsVisible);
     });
 
     [Fact]
-    public void A_project_that_was_never_loaded_shows_what_will_be_there() => On(() =>
+    public void Channels_without_group_addresses_are_there_when_somebody_wants_them() => With(() =>
+    {
+        Assert.Equal(("", true), (Shown, Sees("No linked group objects")));
+        Click("Not linked: 2");
+        Assert.Equal(("No room: Button Button 1, Button Button 2", false), (Shown, Sees("No linked group objects")));
+        Shot("others");
+        // Its objects are in the table, for there are no linked ones that matter more.
+        Click(Below(_view).OfType<TextBlock>().First(t => t.Text == "1.1.6 Spare"));
+        Assert.Equal(["Button 1 On/off", "Button 1 Dimming", "Button 2 Up/down", "Button 2 Stop"], Objects.Select(o => o.Name));
+        Assert.Equal(("Running", "Differs from project: address"), (Row(House.New).State, Row(House.New).Difference));
+        Assert.EndsWith("\nAddress in the project: None", Row(House.New).Details);
+    }, House.New);
+
+    // ------------------------------------------------------------ new devices
+
+    /// <summary>What a new device is called. Five of them are alike, and only their numbers are different.</summary>
+    private static string NewOne(int id) => $"Programming button of Switch 2-fold, 00FA:{id:X8}";
+
+    /// <summary>Somebody on the line who gives addresses, and loads devices.</summary>
+    private Bench Somebody() => new(_clock, _view.Line!.Line);
+    private VirtualDevice At(ushort address) => _view.Line!.Line.Devices.Single(d => d.Address == address);
+
+    [Fact]
+    public void New_devices_have_no_addresses_and_nothing_works_in_them() => On(() =>
     {
         Open();
-        Assert.Equal("Kitchen: Button Worktop light = Not loaded, Lamp Worktop light = Not loaded, Button Terrace = Not loaded, Blind Terrace = Not loaded; Living room: Values Temperature = Not loaded, Values Terrace door = Not loaded, Values Measured values Counter = Not loaded", Shown);
-        Assert.All(Rows.Where(r => r.IsHere), r => Assert.Equal(("No address", ""), (r.State, r.Difference)));
-        Assert.False(By<HoldButton>("Worktop light, up").IsEnabled);
+        Assert.Equal("Switch 2-fold: No address; Switch 2-fold: No address; Switch 2-fold: No address; Switch 2-fold: No address; 1.1.5 Old switch: Mask 0701: not simulated; 1.1.7 Power supply: No application program; Switch 2-fold: No address", List);
+        Assert.All(Rows, r => Assert.Equal("", r.Difference));
+        Assert.Equal(("", true), (Shown, Sees("No devices loaded")));
+        Assert.Equal("Switch 2-fold\nSW2\nHouse\nSerial number 00FA:00000066", Row(House.Dimmer).Details);
+        Assert.False(Sees("None"));
+        Click(Below(_view).OfType<TextBlock>().First(t => t.Text == "Switch 2-fold"));
+        Assert.Equal((true, "Switch 2-fold"), (Sees("None"), Part<TextBlock>("Whose").Text));
         Shot("new");
         _view.Leave();
+    });
+
+    [Fact]
+    public void Whichever_button_is_pressed_its_device_becomes_the_one_that_gets_the_address() => On(() =>
+    {
+        Open();
+        try
+        {
+            // Somebody gives the push button its address, and the button of another device is pressed for that.
+            Click(By<Button>(NewOne(House.Dimmer)));
+            Go();
+            Assert.Equal(("Switch 2-fold", "Programming mode"), (Row(House.Dimmer).Title, Row(House.Dimmer).State));
+            var somebody = Somebody();
+            somebody.SayToAll(Service.AddressWrite, 0x11, 1);
+            Go();
+            // It is another device of the project now, and the row does not go away from under the hand.
+            Click(By<Button>("Programming button of 1.1.1 Push button"));
+            Go();
+            Assert.Equal(("1.1.1 Push button", "Not loaded", ""), (Row(House.Dimmer).Title, Row(House.Dimmer).State, Row(House.Dimmer).Difference));
+            Assert.Equal(("Switch 2-fold", "No address"), (Row(House.Button).Title, Row(House.Button).State));
+            somebody.Load(At(0x1101));
+            Go();
+            Assert.Equal(("Kitchen: Button Worktop light, Button Terrace", "Running"), (Shown, Row(House.Dimmer).State));
+            Click(By<HoldButton>("Worktop light, up"));
+            Go();
+            Assert.Equal("1.1.1 1/1/1 Worktop, on/off: On", Telegrams);
+            Assert.Equal("1.1.1 Push button", Part<DataGrid>("Telegrams").Items.Cast<TelegramRow>().Single().Details.Split('\n')[1]);
+            Shot("other-one");
+            _view.Leave();
+            // The next time everything stands in the order of the project, and each device has its number still.
+            Open();
+            Assert.StartsWith("1.1.1 Push button: Running; Switch 2-fold: No address; ", List);
+            Assert.EndsWith("\nSerial number 00FA:00000066", Row(House.Button).Details);
+            Assert.EndsWith("\nSerial number 00FA:00000065", Row(House.Dimmer).Details);
+        }
+        finally { _view.Leave(); }
+    });
+
+    [Fact]
+    public void An_address_that_the_project_does_not_have_and_a_program_for_something_else_are_told() => On(() =>
+    {
+        Open();
+        try
+        {
+            Click(By<Button>(NewOne(House.Button)));
+            Go();
+            var somebody = Somebody();
+            somebody.SayToAll(Service.AddressWrite, 0x11, 50);
+            Click(By<Button>(NewOne(House.Button)));
+            Go();
+            Assert.Equal(("1.1.50 Switch 2-fold", "Not loaded", "Differs from project: address"), (Row(House.Button).Title, Row(House.Button).State, Row(House.Button).Difference));
+            Assert.EndsWith("\nAddress in the project: 1.1.1", Row(House.Button).Details);
+            // Somebody loads the program of the old switch into it, and something that no device knows.
+            somebody.Connect(0x1132);
+            somebody.Load(4, [1], 0x1132);
+            Go();
+            Assert.Equal(("Loading 0 %", ""), (Row(House.Button).State, Row(House.Button).Difference));
+            somebody.Ask(Service.PropertyWrite, 0, [4, 13, 0x10, 1, 0, 0xFA, 0, 2, 0x10], 0x1132);
+            Assert.Equal(LoadState.Error, somebody.Load(4, [9], 0x1132));
+            somebody.Say(SixSeven.Virtual.Frame.Control(Transport.Disconnect), 0x1132);
+            Go();
+            Assert.Equal(("Load state: Error", "Differs from project: address, application program"), (Row(House.Button).State, Row(House.Button).Difference));
+            Shot("refused");
+        }
+        finally { _view.Leave(); }
+    });
+
+    [Fact]
+    public void What_a_device_has_stays_in_sight_while_it_is_loaded_anew() => With(() =>
+    {
+        var before = Shown;
+        var lamp = One("Worktop light", Look.Lamp);
+        var somebody = Somebody();
+        somebody.Connect(0x1102);
+        somebody.Load(4, [4], 0x1102);
+        somebody.Load(4, [1], 0x1102);
+        Go();
+        Assert.Equal((before, false), (Shown, lamp.IsRunning));
+        Assert.Equal("Loading 0 %", Row(House.Dimmer).State);
+        Shot("loading");
+        somebody.Load(At(0x1102));
+        Go();
+        Assert.Equal((before, true, "Running"), (Shown, lamp.IsRunning, Row(House.Dimmer).State));
+        Assert.Same(lamp, One("Worktop light", Look.Lamp));
+        // It is unloaded, and there is nothing any more.
+        somebody.Connect(0x1102);
+        for (byte p = 1; p <= 4; p++) somebody.Load(p, [4], 0x1102);
+        somebody.Say(SixSeven.Virtual.Frame.Control(Transport.Disconnect), 0x1102);
+        Go();
+        Assert.Equal(("1.1.2 Dimmer", "Not loaded"), (Row(House.Dimmer).Title, Row(House.Dimmer).State));
+        Assert.DoesNotContain(Tiles, t => t.Key.Place == House.Dimmer);
+    });
+
+    [Fact]
+    public void An_empty_window_says_why() => On(() =>
+    {
+        void Leave(params int[] some)
+        {
+            foreach (var d in _model.Project.DefaultInstallation.AllDevices.Cast<Device>().Where(d => !some.Contains(d.Puid)).ToList()) _model.Project.DefaultInstallation.AllDevices.Delete(d);
+            Settle(700);
+            Go();
+        }
+        Open();
+        try
+        {
+            Leave(House.Old, House.Bare);
+            Assert.True(Sees("No devices with mask 07B0"));
+            Leave();
+            Assert.True(Sees("No devices in the project"));
+            Assert.Empty(Rows);
+        }
+        finally { _view.Leave(); }
     });
 
     // ------------------------------------------------------------ buttons and lamps
@@ -300,13 +447,15 @@ public sealed class ViewTests : Desk, IDisposable
     [Fact]
     public void A_programming_button_is_beside_each_device() => With(() =>
     {
-        Click(By<Button>("Programming button of 1.1.2 Dimmer"));
+        var button = By<Button>("Programming button of 1.1.2 Dimmer");
+        string Says() => System.Windows.Automation.AutomationProperties.GetItemStatus(button);
+        Click(button);
         Go();
-        Assert.Equal(("Programming mode", true), (Row(House.Dimmer).State, Row(House.Dimmer).IsProgramming));
+        Assert.Equal(("Programming mode", true, "Programming mode"), (Row(House.Dimmer).State, Row(House.Dimmer).IsProgramming, Says()));
         Shot("programming");
-        Click(By<Button>("Programming button of 1.1.2 Dimmer"));
+        Click(button);
         Go();
-        Assert.Equal(("Running", false), (Row(House.Dimmer).State, Row(House.Dimmer).IsProgramming));
+        Assert.Equal(("Running", false, ""), (Row(House.Dimmer).State, Row(House.Dimmer).IsProgramming, Says()));
     });
 
     [Fact]
@@ -369,7 +518,7 @@ public sealed class ViewTests : Desk, IDisposable
         Click(By<HoldButton>("Worktop light, up"));
         Go(1);
         Assert.StartsWith("1.1.1 1/1/1 : On; ", Telegrams);
-        Assert.Equal("100 %", Tiles.First(t => t.Key is { Device: House.Dimmer, Look: Look.Lamp }).State);
+        Assert.Equal("100 %", Tiles.First(t => t.Key is { Place: House.Dimmer, Look: Look.Lamp }).State);
     });
 
     [Fact]
@@ -378,7 +527,7 @@ public sealed class ViewTests : Desk, IDisposable
         var before = Rows.Count();
         Change(() => _model.Project.DefaultInstallation.AllDevices.Delete(House.Find(_model, House.Dimmer)));
         Assert.Equal(before - 1, Rows.Count());
-        Assert.DoesNotContain(Tiles, t => t.Key.Device == House.Dimmer);
+        Assert.DoesNotContain(Tiles, t => t.Key.Place == House.Dimmer);
         // Who takes that back has the device as it was.
         _model.File.History.Undo();
         Settle(700);
@@ -541,10 +690,10 @@ public sealed class ViewTests : Desk, IDisposable
         _view.Leave();
         Open();
         Assert.Contains("1.1.2 Dimmer: Lamp Worktop light", Shown);
-        Assert.Contains("– Spare: ", Shown);
+        Assert.Contains("1.1.6 Spare: ", Shown);
         Assert.Equal((true, true, true, true), (Part<ToolButton>("ByDevice").IsOn, Part<ToolButton>("Others").IsOn, Part<ToolButton>("Fast").IsOn, Part<CheckBox>("Automatic").IsChecked));
         Assert.Equal(10, _view.Line!.Line.Pace);
-    });
+    }, House.Button, House.Dimmer, House.New);
 
     [Fact]
     public void A_project_has_its_devices_with_it_on_another_computer() => With(() =>
@@ -583,8 +732,9 @@ public sealed class ViewTests : Desk, IDisposable
             Assert.All(Rows, r => Assert.Equal(("No address", ""), (r.State, r.Difference)));
             Assert.Empty(Notices);
             Shot("built-in");
-            Assert.Equal("1.0.1 SA.tp (D7): Lamp Lamp = Not loaded, Lamp Lamp 2 switch = Not loaded; 1.0.2 KX.tp (D4): Button Lamp = Not loaded, Button Dimmer = Not loaded, Button Blind = Not loaded; 1.0.3 BS.tp (D2): Blind Blind = Not loaded; 1.0.4 DA.tp (D0): Lamp Dimmer = Not loaded", Shown);
-            int[] all = [.. Rows.Select(r => r.Id)];
+            Assert.Equal("", Shown);
+            Assert.StartsWith("SA.tp (D7): No address; KX.tp (D4): No address; BS.tp (D2): No address; DA.tp (D0): No address; ", List);
+            int[] all = [.. Rows.Select(r => r.Place)];
             _view.Leave();
 
             Load(all);

@@ -149,8 +149,8 @@ public partial class DevicesView : UserControl
     private void ShowProject()
     {
         if (_watch == null) return;
-        var here = _watch.Devices.Where(d => d.Mask == null && d.Error == null).Select(d => d.Id).ToHashSet();
-        foreach (var id in _pictures.Keys.Where(id => !here.Contains(id)).ToList()) _pictures.Remove(id);
+        var here = _watch.Devices.Where(d => d.IsPossible).Select(d => d.Id).ToHashSet();
+        foreach (var place in _pictures.Keys.Where(p => !here.Contains(p)).ToList()) _pictures.Remove(place);
         // Without rooms there is only one way to look at it.
         _isByRoom ??= _settings.IsByRoom && (_watch.Names.Places.Count > 0 || _watch.Names.Functions.Count > 0);
         ArrangeSoon();
@@ -162,9 +162,9 @@ public partial class DevicesView : UserControl
         foreach (var p in news.Devices)
         {
             // It may have been deleted while this was on its way.
-            if (_watch!.Devices.FirstOrDefault(d => d.Id == p.Id) is not { Mask: null, Error: null }) continue;
-            if (!_pictures.TryGetValue(p.Id, out var before) || !IsAlike(before, p)) isOther = true;
-            _pictures[p.Id] = p;
+            if (_watch!.Devices.FirstOrDefault(d => d.Id == p.Place) is not { IsPossible: true }) continue;
+            if (!_pictures.TryGetValue(p.Place, out var before) || !IsAlike(before, p)) isOther = true;
+            _pictures[p.Place] = p;
         }
         Show(news.Line);
         if (isOther) ArrangeSoon();
@@ -196,7 +196,7 @@ public partial class DevicesView : UserControl
         if (isAtEnd) Telegrams.ScrollIntoView(_telegrams[^1]);
     }
 
-    private string NameAt(ushort address) => _watch!.Devices.FirstOrDefault(d => d.Address == Address.Individual(address))?.Name ?? "";
+    private string NameAt(ushort address) => _pictures.Values.FirstOrDefault(p => p.Address == address) is { } p ? NameOf(p) : "";
 
     private static T? Below<T>(DependencyObject at) where T : DependencyObject
     {
@@ -224,7 +224,7 @@ public partial class DevicesView : UserControl
         _line?.SetAutomatic(_settings.IsAutomatic);
     }
 
-    private void PressProgrammingButton(object sender, RoutedEventArgs e) { if (((FrameworkElement)sender).DataContext is DeviceRow r) _line?.PressProgrammingButton(r.Id); }
+    private void PressProgrammingButton(object sender, RoutedEventArgs e) { if (((FrameworkElement)sender).DataContext is DeviceRow r) _line?.PressProgrammingButton(r.Place); }
 
     private void ClearTelegrams(object sender, RoutedEventArgs e) => _telegrams.Clear();
 
@@ -235,18 +235,18 @@ public partial class DevicesView : UserControl
     {
         if (sender is not HoldButton { DataContext: ButtonTile t } side) return;
         _pushed = t.Key;
-        _line?.Press(t.Key.Device, t.Key.Channel, (string)side.Tag == "Up");
+        _line?.Press(t.Key.Place, t.Key.Channel, (string)side.Tag == "Up");
     }
 
     private void LetSideGo(object? sender, EventArgs e)
     {
-        if (_pushed is { } key) _line?.Release(key.Device, key.Channel);
+        if (_pushed is { } key) _line?.Release(key.Place, key.Channel);
         _pushed = null;
     }
 
     private void SwitchValue(object sender, RoutedEventArgs e) { if (((FrameworkElement)sender).DataContext is ValueTile t) Send(t, t.Opposite); }
 
-    private void Send(ValueTile t, byte[]? value) { if (value != null && t.Object is { } o) _line?.Set(t.Key.Device, t.Key.Channel, o.Number, value); }
+    private void Send(ValueTile t, byte[]? value) { if (value != null && t.Object is { } o) _line?.Set(t.Key.Place, t.Key.Channel, o.Number, value); }
 
     // ------------------------------------------------------------ sliders
 

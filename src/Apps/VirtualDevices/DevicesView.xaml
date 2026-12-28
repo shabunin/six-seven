@@ -33,7 +33,7 @@
     <DataTemplate x:Key="Device">
       <DockPanel Margin="0,3" Background="Transparent" ToolTip="{Binding Details}">
         <Ellipse DockPanel.Dock="Left" Style="{StaticResource Led}" Margin="0,0,8,0" />
-        <e:PushButton DockPanel.Dock="Right" Content="Prog" Padding="7,1" Margin="6,0,0,0" VerticalAlignment="Center" Click="PressProgrammingButton" ToolTip="Programming button"
+        <e:PushButton x:Name="Prog" DockPanel.Dock="Right" Content="Prog" Padding="7,1" Margin="6,0,0,0" VerticalAlignment="Center" Click="PressProgrammingButton" ToolTip="Programming button"
                       AutomationProperties.Name="{Binding ButtonName}" Visibility="{Binding IsHere, Converter={StaticResource Seen}}" />
         <StackPanel VerticalAlignment="Center">
           <TextBlock x:Name="Title" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
@@ -43,6 +43,7 @@
       </DockPanel>
       <DataTemplate.Triggers>
         <DataTrigger Binding="{Binding IsHere}" Value="False"><Setter TargetName="Title" Property="Foreground" Value="{e:Theme Dim}" /></DataTrigger>
+        <DataTrigger Binding="{Binding IsProgramming}" Value="True"><Setter TargetName="Prog" Property="AutomationProperties.ItemStatus" Value="Programming mode" /></DataTrigger>
       </DataTemplate.Triggers>
     </DataTemplate>
 
@@ -68,12 +69,8 @@
               <Rectangle x:Name="Edge" Stroke="Transparent" StrokeThickness="1" RadiusX="3" RadiusY="3" IsHitTestVisible="False" />
             </Grid>
             <ControlTemplate.Triggers>
-              <DataTrigger Binding="{Binding IsLoaded}" Value="False">
-                <Setter TargetName="Card" Property="BorderBrush" Value="Transparent" />
-                <Setter TargetName="Card" Property="Background" Value="Transparent" />
-                <Setter TargetName="Edge" Property="Stroke" Value="{e:Theme EdgeStrong}" />
-                <Setter TargetName="Edge" Property="StrokeDashArray" Value="3 3" />
-              </DataTrigger>
+              <!-- It is loaded anew, and will be back soon -->
+              <DataTrigger Binding="{Binding IsRunning}" Value="False"><Setter TargetName="Card" Property="Opacity" Value="0.4" /></DataTrigger>
               <DataTrigger Binding="{Binding IsSelected}" Value="True">
                 <Setter TargetName="Edge" Property="Stroke" Value="{e:Theme TextSoft}" />
               </DataTrigger>
@@ -90,7 +87,6 @@
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-      <Style.Triggers><DataTrigger Binding="{Binding IsLoaded}" Value="False"><Setter Property="Foreground" Value="{e:Theme Dim}" /></DataTrigger></Style.Triggers>
     </Style>
 
     <DataTemplate DataType="{x:Type local:LampTile}">
@@ -117,7 +113,7 @@
     <DataTemplate DataType="{x:Type local:ButtonTile}">
       <ContentControl Style="{StaticResource Tile}">
         <StackPanel>
-          <Grid Height="{e:Size 38}" IsEnabled="{Binding IsLoaded}">
+          <Grid Height="{e:Size 38}" IsEnabled="{Binding IsRunning}">
             <UniformGrid x:Name="Sides" Rows="1" Visibility="{Binding HasSides, Converter={StaticResource Seen}}">
               <local:HoldButton Tag="Up" Margin="0,0,3,0" Padding="0" Pushed="PushSide" LetGo="LetSideGo" ToolTip="On, brighter, up" AutomationProperties.Name="{Binding Name, StringFormat='{}{0}, up'}">
                 <e:Glyph Source="{x:Static local:DevicesView.Up}" Width="15" Height="15" />
@@ -130,7 +126,7 @@
           </Grid>
           <DockPanel Margin="0,5,0,0">
             <Ellipse x:Name="Light" DockPanel.Dock="Left" Width="{e:Size 7}" Height="{e:Size 7}" Margin="0,0,5,0" VerticalAlignment="Center" Stroke="{e:Theme EdgeStrong}" Fill="Transparent" Visibility="{Binding HasLight, Converter={StaticResource Seen}}" />
-            <TextBlock x:Name="Caption" Text="{Binding Caption}" Style="{StaticResource Aside}" />
+            <TextBlock Text="{Binding Caption}" Style="{StaticResource Aside}" />
           </DockPanel>
         </StackPanel>
       </ContentControl>
@@ -139,10 +135,6 @@
         <DataTrigger Binding="{Binding IsLit}" Value="True">
           <Setter TargetName="Light" Property="Fill" Value="{e:Theme Good}" />
           <Setter TargetName="Light" Property="StrokeThickness" Value="0" />
-        </DataTrigger>
-        <DataTrigger Binding="{Binding IsLoaded}" Value="False">
-          <Setter TargetName="Light" Property="Visibility" Value="Collapsed" />
-          <Setter TargetName="Caption" Property="Text" Value="{Binding State}" />
         </DataTrigger>
       </DataTemplate.Triggers>
     </DataTemplate>
@@ -155,9 +147,9 @@
             <TextBlock Text="{Binding State}" Style="{StaticResource State}" />
           </DockPanel>
           <Slider Minimum="{Binding Least}" Maximum="{Binding Most}" Value="{Binding Number}" TickFrequency="{Binding Step}" SmallChange="{Binding Step}" LargeChange="{Binding Step}" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True"
-                  Margin="0,3,0,0" IsEnabled="{Binding IsLoaded}" Visibility="{Binding IsSlider, Converter={StaticResource Seen}}" AutomationProperties.Name="{Binding Name}"
+                  Margin="0,3,0,0" IsEnabled="{Binding IsRunning}" Visibility="{Binding IsSlider, Converter={StaticResource Seen}}" AutomationProperties.Name="{Binding Name}"
                   Thumb.DragStarted="BeginDrag" Thumb.DragCompleted="EndDrag" />
-          <e:PushButton Content="{Binding Other}" Margin="0,3,0,0" IsEnabled="{Binding IsLoaded}" Click="SwitchValue" Visibility="{Binding IsSwitch, Converter={StaticResource Seen}}" />
+          <e:PushButton Content="{Binding Other}" Margin="0,3,0,0" IsEnabled="{Binding IsRunning}" Click="SwitchValue" Visibility="{Binding IsSwitch, Converter={StaticResource Seen}}" />
         </StackPanel>
       </ContentControl>
     </DataTemplate>
@@ -168,6 +160,12 @@
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
     <Style x:Key="Pale" TargetType="TextBlock"><Setter Property="Foreground" Value="{e:Theme TextSoft}" /></Style>
+    <!-- What an empty table says -->
+    <Style x:Key="Nothing" TargetType="TextBlock" BasedOn="{StaticResource Pale}">
+      <Setter Property="Margin" Value="10,6" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+    </Style>
   </UserControl.Resources>
 
   <Grid>
@@ -206,7 +204,7 @@
             <ColumnDefinition Width="*" MinWidth="130" />
           </Grid.ColumnDefinitions>
           <ListBox x:Name="Devices" ItemTemplate="{StaticResource Device}" SelectionChanged="SelectDevice" Background="{e:Theme Side}" Foreground="{e:Theme Text}" BorderThickness="0" Padding="0"
-                   ItemContainerStyle="{StaticResource {ComponentResourceKey {x:Type e:Looks}, ListRow}}" IsSynchronizedWithCurrentItem="False" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Devices" />
+                   ItemContainerStyle="{StaticResource {ComponentResourceKey {x:Type e:Looks}, ListRow}}" IsSynchronizedWithCurrentItem="False" ScrollViewer.HorizontalScrollBarVisibility="Disabled" TextSearch.TextPath="Title" AutomationProperties.Name="Devices" />
           <e:Splitter Grid.Column="1" />
           <ScrollViewer x:Name="Area" Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False">
             <StackPanel Margin="12,10,4,4">
@@ -241,24 +239,31 @@
             <e:Band Kind="Strap" DockPanel.Dock="Top" Padding="10,2,4,2">
               <DockPanel>
                 <e:ToolButton DockPanel.Dock="Right" Content="Clear" Click="ClearTelegrams" />
-                <TextBlock Text="Telegrams" Style="{StaticResource Head}" />
+                <TextBlock Text="Group telegrams" Style="{StaticResource Head}" />
               </DockPanel>
             </e:Band>
-            <e:TableGrid x:Name="Telegrams" HeadersVisibility="None" AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="False" AutomationProperties.Name="Telegrams">
-              <e:TableGrid.RowStyle>
-                <Style TargetType="DataGridRow" BasedOn="{StaticResource {ComponentResourceKey {x:Type e:Looks}, TableRow}}">
-                  <Setter Property="ToolTip" Value="{Binding Details}" />
-                  <Style.Triggers><DataTrigger Binding="{Binding IsHeard}" Value="False"><Setter Property="Foreground" Value="{e:Theme Dim}" /></DataTrigger></Style.Triggers>
-                </Style>
-              </e:TableGrid.RowStyle>
-              <e:TableGrid.Columns>
-                <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="SizeToCells" />
-                <DataGridTextColumn Header="From" Binding="{Binding From}" Width="SizeToCells" />
-                <DataGridTextColumn Header="To" Binding="{Binding To}" Width="SizeToCells" />
-                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
-                <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="SizeToCells" />
-              </e:TableGrid.Columns>
-            </e:TableGrid>
+            <Grid>
+              <e:TableGrid x:Name="Telegrams" HeadersVisibility="None" AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="False" AutomationProperties.Name="Group telegrams">
+                <e:TableGrid.RowStyle>
+                  <Style TargetType="DataGridRow" BasedOn="{StaticResource {ComponentResourceKey {x:Type e:Looks}, TableRow}}">
+                    <Setter Property="ToolTip" Value="{Binding Details}" />
+                    <Style.Triggers><DataTrigger Binding="{Binding IsHeard}" Value="False"><Setter Property="Foreground" Value="{e:Theme Dim}" /></DataTrigger></Style.Triggers>
+                  </Style>
+                </e:TableGrid.RowStyle>
+                <e:TableGrid.Columns>
+                  <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="SizeToCells" />
+                  <DataGridTextColumn Header="From" Binding="{Binding From}" Width="SizeToCells" />
+                  <DataGridTextColumn Header="To" Binding="{Binding To}" Width="SizeToCells" />
+                  <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
+                  <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="SizeToCells" />
+                </e:TableGrid.Columns>
+              </e:TableGrid>
+              <TextBlock Text="No entries">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock" BasedOn="{StaticResource Nothing}"><Style.Triggers><DataTrigger Binding="{Binding HasItems, ElementName=Telegrams}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style>
+                </TextBlock.Style>
+              </TextBlock>
+            </Grid>
           </DockPanel>
           <e:Splitter Grid.Column="1" />
           <DockPanel Grid.Column="2">
@@ -268,16 +273,19 @@
                 <TextBlock x:Name="Whose" Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{e:Theme TextSoft}" />
               </DockPanel>
             </e:Band>
-            <e:TableGrid x:Name="Objects" HeadersVisibility="None" AutoGenerateColumns="False" IsReadOnly="False" CanUserSortColumns="False" BeginningEdit="MayType" CellEditEnding="EndTyping" AutomationProperties.Name="Group objects">
-              <e:TableGrid.RowStyle>
-                <Style TargetType="DataGridRow" BasedOn="{StaticResource {ComponentResourceKey {x:Type e:Looks}, TableRow}}"><Setter Property="ToolTip" Value="{Binding Details}" /></Style>
-              </e:TableGrid.RowStyle>
-              <e:TableGrid.Columns>
-                <DataGridTextColumn Header="Group address" Binding="{Binding Address, Mode=OneWay}" Width="SizeToCells" IsReadOnly="True" />
-                <DataGridTextColumn Header="Name" Binding="{Binding Name, Mode=OneWay}" Width="*" IsReadOnly="True" />
-                <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="SizeToCells" />
-              </e:TableGrid.Columns>
-            </e:TableGrid>
+            <Grid>
+              <e:TableGrid x:Name="Objects" HeadersVisibility="None" AutoGenerateColumns="False" IsReadOnly="False" CanUserSortColumns="False" BeginningEdit="MayType" CellEditEnding="EndTyping" AutomationProperties.Name="Group objects">
+                <e:TableGrid.RowStyle>
+                  <Style TargetType="DataGridRow" BasedOn="{StaticResource {ComponentResourceKey {x:Type e:Looks}, TableRow}}"><Setter Property="ToolTip" Value="{Binding Details}" /></Style>
+                </e:TableGrid.RowStyle>
+                <e:TableGrid.Columns>
+                  <DataGridTextColumn Header="Group address" Binding="{Binding Address, Mode=OneWay}" Width="SizeToCells" IsReadOnly="True" />
+                  <DataGridTextColumn Header="Name" Binding="{Binding Name, Mode=OneWay}" Width="*" IsReadOnly="True" />
+                  <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="SizeToCells" />
+                </e:TableGrid.Columns>
+              </e:TableGrid>
+              <TextBlock x:Name="NoObjects" Text="None" Style="{StaticResource Nothing}" Visibility="Collapsed" />
+            </Grid>
           </DockPanel>
         </Grid>
       </Grid>
