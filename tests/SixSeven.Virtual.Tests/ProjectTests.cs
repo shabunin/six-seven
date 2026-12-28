@@ -80,6 +80,63 @@ public sealed class ProjectTests
         Assert.Equal(expected, Convert.ToHexString(d.Serial));
     }
 
+    // ------------------------------------------------------------ whichever button somebody presses
+
+    private static Obj[] Lamp => [new(1, "W", Switch, G1)];
+    private static Obj[] Push => [new(1, "T", Switch, G2)];
+
+    /// <summary>A device of a project that nobody has loaded yet.</summary>
+    /// <param name="program">The number of its program.</param>
+    private VirtualDevice New(int id, string order, Obj[] objects, byte program = 1)
+    {
+        var info = Info(objects, address: (ushort)(0x1100 + id));
+        return New(new() { Id = id, Name = $"Device {id}", Address = info.Address, Order = order, Program = [0, 0xFA, 0, program, 0x10], Objects = info.Objects, Channels = info.Channels, Parts = info.Parts });
+    }
+
+    private void Give(VirtualDevice d, int address)
+    {
+        d.PressProgrammingButton();
+        _bench.SayToAll(Service.AddressWrite, Two(address));
+        d.PressProgrammingButton();
+    }
+
+    private static string Whose(params VirtualDevice[] all) => string.Join(", ", all.Select(d => $"{d.Serial[5]}: {d.Info.Name}{(d.Address == VirtualDevice.NoAddress ? "" : $" at {Address.Individual(d.Address)}")}"));
+
+    /// <summary>Two push buttons of the same kind come out of their boxes, and it does not matter which one is taken for which place.</summary>
+    [Fact]
+    public void The_device_that_gets_an_address_is_the_one_that_the_project_has_there()
+    {
+        var (one, two, lamp) = (New(1, "T1", Push), New(2, "T1", [new(1, "T", Switch, G3)]), New(3, "T2", Lamp, program: 2));
+        Give(two, 0x1101);
+        Assert.Equal("1: Device 2, 2: Device 1 at 1.1.1, 3: Device 3", Whose(one, two, lamp));
+        _bench.Load(two);
+        Assert.Equal((Difference.None, "Button Channel A"), (two.Differences, Shown(two.Things)));
+        Give(one, 0x1102);
+        Assert.Equal("1: Device 2 at 1.1.2, 2: Device 1 at 1.1.1, 3: Device 3", Whose(one, two, lamp));
+        // It goes back when somebody tells it to do so, by its serial number.
+        _bench.SayToAll(Service.SerialWrite, [.. one.Serial, 0x11, 9, 0, 0, 0, 0]);
+        _bench.SayToAll(Service.SerialWrite, [.. two.Serial, 0x11, 2, 0, 0, 0, 0]);
+        Assert.Equal("1: Device 1 at 1.1.9, 2: Device 2 at 1.1.2, 3: Device 3", Whose(one, two, lamp));
+        // It still has what was loaded for the other place.
+        Assert.Equal((true, Difference.Groups), (two.IsRunning, two.Differences));
+    }
+
+    [Fact]
+    public void Another_product_does_not_become_what_the_project_has_there()
+    {
+        var (one, lamp) = (New(1, "T1", Push), New(3, "T2", Lamp, program: 2));
+        Give(lamp, 0x1101);
+        Assert.Equal("1: Device 1, 3: Device 3 at 1.1.1", Whose(one, lamp));
+        // Nothing works in it, and still it is known that something is wrong.
+        Assert.Equal((false, Difference.Address, Difference.None), (lamp.IsRunning, lamp.Differences, one.Differences));
+        // Nor does one that comes to an address that a device of its kind has already.
+        var two = New(2, "T1", Push);
+        Give(two, 0x1102);
+        one.PressProgrammingButton();
+        Give(two, 0x1102);
+        Assert.Equal("1: Device 1 at 1.1.2, 2: Device 2 at 1.1.2", Whose(one, two));
+    }
+
     public static TheoryData<string, Difference> Changes => new()
     {
         { "nothing", Difference.None },
@@ -119,10 +176,10 @@ public sealed class ProjectTests
         if (what == "a parameter that is unknown") parts[4] = new([1, 9, 3], [true, false, true]);
         d.Learn(new() { Address = changed.Address, Serial = changed.Serial, Program = what.StartsWith("the program", StringComparison.Ordinal) ? [0, 0xFA, 0, 1, 0x11] : changed.Program, Objects = changed.Objects, Parts = parts });
         Assert.Equal((what, expected), (what, d.Differences));
-        // One that has nothing is not compared.
+        // One without a program can only have a wrong address.
         _bench.Connect();
         _bench.Load(4, [4]);
-        Assert.Equal(Difference.None, d.Differences);
+        Assert.Equal(expected & Difference.Address, d.Differences);
     }
 
     [Fact]

@@ -70,7 +70,7 @@ public sealed partial class VirtualDevice : IOnTheLine
     /// <summary>What can be seen of it from outside has changed: its address, its light, its names, or what is loaded.</summary>
     public event Action<VirtualDevice>? Changed;
 
-    /// <summary>The project tells something else of it now. Its names change at once, and all others when somebody loads it.</summary>
+    /// <summary>The project tells something else of it now, or it is another device of the project. Its names change at once, and all others when somebody loads it.</summary>
     public void Learn(DeviceInfo info)
     {
         (Info, _planned, _differences) = (info, null, null);
@@ -79,13 +79,14 @@ public sealed partial class VirtualDevice : IOnTheLine
         Changed?.Invoke(this);
     }
 
-    /// <summary>In what it is otherwise than the project has it. A download makes it the same. One that does not run is not compared.</summary>
+    /// <summary>In what it is otherwise than the project has it. A download makes it the same. One that does not run can only have the address of another device.</summary>
     public Difference Differences => _differences ??= Compare();
 
     private Difference Compare()
     {
-        if (_program == null) return Difference.None;
-        var all = Address == Info.Address ? Difference.None : Difference.Address;
+        // One without an address is not wrong, as long as nothing works in it.
+        var all = Address == Info.Address || _program == null && Address == NoAddress ? Difference.None : Difference.Address;
+        if (_program == null) return all;
         // Who loads it need not say which program that is.
         if (_parts[4].Program.Any(b => b != 0) && !_parts[4].Program.SequenceEqual(Info.Program)) return all | Difference.Program;
         if (Plan is { } plan && !plan.IsSame(_program)) all |= Difference.Groups;

@@ -112,7 +112,15 @@ public sealed partial class VirtualDevice
     {
         Leave();
         Address = (ushort)address;
-        Changed?.Invoke(this);
+        // Devices of one product are all alike, and who installs them takes any of them for any place. So the one that gets an address is the
+        // one that the project has there. The one that was to be that takes its part, unless it has the address too.
+        if (Address != Info.Address && Address != NoAddress && Line.Devices.FirstOrDefault(d => d.Info.Address == Address && d.Info.Order == Info.Order && d.Address != Address) is { } other)
+        {
+            var mine = Info;
+            Learn(other.Info);
+            other.Learn(mine);
+        }
+        else Changed?.Invoke(this);
     }
 
     // ------------------------------------------------------------ a connection
