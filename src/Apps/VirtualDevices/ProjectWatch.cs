@@ -39,6 +39,8 @@ internal sealed class ProjectWatch : IDisposable
     /// <summary>What the devices were like when they were read the last time.</summary>
     private readonly Dictionary<int, string> _stamps = [];
     private readonly Dictionary<int, (string? Mask, string? Error, string Program)> _known = [];
+    /// <summary>All that were ever in the project since it is followed.</summary>
+    private readonly HashSet<int> _seen = [];
     private readonly List<Device> _waiting = [];
     private int? _version;
     private bool _isReading, _isOver;
@@ -84,6 +86,7 @@ internal sealed class ProjectWatch : IDisposable
     {
         var version = _project.Workspace().Version;
         if (version == _version) return;
+        var isFirst = _version == null;
         _version = version;
         Names = ProjectNames.Read(Installation);
         var all = Installation.AllDevices.Cast<Device>().ToList();
@@ -95,6 +98,8 @@ internal sealed class ProjectWatch : IDisposable
         }
         foreach (var d in all)
         {
+            // When a project is closed without being saved, the numbers of its new devices are given again. Only of one that was loaded the project knows the serial number.
+            if (_seen.Add(NumberOf(d)) && !isFirst && d.SerialNumber == null) _line.Forget(NumberOf(d));
             var stamp = StampOf(d);
             if (_stamps.GetValueOrDefault(NumberOf(d)) == stamp) continue;
             _stamps[NumberOf(d)] = stamp;

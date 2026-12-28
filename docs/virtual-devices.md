@@ -101,7 +101,7 @@ It is the same app in a terminal: `SixSeven project.knxproj --ui console`.
 - New names, rooms and functions are shown at once.
 - A new device is there at once, without an address and a program. A deleted one is gone. When it comes back with **Undo**, it is loaded as before.
 - An address, a parameter, a link or another version of the program comes into a device only with a download, as with a real one. Until then the list says **Differs from project**, and in what.
-- Another product in the place of a device is a new device.
+- Another product in the place of a device is a new device. As long as nothing is loaded into it, **Undo** brings the former one back as it was.
 
 ### What is kept
 
@@ -231,6 +231,7 @@ There are two threads. The devices have the one of their clock, and the window h
 - The time that telegrams need on a line. A telegram is over at once, so the line is never busy, and nothing collides or gets lost. In a bus monitor the bus load says nothing.
 - A way to put the project into all devices at once, without a download.
 - When somebody else loads devices with SixSeven, such as an agent in a [session](sessions.md) or another window, the app is not told which programming button is meant. Then **Automatic programming mode** presses nothing as a rule, and somebody has to click **Prog**.
+- A device that was added and loaded, but not saved with the project, is still known here by its number. The program gives this number again. The next new device with it is new only if the app is open when it is added.
 - Some channels have the text of their group objects for a name, because our SDK does not tell the names of the channels in modules.
 - Rooms in the project that comes with the program. Its devices are only shown by device.
 

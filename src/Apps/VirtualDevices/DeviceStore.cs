@@ -161,6 +161,15 @@ internal sealed class DeviceStore : IDisposable
         Keep(id, new(order, state, DateTime.UtcNow), true);
     }
 
+    /// <summary>Another device has the number now, and nothing of the one before is in it.</summary>
+    public void Forget(int id)
+    {
+        _known[id] = null;
+        _copy.Remove(id);
+        _unread.Remove(id);
+        if (_folder != null) InBackground(() => { foreach (var ending in new[] { Plain, Sealed }) File.Delete(Path.Combine(_folder, id + ending)); });
+    }
+
     /// <param name="isNew">It was loaded just now. Otherwise a newer file that cannot be read stays, for the project may get its former password again.</param>
     /// <returns>Whether it is written down.</returns>
     private bool Keep(int id, Kept kept, bool isNew = false)

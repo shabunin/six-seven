@@ -1,9 +1,11 @@
 using System.Windows.Controls.Primitives;
 using System.Windows.Media.Imaging;
+using System.Xml.Linq;
 using Knx.Ets.Sdk;
 using Knx.Ets.Sdk.Project;
 using SixSeven.Core;
 using SixSeven.Core.Sessions;
+using SixSeven.Host;
 using SixSeven.Toolkits.Tests;
 using SixSeven.Virtual;
 using SixSeven.Virtual.Tests;
@@ -598,6 +600,42 @@ public sealed class ViewTests : Desk, IDisposable
         _window.Close();
         Open();
         Assert.Equal(("Running", ""), (Row(House.Button).State, Row(House.Button).Difference));
+    });
+
+    /// <summary>A number in the project is given again when the device that had it was never saved.</summary>
+    [Fact]
+    public void A_device_that_is_added_is_new_whatever_was_loaded_before_into_one_with_its_number() => With(() =>
+    {
+        _view.Leave();
+        _window.Close();
+        using (var store = DeviceStore.Open(_folder, _model.Project.ProjectGuid)!) store.Write(601, "SW2", new Bench().Load([new(5, "W", Bench.Switch, Bench.G1)], address: 0x1109).Save());
+        Open();
+        var one = House.Find(_model, House.Dimmer).Element();
+        var added = new XElement(one);
+        foreach (var (name, value) in new[] { ("Id", "P-0001-0_DI-9"), ("Address", "9"), ("Puid", "601") }) added.SetAttributeValue(name, value);
+        Change(() => one.Parent!.Add(added));
+        Assert.Equal(("Switch 2-fold", "No address"), (Row(601).Title, Row(601).State));
+        // It is so the next time too.
+        _view.Leave();
+        _window.Close();
+        Open();
+        Assert.Equal(("Switch 2-fold", "No address"), (Row(601).Title, Row(601).State));
+    });
+
+    /// <summary>That is no new one, for the project knows its serial number from the last download.</summary>
+    [Fact]
+    public void A_device_that_was_deleted_while_the_window_was_closed_comes_back_as_it_was() => With(() =>
+    {
+        _view.Leave();
+        _window.Close();
+        House.Find(_model, House.Dimmer).SerialNumber = [0, 0xFA, 0, 0, 0, House.Dimmer];
+        _model.File.History.Do("Delete", () => _model.Project.DefaultInstallation.AllDevices.Delete(House.Find(_model, House.Dimmer)));
+        Open();
+        Assert.DoesNotContain(Rows, r => r.Place == House.Dimmer);
+        _model.File.History.Undo();
+        Settle(700);
+        Go();
+        Assert.Equal("Running", Row(House.Dimmer).State);
     });
 
     [Fact]

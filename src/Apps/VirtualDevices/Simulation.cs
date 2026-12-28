@@ -122,6 +122,9 @@ internal sealed class Simulation : IDisposable
 
     /// <summary>It is not in the project any more. When it comes back, it is what it was.</summary>
     public void Remove(int id) => _clock.Post(() => { if (Find(id) is { } e) Take(e); });
+    /// <summary>A device was added to the project, and the number that it has can be one that another device had.</summary>
+    public void Forget(int id) => _clock.Post(() => { if (Find(id) == null) _store.Forget(id); });
+
 
     private void Take(Entry e)
     {
