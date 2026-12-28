@@ -480,6 +480,28 @@ public sealed class LoadTests : IDisposable
         Assert.Equal((isLate ? 0x1102 : 0xFFFF, false), (fresh.Address, fresh.IsProgramming));
     }
 
+    /// <summary>Somebody may have pressed the button of another product, and a device that refuses a program does not say why.</summary>
+    [Fact]
+    public async Task A_device_that_refuses_its_program_may_be_another_product()
+    {
+        const string Hint = " The device may be a different product than in the project.";
+        async Task<string> Refused(DeviceTask task, VirtualDevice by, CancellationToken? cancel = null) =>
+            (await Assert.ThrowsAsync<BusException>(() => { by.IsBroken = true; return Do(task, cancel: cancel); })).Message;
+        Assert.Equal($"1.1.2: load state of the program is “error” instead of “unloaded”.{Hint}", await Refused(DeviceTask.Program, _device));
+        await Do(DeviceTask.Program);
+        // This one has shown already that it can do that.
+        Assert.DoesNotContain(Hint, await Refused(DeviceTask.Parameters, _device), StringComparison.Ordinal);
+        Assert.DoesNotContain(Hint, await Refused(DeviceTask.Unload, _device), StringComparison.Ordinal);
+
+        // The project was loaded, but into another device. This one comes in its place.
+        await Do(DeviceTask.Program);
+        Assert.Equal("APpg", Flags);
+        var next = new VirtualDevice(0xFFFF) { IsProgramming = true }.Empty(0, 0xFA, 9, 9, 9, 9);
+        lock (_bus) { _bus.Devices.Remove(_device); _bus.Devices.Add(next); }
+        Assert.EndsWith(Hint, await Refused(DeviceTask.All, next), StringComparison.Ordinal);
+        Assert.Equal(0x1102, next.Address);
+    }
+
     [Fact]
     public async Task A_device_can_be_unloaded()
     {

@@ -8,6 +8,8 @@ public class BusException(string message, Exception? inner = null) : IOException
 {
     /// <summary>True when the bus itself cannot be reached, and not just one device.</summary>
     public bool IsNoBus { get; init; }
+    /// <summary>True when a device has refused what was loaded into it.</summary>
+    public bool IsLoadError { get; init; }
 }
 
 /// <summary>A telegram was held back here, so nothing is known of the device that it was for.</summary>

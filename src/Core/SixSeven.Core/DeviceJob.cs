@@ -200,6 +200,8 @@ public sealed class DeviceJob
                     _ => "Parameters and group addresses loaded",
                 }) + (_refused.Count > 0 ? $", not accepted by the device: {string.Join(", ", _refused)}" : "");
             }
+            // Somebody may have pressed the button of another one, and a device does not say why it refuses something. A mark of the project tells nothing here: it may be of the device that was there before.
+            catch (BusException e) when (e.IsLoadError && plan.Kind == DownloadKind.Full) { throw new BusException($"{e.Message} The device may be a different product than in the project."); }
             catch (MovedException) when (_whole != null && plan != _whole) { }
             catch (MovedException) when (_noWhole != null) { throw new DownloadException($"A complete download is required, but not possible. {_noWhole.Message}"); }
             finally { _hasBegun |= loader.HasBegun; }
