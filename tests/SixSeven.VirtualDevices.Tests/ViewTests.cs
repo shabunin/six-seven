@@ -435,6 +435,25 @@ public sealed class ViewTests : Desk, IDisposable
         Shot("slider");
     });
 
+    /// <summary>Its device becomes another one of the project meanwhile, and that is in another room. So the tile goes there, and has a new slider.</summary>
+    [Fact]
+    public void A_slider_that_is_held_while_its_tile_goes_away_sends_its_value() => With(() =>
+    {
+        var (thumb, slider) = (Below(By<Slider>("Temperature")).OfType<Thumb>().Single(), By<Slider>("Temperature"));
+        var from = Place(thumb);
+        Drag(from, new(Place(slider).X + 10, from.Y), before: () =>
+        {
+            _view.Line!.PressProgrammingButton(House.Sensor);
+            Go();
+            Somebody().SayToAll(Service.AddressWrite, 0x11, 1);
+            Go();
+        });
+        Go();
+        var tile = Tiles.OfType<ValueTile>().Single(t => t.Key is { Place: House.Sensor, Object: 13 });
+        Assert.InRange(tile.Number, 10, 35);
+        Assert.Equal((false, tile.State), (tile.IsDragged, tile.Object!.Shown));
+    }, House.Dimmer, House.Blind, House.Sensor);
+
     [Fact]
     public void A_contact_is_switched_with_a_button_and_a_number_is_typed() => With(() =>
     {

@@ -255,14 +255,21 @@ public partial class DevicesView : UserControl
     /// <summary>With the keys a slider goes from step to step. What it says is sent when it stands.</summary>
     private readonly DispatcherTimer _moved = new() { Interval = TimeSpan.FromSeconds(0.3) };
     private ValueTile? _slider;
+    // The tile can go to another room while its slider is held.
+    private ValueTile? _dragged;
 
     private void BeginDrag(object sender, DragStartedEventArgs e)
     {
         SendMoved();
-        if (((FrameworkElement)sender).DataContext is ValueTile t) t.IsDragged = true;
+        _dragged = ((FrameworkElement)sender).DataContext as ValueTile;
+        if (_dragged != null) _dragged.IsDragged = true;
     }
 
-    private void EndDrag(object sender, DragCompletedEventArgs e) { if (((FrameworkElement)sender).DataContext is ValueTile t) SendMoved(t); }
+    private void EndDrag(object sender, DragCompletedEventArgs e)
+    {
+        if (_dragged != null) SendMoved(_dragged);
+        _dragged = null;
+    }
 
     private void Moved(ValueTile t)
     {
