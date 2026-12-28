@@ -55,7 +55,7 @@ public sealed class IpInterface : IDisposable
     /// <summary>What it is called in the lists of others.</summary>
     public string Name { get; set; } = "Virtual line";
     /// <summary>How many are connected now. Only the clock of the line may ask.</summary>
-    public int Clients => _clients.Count(c => c.IsTunnel);
+    public int Clients => _clients.Count(c => c.Kind != Kind.Manager);
     /// <summary>Somebody has come or gone.</summary>
     public event Action? Changed;
 
@@ -138,6 +138,16 @@ public sealed class IpInterface : IDisposable
 
     // Why something is not done, with the numbers of the standard.
     private const byte NoSuchClient = 0x21, NoSuchKind = 0x22, IsFull = 0x24, NoSuchLayer = 0x29;
+
+    private enum Kind
+    {
+        /// <summary>It only asks the interface about itself.</summary>
+        Manager,
+        /// <summary>It has an address on the line, and says and hears telegrams.</summary>
+        Tunnel,
+        /// <summary>It sees all that is on the line, and says nothing.</summary>
+        Monitor,
+    }
 
     private void Listen(UdpClient udp)
     {
@@ -238,18 +248,20 @@ public sealed class IpInterface : IDisposable
     {
         var (control, data) = (Where(b, 0, from), Where(b, 8, from));
         void Refuse(byte why) => Send(control, Packet.Connected, 0, why);
-        var isTunnel = b[17] == 4;
-        if (!isTunnel && b[17] != 3) { Refuse(NoSuchKind); return; }
-        // There are no signals on this line that a bus monitor could show.
-        if (isTunnel && (b.Length < 19 || b[18] != 2)) { Refuse(NoSuchLayer); return; }
+        if (b[17] is not (3 or 4)) { Refuse(NoSuchKind); return; }
+        Kind? wanted = b[17] == 3 ? Kind.Manager : b.Length < 19 ? null : b[18] switch { 2 => Kind.Tunnel, 0x80 => Kind.Monitor, _ => null };
+        if (wanted is not { } kind) { Refuse(NoSuchLayer); return; }
         var free = _addresses.Where(a => _clients.All(c => c.Address != a)).ToList();
         var channel = Enumerable.Range(1, 255).FirstOrDefault(n => _clients.All(c => c.Channel != n));
-        if (channel == 0 || isTunnel && free.Count == 0) { Refuse(IsFull); return; }
-        var client = new Client(this, (byte)channel, isTunnel ? free[0] : null, control, data);
+        if (channel == 0 || kind == Kind.Tunnel && free.Count == 0) { Refuse(IsFull); return; }
+        var client = new Client(this, kind, (byte)channel, kind == Kind.Tunnel ? free[0] : null, control, data);
         _clients.Add(client);
-        if (isTunnel) _line.Add(client);
+        if (kind == Kind.Tunnel) _line.Add(client);
+        if (kind == Kind.Monitor) _line.Said += client.Watch;
         Changed?.Invoke();
-        Send(control, Packet.Connected, [client.Channel, 0, .. Here(from), .. isTunnel ? new byte[] { 4, 4, (byte)(free[0] >> 8), (byte)free[0] } : [2, 3]]);
+        // A bus monitor is told an address too, but it does nothing with it. It is the one of the interface.
+        var address = client.Address ?? _addresses.FirstOrDefault();
+        Send(control, Packet.Connected, [client.Channel, 0, .. Here(from), .. kind == Kind.Manager ? new byte[] { 2, 3 } : [4, 4, (byte)(address >> 8), (byte)address]]);
     }
 
     private void ThrowOut(Client c)
@@ -264,12 +276,12 @@ public sealed class IpInterface : IDisposable
         c.Leave();
         _clients.Remove(c);
         _line.Remove(c);
+        _line.Said -= c.Watch;
         Changed?.Invoke();
     }
 
     // ------------------------------------------------------------ those who are connected
 
-    /// <summary>One who is on the line through a tunnel, or who only asks the interface about itself and has no address.</summary>
     private sealed class Client : IOnTheLine
     {
         private readonly IpInterface _door;
@@ -277,17 +289,19 @@ public sealed class IpInterface : IDisposable
         private readonly Queue<byte[]> _waiting = new();
         private IDisposable? _repeats, _leaves;
         private byte _in, _out;
+        private int _seen;
 
-        public Client(IpInterface door, byte channel, ushort? address, IPEndPoint control, IPEndPoint data)
+        public Client(IpInterface door, Kind kind, byte channel, ushort? address, IPEndPoint control, IPEndPoint data)
         {
-            (_door, Channel, Address, Control, _data) = (door, channel, address, control, data);
+            (_door, Kind, Channel, Address, Control, _data) = (door, kind, channel, address, control, data);
             Stay();
         }
 
+        public Kind Kind { get; }
         public byte Channel { get; }
+        /// <summary>What it is called on the line. Only one with a tunnel is there.</summary>
         public ushort? Address { get; }
         public IPEndPoint Control { get; }
-        public bool IsTunnel => Address != null;
 
         /// <summary>It is still there. Everybody says so once a minute, and is forgotten after two without that.</summary>
         public void Stay()
@@ -308,6 +322,24 @@ public sealed class IpInterface : IDisposable
         bool IOnTheLine.IsMeant(Frame f) => !f.IsGroup && f.To == Address;
         void IOnTheLine.Hear(Frame f) { if (f.IsGroup || f.To == Address) Tell(f.ToCemi(Frame.Indication)); }
 
+        /// <summary>
+        /// For a bus monitor: each frame with what was answered to it. One that nobody has acknowledged is on the line three times more, as a
+        /// real sender does it.
+        /// </summary>
+        public void Watch(Frame f, bool isHeard)
+        {
+            for (var i = 0; i < (isHeard ? 1 : 4); i++) TellSignals(f.ToLine(isRepeated: i > 0));
+            if (isHeard) TellSignals(Frame.Acknowledged);
+        }
+
+        private void TellSignals(params byte[] all)
+        {
+            const byte signals = 0x2B, status = 3, time = 4;
+            var now = (int)_door._line.Clock.Now.TotalMilliseconds;
+            // The status has no errors, only a number of three bits by which somebody can see that one is missing.
+            Tell([signals, 7, status, 1, (byte)(_seen++ & 7), time, 2, (byte)(now >> 8), (byte)now, .. all]);
+        }
+
         /// <summary>Sends something, after all that was said before has arrived.</summary>
         private void Tell(byte[] what)
         {
@@ -317,9 +349,9 @@ public sealed class IpInterface : IDisposable
 
         private void Speak(int tries)
         {
-            var (most, patience) = IsTunnel ? (2, 1) : (4, 10);
+            var (most, patience) = Kind == Kind.Manager ? (4, 10) : (2, 1);
             if (tries > most) { _door.ThrowOut(this); return; }
-            _door.Send(_data, IsTunnel ? Packet.Tunnel : Packet.Manage, [4, Channel, _out, 0, .. _waiting.Peek()]);
+            _door.Send(_data, Kind == Kind.Manager ? Packet.Manage : Packet.Tunnel, [4, Channel, _out, 0, .. _waiting.Peek()]);
             _repeats = _door._line.Clock.After(TimeSpan.FromSeconds(patience), () => Speak(tries + 1));
         }
 
@@ -339,13 +371,13 @@ public sealed class IpInterface : IDisposable
             // One that was here already comes again when its acknowledgement was lost. Others are out of order.
             var isNew = number == _in;
             if (!isNew && number != (byte)(_in - 1)) return;
-            _door.Send(_data, IsTunnel ? Packet.TunnelAck : Packet.ManageAck, 4, Channel, number, 0);
+            _door.Send(_data, Kind == Kind.Manager ? Packet.ManageAck : Packet.TunnelAck, 4, Channel, number, 0);
             if (!isNew) return;
             _in++;
-            if (!IsTunnel) Answer(what);
-            else if (what[0] == Frame.Request && Frame.FromCemi(what, 0) is { } f)
+            if (Kind == Kind.Manager) Answer(what);
+            else if (Address is { } own && what[0] == Frame.Request && Frame.FromCemi(what, 0) is { } f)
             {
-                f = f with { From = Address!.Value };
+                f = f with { From = own };
                 _door._line.Say(f, this, isHeard => Tell(f.ToCemi(Frame.Confirmation, !isHeard)));
             }
         }

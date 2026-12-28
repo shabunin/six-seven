@@ -23,6 +23,8 @@ public sealed class IpInterfaceTests : IDisposable
         foreach (var g in _guests) g.Dispose();
     }
 
+    private static string Hex(byte[] data) => BitConverter.ToString(data).Replace('-', ' ');
+
     private Guest Come()
     {
         var g = new Guest(_bench.Clock, _door.Port);
@@ -107,13 +109,29 @@ public sealed class IpInterfaceTests : IDisposable
 
         private bool _isFailed;
 
-        /// <summary>The next telegram, which is acknowledged.</summary>
-        public Frame? Hear()
+        /// <summary>The next packet with something from the line, which is acknowledged.</summary>
+        private byte[] Take()
         {
             var b = Next().Split(' ').Skip(1).Select(x => Convert.ToByte(x, 16)).ToArray();
             Send(0x421, 4, Channel, b[2], 0);
+            return b;
+        }
+
+        /// <summary>The next telegram.</summary>
+        public Frame? Hear()
+        {
+            var b = Take();
             _isFailed = (b[6] & 1) != 0;
             return Frame.FromCemi(b, 4);
+        }
+
+        /// <summary>What a bus monitor is told next: when, which one it is, and the bytes on the line.</summary>
+        public string Watch()
+        {
+            var b = Take();
+            // The additional information is the status with the number, and the time.
+            Assert.Equal("2B 07 03 01 04 02", Hex([b[4], b[5], b[6], b[7], b[9], b[10]]));
+            return $"{(b[11] << 8 | b[12]) / 1000.0:0.0} {b[8]}: {Hex(b[13..])}";
         }
 
         public string AskItself(byte property) => Ask(0x310, 4, Channel, _number++, 0, 0xFC, 0, 0, 1, property, 0x10, 1);
@@ -162,16 +180,47 @@ public sealed class IpInterfaceTests : IDisposable
     }
 
     [Fact]
+    public void A_bus_monitor_sees_every_frame_and_what_was_answered_to_it()
+    {
+        _bench.Load([new(1, "W", Switch, G1)]);
+        _bench.Clock.Go(1);
+        var (a, m) = (Come(), Come());
+        a.Connect();
+        m.Connect(layer: 0x80);
+        Assert.Equal(2, _door.Clients);
+        Assert.True(a.Say(new(0, G1, true, Frame.Pack(Service.GroupWrite, 1), Priority.Low)));
+        Assert.Equal(["1.0 0: BC 11 FF 09 01 E1 00 81 C5", "1.0 1: CC"], [m.Watch(), m.Watch()]);
+        // What nobody acknowledges is said three times more, and a bit tells that. Whoever has asked for it hears only that it has failed.
+        _bench.Clock.Go(2);
+        Assert.False(a.Say(new(0, 0x1177, false, Frame.Control(Transport.Connect))));
+        Assert.Equal(["3.0 2: B0 11 FF 11 77 60 80 27", .. Enumerable.Range(3, 3).Select(n => $"3.0 {n}: 90 11 FF 11 77 60 80 07")], [m.Watch(), m.Watch(), m.Watch(), m.Watch()]);
+        // The telegrams between two others are there too, and long ones have another form.
+        var question = Frame.Pack(Service.PropertyWrite, 0, [0, 54, 0x10, 1, .. new byte[14]]);
+        _bench.Say(question);
+        Assert.Equal($"3.0 6: 30 60 11 FE 11 02 13 {Hex(question)} B3", m.Watch());
+        Assert.Equal("3.0 7: CC", m.Watch());
+        Assert.StartsWith("3.0 0: B0 11 02 11 FE 66 03 D6 00 36 10 01 00 27", m.Watch());
+        Assert.Equal("3.0 1: CC", m.Watch());
+        // It cannot say anything.
+        m.Send(0x420, [4, m.Channel, 0, 0, .. new Frame(0, G1, true, Frame.Pack(Service.GroupWrite, 0)).ToCemi(Frame.Request)]);
+        Assert.Equal($"421 04 {m.Channel:X2} 00 00", m.Next());
+        Assert.Single(_bench.Said);
+        Assert.Equal($"20A {m.Channel:X2} 00", m.Leave());
+        Assert.Equal(1, _door.Clients);
+    }
+
+    [Fact]
     public void Who_cannot_come_is_told_why()
     {
         Assert.StartsWith("206 01 00", Come().Connect());
-        // Nothing can be seen here that a bus monitor would show.
-        Assert.Equal("206 00 29", Come().Connect(layer: 0x80));
+        // The raw layer.
+        Assert.Equal("206 00 29", Come().Connect(layer: 4));
         Assert.Equal("206 00 22", Come().Connect(kind: 7));
         Assert.StartsWith("206 02 00", Come().Connect());
         Assert.Equal("206 00 24", Come().Connect());
-        // Who only asks the interface about itself needs no address.
+        // Who only asks the interface about itself needs no address, nor does a bus monitor.
         Assert.StartsWith("206 03 00", Come().Connect(kind: 3));
+        Assert.StartsWith("206 04 00", Come().Connect(layer: 0x80));
     }
 
     /// <summary>All 256 addresses of the line may be in use.</summary>

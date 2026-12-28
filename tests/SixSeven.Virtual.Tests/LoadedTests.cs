@@ -44,7 +44,7 @@ public abstract class WithProject : IDisposable
 
     protected XElement Element => _file.Data.Descendants(_file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2");
 
-    private protected Task<TunnelLink> Open() => TunnelLink.Open(new("127.0.0.1", _door.Port), Cancel);
+    private protected Task<TunnelLink> Open(bool isBusMonitor = false) => TunnelLink.Open(new("127.0.0.1", _door.Port) { IsBusMonitor = isBusMonitor }, Cancel);
 
     private protected async Task<string> Do(TunnelLink link, DeviceTask task)
     {
@@ -193,6 +193,37 @@ public sealed class NewTests : WithProject
         Assert.True(await See(() => _device.IsRunning));
         Assert.Equal(DeviceMatch.Same, await Compare(link));
         Assert.Equal(Difference.None, await Differences());
+    }
+}
+
+public sealed class WatchedTests : WithProject
+{
+    [Fact]
+    public async Task A_bus_monitor_shows_every_telegram_of_a_download()
+    {
+        await using var link = await Open();
+        await using var monitor = await Open(isBusMonitor: true);
+        var (sent, seen) = (new List<Telegram>(), new List<BusmonFrame>());
+        link.Received += t => { lock (sent) sent.Add(t); };
+        monitor.Monitored += f => { lock (seen) seen.Add(f); };
+        await See(() => { _device.PressProgrammingButton(); return true; });
+        await Do(link, DeviceTask.All);
+        Assert.True(await See(() => _device.IsRunning));
+        // The last ones are on their way.
+        await Task.Delay(300, Cancel);
+        Assert.All(seen, f => Assert.False(f.HasError));
+        // Each telegram is there once and then its acknowledgement, or it is there four times.
+        var all = new List<string>();
+        for (var i = 0; i < seen.Count; i++)
+        {
+            var t = seen[i].Telegram!;
+            all.Add($"{t}");
+            if (seen[i + 1].Ack == BusmonAck.Ack) { i++; continue; }
+            Assert.All(seen[(i + 1)..(i + 4)], f => Assert.Equal((true, $"{t}"), (f.Telegram!.IsRepeated, $"{f.Telegram}")));
+            i += 3;
+        }
+        Assert.Equal(sent.Select(t => $"{t}"), all);
+        Assert.Contains(sent, t => t.Service == Bus.Service.MemoryWrite);
     }
 }
 

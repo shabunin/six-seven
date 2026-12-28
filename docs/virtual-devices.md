@@ -127,7 +127,7 @@ It prints every telegram, and everything that changes.
 
 ### The interface
 
-It is a KNXnet/IP interface with four tunnels, and only this computer can come in. With `--open` the interface of `tools/TryDevices` is open for the network too. Nobody is asked there who they are.
+It is a KNXnet/IP interface with four tunnels, and only this computer can come in. Bus monitors can come in beside the tunnels. They see every frame of the line with its acknowledgement, and a frame that nobody has acknowledged four times. So one program can load a device, while another one shows all of it. With `--open` the interface of `tools/TryDevices` is open for the network too. Nobody is asked there who they are.
 
 If another program has the port 3671, such as another simulator, a free one is taken, and the app says which. Search does not find it then: type the address. Start the other program first, because one that starts later may hear nothing. Programs of the same user that share this port for KNXnet/IP Routing are not in the way.
 
@@ -212,7 +212,7 @@ There are two threads. The devices have the one of their clock, and the window h
 - Couplers: all devices of a project are on one line, and only those of its first installation.
 - Other masks than 07B0.
 - Properties of the application, and functions of properties. Products that keep their parameters there cannot be loaded.
-- A bus monitor. The line has no signals that it could show.
+- The time that telegrams need on a line. A telegram is over at once, so the line is never busy, and nothing collides or gets lost. In a bus monitor the bus load says nothing.
 - A way to put the project into all devices at once, without a download.
 - When somebody else in a [session](sessions.md) loads a device, such as an agent, the app says only that a programming button is requested, and not which one. Then **Automatic programming mode** does nothing.
 - Some channels have the text of their group objects for a name, because our SDK does not tell the names of the channels in modules.

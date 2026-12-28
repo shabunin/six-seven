@@ -88,6 +88,24 @@ public sealed record Frame(ushort From, ushort To, bool IsGroup, byte[] Content,
         (byte)(Content.Length - 1), .. Content,
     ];
 
+    // ------------------------------------------------------------ on the line
+
+    /// <summary>What a device answers on the line to a frame that it has got.</summary>
+    public const byte Acknowledged = 0xCC;
+
+    /// <summary>The bytes that go over a twisted pair (TP1), with the checksum at the end. A long one has another form.</summary>
+    /// <param name="isRepeated">It was said before, and nobody has acknowledged it.</param>
+    public byte[] ToLine(bool isRepeated = false)
+    {
+        var control = 0x10 | (isRepeated ? 0 : 0x20) | (int)Priority << 2;
+        var way = (IsGroup ? 0x80 : 0) | (Hops & 7) << 4;
+        byte[] who = [(byte)(From >> 8), (byte)From, (byte)(To >> 8), (byte)To];
+        byte[] all = Content.Length <= 16
+            ? [(byte)(control | 0x80), .. who, (byte)(way | Content.Length - 1), .. Content]
+            : [(byte)control, (byte)way, .. who, (byte)(Content.Length - 1), .. Content];
+        return [.. all, (byte)~all.Aggregate(0, (sum, b) => sum ^ b)];
+    }
+
     /// <summary>Null when it is none, or is broken.</summary>
     public static Frame? FromCemi(byte[] all, int at)
     {
