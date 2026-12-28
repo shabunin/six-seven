@@ -8,12 +8,12 @@
 :root {
   color-scheme: light dark;
   --page: #fff; --text: #1f1f1f; --dim: #5f5b55; --soft: #f6f4f1; --edge: #d9d5cf; --strong: #8b857c;
-  --mark: #c84b05; --mark-soft: #fdeadd; --link: #1a5fb4; --good: #17803d; --good-soft: #e2f3e7;
+  --mark: #c84b05; --mark-soft: #fdeadd; --link: #1a5fb4; --good: #17803d; --good-soft: #e2f3e7; --bad: #b3261e; --bad-soft: #fbe6e4;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --page: #1c1b1a; --text: #ebe8e4; --dim: #a9a39b; --soft: #272523; --edge: #45413c; --strong: #8f887f;
-    --mark: #ff9a5c; --mark-soft: #42291a; --link: #8ab4f8; --good: #6fcf8d; --good-soft: #1d3526;
+    --mark: #ff9a5c; --mark-soft: #42291a; --link: #8ab4f8; --good: #6fcf8d; --good-soft: #1d3526; --bad: #f2938b; --bad-soft: #45201d;
   }
 }
 * { box-sizing: border-box; }
@@ -50,6 +50,7 @@ img { display: block; max-width: 100%; height: auto; border: 1px solid var(--edg
 .places i { position: absolute; width: 1.8em; height: 1.8em; margin: -.9em 0 0 -.9em; border-radius: 50%; background: #c84b05; box-shadow: 0 0 0 2px #fff; color: #fff; font: 600 .85rem/1.8 "Segoe UI", system-ui, sans-serif; text-align: center; }
 .strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 1.4rem 1.6rem; margin: 1.4rem 0; }
 .strip figure { margin: 0; }
+.strip img + img { margin-top: .4rem; }
 .dialog { width: fit-content; max-width: 100%; border: 1px solid var(--strong); border-radius: 8px; overflow: hidden; background: #fff; color: #1f1f1f; }
 .dialog span { display: block; padding: .4rem .8rem; font-size: .8rem; }
 .dialog img { border: 0; }
@@ -74,6 +75,7 @@ svg .box { fill: var(--page); stroke: var(--strong); }
 svg .maybe { stroke-dasharray: 5 4; }
 svg .hot { fill: var(--mark-soft); stroke: var(--mark); }
 svg .good { fill: var(--good-soft); stroke: var(--good); }
+svg .bad { fill: var(--bad-soft); stroke: var(--bad); }
 svg .area { fill: var(--soft); stroke: var(--edge); }
 svg .pill { fill: var(--mark-soft); stroke: var(--mark); }
 svg .pill.back { fill: var(--page); stroke: var(--link); }
@@ -83,6 +85,7 @@ svg .last { fill: var(--good-soft); }
 svg .wire, svg .undo, svg .go, svg .told, svg .bus { fill: none; stroke: var(--strong); stroke-width: 1.5; }
 svg .both { marker-start: url(#wire); marker-end: url(#wire); }
 svg .undo { stroke-dasharray: 5 4; marker-end: url(#undo); }
+svg .undo.part { marker-end: none; }
 svg .go { stroke: var(--mark); stroke-width: 2; marker-end: url(#go); }
 svg .told { stroke: var(--link); stroke-width: 2; stroke-dasharray: 6 4; marker-end: url(#told); }
 svg .bus { stroke: var(--good); stroke-width: 3; }
@@ -110,8 +113,15 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <a class="sub" href="#next">The next download</a>
 <a class="sub" href="#many">Several devices</a>
 <a class="sub" href="#seen">Where you see what is loaded</a>
+<a class="sub" href="#watch">Watch it on the bus</a>
 <a class="sub" href="#stopped">If it is stopped</a>
 <a class="sub" href="#commands">All commands</a>
+<a href="#mistakes">Mistakes and ways back</a>
+<a class="sub" href="#wrong-button">The wrong button</a>
+<a class="sub" href="#two-lights">Two lights at once</a>
+<a class="sub" href="#taken">An address that is in use</a>
+<a class="sub" href="#equal">Devices of the same kind</a>
+<a class="sub" href="#not-saved">A project that was not saved</a>
 <a href="#setup">Set up the devices</a>
 <a class="sub" href="#parameters">A light that goes off</a>
 <a class="sub" href="#second-button">A second button</a>
@@ -132,6 +142,7 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <h1>Virtual devices</h1>
 <p>This app puts the devices of your project on a KNX line that exists only in this computer. You load them as you load real devices. Then you press their buttons, and see what the lamps and blinds do.</p>
 <p>To try it at once, go to the <a href="#first">first steps</a>. They lead from new devices to a lamp that goes on. The other chapters tell what happens there, and what else you can do.</p>
+<p>Nothing here keeps you from a mistake, just as with real devices. You can press the wrong button, or give one address to the wrong device. Nothing breaks, and <a href="#mistakes">Mistakes and ways back</a> has the way out of each one.</p>
 
 <h2 id="system">How it works</h2>
 <figure>
@@ -168,7 +179,7 @@ svg.heads { position: absolute; width: 0; height: 0; }
 </figure>
 <ul>
 <li><strong>The project</strong> is the plan. It says which devices there are, and what each one is to do: its address, its parameters and its links. It is a file. A change in the project changes no device.</li>
-<li><strong>The devices</strong> are in this app, one for each device of the project. Each has a memory of its own. It does only what was loaded into it.</li>
+<li><strong>The devices</strong> are in this app, one for each device of the project. Each has a memory of its own. It does only what was loaded into it. A new device has nothing in it: it does not even know its address.</li>
 <li><strong>The line</strong> connects the devices. What one of them sends, all others hear.</li>
 <li><strong>The interface</strong> is the way to the line from outside. The program connects to it over the network of this computer, as it connects to a real interface. ETS can do the same.</li>
 </ul>
@@ -183,8 +194,8 @@ svg.heads { position: absolute; width: 0; height: 0; }
 
 <h3>1. Open the project</h3>
 <p>Click <b>Virtual devices</b> on the start page. The project is on the left now, and this app beside it.</p>
-<figure><a href="open.png"><img src="open.png" width="1320" height="780" alt="The project with the table of its devices, and the app with a list of the devices and their tiles"></a></figure>
-<p>In the app every device says <b>No address</b>. A tile with a dashed frame shows what will be there when the device is loaded.</p>
+<figure><a href="open.png"><img src="open.png" width="1320" height="780" alt="The project with the table of its 17 devices, and the app with a list of 17 devices without an address"></a></figure>
+<p>Both sides have the same 17 devices. On the left is the plan. There the devices have addresses, such as 1.0.1. In the app are the devices themselves. They say only what is printed on them: their product, such as <b>SA.tp (D7)</b>. Below it stands <b>No address</b>, for none of them knows yet which device of the plan it is going to be.</p>
 
 <h3>2. Connect to the bus</h3>
 <p>Click <b>Bus offline</b> at the top, and then <b>Virtual devices</b> with the address 127.0.0.1:3671.</p>
@@ -193,7 +204,7 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <p class="note">The list also has the real interfaces of your network. Take the one at 127.0.0.1. With another one you load real devices.</p>
 
 <h3 id="load">3. Load the first two devices</h3>
-<p>1.0.1 is a switch actuator: it switches lamps. 1.0.2 is a push button, and its first button is for the first lamp.</p>
+<p>1.0.1 is a switch actuator: it switches lamps. Its product is SA.tp (D7). 1.0.2 is a push button, KX.tp (D4), and its first button is for the first lamp.</p>
 <ol>
 <li>Click <b>Topology</b> in the tree. The table beside it has all devices.</li>
 <li>Click 1.0.1 in the table.</li>
@@ -207,35 +218,36 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <li>The program says what it is going to do. Click <b>OK</b>.</li>
 </ol>
 <figure class="dialog"><span>Download</span><img src="question.png" width="513" height="118" alt="2 devices, 1.0.1 – 1.0.2: the project data will be written and the devices restarted. OK, Cancel"></figure>
-<p>A new device has no address yet, and all new devices look the same. So the program asks for the programming button. The device whose button is pressed gets the address.</p>
+<p>A new device has no address yet, so the program cannot call it. It asks you to press a button on the device. The device whose button is pressed gets the address.</p>
 <ol start="6">
-<li><b>Pending Operations</b> has opened on the right, with both devices. For the first one it says <b>Press the programming button of device 1.0.1</b>.</li>
-<li>The app says the same. Click <b>Press</b> there. The button <b>Prog</b> of 1.0.1 in the list does it too.</li>
+<li><b>Pending Operations</b> has opened on the right, with both devices. For the first one it says <b>Press the programming button of device 1.0.1</b>. Above that is its product, SA.tp (D7).</li>
+<li>Find <b>SA.tp (D7)</b> in the list of the app. Click <b>Prog</b> beside it: that is its programming button. The light on the left goes red.</li>
 </ol>
-<figure class="places"><a href="request.png"><img src="request.png" width="863" height="420" alt="The app says: Programming button requested, 1.0.1. The button Press is beside it. Pending Operations waits for the same device"></a>
-<i style="left:97.22%;top:74.76%">6</i><i style="left:55.5%;top:17.14%">7</i>
+<figure class="places"><a href="request.png"><img src="request.png" width="863" height="420" alt="Pending Operations waits for the programming button of device 1.0.1, SA.tp (D7). SA.tp (D7) is the first device in the list of the app, with the button Prog"></a>
+<i style="left:97.22%;top:74.76%">6</i><i style="left:25.96%;top:19.17%">7</i>
 </figure>
 <ol start="8">
-<li>1.0.1 gets its address and is loaded. That takes about ten seconds.</li>
-<li>Now the program asks for the button of 1.0.2. Click <b>Press</b> again.</li>
+<li>The device gets the address, and the app calls it <b>1.0.1 SA.tp (D7)</b> from now on. Then it is loaded. All that takes about ten seconds.</li>
+<li>Now the program asks for the button of 1.0.2. Click <b>Prog</b> of <b>KX.tp (D4)</b>.</li>
 </ol>
-<p>This is what <b>Pending Operations</b> shows meanwhile:</p>
+<p>This is what the app and <b>Pending Operations</b> show meanwhile:</p>
 <div class="strip">
-<figure><img src="pending-1.png" width="304" height="257" alt="1.0.1: Press the programming button of device 1.0.1. 1.0.2: Waiting"><figcaption>It waits for the button of 1.0.1. The turn of 1.0.2 comes after that.</figcaption></figure>
-<figure><img src="pending-2.png" width="304" height="257" alt="1.0.1: Individual address 1.0.1 assigned, restarting the device. 1.0.2: Waiting"><figcaption>The button was pressed, and 1.0.1 has its address. When it has restarted, the program loads it.</figcaption></figure>
-<figure><img src="pending-3.png" width="304" height="257" alt="1.0.2: Press the programming button of device 1.0.2"><figcaption>1.0.1 is done. Now it waits for the button of 1.0.2.</figcaption></figure>
-<figure><img src="pending-4.png" width="304" height="257" alt="History, 1.0.2: Loaded. 1.0.1: Loaded"><figcaption>What is done goes to <b>History</b>. Both devices are loaded.</figcaption></figure>
+<figure><img src="list-1.png" width="230" height="95" alt="SA.tp (D7): No address. KX.tp (D4): No address"><img src="pending-1.png" width="304" height="257" alt="1.0.1: Press the programming button of device 1.0.1. 1.0.2: Waiting"><figcaption>Both devices are new. The program waits for the button of 1.0.1.</figcaption></figure>
+<figure><img src="list-2.png" width="230" height="95" alt="SA.tp (D7): Programming mode, and its light is red. KX.tp (D4): No address"><img src="pending-2.png" width="304" height="257" alt="1.0.1: 1 device in programming mode. 1.0.2: Waiting"><figcaption>The button was pressed, and the program has found the device. If another light is on too, it says so 3 seconds later.</figcaption></figure>
+<figure><img src="list-3.png" width="230" height="95" alt="1.0.1 SA.tp (D7): Not loaded. KX.tp (D4): No address"><img src="pending-3.png" width="304" height="257" alt="1.0.1: Individual address 1.0.1 assigned, restarting the device. 1.0.2: Waiting"><figcaption>It is 1.0.1 now. When it has restarted, the program loads it.</figcaption></figure>
+<figure><img src="list-4.png" width="230" height="95" alt="1.0.1 SA.tp (D7): Running. KX.tp (D4): No address"><img src="pending-4.png" width="304" height="257" alt="1.0.2: Press the programming button of device 1.0.2"><figcaption>1.0.1 is loaded and works. Now the program waits for the button of 1.0.2.</figcaption></figure>
 </div>
-<p>In the app both devices say <b>Running</b> now. What has happened in these seconds is told in <a href="#steps">A new device, step by step</a>.</p>
+<p>When both devices say <b>Running</b>, they are done. <b>History</b> in Pending Operations has them then. What has happened in these seconds is told in <a href="#steps">A new device, step by step</a>.</p>
+<p class="note"><strong>Any button works.</strong> The program does not see which one you press. It gives the address to the device that answers, whichever that is. Was it another one? Then go to <a href="#wrong-button">The wrong button</a>.</p>
 
 <h3>4. Switch the light</h3>
-<p>Click the button with the arrow up in the tile <b>Lamp</b> of 1.0.2. The lamp of 1.0.1 goes on. The arrow down switches it off.</p>
-<figure><img src="light.png" width="556" height="590" alt="The lamp is on. The table Telegrams has two lines: Lamp switch and Lamp state"></figure>
-<p><b>Telegrams</b> shows what was sent on the bus. The push button sends <i>On</i> to the group address 1/1/1. The actuator switches the lamp, and sends its state to 1/1/2. The push button hears that, and turns on the small light below its arrows.</p>
+<p>The app shows a tile for each lamp and each button of the devices that are loaded. Click the button with the arrow up in the tile <b>Lamp</b> of 1.0.2. The lamp of 1.0.1 goes on. The arrow down switches it off.</p>
+<figure><img src="light.png" width="556" height="590" alt="The lamp is on. The table Group telegrams has two lines: Lamp switch and Lamp state"></figure>
+<p><b>Group telegrams</b> shows what was sent on the bus. The push button sends <i>On</i> to the group address 1/1/1. The actuator switches the lamp, and sends its state to 1/1/2. The push button hears that, and turns on the small light below its arrows.</p>
 
 <h3>5. Load all the others</h3>
 <ol>
-<li>Turn on <b>Automatic programming mode</b> in the app. Now it presses the programming buttons for you.</li>
+<li>Turn on <b>Automatic programming mode</b> in the app. Now it presses the programming buttons for you, and always the one that the program waits for.</li>
 <li>Click a device in the table, and press <kbd>Ctrl</kbd>+<kbd>A</kbd> to select all of them.</li>
 <li>Click <b>Download</b>, and then <b>OK</b>.</li>
 </ol>
@@ -250,7 +262,7 @@ svg.heads { position: absolute; width: 0; height: 0; }
 </ul>
 <p>The other devices have no links yet, so there are no tiles for them. Click <b>Not linked</b> to see what they have.</p>
 
-<h3>6. Change the project</h3>
+<h3 id="change">6. Change the project</h3>
 <p>The second lamp of 1.0.1 has no button yet, and 1.0.2 has free ones.</p>
 <ol>
 <li>Click 1.0.2 in the table, and press <kbd>Enter</kbd>. The table shows its group objects now.</li>
@@ -266,7 +278,7 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <figure><img src="second.png" width="556" height="480" alt="Both lamps are on. The push button has a fourth tile, Lamp 2 switch"></figure>
 <p>Click <b>Save</b> to keep the project. It also notes which devices are loaded.</p>
 
-<h3>7. Begin again</h3>
+<h3 id="again">7. Begin again</h3>
 <ol>
 <li>Click <b>Topology</b> in the tree. The table shows the devices again. Select those that you want to have new.</li>
 <li>Click the arrow beside <b>Download</b>.</li>
@@ -275,7 +287,7 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <figure class="places"><a href="commands.png"><img src="commands.png" width="355" height="417" alt="The list below the arrow beside Download: Download, Download All and the other commands"></a>
 <i style="left:27.89%;top:-1.44%">2</i><i style="left:63.38%;top:70.5%">3</i>
 </figure>
-<p>The devices say <b>No address</b> again. The parameters and links stay in the project.</p>
+<p>The devices are new again: they have only their product, and say <b>No address</b>. The parameters and links stay in the project.</p>
 
 <h2 id="project">The project</h2>
 <p>The project on the start page was made in ETS, with the products of KNX Virtual. It has 17 devices on two lines, and 9 group addresses. The devices have no names and are in no room. The project is your own copy, so you can change everything in it.</p>
@@ -521,7 +533,7 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <h2 id="download">The download</h2>
 <p>A download writes the project into the devices. Until then a change is only in the project, also after <b>Save</b>. Everything in this chapter is the same with real devices, except for the times.</p>
 <figure>
-<svg viewBox="0 0 780 360" role="img" aria-label="A new device says No address. With its address it says Not loaded, and with everything else Running. After a change in the project it says Differs from project.">
+<svg viewBox="0 0 780 360" role="img" aria-label="A new device says No address. With its address it says Not loaded, and with everything else Running. After a change in the project it says Differs from project. With the wrong button another device gets the address, and says Load state: Error.">
 <text x="390" y="22" class="strong" text-anchor="middle">Download, for a new device</text>
 <path d="M96,52 V34 H684 V51" class="go"/>
 <rect x="1" y="58" width="190" height="96" rx="4" class="box"/>
@@ -554,7 +566,11 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <path d="M485,106 H582" class="go"/>
 <text x="534" y="96" text-anchor="middle">all the rest</text>
 <text x="534" y="126" class="dim" text-anchor="middle">by itself</text>
-<path d="M603,154 V230 H96 V161" class="undo"/>
+<path d="M603,154 V230 H150 V161" class="undo"/>
+<path d="M150,262 V230" class="undo part"/>
+<path d="M40,154 V255" class="go"/>
+<text x="50" y="184">the wrong</text>
+<text x="50" y="201">button</text>
 <path d="M603,190 H390 V161" class="undo"/>
 <text x="484" y="184" class="dim" text-anchor="middle">Unload Application</text>
 <text x="262" y="224" class="dim" text-anchor="middle">Unload Application and Address</text>
@@ -564,6 +580,14 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <path d="M746,262 V161" class="go"/>
 <text x="738" y="229" text-anchor="end">Download</text>
 <text x="738" y="246" class="dim" text-anchor="end">no button</text>
+<rect x="1" y="262" width="190" height="96" rx="4" class="box bad"/>
+<text x="96" y="289" class="strong" text-anchor="middle">Load state: Error</text>
+<text x="96" y="309" class="dim" text-anchor="middle">it refuses the program</text>
+<g class="chip on"><rect x="10" y="324" width="32" height="18" rx="2"/><text x="26" y="337" text-anchor="middle">ADR</text></g>
+<g class="chip"><rect x="45" y="324" width="32" height="18" rx="2"/><text x="61" y="337" text-anchor="middle">PRG</text></g>
+<g class="chip"><rect x="80" y="324" width="32" height="18" rx="2"/><text x="96" y="337" text-anchor="middle">PAR</text></g>
+<g class="chip"><rect x="115" y="324" width="32" height="18" rx="2"/><text x="131" y="337" text-anchor="middle">GRP</text></g>
+<g class="chip"><rect x="150" y="324" width="32" height="18" rx="2"/><text x="166" y="337" text-anchor="middle">CFG</text></g>
 <rect x="589" y="262" width="190" height="96" rx="4" class="box hot"/>
 <text x="684" y="289" class="strong" text-anchor="middle">Differs from project</text>
 <text x="684" y="309" class="dim" text-anchor="middle">it still works as before</text>
@@ -618,12 +642,12 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <thead><tr><th></th><th>What the program does</th><th>Pending Operations</th><th>This app</th></tr></thead>
 <tbody>
 <tr><th>1</th><td>It looks at the marks. All are grey, so the device needs everything.</td><td>Preparing…</td><td>No address</td></tr>
-<tr><th>2</th><td>It asks the bus: who is in programming mode? Nobody answers, so it asks you for the button. It asks again every 3 seconds, as long as it takes.</td><td>Press the programming button of device 1.0.1</td><td>Programming button requested: 1.0.1 SA.tp (D7)</td></tr>
-<tr><th>3</th><td>You click <b>Press</b>. A real device has a small button for that.</td><td>The same</td><td>Programming mode, and the light is red</td></tr>
-<tr><th>4</th><td>The device answers the next question. For 3 seconds the program waits for others, because only one device may be in programming mode. Meanwhile it looks whether the address 1.0.1 is free.</td><td>The same</td><td>The same</td></tr>
-<tr><th>5</th><td>It writes the address into the device and restarts it. It reads the serial number of the device, and notes it in the project.</td><td>Individual address 1.0.1 assigned, restarting the device</td><td>Not loaded, and the light is off</td></tr>
+<tr><th>2</th><td>It asks the bus: who is in programming mode? Nobody answers, so it asks you for the button. It asks again every 3 seconds, as long as it takes.</td><td>Press the programming button of device 1.0.1</td><td>The same</td></tr>
+<tr><th>3</th><td>You click <b>Prog</b> of SA.tp (D7). A real device has a small button for that.</td><td>The same</td><td>Programming mode, and the light is red</td></tr>
+<tr><th>4</th><td>The device answers the next question. For 3 seconds the program waits for the answers of others, because only one device may be in programming mode. Meanwhile it looks whether the address 1.0.1 is free.</td><td>1 device in programming mode</td><td>The same</td></tr>
+<tr><th>5</th><td>It writes the address into the device and restarts it. It reads the serial number of the device, and notes it in the project.</td><td>Individual address 1.0.1 assigned, restarting the device</td><td>Not loaded, and the light is off. The name has the address now: 1.0.1 SA.tp (D7).</td></tr>
 <tr><th>6</th><td>It gives the device 3 seconds to start.</td><td>The same</td><td>Not loaded</td></tr>
-<tr><th>7</th><td>It calls the device by its new address, and checks that it is the right one: its type and its serial number.</td><td>Connect</td><td>Not loaded</td></tr>
+<tr><th>7</th><td>It calls the device by its new address, and checks what kind of device it is (its mask). All devices of this project are of the same kind, so a wrong one is not noticed yet.</td><td>Connect</td><td>Not loaded</td></tr>
 <tr><th>8</th><td>It empties the device, and reserves memory for each part.</td><td>Unload …<br>Start loading …<br>Allocate memory for …</td><td>Loading 0 %</td></tr>
 <tr><th>9</th><td>It writes the parameters, the program, the group objects, the links and the group addresses.</td><td>Write the parameters<br>Write the group objects<br>Write the links …</td><td>Loading, with a percentage</td></tr>
 <tr><th>10</th><td>It says that each part is complete, and restarts the device.</td><td>Finish loading …<br>Restart</td><td>Loading</td></tr>
@@ -650,7 +674,7 @@ svg.heads { position: absolute; width: 0; height: 0; }
 
 <h3 id="many">Several devices</h3>
 <p>Select them in the table with <kbd>Ctrl</kbd> or <kbd>Shift</kbd>, or select a line in the tree, and click <b>Download</b>. The program tells how many devices it is going to load, and asks once. Then it loads them one after the other. If one of them fails, it goes on with the next one.</p>
-<p>With <b>Automatic programming mode</b> the app presses each button for you. In a real house somebody has to go from device to device.</p>
+<p>With <b>Automatic programming mode</b> the app presses each button for you, and never the wrong one. In a real house somebody has to go from device to device.</p>
 
 <h3 id="seen">Where you see what is loaded</h3>
 <ul>
@@ -660,6 +684,25 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <li><strong>In the sidebar:</strong> <b>Properties</b> shows what is <b>Loaded</b>, and the <b>Serial number</b>.</li>
 </ul>
 <p>The marks are a part of the project, so save it after a download. If you do not, the devices keep what they have, but the project does not know it. Then it asks for the button again and loads everything once more.</p>
+
+<h3 id="watch">Watch it on the bus</h3>
+<p>Each step of a download is a telegram on the line, as with real devices. You can read all of them.</p>
+<ol>
+<li>Click <b>Diagnostics</b> at the top, and then <b>Group Monitor</b>. It opens above the panel that you used last. The button with the arrow in its title gives it a window of its own.</li>
+<li>Load a new device. Each telegram gets a line: the question who is in programming mode, the new address, and then everything that is written into the device. For 1.0.1 these are about 240.</li>
+<li>Click a telegram. Below the list is what it is made of: its fields and its bytes. If they are not there, click <b>Details</b>.</li>
+</ol>
+<figure><a href="telegrams.png"><img src="telegrams.png" width="1320" height="700" alt="The Group Monitor with the first telegrams of a download. Individual address write is selected, and its fields and bytes are below the list"></a></figure>
+<p><b>Group Monitor</b> shows what goes through the connection of the program: what it sends, and what the devices send to it or to a group address. <b>Bus Monitor</b> shows everything that is on the line, with each acknowledgement and each repetition. It needs a connection for itself, because nothing can be sent through it. So open a copy of the project beside:</p>
+<ol>
+<li>Click <b>WorkBench</b> at the top left. Right-click the project below <b>Local Projects</b>, and click <b>Open a working copy</b>. The copy has a tab of its own.</li>
+<li>Connect it to the bus too: click <b>Bus offline</b>, and then <b>Virtual devices</b>.</li>
+<li>Click <b>Diagnostics</b>, then <b>Bus Monitor</b>, and then <b>Start</b>.</li>
+<li>Go back to the first tab, and load a device there. All its telegrams are in the other tab.</li>
+</ol>
+<figure><a href="monitor.png"><img src="monitor.png" width="1320" height="440" alt="The Bus Monitor with the first telegrams of a download. The column Ack says that four of them were not acknowledged, and these are red"></a></figure>
+<p>A red line is a telegram that nobody has acknowledged. The download of a new device has four of them near the beginning: the program looks whether the address is free. No device answers there, and that is as it should be.</p>
+<p>ETS and a second SixSeven on this computer can watch in the same way. In a real house this takes a second interface, because one interface cannot load and watch at the same time.</p>
 
 <h3 id="stopped">If it is stopped</h3>
 <p>Click the cross of the device in <b>Pending Operations</b>, or <b>Cancel All</b>.</p>
@@ -690,13 +733,56 @@ svg.heads { position: absolute; width: 0; height: 0; }
 </tbody>
 </table>
 
+<h2 id="mistakes">Mistakes and ways back</h2>
+<p>These mistakes happen in real houses too, and there somebody has to walk to the device once more. Here you can make each of them on purpose and see what it looks like. For the first two, make 1.0.1 and 1.0.2 new, as in <a href="#again">Begin again</a>. Turn off <b>Automatic programming mode</b>, because it never presses the wrong button.</p>
+
+<h3 id="wrong-button">The wrong button</h3>
+<p>The program waits for the button of 1.0.1, the switch actuator SA.tp (D7). You click <b>Prog</b> of the push button <b>KX.tp (D4)</b>.</p>
+<figure><a href="wrong.png"><img src="wrong.png" width="863" height="420" alt="The list has 1.0.1 KX.tp (D4) with Load state: Error. History says why the download has failed"></a></figure>
+<ul>
+<li>The push button has got the address. The app calls it <b>1.0.1 KX.tp (D4)</b>.</li>
+<li>Then the program wrote the application program of a switch actuator into it. A push button does not take that, and says <b>Load state: Error</b>.</li>
+<li><b>History</b> has the reason: “The device may be a different product than in the project.”</li>
+</ul>
+<p>The way back:</p>
+<ol>
+<li>Click 1.0.1 in the table, and then the arrow beside <b>Download</b>. Click <b>Unload Application and Address…</b>, and then <b>OK</b>. <a href="#again">Begin again</a> has a picture of it. Now the push button is new again.</li>
+<li>Click <b>Download</b>, and then <b>Prog</b> of <b>SA.tp (D7)</b>.</li>
+</ol>
+<p>A second <b>Download</b> alone does not help. The project has noted the serial number of the push button for 1.0.1, so the program finds the same device again.</p>
+<p>There is another way: load 1.0.2, and press the button of the same push button once more. It gets the address 1.0.2, which was meant for it, and 1.0.1 is free for the actuator.</p>
+
+<h3 id="two-lights">Two lights at once</h3>
+<p>You have noticed the mistake, and have pressed the right button too. Now two devices are in programming mode. Both would take the same address, so the program gives it to neither of them. It says <b>2 devices in programming mode, only one is allowed</b>, and waits.</p>
+<figure><a href="two.png"><img src="two.png" width="863" height="420" alt="Two devices in the list have a red light. Pending Operations says: 2 devices in programming mode, only one is allowed"></a></figure>
+<p>Click <b>Prog</b> of the wrong one again. Its light goes off, and the download goes on by itself.</p>
+<p>It is better to turn off the wrong light first, and to press the right button after that. When the program has found one device, it does not ask again: 3 seconds later it writes the address to all that are in programming mode. If the second light goes on in these seconds, both devices take the address, and the app has 1.0.1 twice. Then load 1.0.2, and press the button of the push button once more. It gets its own address, and the actuator keeps 1.0.1. If 1.0.2 was loaded before, use <b>Download All</b>: it finds the push button by its serial number.</p>
+<p>Each click turns the light on or off. So if you click the right button twice, its light is off again, and the program goes on asking for it. If it had found the device before that, nobody takes the address, and the download ends: “Device 15.15.255 did not accept the individual address 1.0.1.” Click <b>Download</b> again, and press the button once.</p>
+<p class="note"><strong>Look for red lights before you begin.</strong> A device whose light was left on answers at once. It gets the address before you have pressed anything, and that is the wrong button again.</p>
+
+<h3 id="taken">An address that is in use</h3>
+<p>Two devices with the same address disturb each other. So the program asks for the address before it gives it to a device. If somebody answers there, the download ends: “Individual address 1.0.1 is already in use by another device.”</p>
+<p>Mostly the addresses were changed in the project, and one device does not know it yet. An example: 1.0.1 is loaded. Then you give it the address 1.0.50 in the project, and give 1.0.1 to the push button. The actuator still has its old address. The app calls it <b>1.0.1 SA.tp (D7)</b>, and says <b>Differs from project: address</b>.</p>
+<p>Load this device first. Then 1.0.1 is free for the other one. The light of that one is still on, so it needs no second press.</p>
+<p>If two devices exchange their addresses, each of them is in the way of the other. Give one of them a free address in the project, for example 1.0.60, and load it. Then load the other one. After that give the first one its new address, and load it again.</p>
+
+<h3 id="equal">Devices of the same kind</h3>
+<p>A house has many devices of the same product. Each of them takes the application program of any other, so nothing tells you that you have pressed the wrong button. All devices work, but the switch at the kitchen door is for the lamp in the bathroom.</p>
+<p>Such devices have the same name in the list until they have their addresses. It does not matter which one of them you take here, because they are not in a wall yet. In a real house, compare the serial number: the project shows it in <b>Properties</b>, and many devices have it on their label. A virtual device shows it when you point to it in the list.</p>
+<p>The way back is the same as above: <b>Unload Application and Address…</b> for both, and then <b>Download</b> with the right buttons.</p>
+
+<h3 id="not-saved">A project that was not saved</h3>
+<p>The marks and the serial numbers are in the project. If you close it without saving after a download, the devices are loaded, but the project does not know it. Then <b>Download</b> asks for the button of 1.0.1, although the app has a <b>1.0.1 SA.tp (D7)</b>.</p>
+<p>Press the button of just this device. It keeps its address, and is loaded once more. If you press another one, the address is in use.</p>
+<p>And if you do not know any more what is where, make all devices new: <a href="#again">Begin again</a> tells how.</p>
+
 <h2 id="setup">Set up the devices</h2>
-<p>It is always the same: change something in the project, and click <b>Download</b>. Until then the app says <b>Differs from project</b>. These examples begin where the <a href="#first">first steps</a> have ended. Each one takes a minute or two.</p>
+<p>It is always the same: change something in the project, and click <b>Download</b>. Until then the app says <b>Differs from project</b>. These examples need the devices as they are after <a href="#change">step 6 of the first steps</a>. If you have made them new since then, load them first. Each example takes a minute or two.</p>
 
 <h3 id="parameters">A light that goes off by itself</h3>
 <p>This is a <strong>parameter</strong>. Many staircases have such a light.</p>
 <ol>
-<li>Click 1.0.1 in the table. Then right-click it, and click <b>Edit Parameters</b>.</li>
+<li>Click <b>Topology</b> in the tree, so that the table shows the devices. Right-click 1.0.1 there, and click <b>Edit Parameters</b>.</li>
 <li>On the left are the pages. Click <b>Config CH-1</b>. It is for the first lamp.</li>
 <li>Set <b>Staircase Timeout</b> to <b>3 seconds</b>.</li>
 <li>Click <b>Download</b>. Only the parameters are loaded.</li>
@@ -708,7 +794,7 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <h3 id="second-button">A second button for the same lamp</h3>
 <p>This is a <strong>link</strong>. Many rooms have a button at each door.</p>
 <ol>
-<li>Click 1.1.16 in the table, and press <kbd>Enter</kbd>. You see its six group objects, one for each button.</li>
+<li>Click <b>Topology</b>, and then 1.1.16 in the table. Press <kbd>Enter</kbd>. You see its six group objects, one for each button.</li>
 <li>Click number 1, and then <b>Add Links</b>.</li>
 <li>Type <kbd>1/1/1</kbd> and press <kbd>Enter</kbd>.</li>
 <li>Click <b>Download</b>. If the device is new, it needs the programming button.</li>
@@ -719,19 +805,19 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <h3 id="new-group">A new group address</h3>
 <p>A thermostat is to open a valve. The valve actuator has no function yet, and there is no group address for this.</p>
 <ol>
-<li>Click 1.1.15 in the table, right-click it, and click <b>Edit Parameters</b>. On the page <b>Config CH-1</b>, set <b>Function</b> to <b>Only Heating</b>. Now the device has a group object: parameters decide which ones there are.</li>
+<li>Click <b>Topology</b>, right-click 1.1.15 in the table, and click <b>Edit Parameters</b>. On the page <b>Config CH-1</b>, set <b>Function</b> to <b>Only Heating</b>. Now the device has a group object: parameters decide which ones there are.</li>
 <li>Click the tab <b>Group Objects</b>. Click number 1, and then <b>Add Links</b>.</li>
 <li>Type <kbd>1/4/1 Valve position</kbd>. There is no such group address, so the program offers a new one with this name. Press <kbd>Enter</kbd>.</li>
-<li>Link number 4 of the thermostat 1.1.5 with 1/4/1 too.</li>
-<li>Select both devices, and click <b>Download</b>.</li>
+<li>Click <b>Topology</b>, then the thermostat 1.1.5, and press <kbd>Enter</kbd>. Link its number 4 with 1/4/1 too.</li>
+<li>Click <b>Topology</b>, select both devices, and click <b>Download</b>.</li>
 </ol>
 <p>The app has two tiles <b>Valve position</b> now. Move the slider of the thermostat to 40 %. The telegram goes to 1/4/1, and the valve shows 40 %.</p>
-<p>A link needs two group objects with the same length: here both have one byte. The type tells what the byte means, in this case a percentage.</p>
+<p>All group objects that are linked with one group address need the same length: here both have one byte. The type tells what the byte means, in this case a percentage.</p>
 
 <h3 id="address">Another address</h3>
 <ol>
-<li>Click the device in the table, and open <b>Properties</b> in the sidebar.</li>
-<li>Type the new address into the field <b>Address</b>, for example 1.0.5, and press <kbd>Enter</kbd>. The app says <b>Differs from project: address</b>.</li>
+<li>Click <b>Topology</b>, and then the device in the table. Open <b>Properties</b> in the sidebar.</li>
+<li>Type the new address into the field <b>Address</b>, for example 1.0.5, and press <kbd>Enter</kbd>. The app says <b>Differs from project: address</b>, and still has the device with its old address.</li>
 <li>Click <b>Download</b>. The program finds the device by its serial number, so the button is not needed.</li>
 </ol>
 
@@ -745,7 +831,7 @@ svg.heads { position: absolute; width: 0; height: 0; }
 
 <h3 id="rooms">Rooms and names</h3>
 <ol>
-<li>Click 1.0.2 in the table, right-click it, and click <b>Put into Room…</b>.</li>
+<li>Click <b>Topology</b>, right-click 1.0.2 in the table, and click <b>Put into Room…</b>.</li>
 <li>Type <kbd>Living room</kbd> and press <kbd>Enter</kbd>. The room is new, so the program makes it.</li>
 <li>Click <b>Rooms</b> in the app.</li>
 </ol>
@@ -757,24 +843,24 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <ul>
 <li>The app opens the interface as soon as it is open. It is at 127.0.0.1:3671, and only this computer can use it.</li>
 <li>The program connects when you select the interface under <b>Bus offline</b>. The line at the bottom of the window tells which one it is: <b>Bus: Virtual devices as 1.0.255</b>. The second part is the address that the program itself has on the line.</li>
-<li>Four programs can be connected at the same time. The app tells how many there are.</li>
+<li>Four programs can be connected at the same time, and others can watch with the bus monitor beside them. The app tells how many there are.</li>
 <li>To load real devices, select the interface of your house in the same list. The virtual devices hear nothing of it then.</li>
 <li><b>Listen only</b> in the list is for watching. Nothing can be loaded with it.</li>
 </ul>
 
 <h2 id="window">The window</h2>
 <figure class="places"><img src="window.png" width="706" height="653" alt="The app with numbers on its parts">
-<i style="left:10.62%;top:-0.92%">1</i><i style="left:30.17%;top:-0.92%">2</i><i style="left:53.82%;top:-0.92%">3</i><i style="left:94.19%;top:-0.92%">4</i><i style="left:-0.28%;top:16.08%">5</i><i style="left:90.65%;top:14.55%">6</i><i style="left:12.75%;top:75.04%">7</i><i style="left:89.24%;top:75.04%">8</i>
+<i style="left:10.62%;top:-0.92%">1</i><i style="left:30.17%;top:-0.92%">2</i><i style="left:53.82%;top:-0.92%">3</i><i style="left:94.19%;top:-0.92%">4</i><i style="left:-0.28%;top:16.08%">5</i><i style="left:90.65%;top:14.55%">6</i><i style="left:17.14%;top:75.04%">7</i><i style="left:89.24%;top:75.04%">8</i>
 </figure>
 <table>
 <tbody>
 <tr><th>1</th><td><strong>The interface</strong> with its address, and how many programs are connected.</td></tr>
 <tr><th>2</th><td><b>Rooms</b> and <b>Devices</b>: the same tiles, by room or by device. A project without rooms has only the devices.</td></tr>
-<tr><th>3</th><td><b>Automatic programming mode</b>: the app presses the programming buttons when they are requested.</td></tr>
+<tr><th>3</th><td><b>Automatic programming mode</b>: the app presses the programming button that a download is waiting for.</td></tr>
 <tr><th>4</th><td><b>1×</b> and <b>10×</b>: lamps and blinds in real time, or ten times faster. Telegrams and presses keep their time.</td></tr>
-<tr><th>5</th><td><strong>The list of devices</strong> with what each one says of itself. <b>Prog</b> is its programming button. The light beside it is red in programming mode.</td></tr>
-<tr><th>6</th><td><strong>The tiles</strong>: lamps, blinds, buttons and values. A dashed frame means that the device is not loaded. For the arrows, a click is a short press; hold them for a long one. The space bar works too. Click a tile to select it. <b>Not linked</b> below the last tile shows the channels without group addresses too, and hides them again.</td></tr>
-<tr><th>7</th><td><b>Telegrams</b>: the time, who sends, to which group address, its name and the value. A grey line was not acknowledged: no loaded device is linked with this group address.</td></tr>
+<tr><th>5</th><td><strong>The list of devices</strong> as they are on the line: the address, if a device has one, its name or its product, and what it says of itself. <b>Prog</b> is its programming button. The light beside it is red in programming mode. Point to a device to see its serial number.</td></tr>
+<tr><th>6</th><td><strong>The tiles</strong>: the lamps, blinds, buttons and values of the devices that are loaded. For the arrows, a click is a short press; hold them for a long one. The space bar works too. Click a tile to select it. <b>Not linked</b> below the last tile shows the channels without group addresses too, and hides them again.</td></tr>
+<tr><th>7</th><td><b>Group telegrams</b>: the time, who sends, to which group address, its name and the value. A grey line was not acknowledged: no loaded device is linked with this group address.</td></tr>
 <tr><th>8</th><td><b>Group objects</b> of the device or tile that is selected, with their values. The value of a sensor can be typed there.</td></tr>
 </tbody>
 </table>
@@ -783,9 +869,10 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <h2 id="own">Your own project</h2>
 <ol>
 <li>Open the project. Click <b>Panels</b>, <b>Apps</b> and <b>Virtual devices</b>. All devices of the project are on the line now, without an address and without an application program.</li>
-<li>Connect to the bus and load the devices, as in the first steps.</li>
+<li>Connect to the bus and load the devices, as in the first steps. Each new device takes about ten seconds.</li>
 </ol>
-<p class="note"><strong>Are there real devices too?</strong> Then work with a copy of the project: click <b>Open Working Copy…</b> on the start page. The marks of a download and the serial numbers are in the project, and they are the same for a virtual device and a real one. In a project that was loaded before, <b>Download</b> finds nothing to do, so use <b>Download All</b>. When the virtual devices were loaded with the original, use <b>Download All</b> for the real ones too.</p>
+<p>Leave out the devices that <a href="#limits">are not simulated</a>, or cancel them in <b>Pending Operations</b>. Otherwise the program waits for their buttons, and they have none here.</p>
+<p class="note"><strong>Are there real devices too?</strong> Then work with a copy of the project: click <b>Open Working Copy…</b> on the start page. The project has one set of marks and one serial number for each device. It cannot have them for a virtual device and for a real one at the same time. In a project that was loaded before, <b>Download</b> finds nothing to do, so use <b>Download All</b>. When the virtual devices were loaded with the original, use <b>Download All</b> for the real ones too.</p>
 <p>If the project has rooms, the app shows the lamps, blinds and buttons in them. A lamp is in the room that has a function with its group address. Without a function it is in the room of the button that switches it.</p>
 <p>When the project changes, the app follows:</p>
 <ul>
@@ -801,12 +888,12 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <ol>
 <li>Export the project from ETS and open the file here, with this app. The project can stay open in ETS.</li>
 <li>In ETS on the same computer, select the interface <b>Virtual devices</b> at 127.0.0.1. Do not leave the setting on <i>Automatic</i>: ETS may take a real interface then.</li>
-<li>Download in ETS. When it asks for the programming button, press it here.</li>
+<li>Download in ETS. When it asks for the programming button, click <b>Prog</b> of the device here.</li>
 </ol>
 <p>ETS and this app need the same project, because a device has to know which product it is. ETS does not import a project that was saved here. That is also true for the one on the start page.</p>
 
 <h2 id="limits">What is simulated</h2>
-<p>The app has no program of a manufacturer in it. It looks at the types of the group objects that a channel has, and works out what it is. So products of all manufacturers work, but only as far as this:</p>
+<p>The devices answer each telegram of a download as real ones do. They keep in their memory what they get, and work with the addresses and links that are there. But the app has no program of a manufacturer in it. It looks at the types of the group objects that a channel has, and works out what it is. So products of all manufacturers work, but only as far as this:</p>
 <table>
 <thead><tr><th>The channel</th><th>is here</th></tr></thead>
 <tbody>
@@ -820,10 +907,11 @@ svg.heads { position: absolute; width: 0; height: 0; }
 </table>
 <p>These are not simulated:</p>
 <ul>
-<li>Times, logic, scenes and the control of temperatures in the parameters of a device.</li>
+<li>Logic, scenes, the control of temperatures and times in the parameters of a device. Only the time of a staircase light is simulated.</li>
 <li>Devices with another mask than 07B0. The mask is the kind of a device, and many new devices have this one. The list names the others, and says that they are not simulated.</li>
 <li>Products that keep their parameters in properties and not in the memory of the device. They cannot be loaded here.</li>
 <li>Couplers and KNX Data Secure.</li>
+<li>The time that a telegram needs on the line, telegrams that collide, and devices that are too busy to answer. So a download is faster here than in a house.</li>
 </ul>
 
 <h2 id="problems">If something does not work</h2>
@@ -832,20 +920,28 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <dd>It works on what is selected in the project. After a click in this app nothing is selected there: click the device in the table again. Also look at the top whether it says <b>Bus connected</b>.</dd>
 <dt>The list of interfaces does not have Virtual devices</dt>
 <dd>The app has to be open. If another program uses the port 3671, the app takes another port and says which. Click <b>Connection settings…</b> in the list, then <b>New</b>, and type the address with this port, for example 127.0.0.1:50000.</dd>
-<dt>The program asks for a programming button, but the app does not</dt>
+<dt>The light is red, but the program goes on asking for the button</dt>
 <dd>If the app says <b>0 clients</b>, the program is connected to another interface. Cancel the download in <b>Pending Operations</b>, and connect to 127.0.0.1.</dd>
 <dt>“2 devices in programming mode, only one is allowed”</dt>
-<dd>You have pressed more than one button. Click <b>Prog</b> of the wrong device again, so that its light is off. The download goes on by itself.</dd>
+<dd>You have pressed more than one button. Click <b>Prog</b> of the wrong device again, so that its light is off. See <a href="#two-lights">Two lights at once</a>.</dd>
+<dt>“Device 15.15.255 did not accept the individual address 1.0.1”</dt>
+<dd>The light of the device went off before the program gave the address. Click <b>Download</b> again, and click <b>Prog</b> only once.</dd>
+<dt>“The device may be a different product than in the project”</dt>
+<dd>You have pressed the button of another device. See <a href="#wrong-button">The wrong button</a>.</dd>
 <dt>“Individual address 1.0.1 is already in use by another device”</dt>
-<dd>A device on the line has this address already. Give one of the two another address in the project, or unload the other one.</dd>
+<dd>A device on the line has this address already. See <a href="#taken">An address that is in use</a>.</dd>
+<dt>“The serial number of 1.0.1 does not match the project”</dt>
+<dd>The project knows another device with this address, because it was not saved after the last download. Select 1.0.1, click the arrow beside <b>Download</b>, and then <b>Download Individual Address</b>. Press the button of 1.0.1: now the project knows this one. After that, <b>Download</b> gives it everything.</dd>
 <dt>“1.0.1 does not respond”</dt>
-<dd>No device has this address. In the app, look whether 1.0.1 says <b>No address</b>: then load it with <b>Download All</b>. If it says <b>Running</b>, the program is connected to another interface.</dd>
+<dd>Look for 1.0.1 in the list of the app. If it is not there, no device has this address: load it with <b>Download All</b>. If it is there, the program is connected to another interface.</dd>
 <dt>It asks for the button, although the device is running</dt>
-<dd>The project was closed without saving after the last download, so it has no marks. Press the button and let it load once more.</dd>
+<dd>The project was closed without saving after the last download. See <a href="#not-saved">A project that was not saved</a>.</dd>
 <dt>A button does nothing</dt>
-<dd>The device with the button and the device with the lamp both have to be loaded. Look at <b>Telegrams</b>: if the line is grey, no loaded device is linked with this group address.</dd>
+<dd>The device with the button and the device with the lamp both have to be loaded. Look at <b>Group telegrams</b>: if the line is grey, no loaded device is linked with this group address.</dd>
+<dt>There are no tiles for a device</dt>
+<dd>It is not loaded yet, or it has no links. In the second case click <b>Not linked</b> below the other tiles.</dd>
 <dt>The app says Differs from project</dt>
-<dd>Something was changed in the project and is not in the device yet. The words behind it say what: the address, the application program, the parameters or the group addresses. Click <b>Download</b>.</dd>
+<dd>The device does not have what the project has for it. The words behind it say what: the address, the application program, the parameters or the group addresses. Click <b>Download</b>. If that does not help, the address was given to <a href="#wrong-button">the wrong device</a>.</dd>
 <dt>The devices are open in another window</dt>
 <dd>Click <b>Open here</b> to have them in this one. If they are open in another program, close them there first.</dd>
 </dl>
@@ -861,8 +957,10 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <tr><th>Individual address</th><td>The address of one device, such as 1.0.1: area, line and device. Each address is there only once.</td></tr>
 <tr><th>Interface</th><td>The device that connects a computer with the bus. Here it is a part of the app.</td></tr>
 <tr><th>Link</th><td>The connection between a group object and a group address.</td></tr>
+<tr><th>Load state</th><td>What a device says of its application program: unloaded, loading, loaded, or error.</td></tr>
 <tr><th>Parameter</th><td>A setting of a device.</td></tr>
-<tr><th>Programming mode</th><td>The state after a press of the programming button. In this mode a device takes a new address.</td></tr>
+<tr><th>Programming button</th><td>A small button on each device. A press turns the programming mode on, and the next one turns it off.</td></tr>
+<tr><th>Programming mode</th><td>In this mode a device takes a new address. Its red light is on then.</td></tr>
 <tr><th>Serial number</th><td>A number that no other device has. It stays when the address changes.</td></tr>
 <tr><th>Telegram</th><td>One message on the bus.</td></tr>
 </tbody>
