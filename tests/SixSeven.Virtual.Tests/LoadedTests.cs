@@ -79,7 +79,7 @@ public abstract class WithProject : IDisposable
     /// <summary>Loads the program into the device. It has its address already, because looking for a pressed button takes some seconds.</summary>
     private protected async Task Load(TunnelLink link)
     {
-        await See(() => { _line.Say(new(0, 0, true, Frame.Pack(Service.SerialWrite, 0, [.. _device.Info.Serial, 0x11, 2, 0, 0, 0, 0])), new Somebody()); return true; });
+        await See(() => { _line.Say(new(0, 0, true, Frame.Pack(Service.SerialWrite, 0, [.. _device.Serial, 0x11, 2, 0, 0, 0, 0])), new Somebody()); return true; });
         await Do(link, DeviceTask.Program);
         Assert.True(await See(() => _device.IsRunning));
     }
@@ -138,7 +138,7 @@ public sealed class LoadedTests : WithProject
         var info = _device.Info;
         Assert.Equal(("Two channels", Two, "SW2", "00FA000110"), (info.Name, info.Address, info.Order, Convert.ToHexString(info.Program)));
         // The project knows no serial number of it, so it has one of its manufacturer that is always the same.
-        Assert.Equal("00FA00000005", Convert.ToHexString(info.Serial));
+        Assert.Equal((5, 0, "00FA00000005"), (info.Id, info.Serial.Length, Convert.ToHexString(_device.Serial)));
         Assert.Equal([(1, "Channel A Switch", new DataType(1, 1)), (2, "Channel B Switch too", new DataType(1, 1))], info.Objects.Select(o => (o.Number, o.Text, o.Type)));
         Assert.Equal([(0, 8), (8, 8)], info.Parameters.Select(p => (p.Bit, p.Size)));
         Assert.Equal("two", info.Parameters[0].Choices![2]);

@@ -20,13 +20,29 @@ public sealed partial class VirtualDevice : IOnTheLine
 
     /// <summary>Puts a new device on a line.</summary>
     /// <param name="info">What the project tells of it. Without that it can be loaded too, but nothing has a name.</param>
-    public VirtualDevice(VirtualLine line, DeviceInfo info)
+    /// <param name="serial">The serial number that it had before. Without one, or when another device has it, it gets one that nobody has.</param>
+    public VirtualDevice(VirtualLine line, DeviceInfo info, byte[]? serial = null)
     {
         (Line, Info, _loadedWith) = (line, info, info);
+        Serial = Array.Find([serial, info.Serial], IsFree) ?? NewNumber();
         line.Add(this);
     }
 
+    private bool IsFree(byte[]? number) => number is { Length: 6 } && number.Any(b => b != 0) && Line.Devices.All(d => !d.Serial.SequenceEqual(number));
+
+    /// <summary>It is always the same for the same device of a project, as long as no other one has it.</summary>
+    private byte[] NewNumber()
+    {
+        for (var id = Info.Id; ; id += 1 << 24)
+        {
+            byte[] number = [Info.Program[0], Info.Program[1], (byte)(id >> 24), .. Two(id >> 8), (byte)id];
+            if (IsFree(number)) return number;
+        }
+    }
+
     public VirtualLine Line { get; }
+    /// <summary>Its manufacturer has given it this number, and nobody can change it. The first two bytes are the manufacturer.</summary>
+    public byte[] Serial { get; }
     /// <summary>What the project tells of it now.</summary>
     public DeviceInfo Info { get; private set; }
     public ushort Address { get; private set; } = NoAddress;
@@ -159,6 +175,7 @@ public sealed partial class VirtualDevice : IOnTheLine
     /// <summary>What it keeps when the power is off.</summary>
     public DeviceState Save() => new()
     {
+        Serial = [.. Serial],
         Address = Address,
         Keys = [.. _keys],
         Parts = [.. _parts.Skip(1).Select(p => new PartState(p.State, p.Program, [.. p.Data]))],

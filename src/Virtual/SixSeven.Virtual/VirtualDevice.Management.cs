@@ -101,10 +101,10 @@ public sealed partial class VirtualDevice
         {
             case Service.AddressRead when IsProgramming: Tell(Service.AddressResponse); break;
             case Service.AddressWrite when IsProgramming && d.Length == 2: Move(d[0] << 8 | d[1]); break;
-            case Service.SerialRead when d.SequenceEqual(Info.Serial): Tell(Service.SerialResponse, [.. d, 0, 0, 0, 0]); break;
-            case Service.SerialWrite when d.Length >= 8 && d.Take(6).SequenceEqual(Info.Serial): Move(d[6] << 8 | d[7]); break;
+            case Service.SerialRead when d.SequenceEqual(Serial): Tell(Service.SerialResponse, [.. d, 0, 0, 0, 0]); break;
+            case Service.SerialWrite when d.Length >= 8 && d.Take(6).SequenceEqual(Serial): Move(d[6] << 8 | d[7]); break;
             // Who is in programming mode? It is asked for the serial number of the device object.
-            case Service.SystemParameterRead when IsProgramming && d.SequenceEqual(SerialOfPressed): Tell(Service.SystemParameterResponse, [.. d, .. Info.Serial]); break;
+            case Service.SystemParameterRead when IsProgramming && d.SequenceEqual(SerialOfPressed): Tell(Service.SystemParameterResponse, [.. d, .. Serial]); break;
         }
     }
 
@@ -282,8 +282,8 @@ public sealed partial class VirtualDevice
         // Its program knows best which device it is for. Such values are asked for in one piece.
         _ when Info.Expected.TryGetValue((o, id), out var expected) => (Generic(expected.Length), expected.Length, expected),
         (>= 0 and < 6, 1) => (UInt, 2, Two(o switch { 3 => 9, 4 => 3, 5 => 4, _ => o })),
-        (0, 11) => (Generic6, 6, Info.Serial),
-        (0, 12) => (UInt, 2, [Info.Serial[0], Info.Serial[1]]),
+        (0, 11) => (Generic6, 6, Serial),
+        (0, 12) => (UInt, 2, [Serial[0], Serial[1]]),
         (0, 14) => (Bits, 1, [_control]),
         (0, 15) => (Generic10, 10, [.. Info.Order.PadRight(10, '\0').Take(10).Select(c => (byte)c)]),
         (0, 25) => (Version, 2, [8, 0]),

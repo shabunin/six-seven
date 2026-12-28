@@ -90,8 +90,9 @@ internal sealed class Simulation : IDisposable
 
     private VirtualDevice Make(int id, DeviceInfo info)
     {
-        var device = new VirtualDevice(_line, info);
-        if (_store.Read(id, info.Order) is not { } state) return device;
+        var state = _store.Read(id, info.Order);
+        var device = new VirtualDevice(_line, info, state?.Serial);
+        if (state == null) return device;
         try { device.Restore(state); }
         // A project can come from anywhere, and with it what it says of its devices.
         catch (Exception e)

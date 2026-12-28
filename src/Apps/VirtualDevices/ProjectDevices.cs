@@ -38,10 +38,10 @@ internal sealed class ProjectDevices
         string ChannelOf(ComObjectInstanceRef o) => PartOf(o.ParentModuleInstance, o.ComObjectRef.Id, known) ?? o.Text;
         return new()
         {
+            Id = d.Puid,
             Name = d.Name is { Length: > 0 } name ? name : d.Product?.Text ?? "",
             Address = d.IndividualAddress ?? VirtualDevice.NoAddress,
-            // A project knows the number of a device that was loaded once. Another one gets a number that is always the same.
-            Serial = d.SerialNumber is { Length: 6 } serial && serial.Any(b => b != 0) ? serial : [.. who, .. Four(d.Puid)],
+            Serial = d.SerialNumber ?? [],
             Order = d.Product?.OrderNumber ?? "",
             Program = [.. who, (byte)(program.ApplicationNumber >> 8), (byte)program.ApplicationNumber, program.ApplicationVersion],
             Expected = known.Expected,
@@ -54,7 +54,6 @@ internal sealed class ProjectDevices
     }
 
     private static string TextOf(ComObjectInstanceRef o) => $"{o.Text} {o.FunctionText}".Trim();
-    private static byte[] Four(long n) => [(byte)(n >> 24), (byte)(n >> 16), (byte)(n >> 8), (byte)n];
 
     private static Dictionary<string, string> ChannelsIn(ApplicationProgram program)
     {

@@ -49,6 +49,37 @@ public sealed class ProjectTests
         Assert.Equal(["On and off", "Up and down"], d.Objects.Select(o => o.Text));
     }
 
+    /// <summary>Another device was loaded in its place, and the project has noted the number of that one.</summary>
+    [Fact]
+    public void The_serial_number_belongs_to_the_device_and_not_to_the_project()
+    {
+        var d = _bench.Load([new(1, "W", Switch, G1)]);
+        var own = d.Serial;
+        d.Learn(new() { Address = Device, Order = "T1", Serial = [0, 0xFA, 0, 0, 0, 9] });
+        Assert.Equal(own, d.Serial);
+        Assert.Empty(_bench.SayToAll(Service.SerialRead, 0, 0xFA, 0, 0, 0, 9));
+        Assert.Equal(Device, _bench.SayToAll(Service.SerialRead, own).Single().From);
+        Assert.Equal(own, d.Save().Serial);
+    }
+
+    [Theory]
+    // What it has kept, what the project knows, and what it gets then.
+    [InlineData("00FA00000007", "00FA00000008", "00FA00000007")]
+    [InlineData(null, "00FA00000008", "00FA00000008")]
+    [InlineData(null, "", "00FA00020304")]
+    // No two devices have the same number.
+    [InlineData("00FA00000001", "00FA00000008", "00FA00000008")]
+    [InlineData("00FA00000001", "00FA00000001", "00FA00020304")]
+    [InlineData("00FA00000002", "00FA00000002", "00FA01020304")]
+    public void Each_device_has_a_serial_number_of_its_own(string? kept, string known, string expected)
+    {
+        DeviceInfo Known(string serial) => new() { Id = 0x020304, Program = [0, 0xFA, 0, 1, 0x10], Serial = Convert.FromHexString(serial) };
+        _ = New(Known("00FA00000001"));
+        if (kept == "00FA00000002") foreach (var other in new[] { kept, "00FA00020304" }) _ = New(Known(other));
+        var d = new VirtualDevice(_bench.Line, Known(known), kept == null ? null : Convert.FromHexString(kept));
+        Assert.Equal(expected, Convert.ToHexString(d.Serial));
+    }
+
     public static TheoryData<string, Difference> Changes => new()
     {
         { "nothing", Difference.None },

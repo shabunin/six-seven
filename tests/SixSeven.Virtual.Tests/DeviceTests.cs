@@ -364,7 +364,7 @@ public sealed class DeviceTests
         Assert.Equal("00 00 00", Hex(_bench.Ask(Service.Restart, 1, [what, 0])));
         Go(0.1);
         Assert.Equal((hasAddress, isLoaded), (d.Address != VirtualDevice.NoAddress, d.IsRunning));
-        if (!hasAddress) _bench.SayToAll(Service.SerialWrite, [.. d.Info.Serial, .. Two(Device), 0, 0, 0, 0]);
+        if (!hasAddress) _bench.SayToAll(Service.SerialWrite, [.. d.Serial, .. Two(Device), 0, 0, 0, 0]);
         _bench.Connect();
         Assert.Equal(hasParameters ? "AB" : isLoaded ? "00" : "", Hex([.. _bench.Ask(Service.MemoryRead, 1, Two(place))!.Skip(2)]));
     }

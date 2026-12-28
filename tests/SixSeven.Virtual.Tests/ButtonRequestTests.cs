@@ -81,7 +81,7 @@ public sealed class ButtonRequestTests
     [Fact]
     public void A_device_that_has_its_address_already_is_not_the_one()
     {
-        _bench.SayToAll(Service.SerialWrite, [.. _one.Info.Serial, 0x11, 1, 0, 0, 0, 0]);
+        _bench.SayToAll(Service.SerialWrite, [.. _one.Serial, 0x11, 1, 0, 0, 0, 0]);
         Look(0x1101);
         Ask();
         Assert.Equal("off", Now);
