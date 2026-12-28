@@ -1,6 +1,7 @@
 using System.Windows.Threading;
 using Knx.Ets.Sdk.Project;
 using SixSeven.Host;
+using static VirtualDevices.ProjectDevices;
 
 namespace VirtualDevices;
 
@@ -76,7 +77,7 @@ internal sealed class ProjectWatch : IDisposable
     }
 
     // The program tells it on the thread of the project.
-    private void Hear(object? sender, EventArgs e) { if (e is OnlineOperationProgModeEventArgs { Device: { } d }) _line.Expect(d.Puid); }
+    private void Hear(object? sender, EventArgs e) { if (e is OnlineOperationProgModeEventArgs { Device: { } d }) _line.Expect(NumberOf(d)); }
 
     /// <summary>Looks whether something has changed.</summary>
     private void Look()
@@ -86,7 +87,7 @@ internal sealed class ProjectWatch : IDisposable
         _version = version;
         Names = ProjectNames.Read(Installation);
         var all = Installation.AllDevices.Cast<Device>().ToList();
-        foreach (var id in _stamps.Keys.Except(all.Select(d => d.Puid)).ToList())
+        foreach (var id in _stamps.Keys.Except(all.Select(NumberOf)).ToList())
         {
             _stamps.Remove(id);
             _known.Remove(id);
@@ -95,8 +96,8 @@ internal sealed class ProjectWatch : IDisposable
         foreach (var d in all)
         {
             var stamp = StampOf(d);
-            if (_stamps.GetValueOrDefault(d.Puid) == stamp) continue;
-            _stamps[d.Puid] = stamp;
+            if (_stamps.GetValueOrDefault(NumberOf(d)) == stamp) continue;
+            _stamps[NumberOf(d)] = stamp;
             if (!_waiting.Contains(d)) _waiting.Add(d);
         }
         Tell();
@@ -114,9 +115,9 @@ internal sealed class ProjectWatch : IDisposable
 
     private IReadOnlyList<ProjectDevice> List() => [.. Installation.AllDevices.Cast<Device>().OrderBy(d => d.IndividualAddress ?? int.MaxValue).Select(d =>
     {
-        var isKnown = _known.TryGetValue(d.Puid, out var known);
+        var isKnown = _known.TryGetValue(NumberOf(d), out var known);
         var (product, order) = (d.Product?.Text ?? "", d.Product?.OrderNumber ?? "");
-        return new ProjectDevice(d.Puid, d.IndividualAddress is { } a ? SixSeven.Virtual.Address.Individual(a) : "", d.Name is { Length: > 0 } name ? name : product, product != "" ? product : order, order)
+        return new ProjectDevice(NumberOf(d), d.IndividualAddress is { } a ? SixSeven.Virtual.Address.Individual(a) : "", d.Name is { Length: > 0 } name ? name : product, product != "" ? product : order, order)
             { IsWaiting = !isKnown, Program = known.Program ?? "", Mask = known.Mask, Error = known.Error };
     })];
 
@@ -146,17 +147,17 @@ internal sealed class ProjectWatch : IDisposable
 
     private void Read(Device d)
     {
-        var before = _known.TryGetValue(d.Puid, out var known);
+        var before = _known.TryGetValue(NumberOf(d), out var known);
         var now = (Mask: (string?)null, Error: (string?)null, Program: "");
         try
         {
             now.Mask = ProjectDevices.Hindrance(d);
             now.Program = d.Hardware2Program?.ApplicationProgram?.Name ?? "";
-            if (_reader.Read(d) is { } info) _line.Put(info); else _line.Remove(d.Puid);
+            if (_reader.Read(d) is { } info) _line.Put(info); else _line.Remove(NumberOf(d));
         }
         // Product data can be broken in many ways, and all other devices are there still.
-        catch (Exception e) { now.Error = e.Message; _line.Remove(d.Puid); }
-        _known[d.Puid] = now;
+        catch (Exception e) { now.Error = e.Message; _line.Remove(NumberOf(d)); }
+        _known[NumberOf(d)] = now;
         if (!before || known != now) Tell();
     }
 

@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text.RegularExpressions;
 using Knx.Ets.Sdk;
 using Knx.Ets.Sdk.Project;
 using SixSeven.Core;
@@ -134,13 +135,18 @@ internal static class House
         </Hardware>
         """;
 
-    public static MemoryStream Zip()
+    /// <param name="isOld">As ETS 4 has it: nothing has a number of its own then.</param>
+    public static MemoryStream Zip(bool isOld = false)
     {
         var to = new MemoryStream();
         using (var from = new ZipArchive(Sample.Zip(body: Program, masks: """<MaskVersion Id="MV-0701" MaskVersion="1793" MgmtDescriptor01="0" Name="7.1" ManagementModel="BimM112" MediumTypeRefId="MT-0" />""")))
         using (var zip = new ZipArchive(to, ZipArchiveMode.Create, true))
         {
-            void Add(string name, string text) { using var w = new StreamWriter(zip.CreateEntry(name).Open()); w.Write(text); }
+            void Add(string name, string text)
+            {
+                using var w = new StreamWriter(zip.CreateEntry(name).Open());
+                w.Write(isOld ? Regex.Replace(text.Replace("project/23", "project/11", StringComparison.Ordinal), " (Puid|LastUsedPuid)=\"[0-9]+\"", "") : text);
+            }
             foreach (var e in from.Entries)
             {
                 using var r = new StreamReader(e.Open());
@@ -160,7 +166,7 @@ internal static class House
         return to;
     }
 
-    public static Model Open() => new(KnxProject.Open(Zip())) { Language = new("en-US") };
+    public static Model Open(bool isOld = false) => new(KnxProject.Open(Zip(isOld))) { Language = new("en-US") };
 
     public static Device Find(Model m, int id) => m.Project.DefaultInstallation.AllDevices.Cast<Device>().Single(d => d.Puid == id);
 }

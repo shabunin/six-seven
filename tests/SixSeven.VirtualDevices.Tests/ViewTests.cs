@@ -186,6 +186,35 @@ public sealed class ViewTests : Desk, IDisposable
         _view.Leave();
     });
 
+    /// <summary>In a project of ETS 4 nothing has a number of its own.</summary>
+    [Fact]
+    public void Devices_of_an_old_project_are_told_apart() => On(() =>
+    {
+        _model.File.Dispose();
+        _model = House.Open(isOld: true);
+        Assert.All(_model.Project.DefaultInstallation.AllDevices.Cast<Knx.Ets.Sdk.Project.Device>(), d => Assert.Equal(0, d.Puid));
+        Open();
+        try
+        {
+            Assert.Equal("Switch 2-fold: No address; Switch 2-fold: No address; Switch 2-fold: No address; Switch 2-fold: No address; 1.1.5 Old switch: Mask 0701: not simulated; 1.1.7 Power supply: No application program; Switch 2-fold: No address", List);
+            var somebody = Somebody();
+            foreach (var (row, place) in Rows.Take(4).Select((r, i) => (r.Place, i + 1)).ToList())
+            {
+                Click(By<Button>(Row(row).ButtonName));
+                Go();
+                somebody.SayToAll(Service.AddressWrite, 0x11, (byte)place);
+                Go();
+                Click(By<Button>(Row(row).ButtonName));
+                Go();
+                somebody.Load(At((ushort)(0x1100 | place)));
+                Go();
+            }
+            Assert.StartsWith("1.1.1 Push button: Running; 1.1.2 Dimmer: Running; 1.1.3 Blind actuator: Running; 1.1.4 Sensor: Running; ", List);
+            Assert.StartsWith("Kitchen: Button Worktop light, Lamp Worktop light = Off, Button Terrace, Blind Terrace = 0 %; Living room: Values Temperature", Shown);
+        }
+        finally { _view.Leave(); }
+    });
+
     [Fact]
     public void Whichever_button_is_pressed_its_device_becomes_the_one_that_gets_the_address() => On(() =>
     {
