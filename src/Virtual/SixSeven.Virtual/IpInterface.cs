@@ -20,6 +20,7 @@ public sealed class IpInterface : IDisposable
     private readonly UdpClient _udp;
     /// <summary>Hears those who search. Null when they do not find this one.</summary>
     private readonly UdpClient? _searches;
+    private readonly FileStream? _first;
     private readonly IReadOnlyList<ushort> _addresses;
     private readonly List<Client> _clients = [];
     private volatile bool _isOver;
@@ -32,7 +33,7 @@ public sealed class IpInterface : IDisposable
         (_line, _addresses, _isOpen) = (line, addresses, isOpen);
         var at = isOpen ? IPAddress.Any : IPAddress.Loopback;
         // Outside Windows nobody can have the port at one address alone while others share it at all of them.
-        if (port == UsualPort && !IsTaken() && Bind(at, port, isShared: !isOpen && !RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) is { } usual)
+        if (port == UsualPort && IsFirst(Path.GetTempPath(), out _first) && !IsTaken() && Bind(at, port, isShared: !isOpen && !RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) is { } usual)
         {
             // Who searches asks in the networks that this computer is in, also when the answer is only for this computer. Programs that speak
             // with the routers of a network listen there too, so the port is shared with them.
@@ -42,7 +43,7 @@ public sealed class IpInterface : IDisposable
         _udp ??= (port == UsualPort ? null : Bind(at, port)) ?? Bind(at, 0)!;
         Port = ((IPEndPoint)_udp.Client.LocalEndPoint!).Port;
         Listen(_udp);
-        if (_searches == null) return;
+        if (_searches == null) { _first?.Dispose(); return; }
         if (_searches != _udp) Listen(_searches);
         Join(null, EventArgs.Empty);
         NetworkChange.NetworkAddressChanged += Join;
@@ -66,6 +67,7 @@ public sealed class IpInterface : IDisposable
         NetworkChange.NetworkAddressChanged -= Join;
         _udp.Close();
         _searches?.Close();
+        _first?.Dispose();
     });
 
     /// <param name="isShared">Others can have the port at this address too, if they say the same.</param>
@@ -77,6 +79,23 @@ public sealed class IpInterface : IDisposable
         try { udp.Client.Bind(new IPEndPoint(at, port)); }
         catch (SocketException e) when (e.SocketErrorCode is SocketError.AddressAlreadyInUse or SocketError.AccessDenied) { udp.Close(); return null; }
         return udp;
+    }
+
+    /// <summary>
+    /// Whether no other one of these has the usual port, or is about to take it. Two that start at the same time would find it free, and
+    /// outside Windows the system would give it to both.
+    /// </summary>
+    /// <param name="folder">Where the file is.</param>
+    /// <param name="file">Only one can have it open.</param>
+    internal static bool IsFirst(string folder, out FileStream? file)
+    {
+        var path = Path.Combine(folder, $"SixSeven-{UsualPort}");
+        file = null;
+        try { file = new(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None); }
+        catch (IOException) when (File.Exists(path)) { return false; }
+        // Another user of this computer has made it, or there is no such folder. That keeps nobody from the port.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return true;
     }
 
     /// <summary>

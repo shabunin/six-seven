@@ -129,7 +129,7 @@ It prints every telegram, and everything that changes.
 
 It is a KNXnet/IP interface with four tunnels, and only this computer can come in. With `--open` the interface of `tools/TryDevices` is open for the network too. Nobody is asked there who they are.
 
-If another program has the port 3671, such as another simulator, a free one is taken, and the app says which. Search does not find it then: type the address. Programs that share this port for KNXnet/IP Routing are not in the way.
+If another program has the port 3671, such as another simulator, a free one is taken, and the app says which. Search does not find it then: type the address. Start the other program first, because one that starts later may hear nothing. Programs of the same user that share this port for KNXnet/IP Routing are not in the way.
 
 ## How a device knows what it is
 
