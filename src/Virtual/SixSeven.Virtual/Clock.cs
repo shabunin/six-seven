@@ -39,9 +39,12 @@ public abstract class Clock
         }
     }
 
-    private protected void Do(Due due)
+    private protected void Do(Due due) => Try(() => due.Work?.Invoke());
+
+    /// <summary>Does something at once, on the thread of whoever asks. What goes wrong is told, and nothing else ends with it.</summary>
+    internal void Try(Action work)
     {
-        try { due.Work?.Invoke(); }
+        try { work(); }
         catch (Exception e) { Failed?.Invoke(e); }
     }
 }

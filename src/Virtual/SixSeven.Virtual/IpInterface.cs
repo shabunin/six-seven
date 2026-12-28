@@ -129,7 +129,7 @@ public sealed class IpInterface : IDisposable
                 var p = at.Receive(ref from);
                 if (!_isOpen && !IsHere(from.Address)) continue;
                 // What it is can be told at any time. Who wants the port asks for that, and does not wait until the clock has done with its work.
-                if (p.Length > 3 && (p[2] << 8 | p[3]) == (int)Packet.Describe) Take(p, from);
+                if (p.Length > 3 && (p[2] << 8 | p[3]) == (int)Packet.Describe) _line.Clock.Try(() => Take(p, from));
                 else _line.Clock.Post(() => Take(p, from));
             }
             // Windows tells here that somebody to whom something was sent is not there any more.
@@ -175,8 +175,9 @@ public sealed class IpInterface : IDisposable
 
     private byte[] About() =>
     [
-        // The device: on twisted pair, with the address of its first client, and with numbers that nobody else in this computer has.
-        54, 1, 2, 0, (byte)(_addresses[0] >> 8), (byte)_addresses[0], 0, 0,
+        // The device: on twisted pair, with the address of its first client if there can be one, and with numbers that nobody else in this
+        // computer has.
+        54, 1, 2, 0, (byte)(_addresses.FirstOrDefault() >> 8), (byte)_addresses.FirstOrDefault(), 0, 0,
         0, 0, 0, 0, (byte)(Port >> 8), (byte)Port, .. Everyone.GetAddressBytes(), 2, 0, 0, 0, (byte)(Port >> 8), (byte)Port,
         .. Name.PadRight(30, '\0').Take(29).Select(c => c < 256 ? (byte)c : (byte)'?'), 0,
         // What it can do: to be found, to tell about itself, and to be a tunnel.

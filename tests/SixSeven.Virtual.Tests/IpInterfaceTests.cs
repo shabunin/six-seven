@@ -174,6 +174,20 @@ public sealed class IpInterfaceTests : IDisposable
         Assert.StartsWith("206 03 00", Come().Connect(kind: 3));
     }
 
+    /// <summary>All 256 addresses of the line may be in use.</summary>
+    [Fact]
+    public void Without_a_free_address_nobody_can_come()
+    {
+        using (var door = new IpInterface(_bench.Line, [], port: 0))
+        {
+            using var g = new Guest(_bench.Clock, door.Port);
+            Assert.StartsWith("204 ", g.Describe());
+            Assert.StartsWith("204 ", g.Describe(isBusy: true));
+            Assert.Equal("206 00 24", g.Ask(0x205, 8, 1, 0, 0, 0, 0, 0, 0, 8, 1, 0, 0, 0, 0, 0, 0, 4, 4, 2, 0));
+        }
+        _bench.Clock.Go();
+    }
+
     [Fact]
     public void It_tells_how_long_telegrams_may_be()
     {
