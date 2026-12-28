@@ -199,7 +199,7 @@ The connection belongs to the session, and all in it share it. How far the agent
 ### Downloads
 
 1. `change_devices` with `try` takes addresses or a line, and a task: `partial`, `all`, `program`, `parameters`, `groups`, `address`, `address_by_serial` or `overwrite`. Without a task it is what has changed, and all for a device that never got its address. For each device it says whether it answers, what has changed, what will be loaded, warnings, and what stands against it. It also warns of what was never tried on real devices. Nothing is written.
-2. Without `try` it looks once more. If something stands against it for one of the devices, nothing is done at all. If the level says so, the window shows the devices and what each of them gets, and waits for you.
+2. Without `try` it looks once more. If something stands against it for one of the devices, nothing is done at all. If the level says so, the window shows the devices and what each of them gets, and waits for you. Telegrams to a secured device are encrypted, and none of them goes out before your yes. The window says then that this device is checked only when the download starts.
 3. The work goes on as a job. When somebody has to press a programming button, the agent is told so at once. It can stop the job before the next device, or at once.
 
 Couplers are loaded first, the nearest one before the others. After the first device that fails, the others are not begun. How it ended is noted in the project, also when it was broken off. `save_project` keeps that.
