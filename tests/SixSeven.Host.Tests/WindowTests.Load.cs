@@ -379,10 +379,10 @@ public sealed partial class WindowTests
         Answer(true, () => { Menu("Download", "Download Applica_tion"); UntilOver(1); });
         Assert.True(Second.ApplicationProgramLoaded);
         // It waits for somebody who presses the button, and the other waits for this.
+        bus.Devices[0].IsProgramming = false;
         Menu("View", "Pending O_perations");
         Menu("Download", "Download _Individual Address");
         Menu("Download", "Download Applica_tion");
-        bus.Devices[0].IsProgramming = false;
         Until(() => Jobs.Contains("Press the programming button of device 1.1.2", StringComparison.Ordinal));
         Assert.Contains("1.1.2 Two channels | Download application | 0 | Waiting", Jobs);
         Click("Stop _all");

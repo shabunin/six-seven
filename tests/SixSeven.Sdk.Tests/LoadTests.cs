@@ -431,6 +431,24 @@ public sealed class LoadTests : IDisposable
         Assert.Equal((0x1102, "A---"), (next.Address, Flags));
     }
 
+    /// <summary>That is told for as long as it is so, for otherwise nobody would see it. And who has pressed one button sees at once that it was noticed.</summary>
+    [Fact]
+    public async Task Two_devices_in_programming_mode_wait_until_only_one_is()
+    {
+        var (one, two) = (new VirtualDevice(0xFFFF).Empty(0, 0xFA, 8, 8, 8, 8), new VirtualDevice(0xFFFF) { IsProgramming = true }.Empty(0, 0xFA, 9, 9, 9, 9));
+        lock (_bus) { _bus.Devices.Clear(); _bus.Devices.AddRange([one, two]); one.IsProgramming = true; }
+        const string Press = "Press the programming button of device 1.1.2", Both = "2 devices in programming mode, only one is allowed";
+        string[] Told() { lock (_told) return [.. _told]; }
+        var work = Do(DeviceTask.Address);
+        // This is the second time that it asks.
+        await Task.Delay(4500, Cancel);
+        Assert.Equal([Press, "1 device in programming mode", Both], Told());
+        lock (_bus) one.IsProgramming = false;
+        Assert.Equal("Individual address 1.1.2 assigned", await work);
+        Assert.Equal((0xFFFF, 0x1102), (one.Address, two.Address));
+        Assert.Equal([Press, "1 device in programming mode", Both, "Individual address 1.1.2 assigned, restarting the device"], Told());
+    }
+
     [Fact]
     public async Task A_device_can_be_unloaded()
     {

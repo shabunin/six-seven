@@ -108,15 +108,23 @@ public static class BusNetwork
     /// <param name="address">The address that the device is to get.</param>
     public static async Task<PressedDevice> Pressed(this BusLink link, ushort address, Action<string>? tell = null, CancellationToken cancel = default)
     {
+        var (press, told) = ($"Press the programming button of device {KnxAddress.Individual(address)}", "");
+        void Say(string text) { if (told != text) tell?.Invoke(told = text); }
+        Say(press);
         while (true)
         {
-            tell?.Invoke($"Press the programming button of device {KnxAddress.Individual(address)}");
             Task<bool>? isTaken = null;
             try
             {
-                var now = await link.InProgrammingMode(6, one => { if (one != address) isTaken ??= Task.Run(() => link.IsTaken(address, cancel), cancel); }, cancel);
+                var now = await link.InProgrammingMode(6, one =>
+                {
+                    // Who has pressed a button sees at once that it was noticed. Otherwise they may press it again, and that turns it off.
+                    if (told == press) Say("1 device in programming mode");
+                    if (one != address) isTaken ??= Task.Run(() => link.IsTaken(address, cancel), cancel);
+                }, cancel);
                 if (now is [var (one, _)]) return new(one, one != address && await (isTaken ?? link.IsTaken(address, cancel)));
-                if (now.Count > 1) tell?.Invoke($"{now.Count} devices in programming mode, only one is allowed");
+                // It is told until it is no longer so.
+                Say(now.Count > 1 ? $"{now.Count} devices in programming mode, only one is allowed" : press);
             }
             // Nothing goes on after this, whatever has come of it.
             finally { if (isTaken != null) await ((Task)isTaken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing); }

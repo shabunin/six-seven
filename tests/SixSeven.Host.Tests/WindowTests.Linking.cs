@@ -222,6 +222,8 @@ public sealed partial class WindowTests
     public void A_serial_number_does_instead_of_the_button() => WithBus((bus, at) =>
     {
         byte[] serial = [0, 0xFA, 9, 8, 7, 6];
+        // Nobody has pressed a button yet.
+        bus.Devices[0].IsProgramming = false;
         bus.Devices.Add(new VirtualDevice(0x11FF).Empty(serial));
         Second.SerialNumber = serial;
         Select("1.1.2");
