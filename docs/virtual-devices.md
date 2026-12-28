@@ -116,10 +116,10 @@ dotnet run --project tools/TryDevices -- project.knxproj
 
 | | |
 |---|---|
-| `list` | The devices, and what can be seen of them |
-| `prog 1.1.2` | Presses the programming button of the device that has this address in the project |
-| `press 1.1.2 1 up` | Presses a button of the device for a moment: the first one, on the side for on. `down` is the other side, and a number behind it says for how many seconds: `press 1.1.2 1 up 2.5` |
-| `set 1.1.2 7 01` | Gives a group object of the device a value, as if it was measured |
+| `list` | The devices with their numbers, and what can be seen of them. A number stays the same, whatever address a device gets |
+| `prog 2` | Presses the programming button of device 2 |
+| `press 2 1 up` | Presses a button of device 2 for a moment: the first one, on the side for on. `down` is the other side, and a number behind it says for how many seconds: `press 2 1 up 2.5` |
+| `set 2 7 01` | Gives a group object of the device a value, as if it was measured |
 | `pace 10` | Makes lamps and blinds ten times faster |
 | `quit` | Ends it. Nothing is kept: the next time the devices are new |
 

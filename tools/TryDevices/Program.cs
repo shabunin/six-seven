@@ -14,11 +14,11 @@ internal static class Program
 
         --open   lets other computers in the network come too
 
-        list                          the devices, and what can be seen of them
-        prog 1.1.2                    presses the programming button of the device that has this address in the project
-        press 1.1.2 1 up|down [2.5]   presses a button of the device: which one, on which side, and for how many seconds
-        set 1.1.2 7 01                gives a group object of the device a value, as if it was measured
-        pace 10                       makes lamps and blinds so many times faster
+        list                    the devices with their numbers, and what can be seen of them
+        prog 2                  presses the programming button of device 2
+        press 2 1 up|down [2.5] presses a button of the device: which one, on which side, and for how many seconds
+        set 2 7 01              gives a group object of the device a value, as if it was measured
+        pace 10                 makes lamps and blinds so many times faster
         quit
         """;
 
@@ -58,15 +58,16 @@ internal static class Program
 
     private static void Do(VirtualLine line, string[] words)
     {
-        VirtualDevice Device() => line.Devices.FirstOrDefault(d => words.Length > 1 && Address.Individual(d.Info.Address) == words[1]) ?? throw new ArgumentException("There is no such device.");
+        // The number of a device stays the same, and all else can become another one.
+        VirtualDevice Device() => line.Devices.ElementAtOrDefault(words.Length > 1 ? int.Parse(words[1]) - 1 : -1) ?? throw new ArgumentException("There is no such device.");
         try
         {
             switch (words[0])
             {
                 case "list":
-                    foreach (var d in line.Devices)
+                    foreach (var (d, i) in line.Devices.Select((d, i) => (d, i)))
                     {
-                        Console.WriteLine($"{Address.Individual(d.Info.Address)} {d.Info.Name}: {(d.Address == VirtualDevice.NoAddress ? "no address" : Address.Individual(d.Address))}{(d.IsProgramming ? ", in programming mode" : "")}{(d.IsRunning ? "" : ", not loaded")}");
+                        Console.WriteLine($"{i + 1}: {(d.Address == VirtualDevice.NoAddress ? "no address" : Address.Individual(d.Address))}, {d.Info.Name}{(d.IsProgramming ? ", in programming mode" : "")}{(d.IsRunning ? "" : ", not loaded")}");
                         foreach (var t in d.Things) Console.WriteLine($"    {t.GetType().Name} {t}");
                     }
                     break;
