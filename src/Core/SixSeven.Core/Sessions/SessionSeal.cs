@@ -4,9 +4,9 @@ namespace SixSeven.Core.Sessions;
 
 /// <summary>
 /// Keeps the steps of a project with a password from those who do not know it. The people in the session seal them, and the
-/// process that keeps them cannot read them.
+/// process that keeps them cannot read them. Apps can use it for what they keep beside such a project.
 /// </summary>
-internal sealed class SessionSeal(string password, string salt) : IDisposable
+public sealed class SessionSeal(string password, string salt) : IDisposable
 {
     private const int Rounds = 200_000, NonceSize = 12, TagSize = 16;
 

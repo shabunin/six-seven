@@ -54,23 +54,146 @@ public sealed class StoreTests : IDisposable
         Assert.StartsWith("The state of a device cannot be read: ", Assert.Single(said));
     }
 
-    [Fact]
-    public void Of_a_project_with_a_password_nothing_is_written_beside_it()
+    // ------------------------------------------------------------ a project with a password
+
+    private readonly List<string> _said = [];
+    private string Own => Path.Combine(_folder, $"{Project}");
+    private string Files => string.Join(" ", Directory.EnumerateFiles(Own).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+
+    private DeviceStore With(string? password, byte[]? copy = null)
     {
-        // It was used before it had one.
-        using (var store = DeviceStore.Open(_folder, Project)!) store.Write(4, "SW2", State(0x1101));
-        byte[]? saved;
-        using (var store = DeviceStore.Open(_folder, Project, isSecret: true)!)
+        var store = DeviceStore.Open(_folder, Project, copy)!;
+        store.Failed += _said.Add;
+        store.UsePassword(password);
+        return store;
+    }
+
+    [Fact]
+    public void The_files_of_a_project_with_a_password_can_only_be_read_with_it()
+    {
+        using (var store = With("secret")) store.Write(4, "SW2", State(0x1101));
+        Assert.Equal("4.sealed lock", Files);
+        Assert.DoesNotContain("SW2", File.ReadAllText(Path.Combine(Own, "4.sealed")));
+        // The project does not have to have a copy for that. One that ETS has exported again has none.
+        byte[]? copy;
+        using (var store = With("secret"))
         {
-            store.Write(6, "SW2", State(0x1102));
-            Assert.Equal((0x1101, 0x1102), (store.Read(4, "SW2")!.Address, store.Read(6, "SW2")!.Address));
-            Assert.Null(DeviceStore.Open(_folder, Project, isSecret: true));
-            saved = store.Pack([(4, "SW2"), (6, "SW2")]);
+            Assert.Equal(0x1101, store.Read(4, "SW2")!.Address);
+            copy = store.Pack([(4, "SW2")]);
         }
-        Assert.Equal("lock", string.Join(" ", Directory.EnumerateFiles(Path.Combine(_folder, $"{Project}")).Select(Path.GetFileName)));
-        // Only the project has them now.
-        using var next = DeviceStore.Open(_folder, Project, saved, isSecret: true)!;
-        Assert.Equal((0x1101, 0x1102), (next.Read(4, "SW2")!.Address, next.Read(6, "SW2")!.Address));
+        using (var store = With(null)) Assert.Null(store.Read(4, "SW2"));
+        Assert.Equal(["The state of a device is encrypted, and the project has no password."], _said);
+        _said.Clear();
+        using (var store = With("Secret")) Assert.Null(store.Read(4, "SW2"));
+        Assert.Equal(["The state of a device cannot be decrypted with the project password."], _said);
+        // With a copy in the project nothing is missing.
+        using (var store = With("Secret", copy)) Assert.Equal(0x1101, store.Read(4, "SW2")!.Address);
+        Assert.Single(_said);
+    }
+
+    [Fact]
+    public void The_files_follow_the_password_of_the_project()
+    {
+        using (var store = With(null)) foreach (var id in new[] { 4, 5 }) store.Write(id, "SW2", State(0x1100 + id));
+        // The program was stopped while it wrote one.
+        File.WriteAllText(Path.Combine(Own, "4.json.new"), "{ \"Order\": \"SW2");
+        using (With("first")) { }
+        Assert.Equal("4.sealed 5.sealed lock", Files);
+        using (var store = With("first"))
+        {
+            store.UsePassword("second");
+            store.Write(4, "SW2", State(0x1102));
+        }
+        using (var store = With("second"))
+        {
+            Assert.Equal((0x1102, 0x1105), (store.Read(4, "SW2")!.Address, store.Read(5, "SW2")!.Address));
+            store.UsePassword(null);
+        }
+        Assert.Equal("4.json 5.json lock", Files);
+        using (var store = With(null)) Assert.Equal((0x1102, 0x1105), (store.Read(4, "SW2")!.Address, store.Read(5, "SW2")!.Address));
+        Assert.Empty(_said);
+    }
+
+    [Fact]
+    public void A_file_that_cannot_be_read_is_told_and_stays()
+    {
+        using (var store = With(null)) foreach (var id in new[] { 4, 5 }) store.Write(id, "SW2", State(0x1100 + id));
+        using (File.Open(Path.Combine(Own, "4.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+        using (var store = With("secret")) Assert.Equal(0x1105, store.Read(5, "SW2")!.Address);
+        Assert.StartsWith("The state of a device cannot be read: ", Assert.Single(_said));
+        Assert.Equal("4.json 5.sealed lock", Files);
+        using (var store = With("secret")) Assert.Equal(0x1104, store.Read(4, "SW2")!.Address);
+        Assert.Equal("4.sealed 5.sealed lock", Files);
+    }
+
+    [Fact]
+    public void The_newer_file_counts_when_the_other_one_could_not_be_deleted()
+    {
+        using (var store = With(null)) store.Write(4, "SW2", State(0x1101));
+        var plain = Path.Combine(Own, "4.json");
+        var old = File.ReadAllBytes(plain);
+        using (var store = With("secret")) store.Write(4, "SW2", State(0x1102));
+        File.WriteAllBytes(plain, old);
+        using (var store = With("secret")) Assert.Equal(0x1102, store.Read(4, "SW2")!.Address);
+        Assert.Equal("4.sealed lock", Files);
+    }
+
+    [Fact]
+    public void Nothing_is_written_in_plain_when_an_unfinished_file_cannot_be_deleted()
+    {
+        using (var store = With("secret")) store.Write(4, "SW2", State(0x1101));
+        // The program was stopped while it wrote, and a backup is reading that file now.
+        var left = Path.Combine(Own, "4.sealed.new");
+        File.WriteAllText(left, "x");
+        using (File.Open(left, FileMode.Open, FileAccess.Read, FileShare.None))
+        using (var store = With("secret"))
+        {
+            Assert.Equal(0x1101, store.Read(4, "SW2")!.Address);
+            store.Write(5, "SW2", State(0x1102));
+        }
+        Assert.DoesNotContain(".json", Files);
+        Assert.Contains("5.sealed", Files);
+        Assert.Empty(_said);
+    }
+
+    /// <summary>The password was changed while nobody had the app open, so nobody knows the old one any more.</summary>
+    [Fact]
+    public void A_file_with_another_password_stays_until_there_is_something_newer()
+    {
+        byte[]? copy;
+        using (var store = With("first"))
+        {
+            foreach (var id in new[] { 4, 5 }) store.Write(id, "SW2", State(0x1100 + id));
+            copy = store.Pack([(4, "SW2"), (5, "SW2")]);
+            // The project was not saved after that.
+            store.Write(4, "SW2", State(0x1201));
+            store.Write(6, "SW2", State(0x1202));
+        }
+        using (var store = With("second", copy))
+        {
+            // The project has the same of this one.
+            Assert.Equal(0x1105, store.Read(5, "SW2")!.Address);
+            Assert.Empty(_said);
+            Assert.Equal(0x1104, store.Read(4, "SW2")!.Address);
+            Assert.Equal(["The state of a device cannot be decrypted with the project password. The older one in the project is used."], _said);
+            Assert.Null(store.Read(6, "SW2"));
+            Assert.Equal("The state of a device cannot be decrypted with the project password.", _said[1]);
+            // It only gets another name, and nobody has loaded it.
+            store.Write(6, "SW2", new() { Keys = [uint.MaxValue], Parts = [new(LoadState.Unloaded, [0], [])] });
+        }
+        _said.Clear();
+        // Somebody has set the first one again.
+        using (var store = With("first", copy))
+        {
+            Assert.Equal((0x1201, 0x1105, 0x1202), (store.Read(4, "SW2")!.Address, store.Read(5, "SW2")!.Address, store.Read(6, "SW2")!.Address));
+            Assert.Empty(_said);
+        }
+        // Without any it is the same.
+        using (var store = With(null, copy)) Assert.Equal((0x1104, 0x1105), (store.Read(4, "SW2")!.Address, store.Read(5, "SW2")!.Address));
+        Assert.Equal(["The state of a device is encrypted, and the project has no password. The older one in the project is used."], _said);
+        // What is loaded now counts.
+        using (var store = With("second", copy)) store.Write(4, "SW2", State(0x1301));
+        using (var store = With("second", copy)) Assert.Equal(0x1301, store.Read(4, "SW2")!.Address);
     }
 
     // ------------------------------------------------------------ the copy in the project

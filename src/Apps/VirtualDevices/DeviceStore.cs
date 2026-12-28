@@ -1,14 +1,15 @@
 using System.IO;
 using System.IO.Compression;
 using System.Text.Json;
+using SixSeven.Core.Sessions;
 using SixSeven.Virtual;
 
 namespace VirtualDevices;
 
 /// <summary>
 /// Keeps what is loaded into the virtual devices while nobody has their project open. Each project has a folder, and each device a file in
-/// it. Only one can use the folder at a time. A project that was saved has a copy of it all, for it can come from another computer. Of a
-/// project with a password there is only that copy.
+/// it. Only one can use the folder at a time. When the project has a password, the files are encrypted with it. A project that was
+/// saved has a copy of it all, for it can come from another computer.
 /// </summary>
 internal sealed class DeviceStore : IDisposable
 {
@@ -17,14 +18,21 @@ internal sealed class DeviceStore : IDisposable
     private sealed record Kept(string Order, DeviceState State, DateTime Time);
     private static readonly JsonSerializerOptions Form = new() { IgnoreReadOnlyProperties = true };
 
+    private const string Plain = ".json", Sealed = ".sealed", Unfinished = ".new";
+
     private readonly string? _folder;
+    private readonly Guid _project;
     private readonly FileStream? _lock;
     private readonly Dictionary<int, Kept?> _known = [];
+    /// <summary>Devices with a file that cannot be read now, as when the project got another password while nobody had the app open.</summary>
+    private readonly HashSet<int> _unread = [];
     /// <summary>What the project has of devices that nobody has asked for yet.</summary>
     private readonly Dictionary<int, Kept> _copy;
     private Task _writing = Task.CompletedTask;
+    private string? _password;
+    private SessionSeal? _seal;
 
-    private DeviceStore(string? folder, FileStream? isMine, byte[]? copy) => (_folder, _lock, _copy) = (folder, isMine, Unpack(copy));
+    private DeviceStore(string? folder, Guid project, FileStream? isMine, byte[]? copy) => (_folder, _project, _lock, _copy) = (folder, project, isMine, Unpack(copy));
 
     /// <summary>Where the folders are when the program does not say anything else.</summary>
     public static string DefaultFolder => AppContext.GetData("SixSeven.VirtualDevices") as string
@@ -32,15 +40,14 @@ internal sealed class DeviceStore : IDisposable
 
     /// <summary>One that forgets everything in the end.</summary>
     /// <param name="copy">What the project has, see <see cref="Pack"/>.</param>
-    public static DeviceStore InMemory(byte[]? copy = null) => new(null, null, copy);
+    public static DeviceStore InMemory(byte[]? copy = null) => new(null, Guid.Empty, null, copy);
 
-    /// <summary>Opens the folder of a project.</summary>
+    /// <summary>Opens the folder of a project. When the project has a password, it needs that too, see <see cref="UsePassword"/>.</summary>
     /// <param name="copy">What the project has, see <see cref="Pack"/>.</param>
-    /// <param name="isSecret">The project has a password. So nothing is written into the folder, and what is there from before goes.</param>
     /// <returns>Null when somebody else uses it.</returns>
     /// <exception cref="IOException">There can be no such folder.</exception>
     /// <exception cref="UnauthorizedAccessException">The same.</exception>
-    public static DeviceStore? Open(string folder, Guid project, byte[]? copy = null, bool isSecret = false)
+    public static DeviceStore? Open(string folder, Guid project, byte[]? copy = null)
     {
         folder = Path.Combine(folder, project.ToString("D"));
         Directory.CreateDirectory(folder);
@@ -48,73 +55,136 @@ internal sealed class DeviceStore : IDisposable
         // The file stays there, and it says nothing. Only who has it open has the folder.
         try { isMine = new(Path.Combine(folder, "lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None); }
         catch (IOException) { return null; }
-        var store = new DeviceStore(isSecret ? null : folder, isMine, copy);
-        if (isSecret) store.TakeAll(folder);
-        return store;
+        return new(folder, project, isMine, copy);
     }
 
-    /// <summary>Takes what a folder has out of it.</summary>
-    private void TakeAll(string folder)
+    /// <summary>
+    /// The project has this password from now on, or none. All files are written anew, and only with it somebody can read them. One that
+    /// cannot be read now stays as it is, and that is told.
+    /// </summary>
+    /// <returns>The devices with a file that can be read again, for it has this password.</returns>
+    public IReadOnlyList<int> UsePassword(string? password)
     {
-        foreach (var file in Directory.GetFiles(folder, "*.json*"))
+        if (string.IsNullOrEmpty(password)) password = null;
+        if (_folder == null || password == _password) return [];
+        var all = _known.Keys.ToHashSet();
+        try
         {
-            try { if (int.TryParse(Path.GetFileNameWithoutExtension(file), out var id)) _known[id] = ReadFile(file); }
-            // Nobody could use it any more.
-            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { }
-            try { File.Delete(file); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            _writing.Wait(5000);
+            // Somebody was stopped in the middle of writing. The file from before is still there, and nobody reads this one.
+            foreach (var file in Directory.GetFiles(_folder, "*" + Unfinished))
+                try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            all.UnionWith(Directory.GetFiles(_folder, "*" + Ending).Select(f => int.TryParse(Path.GetFileNameWithoutExtension(f), out var id) ? id : -1).Where(id => id >= 0));
         }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Failed?.Invoke($"The state of the devices cannot be read: {e.Message}"); }
+        foreach (var id in all) if (Known(id, out var trouble) == null && trouble != null) Failed?.Invoke(trouble);
+        var (unread, found) = (_unread.ToHashSet(), new List<int>());
+        _seal?.Dispose();
+        // Two projects with the same password have different keys.
+        (_password, _seal) = (password, password == null ? null : new(password, Convert.ToBase64String(_project.ToByteArray())));
+        foreach (var id in all)
+        {
+            // Somebody else had a file open the last time, so it could not be deleted. There is a newer one beside it.
+            if (Load(id, out _) is { } there && !(_known[id]?.Time >= there.Time))
+            {
+                _known[id] = there;
+                if (unread.Contains(id)) found.Add(id);
+            }
+            // The one with the password from before has told what it has.
+            if (!unread.Contains(id)) _unread.Remove(id);
+            if (_known[id] is { } kept) Keep(id, kept);
+        }
+        return found;
     }
-
-    private static Kept? ReadFile(string file) => JsonSerializer.Deserialize<Kept>(File.ReadAllBytes(file), Form);
 
     /// <summary>A file cannot be read or written. It is told on any thread.</summary>
     public event Action<string>? Failed;
 
-    private string FileOf(int id) => Path.Combine(_folder!, $"{id}.json");
+    private string Ending => _seal == null ? Plain : Sealed;
+    private string FileOf(int id) => Path.Combine(_folder!, id + Ending);
 
     /// <summary>What a device was like the last time. Null when nothing is known of it.</summary>
     public DeviceState? Read(int id, string order) => Find(id, order)?.State;
 
     private Kept? Find(int id, string order)
     {
-        if (!_known.TryGetValue(id, out var kept))
-        {
-            if (_folder != null && File.Exists(FileOf(id)))
-                try { kept = ReadFile(FileOf(id)); }
-                catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { Failed?.Invoke($"The state of a device cannot be read: {e.Message}"); }
-            _known[id] = kept;
-        }
+        var kept = Known(id, out var trouble);
         if (kept?.Order != order) kept = null;
         // Somebody may have loaded it since on another computer, and have saved the project there.
-        if (_copy.Remove(id, out var there) && there.Order == order && !(kept?.Time >= there.Time)) Keep(id, kept = there);
+        if (_copy.Remove(id, out var there) && there.Order == order && !(kept?.Time >= there.Time))
+        {
+            if (Keep(id, kept = there)) trouble = null;
+            else if (trouble != null) trouble += " The older one in the project is used.";
+        }
+        if (trouble != null) Failed?.Invoke(trouble);
         return kept;
+    }
+
+    /// <summary>What the folder has of a device. It is read only once.</summary>
+    /// <param name="trouble">Why it cannot be read.</param>
+    private Kept? Known(int id, out string? trouble)
+    {
+        trouble = null;
+        return _known.TryGetValue(id, out var kept) ? kept : _known[id] = Load(id, out trouble);
+    }
+
+    private Kept? Load(int id, out string? trouble)
+    {
+        trouble = null;
+        if (_folder == null) return null;
+        try
+        {
+            if (File.Exists(FileOf(id)))
+            {
+                var data = File.ReadAllBytes(FileOf(id));
+                return JsonSerializer.Deserialize<Kept>(_seal?.Open(data) ?? data, Form);
+            }
+            if (_seal == null && File.Exists(Path.Combine(_folder, id + Sealed))) trouble = "The state of a device is encrypted, and the project has no password.";
+        }
+        catch (InvalidDataException) { trouble = "The state of a device cannot be decrypted with the project password."; }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { trouble = $"The state of a device cannot be read: {e.Message}"; }
+        finally { if (trouble == null) _unread.Remove(id); else _unread.Add(id); }
+        return null;
     }
 
     /// <summary>Writes it down in the background, one device after the other.</summary>
     public void Write(int id, string order, DeviceState state)
     {
-        // A light that went on and off again is nothing new.
-        if (Find(id, order) is { } last && JsonSerializer.SerializeToUtf8Bytes(last.State, Form).AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(state, Form))) return;
-        Keep(id, new(order, state, DateTime.UtcNow));
+        // A light that went on and off again is nothing new. Neither is another name for a device that nobody has loaded.
+        if (Find(id, order)?.State is { } last ? JsonSerializer.SerializeToUtf8Bytes(last, Form).AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(state, Form))
+            : state.Address == VirtualDevice.NoAddress && state.Parts.All(p => p.State == LoadState.Unloaded)) return;
+        Keep(id, new(order, state, DateTime.UtcNow), true);
     }
 
-    private void Keep(int id, Kept kept)
+    /// <param name="isNew">It was loaded just now. Otherwise a newer file that cannot be read stays, for the project may get its former password again.</param>
+    /// <returns>Whether it is written down.</returns>
+    private bool Keep(int id, Kept kept, bool isNew = false)
     {
         _known[id] = kept;
-        if (_folder == null) return;
-        _writing = _writing.ContinueWith(_ =>
+        if (_folder == null) return true;
+        var (file, other) = (FileOf(id), Path.Combine(_folder, id + (_seal == null ? Sealed : Plain)));
+        if (!isNew && _unread.Contains(id) && File.GetLastWriteTimeUtc(File.Exists(file) ? file : other) > kept.Time) return false;
+        _unread.Remove(id);
+        // There can be another password when its turn comes.
+        var data = JsonSerializer.SerializeToUtf8Bytes(kept, Form);
+        if (_seal != null) data = _seal.Close(data);
+        InBackground(() =>
         {
-            var file = FileOf(id);
-            try
-            {
-                // The old one is there until the new one is complete.
-                File.WriteAllBytes(file + ".new", JsonSerializer.SerializeToUtf8Bytes(kept, Form));
-                File.Move(file + ".new", file, true);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Failed?.Invoke($"The state of a device cannot be saved: {e.Message}"); }
-        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+            // The old one is there until the new one is complete.
+            File.WriteAllBytes(file + Unfinished, data);
+            // So everybody sees how old it is, also without the password. A project can come from anywhere, with any time in it.
+            try { File.SetLastWriteTimeUtc(file + Unfinished, kept.Time); } catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
+            File.Move(file + Unfinished, file, true);
+            File.Delete(other);
+        });
+        return true;
     }
+
+    private void InBackground(Action work) => _writing = _writing.ContinueWith(_ =>
+    {
+        try { work(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Failed?.Invoke($"The state of a device cannot be saved: {e.Message}"); }
+    }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
 
     // ------------------------------------------------------------ in the project
 
@@ -145,6 +215,7 @@ internal sealed class DeviceStore : IDisposable
     public void Dispose()
     {
         _writing.Wait(5000);
+        _seal?.Dispose();
         _lock?.Dispose();
     }
 }

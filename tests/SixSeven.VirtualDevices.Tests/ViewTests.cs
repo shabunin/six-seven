@@ -3,6 +3,7 @@ using System.Windows.Media.Imaging;
 using Knx.Ets.Sdk;
 using Knx.Ets.Sdk.Project;
 using SixSeven.Core;
+using SixSeven.Core.Sessions;
 using SixSeven.Toolkits.Tests;
 using SixSeven.Virtual;
 using SixSeven.Virtual.Tests;
@@ -453,16 +454,94 @@ public sealed class ViewTests : Desk, IDisposable
         _view.Leave();
     });
 
+    /// <summary>What kind of files the app has for the devices.</summary>
+    private string Endings => string.Join(" ", Directory.EnumerateFiles(Path.Combine(_folder, $"{_model.Project.ProjectGuid}")).Select(Path.GetExtension).Where(e => e != "").Distinct());
+
     [Fact]
-    public void Only_the_project_has_what_is_loaded_when_it_has_a_password() => With(() =>
+    public void The_files_of_the_devices_have_the_password_that_the_project_was_saved_with() => With(() =>
     {
-        string[] Files() => [.. Directory.EnumerateFiles(_folder, "*.json", SearchOption.AllDirectories)];
-        Assert.NotEmpty(Files());
-        _view.Leave();
         _model.File.Password = "secret";
+        Go(3);
+        // Whoever does not save the project has it without one the next time.
+        Assert.Equal(".json", Endings);
+        _view.Leave();
         Open();
-        Assert.Equal("Running", Row(House.Dimmer).State);
-        Assert.Empty(Files());
+        Assert.Equal(("Running", ".json"), (Row(House.Dimmer).State, Endings));
+        _model.File.Save(Path.Combine(_folder, "house.knxproj"));
+        Go();
+        Assert.True(SpinWait.SpinUntil(() => Endings == ".sealed", 10000), Endings);
+        _view.Leave();
+
+        // ETS has exported it again, so nothing of the app is in it.
+        using var saved = _model.File;
+        _model = House.Open();
+        _model.File.Password = "secret";
+        _model.File.Save(Path.Combine(_folder, "again.knxproj"));
+        Open();
+        Assert.All(new[] { House.Button, House.Dimmer, House.Blind, House.Sensor }, id => Assert.Equal("Running", Row(id).State));
+        Assert.Empty(Notices);
+    });
+
+    /// <summary>The password was changed while the app was closed. Its files stay with the former one until something is loaded.</summary>
+    [Fact]
+    public void The_devices_are_back_when_the_project_has_its_former_password_again() => With(() =>
+    {
+        void Save(string password) { _model.File.Password = password; _model.File.Save(Path.Combine(_folder, "house.knxproj")); Go(); }
+        string States() => string.Join(", ", new[] { House.Button, House.Dimmer }.Select(id => Row(id).State));
+        _view.Leave();
+        Save("first");
+        Open();
+        _view.Leave();
+        Save("second");
+        Open();
+        Assert.Equal("No address, No address", States());
+        Assert.Equal(["The state of a device cannot be decrypted with the project password."], Notices);
+        // The app hears of another name, and nothing else is new.
+        House.Find(_model, House.Dimmer).Name = "Another name";
+        Go(3);
+        Save("first");
+        Assert.Equal("Running, Running", States());
+        _view.Leave();
+        Open();
+        Assert.Equal("Running, Running", States());
+    });
+
+    /// <summary>Somebody else in the session chooses another password. Later they save the project, and go on working in it.</summary>
+    [Theory, InlineData(null), InlineData("another")]
+    public void The_files_of_the_devices_have_the_password_that_somebody_else_has_saved(string? before) => With(() =>
+    {
+        var (path, here) = (Path.Combine(_folder, "house.knxproj"), System.Windows.Threading.Dispatcher.CurrentDispatcher);
+        void Wait(Func<bool> what) { for (var end = DateTime.UtcNow.AddSeconds(10); !what(); Settle(10)) Assert.True(DateTime.UtcNow < end); }
+        // Everybody leaves, and the project comes from its file the next time.
+        void OpenFile(string? password)
+        {
+            var mine = _model;
+            _view.Leave();
+            using var file = KnxProject.Open(path, password);
+            _model = new(file);
+            Open();
+            Assert.Equal(("Running", ""), (Row(House.Dimmer).State, string.Join(" ", Notices)));
+            _view.Leave();
+            _model = mine;
+        }
+
+        // The app is not open while it is saved, so the project has no copy of the devices.
+        _view.Leave();
+        _model.File.Password = before;
+        _model.File.Save(path);
+        Open();
+        var store = new SessionStore(Path.Combine(_folder, "sessions"));
+        using var server = new SessionServer(store, "house");
+        using var session = SessionClient.Begin(store, "house", _model.File, "Anna", "window", work => here.BeginInvoke(work));
+        using var other = SessionClient.Attach(store, "house", "Boris", "window", work => here.BeginInvoke(work), before);
+        other.File.Password = "secret";
+        Wait(() => _model.File.Password == "secret");
+        OpenFile(before);
+        Open();
+        other.Save(path);
+        new Model(other.File).Project.DefaultInstallation.AllDevices.Of<Device>().First().Name = "Another name";
+        Wait(() => _model.File is { IsChanged: true, SavedPassword: "secret" });
+        OpenFile("secret");
     });
 
     [Fact]

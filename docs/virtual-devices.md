@@ -62,7 +62,7 @@ The app runs only in SixSeven: ETS starts only apps that have a licence of KNX A
 2. Select the interface **Virtual devices** in ETS, on the same computer. With the setting **Automatic** ETS may take a real one instead.
 3. Download, as above.
 
-ETS and the app need the same project, because a device has to know which product it is. When something has changed in ETS, download it from there. The devices take it, and the app says in what they differ from the file that is open here. For the new names and rooms, export the project again and open the new file. The devices keep what is loaded.
+ETS and the app need the same project, because a device has to know which product it is. When something has changed in ETS, download it from there. The devices take it, and the app says in what they differ from the file that is open here. For the new names and rooms, export the project again and open the new file. The devices keep what is loaded, if the new file has the same password.
 
 It does not work the other way round: ETS does not import a project that was saved here. That is also true for the one that comes with the program.
 
@@ -95,7 +95,7 @@ When the app is open and the project is closed, the app comes back with the proj
 
 What is loaded stays when the app is closed. The next time the devices work at once. Each project has a folder for it, by its number, in `SixSeven/virtual-devices` where the system keeps settings, or in `virtual-devices` in the folder of `--data`. Values are not kept: after a start the lamps are off and the blinds are up.
 
-These files are not encrypted, so a project with a password has none. What is loaded is only in the project then, so save it after a download. When ETS has loaded the devices and nothing was changed here, there is nothing to save, and the next time they are as the project has them.
+When the project has a password, these files are encrypted with it. When it gets another one, or none, they follow as soon as somebody saves the project. The app has to be open for that, so open it before you change the password. Otherwise it cannot read the files any more. It says so then, and takes the copy that the project has. The files stay, and with the former password the devices are back. Only a first password can come at any time.
 
 The project has two things of the app, where the SDK has the data of all apps (`Project.AddinData`, under `LOCAL-VirtualDevices`):
 
