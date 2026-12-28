@@ -15,7 +15,7 @@ A fresh installation has the project **Virtual devices** on its start page. Open
 
 The button **?** of the app opens its instructions, with pictures and drawings. They go through these steps slowly, and then tell the rest: how it all works, what is in the project, what a download does from the first click to the last restart, what each command is for, and how to set up the devices, with examples that take a minute or two.
 
-The project was made with ETS, with the products of KNX Virtual. What you open is a copy of your own in the folder `projects`, beside the settings of the program. An installation that has a list of projects already does not get it. The original is in the folder `projects` beside the program.
+The project was made with ETS, with the products of KNX Virtual. What you open is a copy of your own in the folder `projects`, beside the settings of the program. An installation that has a list of projects already does not get it. Click **Open Working Copy…** on the start page there, and take the original from the folder `projects` beside the program.
 
 ### What is in this project
 

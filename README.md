@@ -42,12 +42,22 @@ Not done: signing projects (see the warning above), the print preview of Windows
 
 ## Download
 
-The [releases](https://github.com/shabunin/six-seven/releases) have packages for Windows (x64), Linux (x64) and macOS (`osx-arm64` for Apple silicon, `osx-x64` for Intel). Unpack one and start `SixSeven` in it. .NET is inside, so nothing has to be installed. The start page has a project to begin with. Its [devices are virtual](docs/virtual-devices.md), so you need no hardware. The button **?** beside them opens the first steps.
+The [releases](https://github.com/shabunin/six-seven/releases) have packages for Windows (x64), Linux (x64) and macOS (`osx-arm64` for Apple silicon, `osx-x64` for Intel). Unpack one and start `SixSeven` in it. .NET is inside, so nothing has to be installed. On a fresh installation, the start page has a project to begin with. Its [devices are virtual](docs/virtual-devices.md), so you need no hardware. The button **?** beside them opens the first steps.
 
 The packages are not signed, so the system may stop the first start:
 
 - **Windows** shows "Windows protected your PC". Choose **More info**, then **Run anyway**.
 - **macOS** says that it cannot check the program. In a terminal, `xattr -dr com.apple.quarantine <the unpacked folder>` allows it.
+
+### Update
+
+Unpack the new version into a folder of its own, not over the older one. On Windows the files of a program that still runs cannot be replaced, and a mix of both versions does not start. Settings, scripts, sessions and the list of projects are in another place, so they stay. Before the update:
+
+- Close the windows of the older version. On Windows, [stop its sessions](docs/sessions.md#stop-a-background-server-on-windows) too: they go on without a window.
+- Close the programs for AI agents that use `SixSeven.Scripts`. Their settings have the path of the older folder, so change them, and your shortcuts too.
+- If you may want to go back, copy the folder with the settings: `%APPDATA%\SixSeven` on Windows, `~/.config/SixSeven` on Linux, `~/Library/Application Support/SixSeven` on macOS. An older version may not know what a newer one has written there, and writes over it.
+
+After an update the start page does not show the project with virtual devices. Click **Open Working Copy…** there, take `projects/Virtual devices.knxproj` from the folder of the program, and open **Panels** → **Apps** → **Virtual devices**.
 
 ## Start from the sources
 
