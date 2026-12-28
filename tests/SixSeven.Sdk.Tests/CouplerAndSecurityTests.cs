@@ -122,6 +122,27 @@ public sealed class CouplerAndSecurityTests
         Assert.Equal(0x1109, vdev.Address);
     }
 
+    /// <summary>Another kind of device may have the address. Then nothing is changed in it, and it keeps its keys too.</summary>
+    [Theory]
+    [InlineData(DeviceTask.Program, true)] [InlineData(DeviceTask.Program, false)] [InlineData(DeviceTask.Groups, true)]
+    public async Task Another_kind_of_device_keeps_its_keys(DeviceTask task, bool isSecured)
+    {
+        var model = Sample.Open();
+        using var file = model.File;
+        var one = file.Find("P-0001-0_DI-1")!;
+        one.SetAttributeValue("SerialNumber", Convert.ToBase64String(new byte[] { 0x00, 0xFA, 1, 2, 3, 4 }));
+        one.Add(new XElement(file.Ns + "Security", new XAttribute("ToolKey", Convert.ToBase64String(Key(0x20)))));
+        model.Project.DeviceCertifcates.Add(Sample.Certificate([0x00, 0xFA, 1, 2, 3, 4], Key(0x10)));
+        var device = new VirtualDevice(0x1101) { Mask = 0x0705, ToolKey = isSecured ? Key(0x20) : Key(0x10), IsSecured = isSecured }.Empty(0, 0xFA, 1, 2, 3, 4);
+        device.Set(0, 56, 4, 2, 0, 220);
+        var bus = new VirtualBus { Devices = { device } };
+        await using var link = new VirtualLink(bus, 220);
+        Assert.Contains("does not match the device type in the project", (await Assert.ThrowsAsync<BusException>(() => new DeviceJob(file, one, task).Run(link, cancel: Cancel))).Message, StringComparison.Ordinal);
+        Assert.Equal(isSecured ? Key(0x20) : Key(0x10), device.ToolKey);
+        Assert.Equal(isSecured, device.IsSecured);
+        Assert.Empty(device.SecurityStates);
+    }
+
     /// <summary>
     /// A secured device takes telegrams only from those in its list of senders. So it has to be loaded again when another one
     /// is linked with its group address, unlinked, removed or given another address, though nothing of its own has changed. The key of the group address is written with them.

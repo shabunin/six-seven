@@ -359,12 +359,19 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
     /// <summary>Why the device takes nothing from us, when it is closed with a key.</summary>
     private string? _closed;
 
+    /// <summary>Looks whether the device is of the kind that the program in the project is for.</summary>
+    /// <exception cref="BusException">It is of another kind, and nothing may be written there.</exception>
+    public static async Task CheckMask(BusDevice device, ushort mask, CancellationToken cancel = default)
+    {
+        if (await device.Descriptor(cancel) is var has && has != mask) throw new BusException($"{KnxAddress.Individual(device.Address)} does not match the device type in the project (mask version: {has:X4} instead of {mask:X4}).");
+    }
+
     /// <param name="isToWrite">Without the key a device can still be read, or it says what it does not tell.</param>
     private async Task Connect(CancellationToken cancel, bool isToWrite = true)
     {
         await device.Open(cancel);
         (_isConnected, _isLeft) = (true, false);
-        if (await device.Descriptor(cancel) is var mask && mask != options.Mask) throw new BusException($"{Who} does not match the device type in the project (mask version: {mask:X4} instead of {options.Mask:X4}).");
+        await CheckMask(device, options.Mask, cancel);
         foreach (var key in options.OtherKeys.Prepend(options.Key ?? uint.MaxValue))
         {
             int? level = null;
