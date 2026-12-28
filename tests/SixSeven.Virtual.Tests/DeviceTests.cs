@@ -333,7 +333,7 @@ public sealed class DeviceTests
     [Fact]
     public void A_device_gets_its_address_by_its_button_or_by_its_serial_number()
     {
-        var d = new VirtualDevice(_bench.Line, new() { Serial = Hex("00FA 0000 0007") });
+        var d = new VirtualDevice(_bench.Line, new(), Hex("00FA 0000 0007"));
         Assert.Empty(_bench.SayToAll(Service.AddressRead));
         Assert.Empty(_bench.SayToAll(Service.AddressWrite, 0x11, 7));
         d.PressProgrammingButton();
@@ -376,7 +376,7 @@ public sealed class DeviceTests
     public void It_tells_what_it_was_expected_to_tell()
     {
         // A program looks at some properties before it lets itself be loaded. Whatever they are, this device is the right one.
-        _ = new VirtualDevice(_bench.Line, new() { Serial = Hex("00FA 0000 0007"), Expected = new Dictionary<(int, int), byte[]> { [(0, 78)] = Hex("0000 0000 0154"), [(0, 201)] = [7] } });
+        _ = new VirtualDevice(_bench.Line, new() { Expected = new Dictionary<(int, int), byte[]> { [(0, 78)] = Hex("0000 0000 0154"), [(0, 201)] = [7] } }, Hex("00FA 0000 0007"));
         _bench.SayToAll(Service.SerialWrite, Hex("00FA 0000 0007 1102 00000000"));
         _bench.Connect();
         Assert.Equal("00 4E 10 01 00 00 00 00 01 54", Hex(_bench.Ask(Service.PropertyRead, 0, [0, 78, 0x10, 1])));

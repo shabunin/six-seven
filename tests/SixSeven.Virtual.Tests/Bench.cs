@@ -108,7 +108,6 @@ internal sealed class Bench : IOnTheLine
         {
             Name = "Test",
             Address = address,
-            Serial = [0, 0xFA, 0, 0, 0, (byte)address],
             Program = [0, 0xFA, 0, 1, 0x10],
             Order = "T1",
             Objects = [.. objects.Select(o => new ObjectInfo(o.Number, o.Channel, o.Text, o.Type))],
@@ -127,7 +126,7 @@ internal sealed class Bench : IOnTheLine
     /// <summary>Puts a new device on the line, and gives it its address and its program.</summary>
     public VirtualDevice Load(Obj[] objects, byte[]? memory = null, ParameterInfo[]? parameters = null, ushort address = Device)
     {
-        var d = new VirtualDevice(Line, Info(objects, memory, parameters, address));
+        var d = new VirtualDevice(Line, Info(objects, memory, parameters, address), [0, 0xFA, 0, 0, 0, (byte)address]);
         Load(d);
         return d;
     }

@@ -20,25 +20,24 @@ public sealed partial class VirtualDevice : IOnTheLine
 
     /// <summary>Puts a new device on a line.</summary>
     /// <param name="info">What the project tells of it. Without that it can be loaded too, but nothing has a name.</param>
-    /// <param name="serial">The serial number that it had before. Without one, or when another device has it, it gets one that nobody has.</param>
+    /// <param name="serial">The serial number that it had before. A new one, or one whose number another device has, gets one that nobody has.</param>
     public VirtualDevice(VirtualLine line, DeviceInfo info, byte[]? serial = null)
     {
         (Line, Info, _loadedWith) = (line, info, info);
-        Serial = Array.Find([serial, info.Serial], IsFree) ?? NewNumber();
+        Serial = serial is { Length: 6 } && serial.Any(b => b != 0) && IsFree(serial) ? serial : NewNumber();
         line.Add(this);
     }
 
-    private bool IsFree(byte[]? number) => number is { Length: 6 } && number.Any(b => b != 0) && Line.Devices.All(d => !d.Serial.SequenceEqual(number));
+    private bool IsFree(byte[] number) => Line.Devices.All(d => !d.Serial.SequenceEqual(number));
+    private byte[] NumberOf(int id) => [Info.Program[0], Info.Program[1], (byte)(id >> 24), .. Two(id >> 8), (byte)id];
 
-    /// <summary>It is always the same for the same device of a project, as long as no other one has it.</summary>
     private byte[] NewNumber()
     {
-        for (var id = Info.Id; ; id += 1 << 24)
-        {
-            byte[] number = [Info.Program[0], Info.Program[1], (byte)(id >> 24), .. Two(id >> 8), (byte)id];
-            if (IsFree(number)) return number;
-        }
+        for (var id = Info.Id; ; id += 1 << 24) if (NumberOf(id) is var number && IsFree(number)) return number;
     }
+
+    /// <summary>Whether a new device in its place gets the same serial number. It does not after two devices have changed their places.</summary>
+    public bool HasUsualNumber => Serial.SequenceEqual(NumberOf(Info.Id));
 
     public VirtualLine Line { get; }
     /// <summary>Its manufacturer has given it this number, and nobody can change it. The first two bytes are the manufacturer.</summary>

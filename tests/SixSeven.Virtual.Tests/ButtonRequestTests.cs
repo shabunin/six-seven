@@ -17,7 +17,7 @@ public sealed class ButtonRequestTests
         _request.Changed += () => _seen.Add(Now);
     }
 
-    private VirtualDevice New(byte n) => new(_bench.Line, new() { Name = $"Device {n}", Address = (ushort)(0x1100 | n), Serial = [0, 0xFA, 0, 0, 0, n] });
+    private VirtualDevice New(byte n) => new(_bench.Line, new() { Name = $"Device {n}", Address = (ushort)(0x1100 | n) }, [0, 0xFA, 0, 0, 0, n]);
     private string Now => !_request.IsOn ? "off" : _request.Device?.Info.Name ?? "somebody";
     private void Go(double seconds) => _bench.Clock.Go(seconds);
     private int Ask() => _bench.SayToAll(Service.AddressRead).Count;

@@ -63,21 +63,20 @@ public sealed class ProjectTests
     }
 
     [Theory]
-    // What it has kept, what the project knows, and what it gets then.
-    [InlineData("00FA00000007", "00FA00000008", "00FA00000007")]
-    [InlineData(null, "00FA00000008", "00FA00000008")]
-    [InlineData(null, "", "00FA00020304")]
+    // What it has kept, and what it gets then. What the project has noted belongs to another device, which may be a real one.
+    [InlineData("00FA00000007", "00FA00000007")]
+    [InlineData("", "00FA00020304")]
+    [InlineData("000000000000", "00FA00020304")]
     // No two devices have the same number.
-    [InlineData("00FA00000001", "00FA00000008", "00FA00000008")]
-    [InlineData("00FA00000001", "00FA00000001", "00FA00020304")]
-    [InlineData("00FA00000002", "00FA00000002", "00FA01020304")]
-    public void Each_device_has_a_serial_number_of_its_own(string? kept, string known, string expected)
+    [InlineData("00FA00000001", "00FA00020304")]
+    [InlineData("00FA00000002", "00FA01020304")]
+    public void Each_device_has_a_serial_number_of_its_own(string kept, string expected)
     {
-        DeviceInfo Known(string serial) => new() { Id = 0x020304, Program = [0, 0xFA, 0, 1, 0x10], Serial = Convert.FromHexString(serial) };
-        _ = New(Known("00FA00000001"));
-        if (kept == "00FA00000002") foreach (var other in new[] { kept, "00FA00020304" }) _ = New(Known(other));
-        var d = new VirtualDevice(_bench.Line, Known(known), kept == null ? null : Convert.FromHexString(kept));
-        Assert.Equal(expected, Convert.ToHexString(d.Serial));
+        VirtualDevice With(string serial) => new(_bench.Line, new() { Id = 0x020304, Program = [0, 0xFA, 0, 1, 0x10], Serial = [0, 0xFA, 0, 0, 0, 8] }, Convert.FromHexString(serial));
+        _ = With("00FA00000001");
+        if (kept == "00FA00000002") foreach (var other in new[] { kept, "00FA00020304" }) _ = With(other);
+        var d = With(kept);
+        Assert.Equal((expected, expected == "00FA00020304"), (Convert.ToHexString(d.Serial), d.HasUsualNumber));
     }
 
     // ------------------------------------------------------------ whichever button somebody presses

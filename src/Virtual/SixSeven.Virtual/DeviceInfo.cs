@@ -11,7 +11,7 @@ public sealed class DeviceInfo
     public string Name { get; init; } = "";
     /// <summary>The address that the project has for it. The device gets it when it is loaded.</summary>
     public ushort Address { get; init; }
-    /// <summary>The serial number of the device that was loaded with it the last time, as far as the project knows. Else it is empty.</summary>
+    /// <summary>The serial number of the device that was loaded with it the last time, as far as the project knows. Else it is empty. A new device has another one, and nobody knows it yet.</summary>
     public byte[] Serial { get; init; } = [];
     public string Order { get; init; } = "";
     /// <summary>Manufacturer, number and version of its program, as a device keeps them.</summary>
