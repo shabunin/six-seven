@@ -10,10 +10,10 @@ A fresh installation has the project **Virtual devices** on its start page. Open
 
 1. Click **Bus offline** at the top, and select the interface **Virtual devices** at `127.0.0.1:3671`.
 2. Select the devices 1.0.1 and 1.0.2, and click **Download**.
-3. The program waits for the programming button of a device now. The app says which device that is. Press **Press** there, or **Prog** in the list.
+3. The program waits for the programming button of 1.0.1 now. This is the product SA.tp (D7). Look for it in the list of the app, and click **Prog**. A moment later the device has its address. The next one is 1.0.2, KX.tp (D4).
 4. Press the button **Lamp** of 1.0.2. The lamp of 1.0.1 goes on. A click is a short press. For a long press, hold the button for half a second.
 
-The button **?** of the app opens its instructions, with pictures and drawings. They go through these steps slowly, and then tell the rest: how it all works, what is in the project, what a download does from the first click to the last restart, what each command is for, and how to set up the devices, with examples that take a minute or two.
+The button **?** of the app opens its instructions, with pictures and drawings. They go through these steps slowly, and then tell the rest: how it all works, what is in the project, what a download does from the first click to the last restart, how to watch it on the bus, which mistakes one can make and how they are put right, what each command is for, and how to set up the devices, with examples that take a minute or two.
 
 The project was made with ETS, with the products of KNX Virtual. What you open is a copy of your own in the folder `projects`, beside the settings of the program. An installation that has a list of projects already does not get it. Click **Open Working Copy…** on the start page there, and take the original from the folder `projects` beside the program.
 
@@ -27,9 +27,22 @@ It has 17 devices on two lines, and 9 group addresses. Four devices are linked w
 | Dimmer | 1/2/1 Dimmer switch, 1/2/2 Dimmer step, 1/2/3 Dimmer state | The first lamp of the dimming actuator 1.0.4 |
 | Blind | 1/3/1 Blind move, 1/3/2 Blind stop, 1/3/3 Blind state | The first blind of the blind actuator 1.0.3 |
 
-The order goes from the button to the actuator, and the state comes back to the light of the button. 1/1/3 Lamp 2 switch is linked with the second lamp of 1.0.1, but no button sends to it yet. The first steps end with that link.
+The order goes from the button to the actuator, and the state comes back to the light of the button. 1/1/3 Lamp 2 switch is linked with the second lamp of 1.0.1, but no button sends to it yet. Step 6 of the first steps makes that link.
 
 The others have no links: modules for scenes (1.0.10) and logic (1.0.17), a thermostat (1.1.5), controllers for rooms, heating and setpoints (1.1.6 to 1.1.9), a weather station (1.1.11), a binary input (1.1.12), a detector of movement (1.1.13), an alarm module (1.1.14), a valve actuator (1.1.15) and a push button with six channels (1.1.16). They can be loaded and linked as well. The instructions do that with some of them: a second button for the lamp, and a thermostat that opens a valve.
+
+### As in a house
+
+The app is for learning, so it does not help more than a house does. The list shows the devices as they are on the line, and not as the project has them:
+
+- A new device has no address. The app shows its product, and nothing else is known of it.
+- Whose button is pressed decides which device gets the address. The program asks only who is in programming mode.
+- A device with the same application program can take any place in the project, and works there.
+- A device of another product gets the address too, but it refuses the program. Then it says **Load state: Error**, and the download says that the device may be a different product. The address stays with it until it is unloaded, or until its button is pressed again for another address.
+- When two devices are in programming mode, the program gives the address to neither of them. It waits until one of them is out of it. If the second one comes when the program has found the first one already, both take the address.
+- Each device has a serial number of its own. It is in the tip that comes up when the mouse stands over the device. The project notes it when the device gets its address.
+
+Those who do not want to press the buttons turn on **Automatic programming mode**. Then the app presses the button that a download is waiting for, and never a wrong one.
 
 ### What happens in a download
 
@@ -37,7 +50,7 @@ It is the same as with real devices, only faster:
 
 1. The program looks at the marks of the device in the project: address, application program, parameters and group addresses. What is marked is there already.
 2. A new device has no address, so somebody has to press its programming button. The program asks every 3 seconds who is in programming mode. When a device answers, it waits 3 seconds for others, gives the address to the device, and restarts it.
-3. It connects to the device by its address, and checks that it is the right one.
+3. It connects to the device by its address, and checks its mask. If the project knows its serial number from before, it checks that too.
 4. It unloads the parts that it is going to write, reserves memory for them, writes them, and says that they are complete.
 5. It restarts the device, and sets the marks.
 
@@ -45,11 +58,11 @@ A new device takes about ten seconds. The next download needs no button and load
 
 ### With a project of your own
 
-1. Open a project, and then **Panels** → **Apps** → **Virtual devices**. All devices of the project are on the line now, and none is loaded yet. What is not loaded has a dashed frame.
-2. Connect and load the devices as above. With **Automatic programming mode** the programming button is pressed for you, and a whole line is loaded without anybody.
+1. Open a project, and then **Panels** → **Apps** → **Virtual devices**. All devices of the project are on the line now, and all of them are new.
+2. Connect and load the devices as above. With **Automatic programming mode** a whole line is loaded without anybody.
 3. Press the buttons.
 
-The marks of a download and the serial numbers are in the project, and they are the same for a virtual device and a real one. So if there are real devices too, work with a copy of the project here: **Open Working Copy…** on the start page.
+The project has one set of marks and one serial number for each device. It cannot have them for a virtual device and for a real one at the same time. So if there are real devices too, work with a copy of the project here: **Open Working Copy…** on the start page.
 
 - In a project that was loaded before, **Download** finds nothing to do, because everything is marked as loaded. Use **Download All** for the virtual devices.
 - When the virtual devices were loaded with the original and it was saved, use **Download All** for the real ones too. Where the project has the serial number of a virtual device then, the program asks for the programming button.
@@ -70,11 +83,12 @@ It does not work the other way round: ETS does not import a project that was sav
 
 | | |
 |---|---|
-| The list on the left | The devices with their address, their state and the LED of their programming button. **Prog** presses it. The list also has the devices that are not simulated, and says why |
-| **Rooms** | A tile for each lamp, blind, button and value, in the room where it is |
+| The list on the left | The devices as they are on the line: the address, if a device has one, the name or the product, the state, and the LED of the programming button. **Prog** presses the button, and presses it again to turn the programming mode off. The list also has the devices that are not simulated, and says why |
+| **Automatic programming mode** | Presses the button that a download is waiting for |
+| **Rooms** | A tile for each lamp, blind, button and value of the devices that are loaded, in the room where it is |
 | **Devices** | The same tiles by device. A project without rooms has only this |
 | **Not linked** | Shows the channels without group addresses too |
-| **Telegrams** | What is said to group addresses, with the names and values. A grey line was acknowledged by nobody: no device has a link for it, as with many a status |
+| **Group telegrams** | What is said to group addresses, with the names and values. A grey line was acknowledged by nobody: no device has a link for it, as with many a status |
 | **Group objects** | What the selected device or tile has. The value of a sensor can be typed there |
 | **1×**, **10×** | How fast lamps and blinds are. Telegrams and the time of a long press stay as they are |
 
@@ -178,12 +192,14 @@ It is called what somebody has called the channel in the project, or else like t
 | `GroupObject.cs`, `DataType.cs` | A group object with its flags, its group addresses and its value, and what its value means |
 | `Thing.cs`, `Lamp.cs`, `Blind.cs`, `Button.cs` | What people see of a device |
 | `DeviceInfo.cs` | What a project tells of a device |
-| `ButtonRequest.cs` | Notices when somebody waits for a programming button |
+| `AutomaticButton.cs` | Presses a programming button when somebody waits for it |
 | `IpInterface.cs` | The way in over the network: KNXnet/IP over UDP, with an address for each who comes |
 
 The behaviour comes from the standard, and from watching the bus while ETS has loaded devices. No other program was looked into.
 
-The question for devices in programming mode does not say which device is meant. But ETS first tries the address that it is going to give, and nobody has it yet. So the line knows the device. SixSeven tells the app itself, in the window that loads.
+The question for devices in programming mode does not say which device is meant. A person knows it from the program, and **Automatic programming mode** has to find it out. ETS first tries the address that it is going to give, and nobody has it yet. So the line knows the device. SixSeven tells the app itself, in the window that loads.
+
+A device that is loaded becomes the device of the project that has this address, if it has the same application program. The one that was there before takes its part. So the project tells what the numbers of its group objects mean, wherever it was in the list before.
 
 ### The app
 
@@ -214,7 +230,7 @@ There are two threads. The devices have the one of their clock, and the window h
 - Properties of the application, and functions of properties. Products that keep their parameters there cannot be loaded.
 - The time that telegrams need on a line. A telegram is over at once, so the line is never busy, and nothing collides or gets lost. In a bus monitor the bus load says nothing.
 - A way to put the project into all devices at once, without a download.
-- When somebody else in a [session](sessions.md) loads a device, such as an agent, the app says only that a programming button is requested, and not which one. Then **Automatic programming mode** does nothing.
+- When somebody else in a [session](sessions.md) loads a device, such as an agent, the app does not know which programming button is meant. Then **Automatic programming mode** does nothing.
 - Some channels have the text of their group objects for a name, because our SDK does not tell the names of the channels in modules.
 - Rooms in the project that comes with the program. Its devices are only shown by device.
 
@@ -230,6 +246,6 @@ It does some things otherwise than some devices:
 |---|---|
 | `tests/SixSeven.Virtual.Tests` | The library. It turns the clock by hand and needs no patience. One class loads a device over the network with the loader of SixSeven, as in [loading.md](loading.md) |
 | `tests/SixSeven.VirtualDevices.Tests` | The app, with the project of a small house and with the one that comes with the program. The tables of the instructions are compared with that project |
-| `tests/SixSeven.Host.Tests`, `tests/SixSeven.Terminal.Tests` | The app within the program: in a window, where its devices are loaded from the menu, and in a terminal. `The_first_steps_are_as_the_help_of_the_app_tells_them` and `Downloads_and_setup_are_as_the_help_of_the_app_tells_them` do what the instructions tell, and look for every word that these have from the window. With a folder in the variable `SIXSEVEN_WORKBENCH_SHOTS` they write the pictures there, with twice as many dots as the window has |
+| `tests/SixSeven.Host.Tests`, `tests/SixSeven.Terminal.Tests` | The app within the program: in a window, where its devices are loaded from the menu, and in a terminal. Four tests do what the instructions tell, and look for every word that these have from the window: `The_first_steps_are_as_the_help_of_the_app_tells_them`, `Downloads_and_setup_are_as_the_help_of_the_app_tells_them`, `Mistakes_are_put_right_as_the_help_of_the_app_tells_it` and `A_download_is_watched_as_the_help_of_the_app_tells_it`. With a folder in the variable `SIXSEVEN_WORKBENCH_SHOTS` they write the pictures there, with twice as many dots as the window has |
 
 On 27 December 2026 the 17 devices of a project with the products of KNX Virtual were loaded into the app, once by SixSeven and once by ETS 6.3. ETS compared them after that and found no differences. Buttons, lamps, blinds and a staircase light worked, and the group monitor of ETS saw what they said. The day before, ETS 6.3 had also done Download Application, a partial download after a changed parameter, Device Info, Restart Device and both ways to unload with 15 of them.
