@@ -56,7 +56,8 @@ public sealed partial class WindowTests
             Assert.Contains("Lab", Text);
             Press(Enter);
         });
-        Until(() => _window.Bus.Info.IsOn);
+        // The window learns of it a moment later. What is said on the bus before that is not a value of now.
+        Until(() => _window.BusQuick.Content is "Bus connected");
         // The devices here start at once.
         _window.Bus.Link!.StartTime = TimeSpan.Zero;
     }
@@ -85,10 +86,9 @@ public sealed partial class WindowTests
             CaptureDemo(w, "listen-connect");
             Press(Enter);
         });
-        Until(() => _window.Bus.Info.IsOn);
+        Until(() => _window.BusQuick.Content is "Listen only");
         Watch();
-        Assert.True(_window.Bus.Info.ListensOnly);
-        Assert.Equal("Listen only", _window.BusQuick.Content);
+        Assert.True(_window.Bus.Info is { IsOn: true, ListensOnly: true });
         Assert.Contains("Lab as 1.1.250, listen only", Text);
         Assert.True(Telegrams.ListenBox.IsChecked);
         Assert.False(Telegrams.ReadButton.IsEnabled);
@@ -118,8 +118,7 @@ public sealed partial class WindowTests
         Assert.All(_frame.Tabs, t => Assert.False(t.Bus.Info.ListensOnly));
         Assert.False(Preferences.Current.ListenOnly);
         _frame.Switch(_frame.Tabs[0]);
-        Settle();
-        Assert.Equal("Bus connected", _window.BusQuick.Content);
+        Until(() => _window.BusQuick.Content is "Bus connected");
         _window.ShowBus(this, new());
         Settle();
         Assert.True(Telegrams.ReadButton.IsEnabled);
