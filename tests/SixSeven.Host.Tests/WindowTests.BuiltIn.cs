@@ -26,7 +26,7 @@ public sealed partial class WindowTests
         Passwords.Default = _vault;
         void Launch()
         {
-            if (_frame != null) Leave(_frame);
+            if (_frame != null) LeaveAll();
             BuiltInProjects.Put(SettingsFolder, BuiltIn);
             _frame = new MainWindow(new Settings(SettingsFolder), Path.Combine(_folder, "cache"));
             _frame.Show();
@@ -40,7 +40,7 @@ public sealed partial class WindowTests
         }
         finally
         {
-            Leave(_frame);
+            LeaveAll();
             AppContext.SetData(devices, before);
         }
     }, seconds);

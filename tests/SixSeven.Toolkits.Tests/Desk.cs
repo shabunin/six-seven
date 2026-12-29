@@ -62,8 +62,15 @@ public abstract class Desk
                 Free.Set();
             }
         });
-        if (!Free.Wait(TimeSpan.FromSeconds(seconds))) throw new TimeoutException("The test does not come to an end.");
+        if (!Free.Wait(TimeSpan.FromSeconds(seconds))) throw new TimeoutException($"The test does not come to an end. {Seen()}");
         if (error != null) ExceptionDispatchInfo.Throw(error);
+    }
+
+    /// <summary>What is on the screen when a test does not end. Mostly that is a window that nobody answers.</summary>
+    private static string Seen()
+    {
+        var seen = Ui.Value.InvokeAsync(() => $"Open: {string.Join(", ", Application.Current.Windows.Cast<Window>().Where(w => w.IsVisible).Select(w => $"{w.GetType().Name} \"{w.Title}\""))}\n{Text}", DispatcherPriority.Send);
+        return seen.Wait(TimeSpan.FromSeconds(5)) == DispatcherOperationStatus.Completed ? seen.Result : "The thread of the windows does not answer.";
     }
 
     /// <summary>The same with the numbers and dates of one country, wherever the computer is.</summary>

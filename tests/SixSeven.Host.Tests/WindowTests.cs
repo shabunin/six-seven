@@ -26,22 +26,28 @@ public sealed partial class WindowTests : Desk, IDisposable
         _frame.Show();
         Settle();
         try { test(); }
-        finally { Leave(_frame); }
+        finally { LeaveAll(); }
     }, seconds);
 
     /// <summary>
-    /// Closes the window as a user does who saves nothing. One that is only hidden stays alive with its project and goes on
+    /// Closes windows as a user does who saves nothing. One that is only hidden stays alive with its project and goes on
     /// working for every line of the log, so each test after it would take a little longer.
     /// </summary>
-    internal static void Leave(MainWindow frame)
+    internal static void Leave(params MainWindow[] frames)
     {
         Portable.Windows.HiddenHost.Answer = text => text.StartsWith("Save the changes", StringComparison.Ordinal) ? 7 : 1;
-        try { frame.Close(); }
+        try { foreach (var frame in frames) frame.Close(); }
         finally { Portable.Windows.HiddenHost.Answer = null; }
-        // An app may want its project to stay open.
-        if (frame.IsVisible) frame.Hide();
-        foreach (var tab in frame.Tabs) tab.Model?.File.Dispose();
+        foreach (var frame in frames)
+        {
+            // An app may want its project to stay open.
+            if (frame.IsVisible) frame.Hide();
+            foreach (var tab in frame.Tabs) tab.Model?.File.Dispose();
+        }
     }
+
+    /// <summary>The same with all windows of the program. A tab that was pulled out is in one of its own.</summary>
+    private void LeaveAll() => Leave([.. _frame.Desk.Windows.Prepend(_frame).Distinct()]);
 
     public void Dispose()
     {
@@ -295,21 +301,21 @@ public sealed partial class WindowTests : Desk, IDisposable
 
     // ---------------------------------------------------------------- the workplace
 
+    /// <summary>The windows of one kind that can be seen. One that a test before this one has left is only hidden.</summary>
+    private static IEnumerable<T> OnScreen<T>() where T : Window => Application.Current.Windows.OfType<T>().Where(w => w.IsVisible);
+
     /// <summary>Does something that opens a window, and works in that window until it is closed.</summary>
     private static void InWindow<T>(Action open, Action<T> work, string? title = null) where T : Window
     {
-        Exception? error = null;
         var was = false;
         WhileOpening(open, look =>
         {
             if (was) return;
-            if (Application.Current.Windows.OfType<T>().FirstOrDefault(w => title == null || w.Title == title) is not { } w) { look(false); return; }
+            if (OnScreen<T>().FirstOrDefault(w => title == null || w.Title == title) is not { } w) { look(false); return; }
             was = true;
             try { work(w); }
-            catch (Exception e) { error = e; }
             finally { w.Close(); }
         });
-        if (error != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error);
         Assert.True(was, $"No {typeof(T).Name} has opened.");
     }
 
@@ -317,12 +323,28 @@ public sealed partial class WindowTests : Desk, IDisposable
     /// Opens something, and looks for its window as soon as nothing else is to be done. It may not be there yet: on a slow computer another
     /// one comes first and says what is waited for. So it is looked for until what opens it has come back.
     /// </summary>
-    /// <param name="look">It gets a way to look once more: at once, or a little later.</param>
+    /// <param name="look">
+    /// It gets a way to look once more: at once, or a little later. After a failure in it the windows that still come are closed, because nobody
+    /// answers them. Otherwise the test would wait for ever, and the failure would not be told.
+    /// </param>
     private static void WhileOpening(Action open, Action<Action<bool>> look)
     {
         var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+        var before = OnScreen<DialogWindow>().ToHashSet();
         var isOver = false;
-        void Look() { if (!isOver) look(Again); }
+        Exception? error = null;
+        void Look()
+        {
+            if (isOver) return;
+            if (error == null)
+            {
+                try { look(Again); return; }
+                catch (Exception e) { error = e; }
+            }
+            // Windows from before belong to somebody else.
+            OnScreen<DialogWindow>().LastOrDefault(w => !before.Contains(w))?.Close();
+            Again(false);
+        }
         void Again(bool isAtOnce)
         {
             if (isAtOnce) ui.BeginInvoke(System.Windows.Threading.DispatcherPriority.SystemIdle, Look);
@@ -336,26 +358,27 @@ public sealed partial class WindowTests : Desk, IDisposable
             // One that holds nobody up is still there.
             ui.Invoke(Look, System.Windows.Threading.DispatcherPriority.SystemIdle);
         }
+        // Without the right answers it cannot do what it should.
+        catch (Exception) when (error != null) { }
         finally { isOver = true; }
+        if (error != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error);
     }
 
     /// <summary>The same for windows that come one after the other.</summary>
     private static void InWindows<T>(Action open, params Action<T>[] works) where T : Window
     {
-        Exception? error = null;
         var done = 0;
         WhileOpening(open, look =>
         {
-            if (error != null) return;
-            if (Application.Current.Windows.OfType<T>().FirstOrDefault() is not { } w) { look(false); return; }
-            try { works[done](w); }
-            catch (Exception e) { error = e; }
+            if (OnScreen<T>().FirstOrDefault() is not { } w) { look(false); return; }
+            try
+            {
+                Assert.True(done < works.Length, $"Nobody has thought of {w.GetType().Name} \"{w.Title}\".");
+                works[done++](w);
+            }
             finally { w.Close(); }
-            // Another one that nobody has thought of must not stay.
-            if (done < works.Length) done++;
             look(true);
         });
-        if (error != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error);
         Assert.Equal(works.Length, done);
     }
 
