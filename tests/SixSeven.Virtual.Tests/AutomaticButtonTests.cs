@@ -34,6 +34,14 @@ public sealed class AutomaticButtonTests
         Assert.NotNull(_bench.Ask(Service.DescriptorRead, 0, [], address));
     }
     private void HangUp(ushort address) => _bench.Say(Frame.Control(Transport.Disconnect), address);
+    /// <summary>Switches the light of a device on or off over the line, and hangs up.</summary>
+    private void Switch(ushort address, bool isOn)
+    {
+        LookAt(address);
+        Assert.NotNull(_bench.Ask(Service.PropertyWrite, 0, [0, 54, 0x10, 1, (byte)(isOn ? 1 : 0)], address));
+        Assert.NotNull(_bench.Ask(Service.PropertyRead, 0, [0, 54, 0x10, 1], address));
+        HangUp(address);
+    }
     /// <summary>Reads the serial number of a device, as the first thing of a download.</summary>
     private void Begin(ushort address)
     {
@@ -219,6 +227,122 @@ public sealed class AutomaticButtonTests
 
     /// <summary>A device of another product. When it gets an address, it does not become the one that the project has there.</summary>
     private VirtualDevice Another() => new(_bench.Line, new() { Name = "Another product", Address = 0x1103, Program = [0, 0xFA, 0, 2, 0x10] }, [0, 0xFA, 0, 0, 0, 3]);
+
+    /// <summary>So ETS overwrites an address: it switches the light on over the line, looks for the new address, and asks. The project has another device for that address.</summary>
+    [Fact]
+    public void One_whose_light_was_switched_on_over_the_line_gets_the_address()
+    {
+        var old = Another();
+        Move(old);
+        // It was loaded just now, with its button.
+        LookAt(0x1103);
+        Assert.Equal((1, true), (Ask(), old.IsProgramming));
+        Begin(0x1103);
+        old.Restart();
+        HangUp(0x1103);
+        // A person has left the light of another one on, and that one would take the address, too.
+        _two.PressProgrammingButton();
+        var other = new Somebody(Other);
+        _bench.Line.Add(other);
+        Switch(0x1103, true);
+        // Somebody else hangs up. On a slow computer the rest comes a little later.
+        _bench.Line.Remove(other);
+        Go(1.5);
+        Look(0x1101);
+        Assert.Equal((1, "", true), (Ask(), Lit, old.IsProgramming));
+        Go(3);
+        _bench.SayToAll(Service.AddressWrite, 0x11, 1);
+        Assert.Equal((0x1101, VirtualDevice.NoAddress), (old.Address, _one.Address));
+        Ask();
+        old.Restart();
+        // After that a download is what it always is.
+        Look(0x1102);
+        Assert.Equal((1, "Device 2", false), (Ask(), Lit, old.IsProgramming));
+    }
+
+    /// <summary>New devices all have the same address, and all of them have heard that. It is for a person to tell which one is meant.</summary>
+    [Fact]
+    public void Nothing_is_pressed_when_several_lights_were_switched_on_over_the_line()
+    {
+        // This one is pressed for a download, and that does not make it the one.
+        Look(0x1102);
+        Ask();
+        Switch(VirtualDevice.NoAddress, true);
+        Assert.Equal("Device 1, Device 2", Lit);
+        Look(0x1101);
+        Assert.Equal((2, "Device 1, Device 2"), (Ask(), Lit));
+    }
+
+    /// <summary>The address is given, and the light has done its work. The next one that has no address yet is another device.</summary>
+    [Fact]
+    public void A_light_that_was_switched_on_over_the_line_is_for_one_address()
+    {
+        Move(_one);
+        Switch(VirtualDevice.NoAddress, true);
+        Look(0x1109);
+        Assert.Equal((1, "Device 2"), (Ask(), Lit));
+        _bench.SayToAll(Service.AddressWrite, 0x11, 9);
+        _two.Restart();
+        Move(_one, VirtualDevice.NoAddress);
+        var next = Another();
+        _one.PressProgrammingButton();
+        Look(0x1103);
+        Assert.Equal((1, "", true), (Ask(), Lit, next.IsProgramming));
+    }
+
+    /// <summary>Somebody can switch a light on over the line to see where a device is. That has nothing to do with the next download.</summary>
+    [Fact]
+    public void A_light_that_was_switched_on_over_the_line_for_something_else_is_left_on_like_any_other()
+    {
+        var old = Another();
+        Move(old);
+        void IsUsual()
+        {
+            Look(0x1101);
+            Assert.Equal((1, "Device 1", false), (Ask(), Lit, old.IsProgramming));
+            _one.PressProgrammingButton();
+            Go(6);
+        }
+        // It is switched off again, and then a person presses the button.
+        Switch(0x1103, true);
+        Switch(0x1103, false);
+        old.PressProgrammingButton();
+        IsUsual();
+        // A person switches it off.
+        Switch(0x1103, true);
+        old.PressProgrammingButton();
+        IsUsual();
+        // That was long ago.
+        Switch(0x1103, true);
+        Go(5);
+        IsUsual();
+        // Something else was written, and a person has pressed the button.
+        LookAt(0x1103);
+        Assert.NotNull(_bench.Ask(Service.PropertyWrite, 0, [1, 5, 0x10, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], 0x1103));
+        HangUp(0x1103);
+        old.PressProgrammingButton();
+        IsUsual();
+        // ETS has hung up in between.
+        Switch(0x1103, true);
+        _bench.Line.Remove(_bench);
+        _bench.Line.Add(_bench);
+        IsUsual();
+        // Another program has done that.
+        Say(0x1103, Frame.Control(Transport.Connect));
+        Say(0x1103, Frame.Numbered(Frame.Pack(Service.PropertyWrite, 0, 0, 54, 0x10, 1, 1), 0));
+        Assert.True(old.IsProgramming);
+        IsUsual();
+    }
+
+    /// <summary>Whoever only watches the buttons waits for none, and all lights stay as they are.</summary>
+    [Fact]
+    public void Nothing_goes_off_when_somebody_watches_the_buttons()
+    {
+        Move(_one);
+        _two.PressProgrammingButton();
+        Switch(0x1101, true);
+        for (var i = 0; i < 3; i++, Go(3)) Assert.Equal((2, "Device 1, Device 2"), (Ask(), Lit));
+    }
 
     [Fact]
     public void A_program_can_say_whose_button_it_waits_for()

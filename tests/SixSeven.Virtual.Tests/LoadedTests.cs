@@ -76,10 +76,14 @@ public abstract class WithProject : IDisposable
         return See(() => { _device.Learn(now); return _device.Differences; });
     }
 
-    /// <summary>Loads the program into the device. It has its address already, because looking for a pressed button takes some seconds.</summary>
+    /// <summary>Gives a device an address at once. Looking for a pressed button takes some seconds.</summary>
+    protected Task Move(VirtualDevice d, ushort to) =>
+        See(() => { _line.Say(new(0, 0, true, Frame.Pack(Service.SerialWrite, 0, [.. d.Serial, (byte)(to >> 8), (byte)to, 0, 0, 0, 0])), new Somebody()); return true; });
+
+    /// <summary>Loads the program into the device. It has its address already.</summary>
     private protected async Task Load(TunnelLink link)
     {
-        await See(() => { _line.Say(new(0, 0, true, Frame.Pack(Service.SerialWrite, 0, [.. _device.Serial, 0x11, 2, 0, 0, 0, 0])), new Somebody()); return true; });
+        await Move(_device, Two);
         await Do(link, DeviceTask.Program);
         Assert.True(await See(() => _device.IsRunning));
     }
@@ -250,6 +254,22 @@ public sealed class UnloadedTests : WithProject
         await See(() => { _device.PressProgrammingButton(); return true; });
         await Do(link, DeviceTask.All);
         Assert.Equal((Two, true), await See(() => (_device.Address, _device.IsRunning)));
+    }
+}
+
+public sealed class OverwrittenTests : WithProject
+{
+    /// <summary>The programming buttons are pressed without anybody meanwhile. The project has another device for the new address, and nobody waits for the button of that one.</summary>
+    [Fact]
+    public async Task The_device_that_was_named_gets_the_address()
+    {
+        const ushort before = 0x1109;
+        var old = await See(() => new VirtualDevice(_line, new() { Name = "Another product", Address = before }, [0, 0xFA, 0, 0, 0, 9]));
+        await Move(old, before);
+        await See(() => new AutomaticButton(_line) { IsOn = true });
+        await using var link = await Open();
+        await new DeviceJob(_file, Element, DeviceTask.Overwrite, before).Run(link, new Progress<LoadProgress>(), Cancel);
+        Assert.Equal((Two, false, VirtualDevice.NoAddress, false), await See(() => (old.Address, old.IsProgramming, _device.Address, _device.IsProgramming)));
     }
 }
 

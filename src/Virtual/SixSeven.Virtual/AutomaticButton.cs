@@ -20,6 +20,8 @@ public sealed class AutomaticButton
     private VirtualDevice? _device;
     /// <summary>Who has looked for which address just now, and whether somebody has it. One that is there counts only while the two are connected.</summary>
     private readonly List<(TimeSpan At, ushort By, ushort For, bool IsThere)> _sought = [];
+    /// <summary>Who has switched on the light of the device at which address just now, over the line. Nobody has to press the button of that one.</summary>
+    private readonly List<(TimeSpan At, ushort By, ushort For)> _switched = [];
     /// <summary>Whether somebody waits for a button, whether a device has answered since the last question, and whether an address was given just now, so that the next question only looks whether it has arrived.</summary>
     private bool _isAsked, _isAnswered, _isGiven;
     /// <summary>Who waits, and when it has asked last. Null when it has only said which device it waits for, and has not asked yet.</summary>
@@ -67,6 +69,7 @@ public sealed class AutomaticButton
     {
         bool IsIt(ushort address) => who.IsMeant(new(0, address, false, Frame.Control(Transport.Connect)));
         _sought.RemoveAll(s => IsIt(s.By));
+        _switched.RemoveAll(s => IsIt(s.By));
         // Somebody else can have asked before a program has said what it waits for, and that one stays.
         if (_isTold || _asker is not { } asker || !IsIt(asker)) return;
         (_isAsked, _isGiven) = (false, false);
@@ -110,6 +113,10 @@ public sealed class AutomaticButton
                 Wait();
                 break;
         }
+        // The property 54 of the device object is the light.
+        if (f is not { Service: Service.PropertyWrite, Data: { Length: > 4 } data } || data[0] != 0 || data[1] != 54) return;
+        _switched.RemoveAll(s => s.By == f.From && s.For == f.To);
+        if ((data[4] & 1) != 0) _switched.Add((_line.Clock.Now, f.From, f.To));
     }
 
     private void Ask(ushort by)
@@ -123,9 +130,16 @@ public sealed class AutomaticButton
         if (!_isAsked || sought.Length > 0 && (_isAnswered || now - _asked < Early || _asker is { } last && last != by))
         {
             (_asker, _isTold) = (by, false);
+            // Who has switched on a light means that device, whatever the project has at the address. ETS overwrites an address so.
+            VirtualDevice[] lit = [.. _line.Devices.Where(d => d.IsProgramming && _switched.Exists(s => s.By == by && s.For == d.Address && now - s.At <= Pause))];
             // When there are several, it is not known which one is meant.
-            _device = sought.Length == 1 ? _line.Devices.FirstOrDefault(d => d.Info.Address == sought[0]) : null;
-            if (sought.Length > 0 && _device == null) Darken();
+            _device = (sought.Length, lit.Length) switch
+            {
+                (> 0, 1) => lit[0],
+                (1, 0) => _line.Devices.FirstOrDefault(d => d.Info.Address == sought[0]),
+                _ => null,
+            };
+            if (sought.Length > 0 && lit.Length == 0 && _device == null) Darken();
         }
         (_isAsked, _isAnswered, _asker, _asked) = (true, false, _asker ?? by, now);
     }
@@ -141,6 +155,7 @@ public sealed class AutomaticButton
     {
         (_isAsked, _isGiven) = (false, false);
         _sought.Clear();
+        _switched.Clear();
     }
 
     private void Press()
