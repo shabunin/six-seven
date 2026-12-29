@@ -536,6 +536,19 @@ public sealed class ViewTests : Desk, IDisposable
         Go();
     }
 
+    /// <summary>Who has changed something can begin a download with the next click. What is loaded then is what the project has by now.</summary>
+    [Fact]
+    public void A_change_is_noticed_at_once() => With(() =>
+    {
+        for (var i = 1; i <= 5; i++)
+        {
+            _model.File.History.Do("Change", () => House.Find(_model, House.Blind).Name = $"Shutter {i}");
+            Settle(30);
+            Go();
+            Assert.Equal($"1.1.3 Shutter {i}", Row(House.Blind).Title);
+        }
+    });
+
     [Fact]
     public void Names_and_rooms_change_at_once_and_links_only_with_a_download() => With(() =>
     {
