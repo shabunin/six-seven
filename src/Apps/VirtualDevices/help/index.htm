@@ -785,7 +785,7 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <li>Click <b>Topology</b> in the tree, so that the table shows the devices. Right-click 1.0.1 there, and click <b>Edit Parameters</b>.</li>
 <li>On the left are the pages. Click <b>Config CH-1</b>. It is for the first lamp.</li>
 <li>Set <b>Staircase Timeout</b> to <b>3 seconds</b>.</li>
-<li>Click <b>Download</b>. Only the parameters are loaded.</li>
+<li>Click <b>Download</b>. Only the parameters are loaded. Then the device restarts, so its lamps are off.</li>
 <li>Click the arrow up in the tile <b>Lamp</b>. The lamp goes on, and three seconds later it goes off by itself.</li>
 </ol>
 <figure><a href="parameters.png"><img src="parameters.png" width="386" height="290" alt="The page Config CH-1 of 1.0.1 with the parameters Feedback, Alarm and Staircase Timeout"></a></figure>
@@ -805,7 +805,7 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <h3 id="new-group">A new group address</h3>
 <p>A thermostat is to open a valve. The valve actuator has no function yet, and there is no group address for this.</p>
 <ol>
-<li>Click <b>Topology</b>, right-click 1.1.15 in the table, and click <b>Edit Parameters</b>. On the page <b>Config CH-1</b>, set <b>Function</b> to <b>Only Heating</b>. Now the device has a group object: parameters decide which ones there are.</li>
+<li>Click <b>Topology</b>, right-click 1.1.15 in the table, and click <b>Edit Parameters</b>. On the page <b>Config CH-1</b>, set <b>Function</b> to <b>Only Heating</b>. Now the device has a group object: parameters decide which ones there are. This parameter is kept only in the project, so the app does not count it as a difference.</li>
 <li>Click the tab <b>Group Objects</b>. Click number 1, and then <b>Add Links</b>.</li>
 <li>Type <kbd>1/4/1 Valve position</kbd>. There is no such group address, so the program offers a new one with this name. Press <kbd>Enter</kbd>.</li>
 <li>Click <b>Topology</b>, then the thermostat 1.1.5, and press <kbd>Enter</kbd>. Link its number 4 with 1/4/1 too.</li>

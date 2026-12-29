@@ -100,7 +100,7 @@ It is the same app in a terminal: `SixSeven project.knxproj --ui console`.
 
 - New names, rooms and functions are shown at once.
 - A new device is there at once, without an address and a program. A deleted one is gone. When it comes back with **Undo**, it is loaded as before.
-- An address, a parameter, a link or another version of the program comes into a device only with a download, as with a real one. Until then the list says **Differs from project**, and in what.
+- An address, a parameter, a link or another version of the program comes into a device only with a download, as with a real one. Until then the list says **Differs from project**, and in what. A parameter that has no place in the memory of the device is not counted, because nothing in the device would change.
 - Another product in the place of a device is a new device. As long as nothing is loaded into it, **Undo** brings the former one back as it was.
 
 ### What is kept
