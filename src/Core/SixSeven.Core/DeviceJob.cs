@@ -334,7 +334,7 @@ public sealed class DeviceJob
         _mayHaveAddress = true;
         var (isThere, key) = _security.IsSecure ? await link.GiveAddress(address, serial, KeysOf(serial), cancel) : (await link.GiveAddress(address, serial, cancel), null);
         // When there was nobody, nobody has got it.
-        if (!isThere) _mayHaveAddress = before;
+        if (isThere) _found = serial; else _mayHaveAddress = before;
         _key = key ?? _key;
         return isThere;
     }
@@ -472,6 +472,8 @@ public sealed class DeviceJob
         var (hasAddress, hasProgram) = (Now == Address, _plan == null || _file.ProgramOf(Device)?.Xml == _plan.Image.Program.Xml);
         if (_hasGivenAddress)
         {
+            // Another one is there now, and what the project has noted was loaded into the one before.
+            if (_serial != null && !_serial.AsSpan().SequenceEqual(_found)) TakeMarks(Device);
             Set("IndividualAddressLoaded", hasAddress);
             if (_found != null) Device.SetAttributeValue("SerialNumber", Convert.ToBase64String(_found));
         }
@@ -511,7 +513,13 @@ public sealed class DeviceJob
     public static void NoteReset(KnxProject file, XElement device) => file.History.Quietly(() =>
     {
         file.Marks.Note(device);
+        TakeMarks(device);
+    });
+
+    /// <summary>Nothing counts as loaded any more.</summary>
+    private static void TakeMarks(XElement device)
+    {
         foreach (var name in new[] { "IndividualAddressLoaded", "ApplicationProgramLoaded", "MediumConfigLoaded", "ParametersLoaded", "CommunicationPartLoaded", "LoadedImage", "CheckSums" })
             device.SetAttributeValue(name, null);
-    });
+    }
 }

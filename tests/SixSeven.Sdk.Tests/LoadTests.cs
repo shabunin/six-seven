@@ -431,6 +431,29 @@ public sealed class LoadTests : IDisposable
         Assert.Equal((0x1102, "A---"), (next.Address, Flags));
     }
 
+    /// <summary>What the project has noted was loaded into the device before. The next one has nothing of it, so a part is not enough for it.</summary>
+    [Theory, InlineData(DeviceTask.Address, false), InlineData(DeviceTask.Overwrite, false), InlineData(DeviceTask.All, true)]
+    public async Task Nothing_counts_as_loaded_in_a_device_that_comes_in_the_place_of_another(DeviceTask task, bool isStopped)
+    {
+        await Do(DeviceTask.Program);
+        // The very same one keeps what it has when it gets its address once more.
+        Assert.Equal("Individual address 1.1.2 assigned", await Do(DeviceTask.Address, cancel: await Press()));
+        Assert.Equal("APpg", Flags);
+        _file.History.Quietly(() => Two.SetAttributeValue("LoadedImage", "old"));
+
+        var next = new VirtualDevice(0xFFFF) { IsProgramming = task != DeviceTask.Overwrite }.Empty(0, 0xFA, 9, 9, 9, 9);
+        lock (_bus) { _bus.Devices.Remove(_device); _bus.Devices.Add(next); }
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+        // It has its address, and starts again.
+        if (isStopped) _link.Received += t => { if (t.Service == Service.Restart) stop.Cancel(); };
+        var work = Do(task, 0xFFFF, stop.Token);
+        if (isStopped) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => work);
+        else Assert.Equal("Individual address 1.1.2 assigned", await work);
+        Assert.Equal((0x1102, "A---", null), (next.Address, Flags, (string?)Two.Attribute("LoadedImage")));
+        Assert.Equal("Loaded", await Do(DeviceTask.Partial));
+        Assert.Equal("APpg", Flags);
+    }
+
     /// <summary>That is told for as long as it is so, for otherwise nobody would see it. And who has pressed one button sees at once that it was noticed.</summary>
     [Fact]
     public async Task Two_devices_in_programming_mode_wait_until_only_one_is()
