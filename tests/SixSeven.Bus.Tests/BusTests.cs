@@ -306,6 +306,112 @@ public class BusTests
         Assert.Equal((6, 5), ((await link.Ping(0x1005, Cancel))!.Hops, (await link.Ping(0x1207, Cancel))!.Hops));
     }
 
+    /// <summary>A page of the program can show all the time who is in programming mode, and ETS on the same line can ask that, too. Each device answers to all of them.</summary>
+    [Theory, InlineData(1), InlineData(2)]
+    public async Task Devices_in_programming_mode_are_counted_right_when_others_ask_too(int count)
+    {
+        // New ones have all the same address.
+        var bus = new VirtualBus();
+        for (var i = 0; i < count; i++) bus.Devices.Add(new VirtualDevice(BusNetwork.NoAddress) { IsProgramming = true });
+        await using var link = new VirtualLink(bus);
+        var first = link.Programming(Cancel);
+        await Task.Delay(500, Cancel);
+        var second = link.Programming(Cancel);
+        await Task.Delay(500, Cancel);
+        var another = new Telegram { Source = 0x1104, IsGroup = true, Content = Telegram.ToAll(Service.IndividualAddressRead).Content };
+        link.Say(another);
+        foreach (var a in bus.Hear(another).Answers) link.Say(a);
+        ushort[] all = [.. Enumerable.Repeat(BusNetwork.NoAddress, count)];
+        Assert.Equal(all, await first);
+        Assert.Equal(all, await second);
+    }
+
+    /// <summary>
+    /// An interface can pass on the answer of a device in the network before it has confirmed the question on its line. Two devices must not be
+    /// taken for one then, or both of them would get the address.
+    /// </summary>
+    [Fact]
+    public async Task Two_devices_in_programming_mode_are_two_also_when_the_question_is_confirmed_late()
+    {
+        await using var link = new LateLink();
+        Assert.Equal([BusNetwork.NoAddress, BusNetwork.NoAddress], await link.Programming(Cancel));
+    }
+
+    private sealed class LateLink : BusLink
+    {
+        protected override Task<bool> Transmit(Telegram t, CancellationToken cancel)
+        {
+            var answer = new Telegram { Source = BusNetwork.NoAddress, IsGroup = true, Content = Telegram.ToAll(Service.IndividualAddressResponse).Content };
+            foreach (var one in new[] { answer, t.AsSent(0x11FA, false), answer }) Tell(one);
+            return Task.FromResult(true);
+        }
+        public override ValueTask DisposeAsync() { End(null); return default; }
+    }
+
+    /// <summary>The device answers to the question of a page when somebody else has begun to listen already. That one asks only then, and gets an answer of its own.</summary>
+    [Fact]
+    public async Task A_late_answer_to_the_question_before_is_not_counted()
+    {
+        await using var link = new SlowLink();
+        var first = link.Programming(Cancel);
+        await Task.Delay(80, Cancel);
+        Assert.Single(await link.Programming(Cancel));
+        Assert.Single(await first);
+    }
+
+    /// <summary>A line with one new device in programming mode that takes its time.</summary>
+    private sealed class SlowLink : ConfirmingLink
+    {
+        protected override Task Hand(Telegram t, CancellationToken cancel)
+        {
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(20);
+                Take(t.ToFrame(Telegram.Confirmation));
+                await Task.Delay(150);
+                Take(new Telegram { Source = BusNetwork.NoAddress, IsGroup = true, Content = Telegram.ToAll(Service.IndividualAddressResponse).Content }.ToFrame(Telegram.Indication));
+            });
+            return Task.CompletedTask;
+        }
+        public override ValueTask DisposeAsync() { End(null); return default; }
+    }
+
+    /// <summary>ETS asks who is in programming mode right after it has looked for the device whose button it wants. Here one has nothing to do with the other.</summary>
+    [Fact]
+    public async Task Some_time_is_between_a_look_for_a_device_and_the_question_for_the_button()
+    {
+        var (bus, _) = House();
+        using var at = new VirtualInterface(bus);
+        await using var link = await TunnelLink.Open(new("127.0.0.1", at.Port), Cancel);
+        async Task<long> Time(params Telegram[] all)
+        {
+            var time = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var t in all) await link.Send(t, Cancel);
+            return time.ElapsedMilliseconds;
+        }
+        // On a busy computer anything can take long now and then, but not each time.
+        async Task IsAtOnce(Func<Task> before, Telegram t)
+        {
+            for (var i = 0; i < 40; i++)
+            {
+                await before();
+                if (await Time(t) < 150) return;
+            }
+            Assert.Fail("It has to wait");
+        }
+        var (look, question) = (Telegram.Control(0x1106, TransportKind.Connect), Telegram.ToAll(Service.IndividualAddressRead));
+        Assert.InRange(await Time(look, question), 450, long.MaxValue);
+        // It is the same between two questions, for the answers to the first one are not for the second.
+        Assert.InRange(await Time(question, question), 450, long.MaxValue);
+        // Nothing else has to wait, and nothing waits longer than that.
+        await IsAtOnce(() => link.Send(question, Cancel), look);
+        await IsAtOnce(async () =>
+        {
+            await Task.Delay(600, Cancel);
+            await link.Send(Telegram.ToGroup(Service.GroupValueRead, 0x0999), Cancel);
+        }, question);
+    }
+
     /// <summary>Lines hang on the main line of their area, and the main lines on the backbone.</summary>
     [Theory]
     [InlineData("1.1.250", "1.1.0", 0)] [InlineData("1.1.250", "1.0.0", 1)] [InlineData("1.0.250", "1.1.0", 1)] [InlineData("1.1.250", "1.2.0", 2)] [InlineData("1.1.250", "0.0.0", 2)]

@@ -59,6 +59,21 @@ public class TableGrid : DataGrid
     /// <summary>The least width that a column has from here, and not from somebody who wants another one.</summary>
     private static readonly DependencyProperty FittedProperty = DependencyProperty.RegisterAttached("Fitted", typeof(double), typeof(TableGrid), new PropertyMetadata(double.NaN));
 
+    /// <summary>
+    /// Chooses these lines and no others, all in one step. A line that is added to <see cref="System.Windows.Controls.Primitives.MultiSelector.SelectedItems"/>
+    /// is a step of its own, and each one takes the longer the more are chosen already.
+    /// </summary>
+    public void Choose(System.Collections.IEnumerable lines)
+    {
+        BeginUpdateSelectedItems();
+        try
+        {
+            SelectedItems.Clear();
+            foreach (var line in lines) SelectedItems.Add(line);
+        }
+        finally { EndUpdateSelectedItems(); }
+    }
+
     private void FitAll() { foreach (var c in Columns) Fit(c); }
 
     /// <summary>No column gets narrower than its heading, whatever the font and the size are.</summary>

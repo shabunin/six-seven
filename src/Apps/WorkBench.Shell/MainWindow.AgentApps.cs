@@ -492,7 +492,7 @@ public sealed partial class ProjectView
         public bool Navigate(DomObject target)
         {
             var id = target.Id;
-            Later(view => { if (view._model!.Find(id) is { } there) view.GoTo(there); });
+            Later(view => { if (view._model!.Find(id) is { } there) ((IShellCallbacks)view).Navigate(there); });
             return true;
         }
         public void CancelOperations() => Later(view => ((IShellCallbacks)view).CancelOperations());

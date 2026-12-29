@@ -116,13 +116,13 @@ public sealed partial class ProjectView
     {
         SetOverview(false);
         if (index == _workIndex || index < 0 || index >= _work.Count || _model == null) return;
-        if (!Table.CommitEdit(DataGridEditingUnit.Cell, true) || !Table.CommitEdit(DataGridEditingUnit.Row, true)) return;
+        if (!EndEdit()) return;
         // A panel that is held over the tab of the view stays in the hand, and its window is the one that has the mouse.
         if (_dragging is not { IsOpening: true }) EndDockDrag();
         var old = _work[_workIndex];
         old.State = Snapshot();
         foreach (var panel in old.AllPanels) if (panel != _dragging?.Panel) panel.Floating?.Hide();
-        _activePanel = _lastTree = null;
+        _activePanel = _lastTree = _workedIn = null;
         if (old.Main.IsOpen) PanelDock.Replace(Primary, old.Slot);
         Carry(DockRoot, old.Stored);
         old.IsBuilt = true;
@@ -152,9 +152,7 @@ public sealed partial class ProjectView
         }
         UpdateEngineering();
         PanelsChanged();
-        ShowSelection();
-        ActivateApp();
-        Frame.RefreshHeader();
+        PanelActivated();
         if (!IsVisible) return;
         if (Primary.IsVisible) Pages.Focus();
         else FocusNext();

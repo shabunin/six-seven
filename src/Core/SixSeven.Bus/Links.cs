@@ -30,6 +30,17 @@ public abstract class BusLink : IAsyncDisposable
     internal Task BeforeStart(ushort device, CancellationToken cancel) =>
         _starting.TryGetValue(device, out var until) && until - Environment.TickCount64 is > 0 and var rest ? Task.Delay((int)rest, cancel) : Task.CompletedTask;
 
+    /// <summary>Until when nobody asks who is in programming mode.</summary>
+    private long _unasked;
+    /// <summary>
+    /// ETS looks for a device and asks right after that who is in programming mode, when it wants the button of this device. Our virtual devices go by
+    /// that. Here the one has nothing to do with the other, so there is some time between them. There is as much between two of these
+    /// questions, for the answers to the first one are not for the second.
+    /// </summary>
+    internal Task BeforeQuestion(Telegram t, CancellationToken cancel) =>
+        t.Service == Service.IndividualAddressRead && _unasked - Environment.TickCount64 is > 0 and var rest ? Task.Delay((int)rest, cancel) : Task.CompletedTask;
+    private protected void NoteQuestion(Telegram t) { if (t.Kind == TransportKind.Connect || t.Service == Service.IndividualAddressRead) _unasked = Environment.TickCount64 + 500; }
+
     /// <summary>Who has answered only without the key that is known for it. It takes seconds until that is found out, so the next time it is asked without the key first.</summary>
     internal System.Collections.Concurrent.ConcurrentDictionary<ushort, bool> WithoutKey { get; } = new();
 
@@ -131,6 +142,7 @@ public abstract class ConfirmingLink : BusLink
         await _order.WaitAsync(cancel);
         try
         {
+            await BeforeQuestion(t, cancel);
             if (IsLost) throw new BusException("Bus connection lost.") { IsNoBus = true };
             var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             lock (_gate) (_pending, _confirmed) = (t, done);
@@ -138,6 +150,7 @@ public abstract class ConfirmingLink : BusLink
             await Hand(t, default);
             try { return await done.Task.WaitAsync(ConfirmTime, CancellationToken.None); }
             catch (TimeoutException) { throw new BusException("The interface did not confirm the telegram."); }
+            finally { NoteQuestion(t); }
         }
         finally
         {
@@ -554,6 +567,7 @@ public sealed class RoutingLink : BusLink
         await _order.WaitAsync(cancel);
         try
         {
+            await BeforeQuestion(t, cancel);
             while (Interlocked.Read(ref _next) - Environment.TickCount64 is > 0 and var wait) await Task.Delay((int)Math.Min(wait, 1000), cancel);
             await _telling.WaitAsync(cancel);
             try
@@ -563,6 +577,7 @@ public sealed class RoutingLink : BusLink
                 Tell(sent);
             }
             finally { _telling.Release(); }
+            NoteQuestion(t);
             Later(Each.TotalMilliseconds);
         }
         catch (Exception e) when (e is SocketException or ObjectDisposedException) { throw new BusException($"The telegram could not be sent: {e.Message}", e) { IsNoBus = true }; }

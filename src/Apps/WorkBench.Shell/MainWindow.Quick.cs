@@ -36,7 +36,7 @@ public sealed partial class ProjectView
         if (_model != null && !EndEdit()) return;
         Used.Renew();
         UsedHere.Renew();
-        Words?.Renew(CurrentDevice, AtOnce);
+        Words?.Renew(DeviceAtHand, AtOnce);
         _asked = _model;
         menu.Open(step());
     }
@@ -55,7 +55,7 @@ public sealed partial class ProjectView
     private void RenewQuick()
     {
         if (!OpenMenus.Any()) return;
-        Words?.Renew(CurrentDevice, AtOnce);
+        Words?.Renew(DeviceAtHand, AtOnce);
         ShowWords();
     }
 
@@ -357,10 +357,10 @@ public sealed partial class ProjectView
             Icon = Icons.Panels, Details = page.View.PanelsOf(page) + (window == Frame ? "" : ", in another window"), Also = page.View.PanelsOf(page),
         }));
 
-    private IEnumerable<Way> AppWays() => _runtime.Packages.Select(p => Kept(new("app:" + p.AppId, new(p.Name, () => Start(p))
+    private IEnumerable<Way> AppWays() => _runtime.Packages.Select(p => Kept(new("app:" + p.AppId, new(p.Name, () => StartHere(p))
     {
         Icon = Pictures.Of(p.Icon)?.Source ?? Icons.Cards, Details = _open.ContainsKey(p) ? "open" : null,
-        Off = NoProject ?? (p.IsForDevices && !_open.ContainsKey(p) && !Selection.OfType<Device>().Any() ? "Select a device first" : null),
+        Off = NoProject ?? (p.IsForDevices && !_open.ContainsKey(p) && DevicesForApp.Things.Count == 0 ? "Select a device first" : null),
     })));
 
     /// <summary>The projects that were open before. Those that are open now are among the views.</summary>

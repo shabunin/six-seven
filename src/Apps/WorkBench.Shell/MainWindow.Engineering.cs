@@ -95,7 +95,6 @@ public sealed partial class ProjectView
     private void UpdateEngineering()
     {
         if (_model is not { } m || _site == null) return;
-        AddMenu.IsEnabled = OnProject;
         ShowSite();
         LiveTool.Bind(m, _site, false);
         RefreshPanels();

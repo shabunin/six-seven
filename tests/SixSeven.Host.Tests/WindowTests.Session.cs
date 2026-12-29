@@ -534,6 +534,65 @@ public sealed partial class WindowTests
         Assert.Equal("From Anna", DeviceOf(m, 0).Name);
     });
 
+    /// <summary>The project shows it, and so do the path at the top and the properties, whichever panel was used before.</summary>
+    [Theory, InlineData("Show", true), InlineData("Show", false), InlineData("Restore", true), InlineData("Restore", false)]
+    public void What_a_notice_leads_to_is_in_the_panel_of_the_project(string action, bool hasOwnWindow) => InSession((m, other) =>
+    {
+        _frame.Height = 1000;
+        Select("1.1.1");
+        var panel = _window.OpenPanel("Topology", Dock.Top);
+        foreach (var n in NodesOf(panel.Project!.Outline)) n.IsExpanded = true;
+        if (hasOwnWindow)
+        {
+            _window.FloatOrDock(panel);
+            Settle();
+            (panel.Floating!.Left, panel.Floating.Top) = (_frame.Left + _frame.ActualWidth, _frame.Top);
+        }
+        Settle();
+        ClickLine(panel.Project.Outline, "1.1.2");
+        Assert.Equal("Topology", _window.Breadcrumb.Text);
+        var theirs = new Model(other.File);
+        if (action == "Show")
+        {
+            Send(other, () => DeviceOf(theirs, 0).Name = "From Boris");
+            DeviceOf(m, 0).Name = "From Anna";
+        }
+        else other.File.History.Do("Delete", () => theirs.Remove([DeviceOf(theirs, 0).Element()]));
+        Until(() => _window.Notices.Count > 0);
+        Answer(action);
+        Settle();
+        Assert.Contains("1.1.1", _window.Breadcrumb.Text);
+        Assert.Equal(["1.1.1"], _window.Selection!.Cast<Device>().Select(d => d.IndividualAddressString));
+        Assert.Contains("1.1.1", Below(_window.PropertiesBody).OfType<TextBox>().Where(t => t.IsVisible).Select(t => t.Text));
+    });
+
+    /// <summary>The menu gives the keyboard back to where it was in the project, and the project is what one goes to.</summary>
+    [Theory, InlineData("tree"), InlineData("table")]
+    public void Where_somebody_is_can_be_seen_in_the_panel_of_the_project(string keyboard) => InSession((m, other) =>
+    {
+        _frame.Height = 1000;
+        Select("1.1  ");
+        var panel = _window.OpenPanel("Topology", Dock.Top);
+        foreach (var n in NodesOf(panel.Project!.Outline)) n.IsExpanded = true;
+        _window.FloatOrDock(panel);
+        // The menu opens over this one, and not over the panel of the project.
+        _window.OpenPanel("Buildings", Dock.Top);
+        Settle();
+        (panel.Floating!.Left, panel.Floating.Top) = (_frame.Left + _frame.ActualWidth, _frame.Top);
+        Settle();
+        if (keyboard == "tree") ClickLine(_window.Tree, "1.1  "); else Click(RowOf(DeviceOf(m, 1)));
+        ClickLine(panel.Project.Outline, "1.1.2");
+        Assert.Equal("Topology", _window.Breadcrumb.Text);
+        other.Look(DeviceOf(new Model(other.File), 0).Id, "1.1.1");
+        Until(() => _window.Session!.Others.Any(p => p.Where == "1.1.1"));
+        Click(_window.SessionMenu);
+        Settle(300);
+        Click(_window.SessionMenu.Items.OfType<MenuItem>().Single(i => i.Header is string s && s.StartsWith("Boris", StringComparison.Ordinal)));
+        Settle();
+        Assert.Contains("1.1.1", _window.Breadcrumb.Text);
+        Assert.Equal(["1.1.1"], _window.Selection!.Cast<Device>().Select(d => d.IndividualAddressString));
+    });
+
     [Fact]
     public void Two_set_the_same_and_that_of_the_other_counts() => InSession((m, other) =>
     {
@@ -553,11 +612,12 @@ public sealed partial class WindowTests
         Assert.Equal("Warning: Restore own value: no effect, all of it was changed since.", Assert.Single(NoticesNow));
     });
 
-    [Fact]
-    public void What_one_has_chosen_is_deleted_by_somebody_else() => InSession((m, other) =>
+    [Theory, InlineData(false), InlineData(true)]
+    public void What_one_has_chosen_is_deleted_by_somebody_else(bool isInPanel) => InSession((m, other) =>
     {
         var theirs = new Model(other.File);
-        Select("1.1.2");
+        Select(isInPanel ? "1.1.1" : "1.1.2");
+        if (isInPanel) ClickLine(TopologyBeside(), "1.1.2");
         var id = DeviceOf(m, 1).Id;
         other.File.History.Do("Delete", () => theirs.Remove([DeviceOf(theirs, 1).Element()]));
         Until(() => _window.Notices.Count > 0);

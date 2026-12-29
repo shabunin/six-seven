@@ -176,6 +176,24 @@ public sealed class SimulationTests
         _line.Expect(1);
         Go();
         Assert.Equal((false, true), (Last(1).IsProgramming, Last(2).IsProgramming));
+        // It waits no more.
+        _line.Expect(null);
+        Go();
+        Assert.Equal((false, false), (Last(1).IsProgramming, Last(2).IsProgramming));
+    }
+
+    /// <summary>Somebody loads a device right after a large project was opened. It is read after some others.</summary>
+    [Fact]
+    public void A_programming_button_is_pressed_also_when_the_device_comes_later()
+    {
+        _line.SetAutomatic(true);
+        _line.Expect(1);
+        Go();
+        foreach (var id in new[] { 2, 1 }) _line.Put(New(id));
+        Go();
+        new Bench(_clock, _line.Line).SayToAll(Service.AddressRead);
+        Go();
+        Assert.Equal((false, true), (Last(2).IsProgramming, Last(1).IsProgramming));
     }
 
     // ------------------------------------------------------------ new devices

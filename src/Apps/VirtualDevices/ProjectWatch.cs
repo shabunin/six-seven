@@ -53,7 +53,7 @@ internal sealed class ProjectWatch : IDisposable
         _timer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(0.5) };
         _timer.Tick += (_, _) => Look();
         project.Workspace().File.History.Changed += LookSoon;
-        project.OnOnlineOperationsEvent += Hear;
+        project.Workspace().ButtonWanted += Expect;
     }
 
     public ProjectNames Names { get; private set; } = ProjectNames.None;
@@ -81,7 +81,7 @@ internal sealed class ProjectWatch : IDisposable
     }
 
     // The program tells it on the thread of the project.
-    private void Hear(object? sender, EventArgs e) { if (e is OnlineOperationProgModeEventArgs { Device: { } d }) _line.Expect(NumberOf(d)); }
+    private void Expect(Device? d) => _line.Expect(d == null ? null : NumberOf(d));
 
     /// <summary>Whoever has changed something can load it with the next click, and the names here are to be those that belong to it.</summary>
     private void LookSoon() => _timer.Dispatcher.BeginInvoke(DispatcherPriority.Background, Look);
@@ -176,6 +176,6 @@ internal sealed class ProjectWatch : IDisposable
         _isOver = true;
         _timer.Stop();
         _project.Workspace().File.History.Changed -= LookSoon;
-        _project.OnOnlineOperationsEvent -= Hear;
+        _project.Workspace().ButtonWanted -= Expect;
     }
 }

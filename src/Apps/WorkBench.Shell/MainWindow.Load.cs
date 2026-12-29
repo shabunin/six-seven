@@ -324,9 +324,7 @@ public sealed partial class ProjectView
         if (_panels.LastOrDefault(p => p.Kind == JobsKind) is not { } panel) { EnsureSidebarExpanded(SidebarSection.Operations); return; }
         // In a tab group with the panel that is used it would cover that one.
         if (panel.Body.IsVisible || PanelDock.Group(panel.Body) is { } group && ActivePanel is { } used && PanelDock.Group(used.Body) == group) return;
-        var active = _activePanel;
-        PanelDock.Select(panel.Body);
-        ActivatePanel(active);
+        Quietly(() => PanelDock.Select(panel.Body));
     }
 
     /// <summary>Puts something behind what is to do already.</summary>
@@ -414,7 +412,7 @@ public sealed partial class ProjectView
         job.WaitsForButton += isSo => Dispatcher.BeginInvoke(() =>
         {
             (line.WaitsForButton, line.IsSerialPossible) = (isSo && !line.IsOver, isSo && !line.IsOver && job.KnowsSerial);
-            if (line.WaitsForButton) Tell(() => device.AskForButton(o.Type, Bus.Info.Way?.Name ?? ""));
+            Tell(() => { if (line.WaitsForButton) device.AskForButton(o.Type, Bus.Info.Way?.Name ?? ""); else device.WaitNoMore(); });
         });
         o.UseSerial = job.UseSerial;
         // Where the project knows the number, nobody has to go to the device.

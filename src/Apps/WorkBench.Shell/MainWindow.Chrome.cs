@@ -67,12 +67,8 @@ public sealed partial class ProjectView
             }
         }
         if (open) PopulateOverview();
-        // The keys go to the project again, as after a click on it.
-        else if (!DockRoot.IsKeyboardFocusWithin)
-        {
-            if (ProjectPanel.IsOpen) (Tree.IsVisible ? (UIElement)Tree : Pages).Focus();
-            else FocusNext();
-        }
+        // The keys go to the project again, as after a click on it, or to what is seen in its place.
+        else if (!DockRoot.IsKeyboardFocusWithin) FocusNext();
         Frame.RefreshHeader();
     }
 
@@ -163,6 +159,7 @@ public sealed partial class ProjectView
         try
         {
             _currentNav = key;
+            if (ProjectPanel.IsOpen) ActivatePanel(null);
             SelectNode(n => Equals(n.Key, key));
         }
         finally
@@ -347,12 +344,21 @@ public sealed partial class ProjectView
         if (TablePage.Visibility == Visibility.Visible) ShowTab(TablePage);
     }
 
+    /// <summary>The buttons are for what is chosen now, wherever that is.</summary>
+    private void UpdateActions()
+    {
+        UpdateCheckButton();
+        UpdateToolbarActions();
+        UpdateSidebarLink();
+    }
+
     private void UpdateToolbarActions()
     {
         if (DeleteQuick == null) return;
         var c = Here;
         DeleteQuick.IsEnabled = _delete.Can(c);
-        AddQuick.IsEnabled = AddList.IsEnabled = _model != null && OnProject && Locked == null;
+        AddMenu.IsEnabled = CanAdd;
+        AddQuick.IsEnabled = AddList.IsEnabled = _model != null && CanAdd && Locked == null;
         // The button tells what it adds here.
         AddQuick.Content = AddQuick.IsEnabled && UsualAdd() is { } usual ? $"Add {usual.Things}" : "Add";
         DownloadQuick.IsEnabled = DownloadList.IsEnabled = c.Devices.Count > 0;
@@ -458,6 +464,8 @@ public sealed partial class ProjectView
 
     private void ApplyProperties(IReadOnlyList<DomObject> all)
     {
+        // What is being written there is for what they have shown until now.
+        if (!all.SequenceEqual(_inspected) && _inspected.All(o => o.IsInProject()) && FocusManager.GetFocusedElement(Frame) is TextBox box && PropertiesBody.IsAncestorOf(box)) TakeText(box);
         _inspected = all;
         if (ChosenTelegram is { } telegram) { ShowTelegram(telegram); return; }
         PropertiesTitle.Text = Fields.Title(all);

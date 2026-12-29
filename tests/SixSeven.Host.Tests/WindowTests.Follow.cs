@@ -107,6 +107,26 @@ public sealed partial class WindowTests
         window.Close();
     });
 
+    /// <summary>It is chosen in the panel of the project then, and the buttons at the top are for it.</summary>
+    [Fact]
+    public void A_telegram_leads_to_its_device_in_the_project() => WithBus((bus, at) =>
+    {
+        HearSome(at);
+        Hear(at, Asking);
+        var (window, view) = Follow(Telegrams, Telegrams.Lines[^1], "_Follow connection");
+        var panel = _window.OpenPanel("Topology", Dock.Top);
+        foreach (var n in NodesOf(panel.Project!.Outline)) n.IsExpanded = true;
+        Settle();
+        ClickLine(panel.Project.Outline, "1.1.1");
+        Assert.Equal("Topology", _window.Breadcrumb.Text);
+        FromMenu(view, view.Lines[0], "_Go to it in the project");
+        Assert.Contains("1.1.2", _window.Breadcrumb.Text);
+        Click(_window.DeleteQuick);
+        Settle();
+        Assert.Equal(["1.1.1"], AddressesOfDevices);
+        window.Close();
+    });
+
     /// <summary>A download has thousands of telegrams, and the chosen one has to be in sight.</summary>
     [Fact]
     public void A_long_connection_is_opened_at_the_chosen_telegram() => WithBus((bus, at) =>

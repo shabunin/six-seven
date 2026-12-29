@@ -61,7 +61,7 @@ public sealed partial class ProjectView
     {
         Index = () => _model == null ? [] : _search ??= [.. SearchHit.Index(_model.Project)],
         Visit = VisitHit,
-        Chosen = UpdateCheckButton,
+        Chosen = UpdateActions,
     };
 
     /// <summary>What is found is not what was found before the project was changed.</summary>

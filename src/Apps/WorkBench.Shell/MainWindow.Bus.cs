@@ -76,7 +76,7 @@ public sealed partial class ProjectView
         [
             new("_Read this group address", () => Bus.Info is { CanSend: true } && GroupsOf(view).Count > 0, () => ReadValues(GroupsOf(view))),
             new("_Device info", () => Bus.Info is { CanSend: true } && DeviceOf(view) != null, () => DeviceInfo(DeviceOf(view)!.Value)),
-            new("_Go to it in the project", () => view.Selected is [{ HasTelegram: true } l] && ObjectOf(l) != null, () => GoTo(ObjectOf(view.Selected[0])!)),
+            new("_Go to it in the project", () => view.Selected is [{ HasTelegram: true } l] && ObjectOf(l) != null, () => VisitFromPanel(ObjectOf(view.Selected[0])!)),
             new("_Only these", () => view.Selected is [{ HasTelegram: true, Telegram.IsGroup: true }], () => view.Filter.Text = view.Selected[0].To),
             // All that is in a window of a conversation belongs together already.
             .. view.Mode == MonitorMode.Conversation ? Array.Empty<Act>() : [new(follow, () => view.Selected is [{ HasTelegram: true }], () => { if (view.Selected is [var line]) Follow(view, line); })],

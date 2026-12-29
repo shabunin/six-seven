@@ -170,10 +170,15 @@ public sealed partial class WindowTests
             Assert.True(beside.Body.IsKeyboardFocusWithin);
             Assert.True(_window.AddQuick.IsEnabled && _window.DownloadQuick.IsEnabled && _window.DeleteQuick.IsEnabled && _window.CheckQuick.IsEnabled, kind);
         }
-        // A search has devices of its own, and so has another tree. Then it is not to be guessed what is meant.
-        _window.ShowTool("Project Search");
+        // A search has devices of its own. What is highlighted there is meant, and nothing when nothing is found.
+        var search = _window.ShowTool("Project Search").Search!;
+        Settle();
+        Assert.False(_window.AddQuick.IsEnabled);
+        Assert.Equal(search.Target is Device, _window.DownloadQuick.IsEnabled);
+        search.Find("nothing has this name", SearchView.Everything);
         Settle();
         Assert.False(_window.AddQuick.IsEnabled || _window.DownloadQuick.IsEnabled || _window.DeleteQuick.IsEnabled);
+        // Another tree has devices of its own too. While the user is at the catalog, it is not to be guessed what is meant.
         _window.OpenPanel("Topology");
         _window.ShowTool("Catalog");
         Settle();

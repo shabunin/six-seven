@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Knx.Ets.Sdk;
@@ -89,6 +90,8 @@ public sealed partial class ProjectView
     /// for example, and still sees it.
     /// </summary>
     private bool OnProject => ProjectPanel.IsOpen && (_activePanel == null || LastTree == null && IsBeside(_activePanel) && Primary.IsVisible);
+    /// <summary>Something new can be added to what is chosen: in the panel of the project, or in one with a tree of its own.</summary>
+    private bool CanAdd => OnProject || _activePanel?.Project != null;
     /// <summary>The panel that is used, that of the project too.</summary>
     private WorkPanel? ActivePanel => _activePanel ?? (ProjectPanel.IsOpen ? ProjectPanel : null);
     private bool _restoring;
@@ -109,7 +112,7 @@ public sealed partial class ProjectView
     private void BeginPanels()
     {
         Primary.PreviewMouseDown += (_, _) => ActivatePanel(null);
-        Primary.GotKeyboardFocus += (_, _) => ActivatePanel(null);
+        Primary.GotKeyboardFocus += (_, e) => TakeKeys(null, Primary, e);
         // In a window of its own it still finds its parts by their names.
         NameScope.SetNameScope(Primary, NameScope.GetNameScope(this));
         ProjectControls.Children.Add(HeadButton(Icons.Detach, () => FloatOrDock(ProjectPanel), "Float or dock (Ctrl+Shift+Enter)"));
@@ -121,7 +124,7 @@ public sealed partial class ProjectView
         Dragging.Attach(Table, this, () => _model, Say);
         Dragging.Attach(Tree, this, () => _model, Say, () => Nodes);
         Dragging.Attach(SidebarGroups.List, this, () => _model, Say);
-        SidebarGroups.Visited = o => GoTo(o);
+        SidebarGroups.Visited = VisitFromPanel;
         SidebarGroups.Changed = UpdateSidebarLink;
     }
 
@@ -129,33 +132,167 @@ public sealed partial class ProjectView
     {
         // The window of a panel can still tell that it is used while it closes.
         if (_activePanel == panel || panel != null && !_panels.Contains(panel)) return;
+        // The properties show another thing in a moment. What is being written there is for the one that they show now.
+        if (_model != null && !_restoring) EndEdit();
         _activePanel = panel;
         if (panel == null || panel.Project != null) _lastTree = panel;
+        if (IsWorkedIn(panel)) _workedIn = panel;
         PanelActivated();
     }
+
+    /// <summary>The panel that the user has worked in last, and has not only looked at. Null: that of the project.</summary>
+    private WorkPanel? _workedIn;
+    /// <summary>
+    /// The user works in the panels of the main window, and wherever something of the project can be chosen. A monitor or an app in a window of its own is
+    /// only looked at: the buttons at the top are not for it.
+    /// </summary>
+    private bool IsWorkedIn(WorkPanel? panel) => panel == null || panel.Project != null || panel.Search != null || WindowOf(panel) == Frame;
+
+    /// <summary>
+    /// The keyboard has come into a panel, and mostly the user has gone there. But a button at the top, a menu and a dialog only give it back to
+    /// where it was in the main window. What is chosen in the panel that was used last is still meant then: the path at the top and the
+    /// properties are for that one, and so is the button that is pressed.
+    /// </summary>
+    private void TakeKeys(WorkPanel? panel, UIElement body, KeyboardFocusChangedEventArgs e)
+    {
+        // Whoever comes to the window of a panel comes to that panel.
+        if (ActivePanel is not { } used || Window.GetWindow(body) != Frame) { ActivatePanel(panel); return; }
+        if (e.OldFocus is MenuItem or MenuBase || Around<QuickMenu>(e.OldFocus) != null || ComponentDispatcher.IsThreadModal) return;
+        var before = e.OldFocus as DependencyObject;
+        var from = before == null ? null : PresentationSource.FromDependencyObject(before)?.RootVisual;
+        if (from == Frame)
+        {
+            // Within the panel the keyboard only follows something that moves there, and the window itself can have it for a moment. The mouse and the
+            // keys of the user tell it before that.
+            var old = PanelAround(before);
+            if (old == null ? before != Frame && InputManager.Current.MostRecentInputDevice is KeyboardDevice : old.Body != body) ActivatePanel(panel);
+            return;
+        }
+        // The panel that is used can stand in this window too. It is still the one, as before the user has looked at something else.
+        if (WindowOf(used) == Frame) return;
+        GoBack(panel);
+        // Nobody has come when the line that had the keyboard is no longer there, or when a list or a window has closed.
+        if (WindowOf(ActivePanel!) != Frame && (before == null || from != null)) Arrive(panel, body);
+    }
+
+    /// <summary>The keyboard has come to something in the main window. That can be beside the panels too, such as a field of the properties.</summary>
+    internal void TakeKeys(object? at)
+    {
+        if (!IsWorkedIn(_activePanel) && PanelAround(at as DependencyObject) == null) GoBack(_activePanel);
+    }
+
+    /// <summary>After a look at something in another window the user is where they were before that, and so are the buttons, if it is still seen.</summary>
+    /// <param name="orElse">The panel that is used when it is not.</param>
+    private void GoBack(WorkPanel? orElse) => ActivatePanel(new[] { _workedIn, LastTree }.FirstOrDefault(p => IsWorkedIn(p) && (p ?? ProjectPanel).Body.IsVisible, orElse));
+
+    /// <summary>The panel that something is in. Null: it stands beside the panels.</summary>
+    private WorkPanel? PanelAround(DependencyObject? what)
+    {
+        for (; what != null; what = what is Visual ? VisualTreeHelper.GetParent(what) : LogicalTreeHelper.GetParent(what))
+            if (AllPanels.FirstOrDefault(p => p.Body == what) is { } panel) return panel;
+        return null;
+    }
+
+    private DispatcherTimer? _arriving;
+    /// <summary>In this time after a window has come to the front the press of the same click comes, also on a busy computer.</summary>
+    internal static TimeSpan PressTime { get; set; } = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>
+    /// The user has come to the main window from another one, and it is not clear yet what for. A click on a button brings the window to the front
+    /// first, and the press comes right after that. The button is for the panel that they come from. Without a press, as after a click
+    /// on the title, they go on in the panel that has the keyboard here.
+    /// </summary>
+    private void Arrive(WorkPanel? panel, UIElement body)
+    {
+        EndArrival();
+        var windows = Frame.OwnedWindows.Count;
+        _arriving = new(DispatcherPriority.Background) { Interval = PressTime };
+        _arriving.Tick += (_, _) =>
+        {
+            EndArrival();
+            // When a window of the program closes, the main window comes to the front by itself.
+            if (body.IsKeyboardFocusWithin && Frame.OwnedWindows.Count >= windows) ActivatePanel(panel);
+        };
+        _arriving.Start();
+    }
+
+    /// <summary>Something is pressed in the main window. That tells where the user is.</summary>
+    internal void EndArrival()
+    {
+        _arriving?.Stop();
+        _arriving = null;
+    }
+
+    /// <summary>
+    /// A key is for the panel that has the keyboard, and that is not always the one that was used last. When that one has a window of its own,
+    /// the path at the top has told another thing until now. So a key that would change, load or close something only goes to the panel.
+    /// </summary>
+    /// <returns>True when the key has done its work with that.</returns>
+    internal bool TakeKey(KeyEventArgs e)
+    {
+        var (key, modifiers) = (e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers);
+        // While it is held it comes again and again.
+        if (e.IsRepeat && key == _takenKey) return e.Handled = true;
+        _takenKey = null;
+        if (IsForNoPanel(key, modifiers) || AllPanels.FirstOrDefault(p => p.Body.IsKeyboardFocusWithin) is not { } panel) return false;
+        if (ActivePanel is { } used && WindowOf(used) == WindowOf(panel))
+        {
+            // The last click was in that one, and has left the keyboard where it was: a click on the heading of a column does. Commands are for
+            // there, unless an app has the keyboard. It has keys of its own.
+            if (!panel.IsOfApp && (key is Key.F4 or Key.F6 or Key.F8 || (modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0 || ActWith(key, modifiers) != null)) return false;
+            ActivatePanel(panel == ProjectPanel ? null : panel);
+            return false;
+        }
+        // These are for the whole project, or for the properties. But an app can have them for itself.
+        if (!panel.IsOfApp && (modifiers.HasFlag(ModifierKeys.Control) && key is Key.S or Key.Z or Key.Y or Key.N or Key.O or Key.P || modifiers == ModifierKeys.None && key is Key.F4 or Key.F8)) return false;
+        var act = ActOf(key, modifiers);
+        ActivatePanel(panel == ProjectPanel ? null : panel);
+        e.Handled = act != null && (act.Changes || _loading.Contains(act)) || panel == ProjectPanel && (key, modifiers) == (Key.A, ModifierKeys.Control | ModifierKeys.Shift)
+            || !panel.IsOfApp && (key, modifiers) is (Key.W or Key.F4, ModifierKeys.Control) or (Key.F4, ModifierKeys.Control | ModifierKeys.Shift);
+        if (e.Handled) _takenKey = key;
+        return e.Handled;
+    }
+
+    /// <summary>The key that has only gone to a panel.</summary>
+    private Key? _takenKey;
+
+    /// <summary>
+    /// Nobody goes to a panel with these: keys that are held with others, locks, those for sound and the like, and Esc. Those that open the menu do
+    /// not go to one either. The menu is for the panel that the path at the top tells, as after a click.
+    /// </summary>
+    private static bool IsForNoPanel(Key key, ModifierKeys modifiers) => (key, modifiers) is (Key.F10, ModifierKeys.None) or ( >= Key.A and <= Key.Z, ModifierKeys.Alt) || key is >= Key.LeftShift and <= Key.RightAlt or Key.LWin or Key.RWin or Key.Capital or Key.NumLock or Key.Scroll or Key.Snapshot or Key.Pause or Key.Sleep or Key.Escape
+        or >= Key.BrowserBack and <= Key.LaunchApplication2;
 
     private void PanelActivated()
     {
         var panel = _activePanel;
-        AddMenu.IsEnabled = OnProject;
         ShowSite();
-        UpdateCheckButton();
-        UpdateToolbarActions();
+        UpdateActions();
         if (_model == null || _restoring) return;
         ActivateApp();
         UpdateBreadcrumbs();
         Frame.RefreshHeader();
         if (panel == null) ShowSelection();
-        else if (panel.Project?.Current is { } current) InspectPanel(current);
-        else { ApplyProperties(_inspected); TellCatalogs(); }
+        else
+        {
+            ApplyProperties(ToInspect);
+            TellCatalogs();
+            TellOthers();
+        }
     }
 
-    private void InspectPanel(DomObject target)
+    /// <summary>Another row or line is chosen in the panel with a tree that was used last, or the one that was chosen is gone.</summary>
+    private void PanelChoiceChanged()
     {
-        if (_model == null || _restoring) return;
-        ApplyProperties([target]);
-        UpdateBreadcrumbs();
-        TellCatalogs();
+        if (_model != null && !_restoring)
+        {
+            // Its table is also filled again after each change in the project, and that is no other choice.
+            var now = ToInspect;
+            if (!now.SequenceEqual(_inspected)) ApplyProperties(now);
+            TellCatalogs();
+            TellOthers();
+        }
+        UpdateActions();
     }
 
     private void ReturnToSelection(object sender, RoutedEventArgs e)
@@ -167,9 +304,13 @@ public sealed partial class ProjectView
 
     private void VisitFromPanel(DomObject item)
     {
+        GoToProject();
+        GoTo(item);
+    }
+    private void GoToProject()
+    {
         ShowTab(TablePage);
         ActivatePanel(null);
-        if (GoTo(item) && item is not ComObjectInstanceRef) Use(false);
     }
 
     /// <summary>A small button in the head of a panel.</summary>
@@ -215,7 +356,10 @@ public sealed partial class ProjectView
         }
         var part = kind switch { "Topology" => Part.Topology, "Buildings" => Part.Buildings, "Trades" => Part.Trades, _ => Part.GroupAddresses };
         var project = panel.Project = new ProjectPane(Tree, _model!, part, kind, LiveTool,
-            VisitFromPanel, target => { if (_activePanel == panel) InspectPanel(target); }, message => Word.Text = message, this);
+            VisitFromPanel, message => Word.Text = message, this)
+        {
+            ChoiceChanged = () => { if (LastTree == panel) PanelChoiceChanged(); },
+        };
         project.Options.Click += (_, _) => ShowPanelHeaderMenu(project.Options, panel);
         return project;
     }
@@ -289,7 +433,7 @@ public sealed partial class ProjectView
         }
         body.Children.Add(content);
         body.PreviewMouseDown += (_, _) => ActivatePanel(panel);
-        body.GotKeyboardFocus += (_, _) => ActivatePanel(panel);
+        body.GotKeyboardFocus += (_, e) => TakeKeys(panel, body, e);
         _panels.Add(panel);
         return panel;
     }
@@ -363,9 +507,21 @@ public sealed partial class ProjectView
     private void PutQuietly(WorkPanel panel)
     {
         var chosen = _panels.Prepend(ProjectPanel).Where(p => p != panel && p.IsDocked && p.Body.IsVisible).Select(p => p.Body).ToList();
-        PutWhereRoom(panel);
-        foreach (var body in chosen) PanelDock.Select(body);
+        Quietly(() =>
+        {
+            PutWhereRoom(panel);
+            foreach (var body in chosen) PanelDock.Select(body);
+        });
     }
+
+    /// <summary>Does something by which another tab can come to the front, and nobody goes to its panel with that.</summary>
+    private void Quietly(Action work)
+    {
+        _isQuiet = true;
+        try { work(); }
+        finally { _isQuiet = false; }
+    }
+    private bool _isQuiet;
 
     /// <summary>Puts a panel that is nowhere to a side of another one: of that of the project, or else of all that are docked.</summary>
     private void PutIn(WorkPanel panel, Dock side, WorkPanel? beside = null)
@@ -494,7 +650,7 @@ public sealed partial class ProjectView
 
     private void PopOut(WorkPanel panel, WindowPlacement? position = null, bool takesKeys = true)
     {
-        PanelDock.Remove(panel.Body);
+        TakeOut(panel);
         var isProject = panel == ProjectPanel;
         var window = panel.Floating = new() { Owner = Frame, ShowActivated = takesKeys };
         Dress(window);
@@ -515,7 +671,7 @@ public sealed partial class ProjectView
             if (isProject) Shortcut(window, e);
             else PanelKey(e);
         }
-        window.PreviewKeyDown += (_, e) => { if (!IsAppFirst) Press(e); };
+        window.PreviewKeyDown += (_, e) => { if (!TakeKey(e) && !IsAppFirst) Press(e); };
         window.KeyDown += (_, e) => { if (IsAppFirst) Press(e); };
         window.Closed += (_, _) =>
         {
@@ -567,14 +723,21 @@ public sealed partial class ProjectView
             var windows = AllPanels.Select(WindowOf).Append(Frame).Distinct().Where(w => w != but);
             foreach (var box in windows.Select(FocusManager.GetFocusedElement).Append(but == null ? Keyboard.FocusedElement : null).OfType<TextBox>().Distinct())
             {
-                if (Table.IsAncestorOf(box) || box.GetBindingExpression(TextBox.TextProperty) is not { IsDirty: true, ParentBinding.UpdateSourceTrigger: not UpdateSourceTrigger.Explicit } text) continue;
-                text.UpdateSource();
-                if (box.DataContext is ValueLine { Error: not null }) isTaken = false;
+                if (!Table.IsAncestorOf(box) && TakeText(box) && box.DataContext is ValueLine { Error: not null }) isTaken = false;
             }
             if (but != null && Window.GetWindow(Table) == but) return isTaken;
             return Table.CommitEdit(DataGridEditingUnit.Cell, true) && Table.CommitEdit(DataGridEditingUnit.Row, true) && isTaken;
         }
         finally { Row.Refused -= Note; }
+    }
+
+    /// <summary>Takes what is typed in a field, as leaving it does.</summary>
+    /// <returns>False when nothing new is there.</returns>
+    private static bool TakeText(TextBox box)
+    {
+        if (box.GetBindingExpression(TextBox.TextProperty) is not { IsDirty: true, ParentBinding.UpdateSourceTrigger: not UpdateSourceTrigger.Explicit } text) return false;
+        text.UpdateSource();
+        return true;
     }
 
     /// <summary>Closes the window of a panel that does not go back into the project by itself.</summary>
@@ -587,10 +750,12 @@ public sealed partial class ProjectView
     }
 
     /// <summary>Takes a panel from its place or closes its window. It is nowhere then.</summary>
-    private static void TakeOut(WorkPanel panel)
+    /// <param name="goesOn">The tab beside it comes to the front, and the user goes on in that one.</param>
+    private void TakeOut(WorkPanel panel, bool goesOn = false)
     {
         if (panel.Floating != null) CloseWindow(panel);
-        else PanelDock.Remove(panel.Body);
+        else if (goesOn) PanelDock.Remove(panel.Body);
+        else Quietly(() => PanelDock.Remove(panel.Body));
     }
 
     internal void RemovePanel(WorkPanel panel)
@@ -601,7 +766,7 @@ public sealed partial class ProjectView
             if (!panel.IsOpen || !EndEdit()) return;
             if (_dragging?.Panel == panel) EndDockDrag();
             var wasActive = _activePanel == null;
-            TakeOut(panel);
+            TakeOut(panel, wasActive);
             PanelsChanged();
             if (wasActive) FocusNext();
             return;
@@ -626,7 +791,8 @@ public sealed partial class ProjectView
     {
         if (_work.Find(w => w.Panels.Remove(panel)) is not { } from) return;
         if (_dragging?.Panel == panel) EndDockDrag();
-        TakeOut(panel);
+        // The app of an agent can end while the user is somewhere else.
+        TakeOut(panel, _activePanel == panel);
         // That view was written down with the panel in it.
         if (from is { IsCurrent: false, IsBuilt: true, State: { } state }) from.State = PanelsIn(from, state);
         PanelsChanged();
@@ -1020,9 +1186,9 @@ public sealed partial class ProjectView
         var mod = Keyboard.Modifiers;
         Action? command = (key, mod) switch
         {
-            (Key.Space, ModifierKeys.Control) => () => ShowQuick(this, e),
-            // With a device at hand these keys show its parameters.
-            (Key.P, ModifierKeys.Control | ModifierKeys.Shift) when _overviewOpen || CurrentDevice == null => () => ShowQuick(this, e),
+            // It is here and not among the keys of the project, for those do not work in the window of another panel.
+            (Key.P, ModifierKeys.Control | ModifierKeys.Shift) when !_overviewOpen && DeviceAtHand is { } device => () => EditParameters(new([device])),
+            (Key.Space, ModifierKeys.Control) or (Key.P, ModifierKeys.Control | ModifierKeys.Shift) => () => ShowQuick(this, e),
             // The overview covers the panels.
             _ when _model == null || _overviewOpen => null,
             (Key.G, ModifierKeys.Control | ModifierKeys.Alt) => () => ArrangePanels(false),
@@ -1041,7 +1207,8 @@ public sealed partial class ProjectView
         };
         if (command == null) return false;
         e.Handled = true;
-        command();
+        // A key does not leave the field that is being written in. When the text there is refused, the user is told why, and nothing else happens.
+        if (EndEdit()) command();
         return true;
     }
 }
