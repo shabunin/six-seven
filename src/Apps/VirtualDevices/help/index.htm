@@ -276,6 +276,7 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <li>1.0.2 has a new tile, <b>Lamp 2 switch</b>. Its arrow up switches the second lamp on.</li>
 </ol>
 <figure><img src="second.png" width="556" height="480" alt="Both lamps are on. The push button has a fourth tile, Lamp 2 switch"></figure>
+<p>The first lamp is still on, but the small light below the arrows of its button is off. The push button has started again with the download, and hears of that lamp only when it is switched the next time.</p>
 <p>Click <b>Save</b> to keep the project. It also notes which devices are loaded.</p>
 
 <h3 id="again">7. Begin again</h3>
@@ -701,8 +702,8 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <li>Go back to the first tab, and load a device there. All its telegrams are in the other tab.</li>
 </ol>
 <figure><a href="monitor.png"><img src="monitor.png" width="1320" height="440" alt="The Bus Monitor with the first telegrams of a download. The column Ack says that four of them were not acknowledged, and these are red"></a></figure>
-<p>A red line is a telegram that nobody has acknowledged. The download of a new device has four of them near the beginning: the program looks whether the address is free. No device answers there, and that is as it should be.</p>
-<p>ETS and a second SixSeven on this computer can watch in the same way. In a real house this takes a second interface, because one interface cannot load and watch at the same time.</p>
+<p>A red line is a telegram that nobody has acknowledged. The download of a new device has four of them near the beginning: the program looks whether the address is free. No device answers there, and that is as it should be. A grey line has an address that the project does not know: 1.0.255 is the program itself, and 15.15.255 is a device without an address.</p>
+<p>A second SixSeven on this computer can watch in the same way. In a real house this takes a second interface, because one interface cannot load and watch at the same time.</p>
 
 <h3 id="stopped">If it is stopped</h3>
 <p>Click the cross of the device in <b>Pending Operations</b>, or <b>Cancel All</b>.</p>
@@ -754,7 +755,7 @@ svg.heads { position: absolute; width: 0; height: 0; }
 
 <h3 id="two-lights">Two lights at once</h3>
 <p>You have noticed the mistake, and have pressed the right button too. Now two devices are in programming mode. Both would take the same address, so the program gives it to neither of them. It says <b>2 devices in programming mode, only one is allowed</b>, and waits.</p>
-<figure><a href="two.png"><img src="two.png" width="863" height="420" alt="Two devices in the list have a red light. Pending Operations says: 2 devices in programming mode, only one is allowed"></a></figure>
+<figure><a href="two.png"><img src="two.png" width="863" height="420" alt="Two devices in the list have a red light. Pending Operations says: 2 devices in programming mode, only one is allowed"></a><figcaption>Here it is the button of 1.0.3 that the program waits for. BS.tp (D2) is the right device, and DA.tp (D0) is the wrong one.</figcaption></figure>
 <p>Click <b>Prog</b> of the wrong one again. Its light goes off, and the download goes on by itself.</p>
 <p>It is better to turn off the wrong light first, and to press the right button after that. When the program has found one device, it does not ask again: 3 seconds later it writes the address to all that are in programming mode. If the second light goes on in these seconds, both devices take the address, and the app has 1.0.1 twice. Then load 1.0.2, and press the button of the push button once more. It gets its own address, and the actuator keeps 1.0.1. If 1.0.2 was loaded before, use <b>Download All</b>: it finds the push button by its serial number.</p>
 <p>Each click turns the light on or off. So if you click the right button twice, its light is off again, and the program goes on asking for it. If it had found the device before that, nobody takes the address, and the download ends: “Device 15.15.255 did not accept the individual address 1.0.1.” Click <b>Download</b> again, and press the button once.</p>
