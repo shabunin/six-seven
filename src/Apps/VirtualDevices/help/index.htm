@@ -276,7 +276,7 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <li>1.0.2 has a new tile, <b>Lamp 2 switch</b>. Its arrow up switches the second lamp on.</li>
 </ol>
 <figure><img src="second.png" width="556" height="480" alt="Both lamps are on. The push button has a fourth tile, Lamp 2 switch"></figure>
-<p>The first lamp is still on, but the small light below the arrows of its button is off. The push button has started again with the download, and hears of that lamp only when it is switched the next time.</p>
+<p>If the first lamp is still on, as in the picture, the small light below the arrows of its button is off all the same. The push button has started again with the download, and hears of that lamp only when it is switched the next time.</p>
 <p>Click <b>Save</b> to keep the project. It also notes which devices are loaded.</p>
 
 <h3 id="again">7. Begin again</h3>
@@ -687,22 +687,22 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <p>The marks are a part of the project, so save it after a download. If you do not, the devices keep what they have, but the project does not know it. Then it asks for the button again and loads everything once more.</p>
 
 <h3 id="watch">Watch it on the bus</h3>
-<p>Each step of a download is a telegram on the line, as with real devices. You can read all of them.</p>
+<p>Everything that a download does with a device goes over the line in telegrams, as with real devices. You can read all of them.</p>
 <ol>
-<li>Click <b>Diagnostics</b> at the top, and then <b>Group Monitor</b>. It opens above the panel that you used last. The button with the arrow in its title gives it a window of its own.</li>
-<li>Load a new device. Each telegram gets a line: the question who is in programming mode, the new address, and then everything that is written into the device. For 1.0.1 these are about 240.</li>
+<li>Click <b>Diagnostics</b> at the top, and then <b>Group Monitor</b>. It opens above the panel that you used last. The button beside the cross in its title gives it a window of its own.</li>
+<li>Load a new device, such as 1.0.1. If it is loaded already, make it new first, as in <a href="#again">Begin again</a>. Each telegram gets a line: the question who is in programming mode, the new address, and then everything that is written into the device. For 1.0.1 these are about 240.</li>
 <li>Click a telegram. Below the list is what it is made of: its fields and its bytes. If they are not there, click <b>Details</b>.</li>
 </ol>
 <figure><a href="telegrams.png"><img src="telegrams.png" width="1320" height="700" alt="The Group Monitor with the first telegrams of a download. Individual address write is selected, and its fields and bytes are below the list"></a></figure>
-<p><b>Group Monitor</b> shows what goes through the connection of the program: what it sends, and what the devices send to it or to a group address. <b>Bus Monitor</b> shows everything that is on the line, with each acknowledgement and each repetition. It needs a connection for itself, because nothing can be sent through it. So open a copy of the project beside:</p>
+<p><b>Group Monitor</b> shows what goes through the connection of the program: what it sends, and what the devices send to it or to a group address. <b>Bus Monitor</b> shows everything that is on the line, with each acknowledgement and each repetition. It needs a connection for itself, because nothing can be sent through it. So open a copy of the project beside it:</p>
 <ol>
 <li>Click <b>WorkBench</b> at the top left. Right-click the project below <b>Local Projects</b>, and click <b>Open a working copy</b>. The copy has a tab of its own.</li>
 <li>Connect it to the bus too: click <b>Bus offline</b>, and then <b>Virtual devices</b>.</li>
 <li>Click <b>Diagnostics</b>, then <b>Bus Monitor</b>, and then <b>Start</b>.</li>
-<li>Go back to the first tab, and load a device there. All its telegrams are in the other tab.</li>
+<li>Go back to the first tab, and load another new device there, such as 1.0.2. All its telegrams are in the other tab.</li>
 </ol>
 <figure><a href="monitor.png"><img src="monitor.png" width="1320" height="440" alt="The Bus Monitor with the first telegrams of a download. The column Ack says that four of them were not acknowledged, and these are red"></a></figure>
-<p>A red line is a telegram that nobody has acknowledged. The download of a new device has four of them near the beginning: the program looks whether the address is free. No device answers there, and that is as it should be. A grey line has an address that the project does not know: 1.0.255 is the program itself, and 15.15.255 is a device without an address.</p>
+<p>A red line is a telegram that nobody has acknowledged. The download of a new device has four of them near the beginning: the program looks whether the address is free. No device answers there, and that is as it should be. A grey line has an address that the project does not know: 1.0.255 is the program itself, and 15.15.255 is a device without an address. In <b>Group Monitor</b> the telegrams of the program are blue. It shows no repetitions, so one of its lines is red and not four.</p>
 <p>A second SixSeven on this computer can watch in the same way. In a real house this takes a second interface, because one interface cannot load and watch at the same time.</p>
 
 <h3 id="stopped">If it is stopped</h3>
@@ -754,11 +754,11 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <p>There is another way: load 1.0.2, and press the button of the same push button once more. It gets the address 1.0.2, which was meant for it, and 1.0.1 is free for the actuator.</p>
 
 <h3 id="two-lights">Two lights at once</h3>
-<p>You have noticed the mistake, and have pressed the right button too. Now two devices are in programming mode. Both would take the same address, so the program gives it to neither of them. It says <b>2 devices in programming mode, only one is allowed</b>, and waits.</p>
+<p>You have noticed the mistake, and have pressed the button of the right device too. Now two devices are in programming mode. If the program had not found the first one before that, it finds both. Both would take the same address, so it gives it to neither of them. It says <b>2 devices in programming mode, only one is allowed</b>, and waits.</p>
 <figure><a href="two.png"><img src="two.png" width="863" height="420" alt="Two devices in the list have a red light. Pending Operations says: 2 devices in programming mode, only one is allowed"></a><figcaption>Here it is the button of 1.0.3 that the program waits for. BS.tp (D2) is the right device, and DA.tp (D0) is the wrong one.</figcaption></figure>
 <p>Click <b>Prog</b> of the wrong one again. Its light goes off, and the download goes on by itself.</p>
-<p>It is better to turn off the wrong light first, and to press the right button after that. When the program has found one device, it does not ask again: 3 seconds later it writes the address to all that are in programming mode. If the second light goes on in these seconds, both devices take the address, and the app has 1.0.1 twice. Then load 1.0.2, and press the button of the push button once more. It gets its own address, and the actuator keeps 1.0.1. If 1.0.2 was loaded before, use <b>Download All</b>: it finds the push button by its serial number.</p>
-<p>Each click turns the light on or off. So if you click the right button twice, its light is off again, and the program goes on asking for it. If it had found the device before that, nobody takes the address, and the download ends: “Device 15.15.255 did not accept the individual address 1.0.1.” Click <b>Download</b> again, and press the button once.</p>
+<p>It is better to turn off the wrong light first, and to press the button of the right device after that. When the program has found one device, it does not ask again: 3 seconds later it writes the address to all that are in programming mode. If the second light goes on in these seconds, both devices take the address. With the devices of <a href="#wrong-button">The wrong button</a> the app has 1.0.1 twice then. Load 1.0.2, and click <b>Prog</b> of <b>KX.tp (D4)</b> once more. It gets its own address, and <b>SA.tp (D7)</b> keeps 1.0.1. If 1.0.2 was loaded before, use <b>Download All</b>: it finds KX.tp (D4) by its serial number.</p>
+<p>Each click turns the light on or off. So if you click <b>Prog</b> of the right device twice, its light is off again, and the program goes on waiting. If it had found the device before that, nobody takes the address, and the download ends: “Device 15.15.255 did not accept the individual address 1.0.1.” Click <b>Download</b> again, and press the button once.</p>
 <p class="note"><strong>Look for red lights before you begin.</strong> A device whose light was left on answers at once. It gets the address before you have pressed anything, and that is the wrong button again.</p>
 
 <h3 id="taken">An address that is in use</h3>
@@ -770,7 +770,7 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <h3 id="equal">Devices of the same kind</h3>
 <p>A house has many devices of the same product. Each of them takes the application program of any other, so nothing tells you that you have pressed the wrong button. All devices work, but the switch at the kitchen door is for the lamp in the bathroom.</p>
 <p>Such devices have the same name in the list until they have their addresses. It does not matter which one of them you take here, because they are not in a wall yet. In a real house, compare the serial number: the project shows it in <b>Properties</b>, and many devices have it on their label. A virtual device shows it when you point to it in the list.</p>
-<p>The way back is the same as above: <b>Unload Application and Address…</b> for both, and then <b>Download</b> with the right buttons.</p>
+<p>The way back is the same as above: <b>Unload Application and Address…</b> for both, and then <b>Download</b> for each, with the button of the right device.</p>
 
 <h3 id="not-saved">A project that was not saved</h3>
 <p>The marks and the serial numbers are in the project. If you close it without saving after a download, the devices are loaded, but the project does not know it. Then <b>Download</b> asks for the button of 1.0.1, although the app has a <b>1.0.1 SA.tp (D7)</b>.</p>

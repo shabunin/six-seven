@@ -237,7 +237,7 @@ There are two threads. The devices have the one of their clock, and the window h
 
 It does some things otherwise than some devices:
 
-- After it was unloaded it says so when it is asked. There are devices that go on to say "loaded".
+- After it was unloaded it says so when it is asked. There are devices that still say "loaded".
 - 15.15.255 takes its address away by the programming button as well as by the serial number. There are devices that know only one of the two ways.
 - By the standard a telegram for dimming has a step, and a lamp stops after that. Here it goes on until it is told to stop, because some buttons send only one telegram while they are held. `Lamp.GoesOn` changes that.
 
