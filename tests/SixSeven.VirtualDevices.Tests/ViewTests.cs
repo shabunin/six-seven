@@ -402,6 +402,21 @@ public sealed class ViewTests : Desk, IDisposable
     });
 
     [Fact]
+    public void The_tile_of_a_blind_and_its_telegram_say_the_same() => With(() =>
+    {
+        var down = By<HoldButton>("Terrace, down");
+        for (var i = 0; i < 6; i++)
+        {
+            HoldOn(down, 0.6);
+            Go(1.5);
+            // A short press stops it, and then it tells where it is.
+            Click(down);
+            Go(1);
+            Assert.EndsWith($"Terrace, position: {One("Terrace", Look.Blind).State}", Telegrams);
+        }
+    });
+
+    [Fact]
     public void A_tile_shows_for_a_moment_that_it_has_heard_something() => With(() =>
     {
         Click(By<HoldButton>("Worktop light, up"));

@@ -33,7 +33,7 @@ public sealed class Lamp : Thing
     /// </summary>
     public bool GoesOn { get; set; } = true;
 
-    public override string State => !IsOn ? "Off" : IsDimmable ? $"{100 * Level:0} %" : "On";
+    public override string State => !IsOn ? "Off" : IsDimmable ? Percent(Level) : "On";
 
     public void Turn(bool isOn) => Set(isOn ? 1 : 0);
 

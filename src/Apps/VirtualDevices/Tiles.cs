@@ -87,7 +87,7 @@ internal abstract class Tile(TileKey key) : Seen
 
     private protected abstract void Show(ThingPicture now);
 
-    private protected static string Percent(double share) => $"{100 * share:0} %";
+    private protected static string Percent(double share) => SixSeven.Virtual.Thing.Percent(share);
 
     public static Tile Of(TileKey key) => key.Look switch { Look.Lamp => new LampTile(key), Look.Blind => new BlindTile(key), Look.Button => new ButtonTile(key), _ => new ValueTile(key) };
 }

@@ -36,7 +36,7 @@ public sealed class Blind : Thing
     /// <summary>How long the motor runs for a step.</summary>
     public TimeSpan StepTime { get; set; } = TimeSpan.FromSeconds(0.3);
 
-    public override string State => $"{(Direction switch { 1 => "Down, ", -1 => "Up, ", _ => "" })}{100 * Position:0} %{(HasSlats ? $", slats {100 * Slats:0} %" : "")}";
+    public override string State => $"{(Direction switch { 1 => "Down, ", -1 => "Up, ", _ => "" })}{Percent(Position)}{(HasSlats ? $", slats {Percent(Slats)}" : "")}";
 
     public void Move(bool isDown) => Run(isDown, WayTime + TurnTime);
     /// <summary>Stops it, or turns the slats a little when it stands.</summary>

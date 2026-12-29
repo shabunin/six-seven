@@ -78,7 +78,33 @@ public sealed class ThingTests
         Assert.EndsWith("1/1/3 80", _bench.Said[^1]);
     }
 
+    [Fact]
+    public void A_level_is_shown_as_it_is_in_the_telegram()
+    {
+        var lamp = _bench.See<Lamp>(new(1, "W", Switch, G1), new(2, "W", Dim, G2), new(3, "RT", Percent, G3));
+        for (var i = 1; i <= 200; i++)
+        {
+            lamp.Set(i / 200.0);
+            Go(1);
+            Assert.Equal(lamp.Channel.Objects[^1].Shown, lamp.State);
+        }
+    }
+
     // ------------------------------------------------------------ blinds
+
+    [Fact]
+    public void The_place_of_a_blind_is_shown_as_it_is_in_the_telegram()
+    {
+        var blind = _bench.See<Blind>(new(1, "W", UpDown, G1), new(2, "W", Step, G2), new(3, "RT", Percent, G3));
+        for (var i = 0; i < 80; i++)
+        {
+            _bench.Write(G1, 1);
+            Go(0.1);
+            _bench.Write(G2, 1);
+            Go(1);
+            Assert.StartsWith(blind.Channel.Objects[^1].Shown, blind.State);
+        }
+    }
 
     private Blind WithSlats() => _bench.See<Blind>(new(1, "W", UpDown, G1), new(2, "W", Step, G2), new(3, "RT", Percent, G3), new(4, "W", Percent, G4));
 

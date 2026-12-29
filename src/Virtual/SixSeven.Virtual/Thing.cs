@@ -52,6 +52,8 @@ public abstract class Thing(Channel channel)
     public string Name => channel.Name;
     /// <summary>What it is like now, in a few words.</summary>
     public abstract string State { get; }
+    /// <summary>A level or a place as a telegram has it, in one of 255 parts. So people see the same number as on the bus.</summary>
+    public static string Percent(double share) => $"{100 * Math.Round(255 * share) / 255:0} %";
     /// <summary>It looks different now.</summary>
     public event Action<Thing>? Changed;
     private protected void Show() => Changed?.Invoke(this);
