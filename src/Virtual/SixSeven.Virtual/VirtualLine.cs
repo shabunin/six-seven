@@ -30,9 +30,11 @@ public sealed class VirtualLine(Clock clock)
 
     /// <summary>A telegram that was on the line, and whether somebody has acknowledged it.</summary>
     public event Action<Frame, bool>? Said;
+    /// <summary>Somebody is not on the line any more.</summary>
+    public event Action<IOnTheLine>? Left;
 
     public void Add(IOnTheLine who) => _all.Add(who);
-    public void Remove(IOnTheLine who) => _all.Remove(who);
+    public void Remove(IOnTheLine who) { if (_all.Remove(who)) Left?.Invoke(who); }
 
     /// <summary>Says something to all others.</summary>
     /// <param name="then">Is told whether somebody has acknowledged it, before anybody answers.</param>

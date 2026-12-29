@@ -301,6 +301,60 @@ public sealed class AutomaticButtonTests
         Assert.Equal((0, ""), (Ask(), Lit));
     }
 
+    /// <summary>ETS connects anew for each thing that it does, and is called the same on the line each time.</summary>
+    [Fact]
+    public void Who_has_hung_up_waits_for_nothing_any_more()
+    {
+        void ComeAgain() { _bench.Line.Remove(_bench); _bench.Line.Add(_bench); }
+        // It takes a device out of use, and does not say which one. Somebody cancels that, and the next thing begins at once.
+        Ask();
+        Go(3);
+        ComeAgain();
+        Go(.3);
+        Look(0x1102);
+        Assert.Equal((1, "Device 2"), (Ask(), Lit));
+        // The address is in use, so this is over, too. The light would answer to a question that is not about this one.
+        Go(3);
+        ComeAgain();
+        Assert.Equal("", Lit);
+        Go(.3);
+        Assert.Equal((0, ""), (Ask(), Lit));
+        // What it has looked for was for something else, too.
+        Go(6);
+        Look(0x1101);
+        ComeAgain();
+        Assert.Equal((0, ""), (Ask(), Lit));
+    }
+
+    /// <summary>Two programs wait at the same time. The one that stays has said itself what it waits for.</summary>
+    [Fact]
+    public void Who_hangs_up_takes_nothing_from_another_one()
+    {
+        var other = new Somebody(Other);
+        _bench.Line.Add(other);
+        Look(0x1102, Other);
+        Assert.Equal((1, "Device 2"), (Ask(Other), Lit));
+        _button.Expect(_one);
+        Assert.Equal((1, "Device 1"), (Ask(), Lit));
+        Look(0x1101);
+        _bench.Line.Remove(other);
+        Go(3);
+        Assert.Equal((1, "Device 1"), (Ask(), Lit));
+        // It does not hang up between two things that it does.
+        _bench.SayToAll(Service.AddressWrite, 0x11, 1);
+        _one.Restart();
+        _bench.Line.Add(other);
+        Look(0x1102);
+        _bench.Line.Remove(other);
+        Assert.Equal((1, "Device 2"), (Ask(), Lit));
+    }
+
+    private sealed class Somebody(ushort address) : IOnTheLine
+    {
+        public bool IsMeant(Frame f) => !f.IsGroup && f.To == address;
+        public void Hear(Frame f) { }
+    }
+
     /// <summary>It only looks whether the address has arrived. Nobody waits for a button then.</summary>
     [Fact]
     public void The_question_after_an_address_presses_nothing()

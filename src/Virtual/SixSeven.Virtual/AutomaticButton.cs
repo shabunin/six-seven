@@ -22,6 +22,8 @@ public sealed class AutomaticButton
     /// <summary>Who waits, and when it has asked last. Null when it has only said which device it waits for, and has not asked yet.</summary>
     private ushort? _asker;
     private TimeSpan _asked;
+    /// <summary>The program has said which device it waits for, and nobody had to find that out.</summary>
+    private bool _isTold;
     /// <summary>The device whose light was switched on here, and not by a person.</summary>
     private VirtualDevice? _lit;
     private IDisposable? _forgets, _darkens;
@@ -30,6 +32,7 @@ public sealed class AutomaticButton
     {
         _line = line;
         line.Said += Hear;
+        line.Left += Leave;
     }
 
     /// <summary>When it is switched on while somebody waits for a button, it is pressed at once.</summary>
@@ -49,11 +52,22 @@ public sealed class AutomaticButton
     {
         // The question can be the first one of the two, for this comes from another thread.
         if (!_isAsked) _asker = null;
-        (_device, _isAsked, _isAnswered, _isGiven) = (device, true, false, false);
+        (_device, _isTold, _isAsked, _isAnswered, _isGiven) = (device, true, true, false, false);
         _sought.Clear();
         Wait();
         if (device == null) Darken();
         Press();
+    }
+
+    /// <summary>Who has hung up waits for nothing any more. ETS connects anew for each thing that it does, and gets the same address on the line each time.</summary>
+    private void Leave(IOnTheLine who)
+    {
+        bool IsIt(ushort address) => who.IsMeant(new(0, address, false, Frame.Control(Transport.Connect)));
+        _sought.RemoveAll(s => IsIt(s.By));
+        // Somebody else can have asked before a program has said what it waits for, and that one stays.
+        if (_isTold || _asker is not { } asker || !IsIt(asker)) return;
+        (_isAsked, _isGiven) = (false, false);
+        Darken();
     }
 
     private void Hear(Frame f, bool isHeard)
@@ -103,7 +117,7 @@ public sealed class AutomaticButton
         // or when another one asks, it has given up, and this is about the next device.
         if (!_isAsked || sought.Length > 0 && (_isAnswered || now - _asked < Early || _asker is { } last && last != by))
         {
-            _asker = by;
+            (_asker, _isTold) = (by, false);
             // When there are several, it is not known which one is meant.
             _device = sought.Length == 1 ? _line.Devices.FirstOrDefault(d => d.Info.Address == sought[0]) : null;
             if (sought.Length > 0 && _device == null) Darken();
