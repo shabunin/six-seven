@@ -59,18 +59,31 @@ public static class BusNetwork
     /// <summary>The same, and with each how many couplers its answer could still have gone through, see <see cref="FoundDevice"/>.</summary>
     public static Task<IReadOnlyList<(ushort Address, int Hops)>> InProgrammingMode(this BusLink link, int hops, CancellationToken cancel = default) => link.InProgrammingMode(hops, null, cancel);
 
+    /// <summary>
+    /// Others can ask the same at the same time, such as a page of the program that shows it, or ETS. Each device answers to all of them. So it is
+    /// counted for each question by itself how many devices there are at an address.
+    /// </summary>
     /// <param name="heard">Is told each answer at once. Others are still waited for then.</param>
     private static async Task<IReadOnlyList<(ushort Address, int Hops)>> InProgrammingMode(this BusLink link, int hops, Action<ushort>? heard, CancellationToken cancel)
     {
-        var seen = new HashSet<ushort>();
-        var question = Telegram.ToAll(Service.IndividualAddressRead, hops: (byte)Math.Clamp(hops, 0, 7));
+        var (questions, answers, seen) = (0, new ConcurrentQueue<(int Question, Telegram Telegram)>(), new HashSet<ushort>());
+        void Count(Telegram t) { if (t.Service == Service.IndividualAddressRead) questions++; }
         bool IsAnswer(Telegram t)
         {
             if (t.Service != Service.IndividualAddressResponse) return false;
+            // What comes before the first question is an answer to that one, too: an interface can pass on the first answer before it has confirmed the question.
+            answers.Enqueue((Math.Max(questions, 1), t));
             heard?.Invoke(t.Source);
             return true;
         }
-        return [.. (await link.AskAll(question, IsAnswer, TimeSpan.FromSeconds(3), cancel: cancel)).Where(t => seen.Add(t.Source) || !t.IsRepeated).Select(t => (t.Source, (int)t.Hops)).OrderBy(d => d.Source)];
+        var question = Telegram.ToAll(Service.IndividualAddressRead, hops: (byte)Math.Clamp(hops, 0, 7));
+        // What is answered until then is for the question before.
+        await link.BeforeQuestion(question, cancel);
+        link.Received += Count;
+        try { await link.AskAll(question, IsAnswer, TimeSpan.FromSeconds(3), cancel: cancel); }
+        finally { link.Received -= Count; }
+        return [.. answers.Where(a => seen.Add(a.Telegram.Source) || !a.Telegram.IsRepeated).GroupBy(a => a.Telegram.Source)
+            .SelectMany(d => d.GroupBy(a => a.Question).MaxBy(q => q.Count())!).Select(a => (a.Telegram.Source, (int)a.Telegram.Hops)).OrderBy(d => d.Source)];
     }
 
     /// <summary>How many couplers a telegram goes through from the line of one address to that of another. Lines hang on the main line of their area, and the main lines on the backbone.</summary>
