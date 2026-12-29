@@ -1,3 +1,4 @@
+using System.Windows.Controls;
 using Knx.Ets.Sdk;
 using Knx.Ets.Sdk.Project;
 using SixSeven.Core.Sessions;
@@ -109,5 +110,29 @@ public sealed partial class WindowTests
         var one = Assert.IsType<ComObjectInstanceRef>(((Row)objects[0].Item).Of);
         Arrive(other, () => Anna().Selected is [var id] && id == one.Id);
         Assert.Equal(DeviceOf(m, 0).Id, Anna().At);
+        // In a panel with a tree of its own it is the same. An agent takes it for what the user means.
+        var tree = TopologyBeside();
+        ClickLine(tree, "1.1.2");
+        Arrive(other, () => Anna().Selected is [var id] && id == DeviceOf(m, 1).Id);
+        Assert.Equal((DeviceOf(m, 1).Id, "1.1.2 Two channels"), (Anna().At, Anna().Where));
+        var row = Below(_window.WorkPanels.Single().Project!.List).OfType<DataGridRow>().First();
+        Click(row);
+        Settle();
+        one = Assert.IsType<ComObjectInstanceRef>(((Row)row.Item).Of);
+        Arrive(other, () => Anna().Selected is [var id] && id == one.Id);
+        Assert.Equal(DeviceOf(m, 1).Id, Anna().At);
+        ClickLine(_window.Tree, "1.1.1");
+        Arrive(other, () => Anna().At == DeviceOf(m, 0).Id);
     });
+
+    /// <summary>Opens the panel Topology beside that of the project.</summary>
+    /// <returns>Its tree.</returns>
+    private TreeView TopologyBeside()
+    {
+        _frame.Height = 1000;
+        var tree = _window.OpenPanel("Topology", Dock.Top).Project!.Outline;
+        foreach (var n in NodesOf(tree)) n.IsExpanded = true;
+        Settle();
+        return tree;
+    }
 }

@@ -122,7 +122,7 @@ public sealed partial class ProjectView
         var old = _work[_workIndex];
         old.State = Snapshot();
         foreach (var panel in old.AllPanels) if (panel != _dragging?.Panel) panel.Floating?.Hide();
-        _activePanel = _lastTree = null;
+        _activePanel = _lastTree = _workedIn = null;
         if (old.Main.IsOpen) PanelDock.Replace(Primary, old.Slot);
         Carry(DockRoot, old.Stored);
         old.IsBuilt = true;
@@ -152,9 +152,7 @@ public sealed partial class ProjectView
         }
         UpdateEngineering();
         PanelsChanged();
-        ShowSelection();
-        ActivateApp();
-        Frame.RefreshHeader();
+        PanelActivated();
         if (!IsVisible) return;
         if (Primary.IsVisible) Pages.Focus();
         else FocusNext();

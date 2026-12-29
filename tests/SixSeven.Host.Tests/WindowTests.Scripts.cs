@@ -52,6 +52,42 @@ public sealed partial class WindowTests
     private static void Write(FrameworkElement editor, string text) { editor.GetType().GetProperty("Text")!.SetValue(editor, text); Settle(); }
     private string[] Scripts => Directory.Exists(Path.Combine(_folder, "scripts")) ? Directory.GetFiles(Path.Combine(_folder, "scripts"), "*.js", SearchOption.AllDirectories) : [];
 
+    /// <summary>The buttons at the top are for the device in the other panel. But who types goes on with the text.</summary>
+    [Theory, InlineData(true), InlineData(false)]
+    public void Scripts_has_its_keys_also_when_another_panel_was_used_last(bool hasOwnWindow) => WithScripts((panel, editor) =>
+    {
+        _frame.Height = 1000;
+        Second.Name = "Changed";
+        Settle();
+        var topology = _window.OpenPanel("Topology", Dock.Top);
+        foreach (var n in NodesOf(topology.Project!.Outline)) n.IsExpanded = true;
+        if (hasOwnWindow)
+        {
+            _window.FloatOrDock(topology);
+            Settle();
+            (topology.Floating!.Left, topology.Floating.Top) = (_frame.Left + _frame.ActualWidth, _frame.Top);
+        }
+        Settle();
+        ClickLine(topology.Project.Outline, "1.1.2");
+        ClickAt(editor.PointToScreen(new Point(160, 40)));
+        Settle();
+        var before = TextOf(editor);
+        Type("x");
+        if (hasOwnWindow)
+        {
+            ClickLine(topology.Project.Outline, "1.1.2");
+            OpenAndCloseAList();
+        }
+        // This click leaves the keyboard where it is.
+        else Click(Below(topology.Project.List).OfType<System.Windows.Controls.Primitives.DataGridColumnHeader>().First(h => h is { IsVisible: true, Column: not null }));
+        Settle();
+        Assert.Equal(("Topology", true), (_window.Breadcrumb.Text, editor.IsKeyboardFocusWithin));
+        Assert.NotEqual(before, TextOf(editor));
+        Press('Z', true);
+        Assert.Equal((before, "Changed"), (TextOf(editor), Second.Name));
+        Assert.Equal("Scripts", _window.Breadcrumb.Text);
+    });
+
     [Fact]
     public void Scripts_has_keys_of_its_own() => WithScripts((panel, editor) =>
     {

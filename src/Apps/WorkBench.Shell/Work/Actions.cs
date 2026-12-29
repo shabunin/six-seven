@@ -47,10 +47,14 @@ internal sealed class Chosen(IReadOnlyList<DomObject> things, object? place = nu
     public Thing Kinds { get; } = things.Count > 0 ? things.Aggregate(Thing.None, (all, t) => all | KindOf(t)) : KindOf(place);
     public bool IsOne => Things.Count == 1 || Things.Count == 0 && place != null;
 
+    /// <summary>For rows of a panel with a tree of its own: the line of the tree that the table is of, as <see cref="ProjectNode.Key"/>.</summary>
+    public object? Within { get; init; }
+
     /// <summary>Those that are of some kinds.</summary>
-    public Chosen Only(Thing kinds) => Things.Count == 0 ? (Kinds & kinds) != 0 ? this : Nothing : new([.. Things.Where(t => (KindOf(t) & kinds) != 0)]);
+    public Chosen Only(Thing kinds) => Things.Count == 0 ? (Kinds & kinds) != 0 ? this : Nothing : With(Things.Where(t => (KindOf(t) & kinds) != 0));
     /// <summary>Each kind for itself.</summary>
-    public IReadOnlyList<Chosen> Parts => [.. Things.GroupBy(KindOf).Select(g => new Chosen([.. g]))];
+    public IReadOnlyList<Chosen> Parts => [.. Things.GroupBy(KindOf).Select(With)];
+    private Chosen With(IEnumerable<DomObject> some) => new([.. some]) { Within = Within };
 
     /// <summary>The devices among them and in them, by their address. For a part of the tree they are those that its table lists.</summary>
     public IReadOnlyList<Device> Devices => _devices ??= [.. (Things.Count > 0 ? Things.SelectMany(DevicesOf).Distinct() : Listed?.Invoke() ?? []).OrderBy(d => d.IndividualAddress)];

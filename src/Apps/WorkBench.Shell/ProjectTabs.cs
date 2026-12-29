@@ -61,7 +61,7 @@ public sealed partial class MainWindow : Window
         {
             if (Current == null || IsForQuick(QuickMenu, e) || DragKey(e)) return;
             _altAlone = (e.Key == Key.System ? e.SystemKey : e.Key) is Key.LeftAlt or Key.RightAlt && Keyboard.Modifiers == ModifierKeys.Alt;
-            if (!Current.IsAppFirst && !ProjectKey(e)) Current.Shortcut(this, e);
+            if (!Current.TakeKey(e) && !Current.IsAppFirst && !ProjectKey(e)) Current.Shortcut(this, e);
         };
         // What an app has left alone.
         KeyDown += (_, e) => { if (!QuickMenu.IsOpen && Current is { IsAppFirst: true } && !ProjectKey(e)) Current.Shortcut(this, e); };
@@ -71,7 +71,12 @@ public sealed partial class MainWindow : Window
             if (_altAlone && !QuickMenu.IsOpen && (e.Key == Key.System ? e.SystemKey : e.Key) is Key.LeftAlt or Key.RightAlt) Current?.OpenMenuBar();
             _altAlone = false;
         };
-        PreviewMouseDown += (_, _) => _altAlone = false;
+        PreviewMouseDown += (_, _) =>
+        {
+            _altAlone = false;
+            Current?.EndArrival();
+        };
+        GotKeyboardFocus += (_, e) => Current?.TakeKeys(e.NewFocus);
         Deactivated += (_, _) => _altAlone = false;
     }
     private bool _altAlone;

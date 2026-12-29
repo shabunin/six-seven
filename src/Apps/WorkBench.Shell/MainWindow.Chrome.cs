@@ -67,12 +67,8 @@ public sealed partial class ProjectView
             }
         }
         if (open) PopulateOverview();
-        // The keys go to the project again, as after a click on it.
-        else if (!DockRoot.IsKeyboardFocusWithin)
-        {
-            if (ProjectPanel.IsOpen) (Tree.IsVisible ? (UIElement)Tree : Pages).Focus();
-            else FocusNext();
-        }
+        // The keys go to the project again, as after a click on it, or to what is seen in its place.
+        else if (!DockRoot.IsKeyboardFocusWithin) FocusNext();
         Frame.RefreshHeader();
     }
 

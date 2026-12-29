@@ -8,13 +8,12 @@ public sealed partial class ProjectView
     private PageTabs PanelGroup()
     {
         var group = new PageTabs { Ground = Palette.PanelBack };
-        group.SelectionChanged += (_, e) =>
-        {
-            if (_restoring || !group.IsVisible || e.OriginalSource != group ||
-                group.SelectedItem is not TabItem { Content: FrameworkElement body }) return;
-            ActivatePanel(_panels.FirstOrDefault(p => p.Body == body));
-        };
+        group.SelectionChanged += (_, e) => { if (!_restoring && !_isQuiet && group.IsVisible && e.OriginalSource == group) Use(); };
+        // A click on the tab that is in front already goes to its panel too. What is in a panel can have tabs as well.
+        group.PreviewMouseDown += (_, e) => { if (Around<PageTab>(e.OriginalSource) is { } tab && tab == group.SelectedItem) Use(); };
         return group;
+
+        void Use() { if (group.SelectedItem is TabItem { Content: FrameworkElement body }) ActivatePanel(_panels.FirstOrDefault(p => p.Body == body)); }
     }
 
     private void AppendPanel(TabControl group, FrameworkElement body)

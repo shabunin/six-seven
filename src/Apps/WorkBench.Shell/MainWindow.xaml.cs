@@ -336,6 +336,8 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
 
     private void Selected(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
+        // The line has only got another item, for it has moved or has come back into sight. The rows of it that are chosen stay chosen.
+        if (e.OldValue == e.NewValue) return;
         // The line before may have no item in the tree any more that would tell it. It would take the choice back as soon as
         // it comes into sight again.
         if (e.OldValue is ProjectNode before && before != e.NewValue) before.IsSelected = false;
@@ -352,7 +354,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
             {
                 if (!_open.ContainsKey(p) && Selection is [Device current] && current == device
                     && current.Hardware2Program?.ApplicationProgram == program)
-                    Start(p);
+                    Start(p, isByItself: true);
             });
     }
 
@@ -368,8 +370,23 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
     }
     private IReadOnlyList<DomObject> _told = [];
 
-    /// <summary>Goes to an object, as an app asked for.</summary>
-    bool IShellCallbacks.Navigate(DomObject target) => GoTo(target);
+    /// <summary>
+    /// Goes to an object, as an app asked for. The keyboard stays where it is. The user looks at this object now, unless the project is not seen, or they
+    /// work in a panel with a tree of its own, or write in the properties of what is chosen there. They go on with that.
+    /// </summary>
+    bool IShellCallbacks.Navigate(DomObject target)
+    {
+        if (!GoTo(target)) return false;
+        if (!Primary.IsVisible || _activePanel?.Project != null || LastTree != null && PropertiesBody.IsKeyboardFocusWithin) return true;
+        // The app may have a window of its own. The buttons are for this object too when the user comes back from it.
+        if (!IsWorkedIn(_activePanel)) _workedIn = null;
+        if (LastTree != null)
+        {
+            _lastTree = null;
+            ShowSelection();
+        }
+        return true;
+    }
 
     // ------------------------------------------------------------ apps
 
@@ -399,9 +416,29 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
     private MenuItem EntryOf(AppPackage package, WorkPanel? instead)
     {
         var item = new MenuItem { Header = package.Name.Replace("_", "__", StringComparison.Ordinal), ToolTip = package.ToString(), Icon = Pictures.Of(package.Icon), Tag = package };
-        item.Click += (_, _) => Start(package, instead);
+        item.Click += (_, _) => StartHere(package, instead);
         return item;
     }
+
+    /// <summary>Something is chosen in another panel than that of the project, and that one is used.</summary>
+    private bool IsChoiceBeside => _activePanel is { Project: not null } or { Search.Target: not null };
+
+    /// <summary>The devices that an app is opened with.</summary>
+    private Chosen DevicesForApp => (IsChoiceBeside ? Here : InProject).Only(Thing.Device);
+
+    /// <summary>Opens an app from a menu. The page of an app for devices is in the panel of the project, and is for what is chosen there.</summary>
+    /// <param name="instead">A panel whose place it takes.</param>
+    private void StartHere(AppPackage package, WorkPanel? instead = null)
+    {
+        if (_model != null && package.IsForDevices && IsChoiceBeside)
+        {
+            if (DevicesForApp is { Things.Count: > 0 } devices) ChooseInProject(devices);
+            else if (!_open.ContainsKey(package)) { AskForDevice(package); return; }
+        }
+        Start(package, instead);
+    }
+
+    private void AskForDevice(AppPackage package) => MessageBox.Show(Frame, "Select a device first.", package.Name, MessageBoxButton.OK, MessageBoxImage.Information);
 
     /// <summary>The apps in the menu of a panel.</summary>
     /// <param name="instead">The panel whose place an app takes, or null when it gets one of its own.</param>
@@ -424,7 +461,8 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
     /// <summary>Opens the panel of an app, or goes to it.</summary>
     /// <param name="instead">A panel whose place it takes. An app for devices is a tab of the project, so it takes none.</param>
     /// <param name="isQuiet">The user has not asked for it just now, so they stay where they are.</param>
-    internal AppPage? Start(AppPackage package, WorkPanel? instead = null, bool isQuiet = false)
+    /// <param name="isByItself">A device for it was chosen in the project. Its page is shown there, and the user stays in the panel that they are in.</param>
+    internal AppPage? Start(AppPackage package, WorkPanel? instead = null, bool isQuiet = false, bool isByItself = false)
     {
         if (_model == null)
         {
@@ -434,7 +472,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         if (_open.TryGetValue(package, out var page)) { GoToApp(page); return page; }
         if (package.IsForDevices && !Selection.OfType<Device>().Any())
         {
-            MessageBox.Show(Frame, "Select a device first.", package.Name, MessageBoxButton.OK, MessageBoxImage.Information);
+            AskForDevice(package);
             return null;
         }
         if (AgentIn(package) is { } agent) { if (!isQuiet) TellInTheWay(agent, package); return null; }
@@ -445,7 +483,8 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         if (page.Tab != null)
         {
             Pages.Items.Add(page.Tab);
-            if (!isQuiet) ShowTab(page.Tab);
+            if (isByItself) Pages.SelectedItem = page.Tab;
+            else if (!isQuiet) GoToApp(page);
         }
         else
         {
@@ -493,7 +532,13 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
     /// <summary>Goes to an app that is open, also when it is in another view.</summary>
     private void GoToApp(AppPage page)
     {
-        if (page.Tab != null) { ShowTab(page.Tab); return; }
+        if (page.Tab != null)
+        {
+            // It is in the panel of the project, so the user goes there with it.
+            ShowTab(page.Tab);
+            ActivatePanel(null);
+            return;
+        }
         SwitchWorkTab(_work.FindIndex(w => w.Panels.Contains(page.Panel!)));
         if (_panels.Contains(page.Panel!)) FocusPanel(page.Panel);
     }
@@ -632,7 +677,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
                 Preferences.Current.Apps.Add(package.Source);
                 Preferences.Current.Save();
             }
-            if (_model != null) Start(package);
+            if (_model != null) StartHere(package);
         }
     }
 

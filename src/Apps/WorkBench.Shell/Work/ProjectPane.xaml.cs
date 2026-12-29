@@ -17,26 +17,29 @@ public partial class ProjectPane : UserControl
     private readonly ProjectWorkspace _workspace;
     private readonly LiveDiagnostics _live;
     private readonly Action<DomObject> _visit;
-    private readonly Action<DomObject> _inspect;
     private Table? _table;
     private readonly Dictionary<ushort, GroupAddressRow> _visible = [];
-    private Device? SelectedDevice => (Outline.SelectedItem as ProjectNode)?.Target as Device;
-    internal DomObject? Current => ParametersPage.IsSelected ? SelectedDevice :
-        (List.SelectedItem as Row)?.Of ?? (Outline.SelectedItem as ProjectNode)?.Target;
+    /// <summary>The line of the tree that is chosen.</summary>
+    internal ProjectNode? Line => Outline.SelectedItem as ProjectNode;
+    internal Device? SelectedDevice => Line?.Target as Device;
+    /// <summary>The user is at the table, and not at the tree. The rows that are chosen are meant only then, as in the panel of the project.</summary>
+    private bool _isTableUsed;
+    private IReadOnlyList<DomObject> Rows => _isTableUsed ? [.. List.SelectedItems.OfType<Row>().Select(r => r.Of)] : [];
+    internal DomObject? Current => ParametersPage.IsSelected ? SelectedDevice : Rows.FirstOrDefault() ?? Line?.Target;
     /// <summary>Where something new goes: the row that is chosen, or else the line of the tree, which can be a whole part of the project.</summary>
-    internal object? Target => (List.SelectedItem as Row)?.Of ?? (Outline.SelectedItem as ProjectNode)?.Key;
+    internal object? Target => Rows.FirstOrDefault() ?? Line?.Key;
     /// <summary>What can be worked with here: the rows that are chosen, or else the line of the tree.</summary>
     internal Chosen Chosen => ParametersPage.IsSelected && SelectedDevice is { } device ? new([device])
-        : List.SelectedItems.Count > 0 ? new([.. List.SelectedItems.OfType<Row>().Select(r => r.Of)])
-        : Outline.SelectedItem is ProjectNode n ? new(n.Target is { } target ? [target] : [], n.Key, n.Text) { Listed = () => List.Items.OfType<DeviceRow>().Select(r => (Device)r.Of).Distinct() } : Chosen.Nothing;
+        : Rows is { Count: > 0 } rows ? new(rows) { Within = Line?.Key }
+        : Line is { } n ? new(n.Target is { } target ? [target] : [], n.Key, n.Text) { Listed = () => List.Items.OfType<DeviceRow>().Select(r => (Device)r.Of).Distinct() } : Chosen.Nothing;
     /// <summary>Something else can be chosen now, or nothing.</summary>
     internal Action? ChoiceChanged { get; init; }
     private int _version = -1;
-    private bool _fitting;
+    private bool _fitting, _isFilling;
     internal ProjectPane(TreeView tree, ProjectWorkspace workspace, Part part, string title, LiveDiagnostics live,
-        Action<DomObject> visit, Action<DomObject> inspect, Action<string> status, object scope)
+        Action<DomObject> visit, Action<string> status, object scope)
     {
-        (_workspace, _part, _live, _visit, _inspect) = (workspace, part, live, visit, inspect);
+        (_workspace, _part, _live, _visit) = (workspace, part, live, visit);
         InitializeComponent();
         Outline.ItemContainerStyle = tree.ItemContainerStyle;
         Outline.ItemTemplate = tree.ItemTemplate;
@@ -50,8 +53,12 @@ public partial class ProjectPane : UserControl
         };
         Outline.ItemsSource = _roots;
         foreach (var e in new[] { TreeViewItem.ExpandedEvent, TreeViewItem.CollapsedEvent }) Outline.AddHandler(e, new RoutedEventHandler((_, _) => { if (_there != null) ProjectNode.Show(_roots, _there); }));
+        Outline.PreviewMouseDown += (_, e) => { if ((e.OriginalSource as FrameworkElement)?.DataContext is ProjectNode) Use(false); };
+        Outline.GotKeyboardFocus += (_, _) => Use(false);
+        List.PreviewMouseDown += (_, e) => { if ((e.OriginalSource as FrameworkElement)?.DataContext is Row) Use(true); };
+        List.GotKeyboardFocus += (_, _) => Use(true);
         List.RowStyle = GridColumns.VisitedRow;
-        GridColumns.ChooseColumnsAtHeadings(List, () => _table, ApplyFilter);
+        GridColumns.ChooseColumnsAtHeadings(List, () => _table, Renew);
         Looks.Follow(this, _ => GridColumns.Resize(List));
         Dragging.Attach(List, scope, () => _workspace, status);
         Dragging.Attach(Outline, scope, () => _workspace, status);
@@ -103,26 +110,28 @@ public partial class ProjectPane : UserControl
     }
 
     /// <summary>The user has chosen other columns.</summary>
-    internal void Renew() => ApplyFilter();
+    internal void Renew() => ApplyFilter(false);
 
     private void NodeChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
-        if (_fitting) return;
-        Populate();
-        if (Outline.IsKeyboardFocusWithin && e.NewValue is ProjectNode { Target: { } target }) _inspect(target);
+        // The line has only got another item, for it has moved or has come back into sight. The rows of it that are chosen stay chosen.
+        if (e.OldValue == e.NewValue) return;
+        // The line before may have no item in the tree any more that would tell it. It would take the choice back as soon as it comes into sight again.
+        if (e.OldValue is ProjectNode before && before != e.NewValue) before.IsSelected = false;
+        if (!_fitting) Populate(true);
     }
 
-    private void Populate()
+    /// <param name="isOther">Another line is chosen. It is meant then, and not a row that was chosen before, also when that one is in its table too.</param>
+    private void Populate(bool isOther = false)
     {
-        var node = Outline.SelectedItem as ProjectNode ?? _roots.FirstOrDefault(r => r.Key is Place);
+        var node = Line ?? _roots.FirstOrDefault(r => r.Key is Place);
         _table = Tables.For(node);
         bool device = SelectedDevice != null;
         if (!device) ObjectsPage.IsSelected = true;
         // A single page needs no tab.
         ObjectsPage.Visibility = ParametersPage.Visibility = device ? Visibility.Visible : Visibility.Collapsed;
-        ApplyFilter();
+        ApplyFilter(isOther);
         if (ParametersPage.IsSelected) ShowParameters();
-        ChoiceChanged?.Invoke();
     }
 
     private void SectionChanged(object sender, SelectionChangedEventArgs e)
@@ -130,7 +139,6 @@ public partial class ProjectPane : UserControl
         if (e.OriginalSource != Sections || ParametersPage == null) return;
         TableSearch.Visibility = ParametersPage.IsSelected ? Visibility.Collapsed : Visibility.Visible;
         if (ParametersPage.IsSelected) ShowParameters();
-        if (Current is { } current && IsVisible) _inspect(current);
         ChoiceChanged?.Invoke();
     }
 
@@ -141,23 +149,33 @@ public partial class ProjectPane : UserControl
         editor.Show(device);
     }
 
-    private void Filter(object sender, TextChangedEventArgs e) => ApplyFilter();
-    private void ApplyFilter()
+    private void Filter(object sender, TextChangedEventArgs e) => ApplyFilter(false);
+    private void ApplyFilter(bool isOther)
+    {
+        // The rows that are chosen go and come back, and that is no other choice.
+        _isFilling = true;
+        try { Fill(isOther ? [] : [.. List.SelectedItems.OfType<Row>().Select(r => r.Of)]); }
+        finally { _isFilling = false; }
+        ChoiceChanged?.Invoke();
+    }
+
+    /// <param name="chosen">What is chosen in the table after that, in the order in which it was chosen. The properties are those of the first one.</param>
+    private void Fill(IReadOnlyList<DomObject> chosen)
     {
         _visible.Clear();
         if (_table == null) { List.ItemsSource = null; Heading.Text = ""; return; }
         var query = Query.Text.Trim();
-        var target = (List.SelectedItem as Row)?.Of;
         GridColumns.Fill(List, _table, canEdit: false);
         var rows = _table.With(query, (Column[])List.Tag);
         Row.Show(rows, _there);
         List.ItemsSource = rows;
         RefreshValues();
-        List.SelectedItem = rows.FirstOrDefault(r => r.Of == target);
+        var there = rows.ToLookup(r => r.Of);
+        List.Choose(chosen.SelectMany(o => there[o]));
         if (SelectedDevice != null)
         {
             ObjectsPage.Header = $"{_table.Title} ({rows.Count})";
-            Heading.Text = ((ProjectNode)Outline.SelectedItem).Text;
+            Heading.Text = Line!.Text;
         }
         else Heading.Text = $"{_table.Title}   {rows.Count}";
     }
@@ -182,8 +200,17 @@ public partial class ProjectPane : UserControl
 
     private void Selected(object sender, SelectionChangedEventArgs e)
     {
-        if (List.SelectedItem is Row r && !_fitting && IsVisible) _inspect(r.Of);
+        if (_isFilling) return;
+        _isTableUsed = true;
         ChoiceChanged?.Invoke();
+    }
+
+    /// <summary>The user goes to the table, or to the tree.</summary>
+    private void Use(bool isTable)
+    {
+        if (_isTableUsed == isTable) return;
+        _isTableUsed = isTable;
+        if (List.SelectedItems.Count > 0) ChoiceChanged?.Invoke();
     }
 
     private void Go(object sender, MouseButtonEventArgs e)

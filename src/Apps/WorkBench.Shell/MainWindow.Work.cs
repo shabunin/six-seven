@@ -93,6 +93,33 @@ public sealed partial class ProjectView
     }
     private bool _hasWorkplace;
 
+    /// <summary>What is chosen in the panel with a tree that was used last, also while the user is at the catalog, for example.</summary>
+    private Chosen LastChoice => LastTree?.Project is { } pane ? pane.Chosen : InProject;
+
+    /// <summary>The device whose parameters are at hand, for the key that shows them and for the quick menu. Both can be used where nothing is chosen.</summary>
+    private Device? DeviceAtHand
+    {
+        get
+        {
+            var c = Here is { Things.Count: > 0 } here ? here : LastChoice;
+            // What stands in the table of a device can be something without parameters.
+            return _editParameters.Covers(c) ? c.Devices[0] : _activePanel?.Search?.Target != null ? null : LastTree?.Project is { } pane ? pane.SelectedDevice : CurrentDevice;
+        }
+    }
+
+    /// <summary>What the properties are for: what is chosen, or else the project.</summary>
+    private IReadOnlyList<DomObject> ToInspect
+    {
+        get
+        {
+            if (_model == null || ActivePanel == null) return [];
+            var c = LastChoice;
+            return c.Things.Count > 0 ? c.Things
+                // With one installation its settings are among those of the project.
+                : c.Target is Place { Part: Part.Topology } place && _model.Project.Installations.Count > 1 ? [place.Installation] : [_model.Project];
+        }
+    }
+
     /// <summary>Shows what is known of the selected objects.</summary>
     private void ShowSelection()
     {
@@ -102,12 +129,7 @@ public sealed partial class ProjectView
         // The start page has no tab of its own, and it is the right page all the same while there is no project.
         bool isLost = Pages.SelectedItem == StartPage ? _hasWorkplace : Pages.SelectedItem is not TabItem { Visibility: Visibility.Visible };
         if (isLost) Pages.SelectedItem = _hasWorkplace ? TablePage : StartPage;
-        IReadOnlyList<DomObject> all = _activePanel?.Project?.Current is { } current ? [current] :
-            ActivePanel == null ? [] :
-            Selection is { Count: > 0 } s ? s : _model == null ? [] :
-            // With one installation its settings are among those of the project.
-            Node?.Key is Place { Part: Part.Topology } place && _model.Project.Installations.Count > 1 ? [place.Installation] : [_model.Project];
-        ApplyProperties(all);
+        ApplyProperties(ToInspect);
         ShowPage();
         TellApps();
         TellOthers();
@@ -174,6 +196,19 @@ public sealed partial class ProjectView
                 break;
         }
         return true;
+    }
+
+    /// <summary>Goes to the panel of the project, and chooses there what is chosen in another one.</summary>
+    private void ChooseInProject(Chosen c)
+    {
+        GoToProject();
+        if (c.Within is not { } within) { GoTo(c.Things[0]); return; }
+        // The tree of the project can be kept to a part that has no such line.
+        if (!SelectNode(IsLine)) { SetTreePart(null); SelectNode(IsLine); }
+        // The table of the project can be another one of this line, or some rows are not in it because of what was looked for there.
+        if (!c.Things.All(Table.Items.OfType<Row>().Select(r => r.Of).Contains)) ShowTable(Tables.Usual(_tables)!.Title);
+        SelectRows(c.Things);
+        bool IsLine(ProjectNode n) => n.Key.Equals(within);
     }
 
     /// <summary>The height of the tree while a line is looked for: about two lines.</summary>
@@ -262,8 +297,7 @@ public sealed partial class ProjectView
         var rows = Table.Items.OfType<Row>().Where(r => wanted.Contains(r.Of)).ToList();
         if (rows.Count == 0) return false;
         _isTableUsed = true;
-        Table.SelectedItems.Clear();
-        foreach (var r in rows) Table.SelectedItems.Add(r);
+        Table.Choose(rows);
         Table.ScrollIntoView(rows[0]);
         ShowSelection();
         return true;
@@ -277,7 +311,10 @@ public sealed partial class ProjectView
         var at = Keyboard.FocusedElement ?? FocusManager.GetFocusedElement(Window.GetWindow(Tree) ?? Frame);
         var isHere = at is null or Window || Tree.IsKeyboardFocusWithin || Table.IsKeyboardFocusWithin || QuickIn(Tree).IsKeyboardFocusWithin;
         if (_isRefreshWanted) RefreshNow();
-        if ((TablePage.IsSelected && SelectRows(made) || GoTo(made[0])) && isHere) FocusChosen();
+        if (!(TablePage.IsSelected && SelectRows(made) || GoTo(made[0])) || !isHere) return;
+        // The user goes there with the keyboard, also from a panel in another window. The next command is for what was made.
+        if (Primary.IsVisible) ActivatePanel(null);
+        FocusChosen();
     }
 
     /// <summary>Gives the keyboard to the row or the line that is chosen, so the arrows go on from there.</summary>
@@ -407,7 +444,7 @@ public sealed partial class ProjectView
     private void Park(Chosen c) => Try(() => Workbench.Paste(c.Things, new Place(((Device)c.Things[0]).Installation, Part.WithoutLine), true));
 
     /// <summary>In the table of a group address only the links to this one go.</summary>
-    private void UnlinkObjects(Chosen c) => Try(() => Workbench.Unlink([.. c.Things.OfType<ComObjectInstanceRef>()], IsChosen(c) && Node?.Target is GroupAddress g ? [g] : null));
+    private void UnlinkObjects(Chosen c) => Try(() => Workbench.Unlink([.. c.Things.OfType<ComObjectInstanceRef>()], (IsChosen(c) ? Node?.Target : c.Within) is GroupAddress g ? [g] : null));
 
     /// <summary>Keeps the selected devices with their parameters for other projects.</summary>
     internal void KeepAsTemplates() => KeepAsTemplates(Here);
@@ -477,15 +514,19 @@ public sealed partial class ProjectView
     }
     private GridLength _propertiesWidth;
 
+    /// <summary>What a key does with the things that are chosen in the project. In an app these keys belong to it, and where one writes they do too.</summary>
+    private Act? ActOf(Key key, ModifierKeys modifiers) => IsWriting || !Tree.IsKeyboardFocusWithin && !Table.IsKeyboardFocusWithin ? null : ActWith(key, modifiers);
+    private Act? ActWith(Key key, ModifierKeys modifiers) => Array.Find([.. _acts, .. _loading], a => a != null && a.Key != Key.None && a.Key == key && a.Modifiers == modifiers);
+    private static bool IsWriting => Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase;
+
     internal void Shortcut(object sender, KeyEventArgs e)
     {
-        TakeKey(e);
         // Del on an address means that address, and not all of them.
         if (Keyboard.FocusedElement is LinkChip chip && chip.Take(e)) return;
         if (PanelKey(e)) return;
         var (key, modifiers) = (e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers);
         // Text boxes have an undo of their own.
-        var isText = Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase;
+        var isText = IsWriting;
         // Esc hides the menu bar only from the bar itself, with no menu open. Elsewhere the key belongs to what
         // has the focus, such as an edit in a cell. The menu gets the key first, so that it gives the focus back.
         if (key == Key.Escape && MenuRibbon.IsKeyboardFocusWithin && !Bar.Items.OfType<MenuItem>().Any(m => m.IsSubmenuOpen))
@@ -520,7 +561,6 @@ public sealed partial class ProjectView
             (Key.F4, ModifierKeys.Control) when _model != null && !IsOnDeviceApp => () => CloseWorkTab(_workIndex),
             (Key.A, ModifierKeys.Control | ModifierKeys.Shift) when !isText && AddQuick.IsEnabled => () => AddUsual(this, e),
             (Key.A, ModifierKeys.Control | ModifierKeys.Alt) when !isText && AddQuick.IsEnabled => () => ShowAddMenu(this, e),
-            (Key.P, ModifierKeys.Control | ModifierKeys.Shift) when CurrentDevice is { } device && !_overviewOpen => () => EditParameters(new([device])),
             (Key.M, ModifierKeys.Control) when _model != null && !isText => () => ShowDiagnostics(DiagnosticsView.BusMonitor),
             (Key.M, ModifierKeys.Control | ModifierKeys.Shift) when _model != null && !isText => () => ShowDiagnostics(DiagnosticsView.GroupMonitor),
             (Key.F7, ModifierKeys.Control) when _model != null => () => ShowSection(Part.Buildings),
@@ -534,8 +574,7 @@ public sealed partial class ProjectView
             (Key.F12, ModifierKeys.Control | ModifierKeys.Shift) when _model != null => () => SplitSideways(true),
             // Nobody who works in the table means the line of the tree by this.
             (Key.Delete, ModifierKeys.None) or (Key.X, ModifierKeys.Control) when Table.IsKeyboardFocusWithin && Table.SelectedItems.Count == 0 => null,
-            // In an app these keys belong to it.
-            _ when !isText && (Tree.IsKeyboardFocusWithin || Table.IsKeyboardFocusWithin) && Array.Find([.. _acts, .. _loading], a => a != null && a.Key != Key.None && a.Key == key && a.Modifiers == modifiers) is { } act && Here is var here && act.Can(here) => () => act.Do(here),
+            _ when ActOf(key, modifiers) is { } act && Here is var here && act.Can(here) => () => act.Do(here),
             _ => null,
         };
         if (what == null) return;

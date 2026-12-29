@@ -168,7 +168,7 @@ Right-click a tree item or a row of the table. The menu has the same order every
 | Paste Extended… | Ctrl+Shift+V |
 | Properties | Alt+Enter |
 
-These keys work while the tree or the table has the focus.
+These keys work while the tree or the table of the panel **Project** has the focus. **Edit Parameters** and **Properties** work in the other panels of the main window too.
 
 - **Link in Order** links the chosen objects with the groups that are chosen in the sidebar or were copied: the first with the first, the second with the second.
 - **Park** takes devices out of their line and keeps them in the project. The search folder **Not assigned to a line** has them.
@@ -348,12 +348,12 @@ Use Ctrl+F to filter the current table. Use Ctrl+Shift+F to search devices and g
 
 ## Check devices before a download
 
-1. Select devices, a room or a line. On the topology root, filter the table to narrow the selection. In the panel **Project Search** the check uses the highlighted device. The direct download commands are off there.
+1. Select devices, a room or a line. On the topology root, filter the table to narrow the selection. In the panel **Project Search** the check, the menu **Download** and the apps for devices use the highlighted device.
 2. Open **Check** on the toolbar or **Download** → **Check Devices…**. Review the addresses, expected masks and download plans offline. A partial download can require a full load. Use **Copy report** to copy tab-separated results.
 3. Connect to the intended interface. Reopen the check after changing connections. **Check on bus** reads device descriptors. A matching mask alone cannot identify a device. **Compare** reads the device data for comparison with the project.
 4. The **Download changes** button requires valid plans and matching masks for the whole selection. Check the target devices and confirm the write. **Pending Operations** in the sidebar shows progress and errors. **View** → **Pending Operations** opens a panel with the whole list. While that is open, progress is shown there.
 
-The other commands of the menu **Download** do not require this review. They are for what is chosen in the panel **Project**, also while you use the catalog, the pending operations or the messages beside it. A queued job fails if its target address, project or connection changes before it starts.
+The other commands of the menu **Download** do not require this review. They are for what is chosen in the panel that you used last: the panel **Project**, a separate panel with a tree, such as **Topology**, or **Project Search**. When you go from the panel **Project** to the catalog, the pending operations, the messages or the session beside it, they are still for the panel **Project**. In other panels they are off. A queued job fails if its target address, project or connection changes before it starts.
 
 **Download** on the toolbar (Ctrl+D) gives each selected device what it needs. A device that never got its address gets the address and all the rest. The others get what has changed. The arrow beside the button and the **Download** menu hold the full list.
 
@@ -374,6 +374,8 @@ The other commands of the menu **Download** do not require this review. They are
 | Restart Device | Ctrl+R |
 | Compare Device | |
 | Check Devices… | |
+
+These keys work in the tree and the table of the panel **Project**. For what is chosen in another panel there are the toolbar and the menu.
 
 The dashboard tests use generated projects and a virtual bus. Set `SIXSEVEN_PROJECTS` to a directory of local, unprotected test archives to also check search coverage against each project. Keep archives outside version control.
 
@@ -439,7 +441,7 @@ The panel **Project** is special in a few things:
 - Each view has one of it. When you choose **Project** in the menu of another panel, it comes from where it is now.
 - In its own menu **Buildings**, **Group Addresses**, **Topology** and **Trades** keep its tree to that section. The other kinds take its place.
 - Closed, it keeps what is selected. It comes back when you choose **Panels** → **Project**, and when a command shows something in it: an object that you searched for, the parameters or an app for devices.
-- While it is closed, commands for the selection in it, such as **Add** and **Download**, are off.
+- While it is closed, commands such as **Add** and **Download** are off, unless you use a separate panel with a tree. **Delete** and **Download** work from **Project Search** too, for the highlighted line.
 
 With no panel open the window shows buttons for the usual panels and **Apps…** for the apps.
 
@@ -506,6 +508,12 @@ The window of a panel has no title of the system. The heading of the panel is it
 - Right-click the heading for its menu. In a window it also has **Minimize** and **Maximize**. Drag a maximized window by its heading, and it gets its size back.
 
 Some desktops, such as GNOME, keep such a window on the screen: it stops at the edge while the mouse goes on.
+
+The toolbar and the menus of the main window are for the panel that you used last, also when that one has a window of its own. The path at the left end of the toolbar tells which one it is. After a look at a monitor or an app in a window of its own they are for the panel that you used before that. When you go to the main window without a click on a button or a menu, with Alt+Tab for example, they are for the panel that has the keyboard there.
+
+**Properties** shows what is chosen in the tree that you used last. In a monitor it shows the telegram that is chosen there. An app for devices is opened with the devices that are chosen in the panel that you use, and the panel **Project** goes to them. From a panel where nothing can be chosen, such as the messages, it gets those that are chosen in the panel **Project**.
+
+A button or a menu at the top gives the keyboard back to the panel in the main window that had it before. The path can still tell a panel in another window then. In this case the first press of a key that changes, loads or closes something, such as Del or Ctrl+W, only goes to the panel that has the keyboard, and the path tells it. The next press does what the key does in this panel. Undo and redo work at once.
 
 A panel can also go to another main window that shows the same project. An app cannot: it runs in the window where it was started. It goes on with what it does when it gets to another view there.
 

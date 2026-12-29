@@ -13,7 +13,7 @@ namespace SixSeven.Host;
 public sealed partial class ProjectView
 {
     private Act?[] _acts = [], _adding = [];
-    private Act _addDevice = null!, _readValue = null!, _writeValue = null!, _delete = null!, _linkInOrder = null!, _paste = null!;
+    private Act _addDevice = null!, _editParameters = null!, _readValue = null!, _writeValue = null!, _delete = null!, _linkInOrder = null!, _paste = null!;
 
     /// <summary>What is chosen where the user works: in the search, in the tree or the table of the project, or in a panel with a tree of its own.</summary>
     private Chosen Here => _model == null ? Chosen.Nothing
@@ -59,7 +59,7 @@ public sealed partial class ProjectView
             Of = Thing.Things, One = Thing.Things, Also = "show go into",
             Lacks = c => IsChosen(c) && !_isTableUsed && Node is not { Children.Count: > 0 } ? "No contents" : null,
         },
-        new("Edit Para_meters", EditParameters, "Ctrl+Shift+P", Key.P, ModifierKeys.Control | ModifierKeys.Shift)
+        _editParameters = new("Edit Para_meters", EditParameters, "Ctrl+Shift+P", Key.P, ModifierKeys.Control | ModifierKeys.Shift)
         {
             // A group object stands for its device here.
             Icon = Icons.Parameters, Of = Thing.Device | Thing.GroupObject, One = Thing.Device, Fits = c => c.Devices.Count == 1, Also = "settings configure",

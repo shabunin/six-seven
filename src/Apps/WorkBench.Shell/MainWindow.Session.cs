@@ -404,7 +404,7 @@ public sealed partial class ProjectView
         Refresh();
     }
 
-    private void GoToPerson(Person p) { if (_model!.Find(p.At) is { } there) GoTo(there); }
+    private void GoToPerson(Person p) { if (_model!.Find(p.At) is { } there) VisitFromPanel(there); }
 
     /// <summary>Shows who is in the session, and where in the tree.</summary>
     private void ShowPeople()
@@ -461,10 +461,10 @@ public sealed partial class ProjectView
     private void TellOthers()
     {
         if (_session is not { } s) return;
-        var all = Selection;
+        var (all, line) = (LastChoice.Things, LastTree?.Project is { } pane ? pane.Line : Node);
         // What is in the tree, or else the device that a group object is of, is where they can see it.
-        var at = all is [var first, ..] ? first is Knx.Ets.Sdk.Project.ComObjectInstanceRef ? CurrentDevice ?? first : first : null;
-        var where = at == null || at == Node?.Target ? (Node?.Text ?? "").Replace("  ", " ", StringComparison.Ordinal) : $"{at}";
+        var at = all is [var first, ..] ? first is Knx.Ets.Sdk.Project.ComObjectInstanceRef && line?.Target is Knx.Ets.Sdk.Project.Device d ? d : first : null;
+        var where = at == null || at == line?.Target ? (line?.Text ?? "").Replace("  ", " ", StringComparison.Ordinal) : $"{at}";
         if (all.Count > 1) where += $" and {all.Count - 1} more";
         s.Look([.. all.Take(SessionClient.MostSelected).Select(o => o.Id).Where(id => id.Length > 0)], where, at?.Id ?? "");
     }

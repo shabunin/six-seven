@@ -252,7 +252,7 @@ public sealed partial class ProjectView
     private void LookForGone()
     {
         if (_session is not { } s) return;
-        var gone = Selection.Select(o => o is ComObjectInstanceRef { Parent: Device d } ? d : o).Distinct().Where(o => !o.IsInProject() && o.Id is { Length: > 0 }).ToList();
+        var gone = Selection.Concat(LastChoice.Things).Select(o => o is ComObjectInstanceRef { Parent: Device d } ? d : o).Distinct().Where(o => !o.IsInProject() && o.Id is { Length: > 0 }).ToList();
         foreach (var by in gone.Select(o => (Of: o, Step: s.WhoHasDeleted(o.Id))).Where(g => g.Step != null).GroupBy(g => g.Step!.Number))
         {
             var step = by.First().Step!;
