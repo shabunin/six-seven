@@ -464,6 +464,8 @@ public sealed partial class ProjectView
 
     private void ApplyProperties(IReadOnlyList<DomObject> all)
     {
+        // What is being written there is for what they have shown until now.
+        if (!all.SequenceEqual(_inspected) && _inspected.All(o => o.IsInProject()) && FocusManager.GetFocusedElement(Frame) is TextBox box && PropertiesBody.IsAncestorOf(box)) TakeText(box);
         _inspected = all;
         if (ChosenTelegram is { } telegram) { ShowTelegram(telegram); return; }
         PropertiesTitle.Text = Fields.Title(all);

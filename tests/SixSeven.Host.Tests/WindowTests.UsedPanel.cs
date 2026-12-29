@@ -210,6 +210,51 @@ public sealed partial class WindowTests
         Assert.DoesNotContain(AllParts, p => p.Name == "Kitchen");
     });
 
+    /// <summary>A name is typed for a device, and the next click chooses something else. Nobody has to press Enter in between, also with panels in several windows.</summary>
+    [Theory]
+    [InlineData(true, false, "line"), InlineData(true, false, "row"), InlineData(true, false, "its line"), InlineData(true, true, "line"), InlineData(true, true, "row"), InlineData(true, true, "its line")]
+    [InlineData(false, false, "line"), InlineData(false, false, "row"), InlineData(false, false, "its line"), InlineData(false, true, "line"), InlineData(false, true, "row"), InlineData(false, true, "its line")]
+    public void What_is_typed_in_a_property_counts_when_something_else_is_chosen(bool isInPanel, bool isAlone, string next)
+    {
+        if (isAlone) WithOneAlone(!isInPanel, (alone, here) => Look(isInPanel ? alone.Project : null));
+        else WithTwoTrees(pane => Look(isInPanel ? pane : null));
+        void Look(ProjectPane? pane)
+        {
+            var (tree, list) = pane != null ? (pane.Outline, pane.List) : (_window.Tree, _window.Table);
+            var first = Site.AllDevices.Of<Device>().Single(d => d.Address == 1);
+            if (next == "line") ClickLine(tree, "1.1.2");
+            else
+            {
+                ClickLine(tree, "1.1  ");
+                Click(RowWith(list, Second));
+                Settle();
+            }
+            Click(PropertyWith("Two channels"));
+            Press(A, true);
+            Type("kitchen");
+            if (next == "line") ClickLine(tree, "1.1.1");
+            else if (next == "row") Click(RowWith(list, first));
+            else ClickLine(tree, "1.1  ");
+            Settle();
+            Assert.Equal(["", "kitchen"], NamesOfDevices);
+            Assert.Equal(next == "its line" ? "Line" : "Device", _window.PropertiesTitle.Text);
+        }
+    }
+
+    /// <summary>Nobody has to press Enter in a field. To leave it is enough, also with a click that goes to another panel.</summary>
+    [Theory, InlineData(true), InlineData(false)]
+    public void What_is_typed_in_a_property_counts_when_the_next_click_is_in_another_panel(bool isInProject) => WithTwoTrees(pane =>
+    {
+        var (here, there) = isInProject ? (_window.Tree, pane.Outline) : (pane.Outline, _window.Tree);
+        ClickLine(there, "1.1.1");
+        ClickLine(here, "1.1.2");
+        Click(PropertyWith("Two channels"));
+        Press(A, true);
+        Type("kitchen");
+        ClickLine(there, "1.1.1");
+        Assert.Equal(["", "kitchen"], NamesOfDevices);
+    });
+
     /// <summary>Each row that is chosen again could be a change of its own. With thousands of rows the window would stand still after each step in the project.</summary>
     [Fact]
     public void Many_chosen_rows_stay_chosen_in_a_panel_without_much_work() => With(() =>
@@ -405,6 +450,45 @@ public sealed partial class WindowTests
     {
         Assert.True(alone.Floating!.IsActive);
         ParametersOf("1.1.2");
+    });
+
+    /// <summary>The key is no way out of a field, so what stands there counts before the parameters are shown.</summary>
+    [Fact]
+    public void The_key_for_parameters_ends_what_is_typed_in_a_property() => WithTwoTrees(pane =>
+    {
+        ClickLine(_window.Tree, "1.1.2");
+        Click(PropertyWith("Two channels"));
+        Press(A, true);
+        Type("kitchen");
+        ParametersOf("1.1.2");
+        Assert.Equal(["", "kitchen"], NamesOfDevices);
+    });
+
+    /// <summary>These keys are no way out of a field either. They bring other panels or another view, and the properties are for something else then.</summary>
+    [Theory, InlineData("Ctrl+Tab"), InlineData("Ctrl+1"), InlineData("Ctrl+T"), InlineData("Ctrl+Alt+G"), InlineData("Ctrl+Alt+D")]
+    public void Keys_for_panels_and_views_end_what_is_typed_in_a_property(string keys) => WithTwoTrees(pane =>
+    {
+        if (keys is "Ctrl+Tab" or "Ctrl+1")
+        {
+            _window.NewWorkTab();
+            Settle();
+            ClickLine(_window.Tree, "1.1.1");
+            pane = OpenTree("Topology");
+        }
+        ClickLine(pane.Outline, "1.1.2");
+        Click(PropertyWith("Two channels"));
+        Press(A, true);
+        Type("kitchen");
+        switch (keys)
+        {
+            case "Ctrl+Tab": Press(TabKey, true); break;
+            case "Ctrl+1": Press('1', true); break;
+            case "Ctrl+T": Press('T', true); break;
+            case "Ctrl+Alt+G": Chord('G', ControlKey, AltKey); break;
+            case "Ctrl+Alt+D": Chord('D', ControlKey, AltKey); break;
+        }
+        Settle();
+        Assert.Equal(["", "kitchen"], NamesOfDevices);
     });
 
     /// <summary>The device is a row of a line, and its line in the tree is not chosen.</summary>
@@ -1013,6 +1097,29 @@ public sealed partial class WindowTests
             Assert.Equal((before + i, true), (RoomOf("Kitchen").Devices.Count, _window.Breadcrumb.Text.StartsWith("Buildings", StringComparison.Ordinal)));
         }
         Assert.Contains("Set up", Text);
+    });
+
+    /// <summary>
+    /// An app goes to another device while the user writes a name in the properties. The name is for the device that they have chosen. In a panel with a
+    /// tree that one stays chosen, also when something else is used. In the project the other one is chosen then.
+    /// </summary>
+    [Theory, InlineData(true), InlineData(false)]
+    public void What_is_typed_in_a_property_is_not_lost_when_an_app_goes_somewhere(bool isInPanel) => WithTwoTrees(pane =>
+    {
+        if (!isInPanel) ClickLine(_window.Tree, "1.1.2");
+        else
+        {
+            _window.OpenPanel("Messages", Dock.Top);
+            Settle();
+        }
+        Click(PropertyWith("Two channels"));
+        Press(A, true);
+        Type("kitchen");
+        Assert.True(_window.Model!.Project.Root.NavigateToDevice(Site.AllDevices.Of<Device>().Single(d => d.Address == 1)));
+        Settle();
+        if (isInPanel) { Type(" lamp"); Press(Enter); }
+        Settle();
+        Assert.Equal(["", isInPanel ? "kitchen lamp" : "kitchen"], NamesOfDevices);
     });
 
     /// <summary>Two rows were chosen from below, and something is written for both. Somebody changes something else meanwhile.</summary>

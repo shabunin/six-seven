@@ -132,6 +132,8 @@ public sealed partial class ProjectView
     {
         // The window of a panel can still tell that it is used while it closes.
         if (_activePanel == panel || panel != null && !_panels.Contains(panel)) return;
+        // The properties show another thing in a moment. What is being written there is for the one that they show now.
+        if (_model != null && !_restoring) EndEdit();
         _activePanel = panel;
         if (panel == null || panel.Project != null) _lastTree = panel;
         if (IsWorkedIn(panel)) _workedIn = panel;
@@ -721,14 +723,21 @@ public sealed partial class ProjectView
             var windows = AllPanels.Select(WindowOf).Append(Frame).Distinct().Where(w => w != but);
             foreach (var box in windows.Select(FocusManager.GetFocusedElement).Append(but == null ? Keyboard.FocusedElement : null).OfType<TextBox>().Distinct())
             {
-                if (Table.IsAncestorOf(box) || box.GetBindingExpression(TextBox.TextProperty) is not { IsDirty: true, ParentBinding.UpdateSourceTrigger: not UpdateSourceTrigger.Explicit } text) continue;
-                text.UpdateSource();
-                if (box.DataContext is ValueLine { Error: not null }) isTaken = false;
+                if (!Table.IsAncestorOf(box) && TakeText(box) && box.DataContext is ValueLine { Error: not null }) isTaken = false;
             }
             if (but != null && Window.GetWindow(Table) == but) return isTaken;
             return Table.CommitEdit(DataGridEditingUnit.Cell, true) && Table.CommitEdit(DataGridEditingUnit.Row, true) && isTaken;
         }
         finally { Row.Refused -= Note; }
+    }
+
+    /// <summary>Takes what is typed in a field, as leaving it does.</summary>
+    /// <returns>False when nothing new is there.</returns>
+    private static bool TakeText(TextBox box)
+    {
+        if (box.GetBindingExpression(TextBox.TextProperty) is not { IsDirty: true, ParentBinding.UpdateSourceTrigger: not UpdateSourceTrigger.Explicit } text) return false;
+        text.UpdateSource();
+        return true;
     }
 
     /// <summary>Closes the window of a panel that does not go back into the project by itself.</summary>
@@ -1198,7 +1207,8 @@ public sealed partial class ProjectView
         };
         if (command == null) return false;
         e.Handled = true;
-        command();
+        // A key does not leave the field that is being written in. When the text there is refused, the user is told why, and nothing else happens.
+        if (EndEdit()) command();
         return true;
     }
 }
