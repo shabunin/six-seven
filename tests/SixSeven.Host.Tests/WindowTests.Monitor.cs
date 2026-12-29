@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using Knx.Ets.Sdk.Project;
 using SixSeven.Bus;
 using SixSeven.Bus.Tests;
@@ -59,6 +60,24 @@ public sealed partial class WindowTests
         Assert.Contains("Raw Data", Telegrams.Telegrams.Columns.Select(c => $"{c.Header}"));
         Assert.DoesNotContain("Prio", Telegrams.Telegrams.Columns.Select(c => $"{c.Header}"));
         Preferences.Current.Reset(set);
+    });
+
+    /// <summary>The names of the services are longer than Read and Write, and a new device has the longest address.</summary>
+    [Fact]
+    public void The_monitor_has_room_for_the_name_of_a_service() => WithBus((bus, at) =>
+    {
+        _frame.Width = 1800;
+        Watch();
+        at.Tell(Group(0xFFFF, 0, 0x01, 0x40)).Wait();
+        Until(() => Telegrams.Lines.Count == 1);
+        Settle();
+        foreach (var text in new[] { "15.15.255", "Individual address response" })
+        {
+            var seen = Below(Telegrams.Telegrams).OfType<TextBlock>().First(t => t.Text == text);
+            var whole = new TextBlock { Text = text, FontFamily = seen.FontFamily, FontSize = seen.FontSize };
+            whole.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+            Assert.InRange(LayoutInformation.GetLayoutSlot(seen).Width, whole.DesiredSize.Width, 400);
+        }
     });
 
     /// <summary>The project does not have the interface of this program. What the devices answer to it is no surprise all the same.</summary>

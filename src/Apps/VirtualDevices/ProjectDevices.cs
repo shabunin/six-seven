@@ -22,6 +22,9 @@ internal sealed class ProjectDevices
 
     private readonly Dictionary<string, Known> _programs = [];
 
+    /// <summary>What something in the project is known by here. A project of ETS 4 has no numbers but the one that ends each identifier.</summary>
+    public static int NumberOf(ProjectRelatedObjectWithPuid o) => o.Puid is > 0 and var n ? n : int.TryParse(o.Id[(o.Id.LastIndexOf('-') + 1)..], out var last) ? last : 0;
+
     /// <summary>Whether such a device can be here. Null when it can, and else its mask, which is empty for one without a program.</summary>
     public static string? Hindrance(Device d) => d.Hardware2Program?.ApplicationProgram?.MaskVersion?.Version is not { } mask ? "" : mask == VirtualDevice.Mask ? null : $"{mask:X4}";
 
@@ -38,10 +41,10 @@ internal sealed class ProjectDevices
         string ChannelOf(ComObjectInstanceRef o) => PartOf(o.ParentModuleInstance, o.ComObjectRef.Id, known) ?? o.Text;
         return new()
         {
+            Id = NumberOf(d),
             Name = d.Name is { Length: > 0 } name ? name : d.Product?.Text ?? "",
             Address = d.IndividualAddress ?? VirtualDevice.NoAddress,
-            // A project knows the number of a device that was loaded once. Another one gets a number that is always the same.
-            Serial = d.SerialNumber is { Length: 6 } serial && serial.Any(b => b != 0) ? serial : [.. who, .. Four(d.Puid)],
+            Serial = d.SerialNumber ?? [],
             Order = d.Product?.OrderNumber ?? "",
             Program = [.. who, (byte)(program.ApplicationNumber >> 8), (byte)program.ApplicationNumber, program.ApplicationVersion],
             Expected = known.Expected,
@@ -54,7 +57,6 @@ internal sealed class ProjectDevices
     }
 
     private static string TextOf(ComObjectInstanceRef o) => $"{o.Text} {o.FunctionText}".Trim();
-    private static byte[] Four(long n) => [(byte)(n >> 24), (byte)(n >> 16), (byte)(n >> 8), (byte)n];
 
     private static Dictionary<string, string> ChannelsIn(ApplicationProgram program)
     {

@@ -1,5 +1,7 @@
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Windows;
+using SixSeven.Bus;
 using SixSeven.Host;
 using SixSeven.Sdk.Tests;
 using VirtualHouse = VirtualDevices.Tests.House;
@@ -34,9 +36,12 @@ public sealed class VirtualDevicesApp : IDisposable
 
     public void Dispose()
     {
+        // Nobody is there to be asked. Neither about a download that a failed test has left behind…
+        _terminal.Do(() => ((IShellCallbacks)_frame.Current).CancelOperations());
+        for (var i = 0; i < 250 && _terminal.Get(() => _frame.Current.Jobs.Lines.Any(l => !l.IsOver)); i++) Thread.Sleep(20);
         _terminal.Do(() =>
         {
-            // The view is a setting that the project keeps, and nobody is there to be asked about saving it.
+            // …nor about the view, which is a setting that the project keeps.
             _frame.Current.Model!.File.Save(Path.Combine(_folder, "house.knxproj"));
             _frame.Close();
         });
@@ -46,13 +51,32 @@ public sealed class VirtualDevicesApp : IDisposable
     }
 
     [Fact]
-    public void Rooms_and_devices_are_seen_and_a_programming_button_is_pressed()
+    public void Devices_are_loaded_and_then_seen_in_rooms_and_side_by_side()
     {
+        // New ones have nothing but their product, and that is the same for all of them here.
+        _terminal.Until("No devices loaded");
+        _terminal.Until("○ Switch 2-fold");
+        var way = Regex.Match(string.Join('\n', _terminal.Until("127.0.0.1:")), @"127\.0\.0\.1:(\d+)");
+        _terminal.Do(() => _frame.Current.Bus.Open(new(BusKind.Tunnel, "Virtual devices") { Host = "127.0.0.1", Port = int.Parse(way.Groups[1].Value) }));
+        _terminal.Until("Bus connected");
+        // The devices here start at once.
+        _terminal.Do(() => _frame.Current.Bus.Link!.StartTime = TimeSpan.Zero);
+        _terminal.Until("1 client");
+        foreach (var (address, name) in new[] { ("1.1.1", "Push button"), ("1.1.2", "Dimmer") })
+        {
+            _terminal.Click($"{address}  ");
+            _terminal.Click("Download");
+            // There is room for one line of it only.
+            _terminal.Until("Press the programming button of");
+            _terminal.Until($"device {address}");
+            // The button of the first one that is still new.
+            var y = _terminal.Find("○ Switch 2-fold").Y;
+            _terminal.Click(_terminal.Until("○ Switch 2-fold")[y].IndexOf("Prog", StringComparison.Ordinal), y);
+            _terminal.Until("● Switch 2-fold");
+            _terminal.Until("Programming mode");
+            _terminal.Until(rows => rows.Any(r => r.Contains($"○ {address} {name}")), $"{name} with its address", 30);
+        }
         _terminal.Until("▲     ▼");
-        _terminal.Until("○ 1.1.1 Push button");
-        _terminal.Click("Prog");
-        _terminal.Until("● 1.1.1 Push button");
-        _terminal.Until("Programming mode");
 
         // First there are rooms, and then the devices side by side.
         _terminal.Click("Devices");

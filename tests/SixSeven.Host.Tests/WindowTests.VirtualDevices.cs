@@ -32,6 +32,20 @@ public sealed partial class WindowTests
 
     private static string TextIn(FrameworkElement app) => string.Join("\n", Below(app).OfType<TextBlock>().Where(t => t.IsVisible).Select(t => t.Text));
     private static Button ButtonIn(FrameworkElement app, string name) => Below(app).OfType<Button>().Single(b => b.IsVisible && AutomationProperties.GetName(b) == name);
+    /// <summary>Presses the programming button of the first device that the list calls so. A new device has its serial number in the name too.</summary>
+    private void PressProg(FrameworkElement app, string device)
+    {
+        var name = $"Programming button of {device}";
+        Button? Find() => Below(app).OfType<Button>().FirstOrDefault(b => b.IsVisible && $"{AutomationProperties.GetName(b)}," is var n && n.StartsWith(name + ",", StringComparison.Ordinal));
+        // The list makes the rows that there is no room for only when it has time, or when somebody scrolls to them.
+        var list = (ListBox)app.FindName("Devices");
+        for (var i = 0; i < list.Items.Count && Find() == null; i++) { list.ScrollIntoView(list.Items[i]); Settle(); }
+        var button = Find();
+        Assert.True(button != null, $"There is no {name}:\n{TextIn(app)}");
+        button.BringIntoView();
+        Settle();
+        Click(button);
+    }
 
     [Fact]
     public void The_settings_of_an_app_are_something_to_save() => WithVirtualDevices(app =>
@@ -56,12 +70,14 @@ public sealed partial class WindowTests
         Until(() => TextIn(app).Contains("1 client", StringComparison.Ordinal));
         CaptureDemo(_frame, "virtual-devices-new");
 
-        // The program says which button it waits for.
+        // The program says which device it waits for, and somebody has to know its button. All of them look the same here.
         Load("1.1.1");
-        Until(() => TextIn(app).Contains("Programming button requested: 1.1.1 Push button", StringComparison.Ordinal), 2000);
+        Until(() => _window.Jobs.Lines[^1].State == "Press the programming button of device 1.1.1", 2000);
+        Assert.DoesNotContain("1.1.1", TextIn(app));
         CaptureDemo(_frame, "virtual-devices-request");
-        Click((Button)app.FindName("PressRequested"));
+        PressProg(app, "Switch 2-fold");
         UntilOver(1);
+        Until(() => TextIn(app).Contains("1.1.1 Push button\nRunning", StringComparison.Ordinal));
         // Without anybody.
         Click((CheckBox)app.FindName("Automatic"));
         Load("1.1.2");
@@ -83,7 +99,7 @@ public sealed partial class WindowTests
 
         // All of it can be read in every theme: what is loaded and what is not, a light, a tile that is selected, and its values.
         _frame.Height = 1000;
-        Click(ButtonIn(app, "Programming button of 1.1.3 Blind actuator"));
+        PressProg(app, "Switch 2-fold");
         Click(Below(app).OfType<Button>().Last(b => b.IsVisible && AutomationProperties.GetName(b) == "Worktop light"));
         Until(() => TextIn(app).Contains("Programming mode", StringComparison.Ordinal) && TextIn(app).Contains("Worktop, status", StringComparison.Ordinal));
         var reader = new Reader();

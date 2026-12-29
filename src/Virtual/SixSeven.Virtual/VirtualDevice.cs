@@ -20,13 +20,28 @@ public sealed partial class VirtualDevice : IOnTheLine
 
     /// <summary>Puts a new device on a line.</summary>
     /// <param name="info">What the project tells of it. Without that it can be loaded too, but nothing has a name.</param>
-    public VirtualDevice(VirtualLine line, DeviceInfo info)
+    /// <param name="serial">The serial number that it had before. A new one, or one whose number another device has, gets one that nobody has.</param>
+    public VirtualDevice(VirtualLine line, DeviceInfo info, byte[]? serial = null)
     {
         (Line, Info, _loadedWith) = (line, info, info);
+        Serial = serial is { Length: 6 } && serial.Any(b => b != 0) && IsFree(serial) ? serial : NewNumber();
         line.Add(this);
     }
 
+    private bool IsFree(byte[] number) => Line.Devices.All(d => !d.Serial.SequenceEqual(number));
+    private byte[] NumberOf(int id) => [Info.Program[0], Info.Program[1], (byte)(id >> 24), .. Two(id >> 8), (byte)id];
+
+    private byte[] NewNumber()
+    {
+        for (var id = Info.Id; ; id += 1 << 24) if (NumberOf(id) is var number && IsFree(number)) return number;
+    }
+
+    /// <summary>Whether a new device in its place gets the same serial number. It does not after two devices have changed their places.</summary>
+    public bool HasUsualNumber => Serial.SequenceEqual(NumberOf(Info.Id));
+
     public VirtualLine Line { get; }
+    /// <summary>Its manufacturer has given it this number, and nobody can change it. The first two bytes are the manufacturer.</summary>
+    public byte[] Serial { get; }
     /// <summary>What the project tells of it now.</summary>
     public DeviceInfo Info { get; private set; }
     public ushort Address { get; private set; } = NoAddress;
@@ -54,7 +69,7 @@ public sealed partial class VirtualDevice : IOnTheLine
     /// <summary>What can be seen of it from outside has changed: its address, its light, its names, or what is loaded.</summary>
     public event Action<VirtualDevice>? Changed;
 
-    /// <summary>The project tells something else of it now. Its names change at once, and all others when somebody loads it.</summary>
+    /// <summary>The project tells something else of it now, or it is another device of the project. Its names change at once, and all others when somebody loads it.</summary>
     public void Learn(DeviceInfo info)
     {
         (Info, _planned, _differences) = (info, null, null);
@@ -63,15 +78,16 @@ public sealed partial class VirtualDevice : IOnTheLine
         Changed?.Invoke(this);
     }
 
-    /// <summary>In what it is otherwise than the project has it. A download makes it the same. One that does not run is not compared.</summary>
+    /// <summary>In what it is otherwise than the project has it. A download makes it the same. One that does not run can have the address or the program of another device.</summary>
     public Difference Differences => _differences ??= Compare();
 
     private Difference Compare()
     {
-        if (_program == null) return Difference.None;
-        var all = Address == Info.Address ? Difference.None : Difference.Address;
+        // One without an address is not wrong, as long as nothing works in it.
+        var all = Address == Info.Address || _program == null && Address == NoAddress ? Difference.None : Difference.Address;
         // Who loads it need not say which program that is.
         if (_parts[4].Program.Any(b => b != 0) && !_parts[4].Program.SequenceEqual(Info.Program)) return all | Difference.Program;
+        if (_program == null) return all;
         if (Plan is { } plan && !plan.IsSame(_program)) all |= Difference.Groups;
         if (Info.Parts.TryGetValue(4, out var p) && !IsSame(p, _parts[4].Data)) all |= Difference.Parameters;
         return all;
@@ -92,6 +108,7 @@ public sealed partial class VirtualDevice : IOnTheLine
     {
         Stop();
         Leave();
+        _givesUp?.Dispose();
         Line.Remove(this);
     }
 
@@ -104,7 +121,7 @@ public sealed partial class VirtualDevice : IOnTheLine
         if (Enumerable.Range(1, 4).Any(p => _parts[p].State != LoadState.Loaded)) return;
         // Who loads it does that with the project as it is now.
         if (_isNew) (_loadedWith, _isNew) = (Info, false);
-        _loading.Clear();
+        EndLoading();
         _program = new(this, _loadedWith, p => _parts[p].Data);
         foreach (var o in Objects.Where(o => o.Talks && o.AsksAtStart && o.Addresses.Count > 0)) Line.Say(new(Address, o.Addresses[0], true, Frame.Pack(Service.GroupRead, 0), o.Priority), this);
     }
@@ -159,6 +176,7 @@ public sealed partial class VirtualDevice : IOnTheLine
     /// <summary>What it keeps when the power is off.</summary>
     public DeviceState Save() => new()
     {
+        Serial = [.. Serial],
         Address = Address,
         Keys = [.. _keys],
         Parts = [.. _parts.Skip(1).Select(p => new PartState(p.State, p.Program, [.. p.Data]))],

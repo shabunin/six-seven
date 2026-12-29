@@ -39,9 +39,14 @@ internal sealed record ThingPicture(string Channel, string OwnName, string Text,
     public int Heard { get; init; }
 }
 
-/// <param name="IsRunning">Its program works. When it does not, its things are those that it will have after a download.</param>
+/// <summary>A device, with what it has itself. What the project has for it can be something else.</summary>
+/// <param name="Place">Where it stands in the list: at the place of this device of the project. It stays there whatever becomes of it.</param>
+/// <param name="Id">The device of the project that it is now. It is another one when somebody has pressed its button for that one.</param>
+/// <param name="IsRunning">Its program works.</param>
+/// <param name="IsRefused">It was given something that is not for it, so nothing works.</param>
 /// <param name="Percent">How much of a download is done; null when there is none.</param>
-internal sealed record DevicePicture(int Id, ushort Address, bool IsProgramming, bool IsRunning, int? Percent, Difference Differences, IReadOnlyList<ThingPicture> Things);
+/// <param name="IsSeen">Its things are there: its program works, or has worked until the download that goes on now. Otherwise they are those that it will have after a download.</param>
+internal sealed record DevicePicture(int Place, int Id, byte[] Serial, ushort Address, bool IsProgramming, bool IsRunning, bool IsRefused, int? Percent, Difference Differences, bool IsSeen, IReadOnlyList<ThingPicture> Things);
 
 /// <summary>A telegram to a group address.</summary>
 /// <param name="IsShort">Its value has 6 bits at most.</param>
@@ -51,9 +56,8 @@ internal sealed record Telegram(DateTime Time, ushort From, ushort To, Service S
 /// <summary>What the line is like.</summary>
 /// <param name="Port">Where the interface is; null while it is not open.</param>
 /// <param name="IsFound">Whether programs find the interface when they search.</param>
-/// <param name="IsAsked">Whether somebody waits for a programming button.</param>
-/// <param name="Asked">The device whose button that is; null when nobody knows.</param>
-internal sealed record LinePicture(int? Port, bool IsFound, int Clients, bool IsAsked, int? Asked, bool IsAutomatic, double Pace);
+/// <param name="IsAutomatic">Programming buttons are pressed without anybody.</param>
+internal sealed record LinePicture(int? Port, bool IsFound, int Clients, bool IsAutomatic, double Pace);
 
 /// <summary>What is different since the last time. Devices that are not in it are as they were.</summary>
 internal sealed record News(IReadOnlyList<DevicePicture> Devices, IReadOnlyList<Telegram> Telegrams, LinePicture Line);

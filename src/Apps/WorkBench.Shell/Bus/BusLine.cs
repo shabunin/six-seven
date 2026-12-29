@@ -21,7 +21,7 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
         new("Service", nameof(Direction), 0.7),
         Column.Sign("Flags", nameof(Flags), "R: repeated, S: secure, N: not confirmed, E: error"),
         new("Prio", nameof(Priority), 0.5),
-        new("Source", nameof(From), 0.6) { Order = nameof(FromNumber) },
+        new("Source", nameof(From), 0.6) { Order = nameof(FromNumber), Sample = "15.15.255" },
         new("Source Name", nameof(FromName), 1.2),
         new("Source Description", nameof(FromDescription), 1.2) { IsExtra = true },
         new("Destination", nameof(To), 0.6) { Order = nameof(ToNumber) },
@@ -30,7 +30,7 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
         new("Function", nameof(Function), 0.9),
         new("Building Part", nameof(Room), 0.9),
         Column.Sign("Hops", nameof(Hops), "Hop count"),
-        new("Type", nameof(What), 0.8),
+        new("Type", nameof(What), 0.8) { Sample = "Individual address response" },
         new("Data Type", nameof(DataType), 0.9),
         new("Info", nameof(Info), 1.2) { Look = ColumnLook.Code },
         new("Value", nameof(Value), 0.8) { IsExtra = true },
@@ -38,13 +38,13 @@ internal sealed class BusLine(Heard heard, BusNames names) : System.ComponentMod
         new("Security", nameof(Security), 0.6) { IsExtra = true },
         new("By", nameof(Who), 0.6) { IsExtra = true },
     ];
-    /// <summary>The columns for one connection: both devices have their place in one of them, and an arrow tells who speaks.</summary>
+    /// <summary>The columns for one connection: both devices have their place in one of them, and an arrow tells who speaks. The longest types are not sent there.</summary>
     internal static readonly Column[] ConnectionColumns = [.. Columns.SelectMany(c => c.Property == nameof(What)
-        ? new[] { new Column("Direction", nameof(Way), 0.8) { Look = ColumnLook.Code }, Column.Sign("Seq", nameof(Sequence), "Sequence number"), c }
+        ? new[] { new Column("Direction", nameof(Way), 0.8) { Look = ColumnLook.Code }, Column.Sign("Seq", nameof(Sequence), "Sequence number"), c with { Sample = null } }
         : [c with { IsExtra = c.Property is not (nameof(Number) or nameof(When) or nameof(Flags) or nameof(Info)), Width = c.Property == nameof(Info) ? 2 : c.Width }])];
     internal static readonly Column[] ConnectionlessColumns = [.. ConnectionColumns.Where(c => c.Property != nameof(Sequence))];
-    /// <summary>For one group address. What would be the same in all rows is left out.</summary>
-    internal static readonly Column[] GroupColumns = [.. Columns.Select(c => c with { IsExtra = c.IsExtra || c.Property is nameof(To) or nameof(ToName) or nameof(Function) or nameof(Room) or nameof(DataType) })];
+    /// <summary>For one group address. What would be the same in all rows is left out, and there are only short types.</summary>
+    internal static readonly Column[] GroupColumns = [.. Columns.Select(c => c with { IsExtra = c.IsExtra || c.Property is nameof(To) or nameof(ToName) or nameof(Function) or nameof(Room) or nameof(DataType), Sample = c.Property == nameof(What) ? null : c.Sample })];
     /// <summary>The same columns for the Bus Monitor. Only there one sees what is answered on the line.</summary>
     internal static Column[] WithAck(Column[] columns) => [.. columns.SelectMany(c => c.Property == nameof(Flags) ? new[] { c, new Column("Ack", nameof(Ack), 0.5) { Tip = "Link layer acknowledgement" } } : [c])];
 

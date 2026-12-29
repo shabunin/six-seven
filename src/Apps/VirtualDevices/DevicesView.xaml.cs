@@ -34,7 +34,6 @@ public partial class DevicesView : UserControl
     private readonly int _port;
     private Simulation? _line;
     private ProjectWatch? _watch;
-    private int? _asked;
 
     /// <param name="clock">The time on the line. Tests turn it by hand.</param>
     internal DevicesView(Project project, Func<Clock>? clock = null, int port = IpInterface.UsualPort)
@@ -110,6 +109,8 @@ public partial class DevicesView : UserControl
         _watch!.Dispose();
         _line.Dispose();
         (_line, _watch) = (null, null);
+        _arranging?.Abort();
+        _arranging = null;
         _pictures.Clear();
         _tiles.Clear();
         _rows.Clear();
@@ -150,8 +151,8 @@ public partial class DevicesView : UserControl
     private void ShowProject()
     {
         if (_watch == null) return;
-        var here = _watch.Devices.Where(d => d.Mask == null && d.Error == null).Select(d => d.Id).ToHashSet();
-        foreach (var id in _pictures.Keys.Where(id => !here.Contains(id)).ToList()) _pictures.Remove(id);
+        var here = _watch.Devices.Where(d => d.IsPossible).Select(d => d.Id).ToHashSet();
+        foreach (var place in _pictures.Keys.Where(p => !here.Contains(p)).ToList()) _pictures.Remove(place);
         // Without rooms there is only one way to look at it.
         _isByRoom ??= _settings.IsByRoom && (_watch.Names.Places.Count > 0 || _watch.Names.Functions.Count > 0);
         ArrangeSoon();
@@ -163,9 +164,9 @@ public partial class DevicesView : UserControl
         foreach (var p in news.Devices)
         {
             // It may have been deleted while this was on its way.
-            if (_watch!.Devices.FirstOrDefault(d => d.Id == p.Id) is not { Mask: null, Error: null }) continue;
-            if (!_pictures.TryGetValue(p.Id, out var before) || !IsAlike(before, p)) isOther = true;
-            _pictures[p.Id] = p;
+            if (_watch!.Devices.FirstOrDefault(d => d.Id == p.Place) is not { IsPossible: true }) continue;
+            if (!_pictures.TryGetValue(p.Place, out var before) || !IsAlike(before, p)) isOther = true;
+            _pictures[p.Place] = p;
         }
         Show(news.Line);
         if (isOther) ArrangeSoon();
@@ -180,10 +181,6 @@ public partial class DevicesView : UserControl
         Clients.Text = line.Clients == 1 ? "1 client" : $"{line.Clients} clients";
         if (_port == IpInterface.UsualPort && line is { Port: { } other, IsFound: false }) Tell("port", $"Port {IpInterface.UsualPort} is already in use. The interface is at 127.0.0.1:{other}, and search does not find it.");
         ShowPace(line.Pace);
-        _asked = line.Asked;
-        Request.Visibility = line.IsAsked ? Visibility.Visible : Visibility.Collapsed;
-        PressRequested.Visibility = _asked != null ? Visibility.Visible : Visibility.Collapsed;
-        Requested.Text = $"Programming button requested{(_rows.FirstOrDefault(r => r.Id == _asked) is { } row ? $": {row.Title}" : "")}";
     }
 
     private readonly HashSet<string> _told = [];
@@ -201,7 +198,7 @@ public partial class DevicesView : UserControl
         if (isAtEnd) Telegrams.ScrollIntoView(_telegrams[^1]);
     }
 
-    private string NameAt(ushort address) => _watch!.Devices.FirstOrDefault(d => d.Address == Address.Individual(address))?.Name ?? "";
+    private string NameAt(ushort address) => _pictures.Values.FirstOrDefault(p => p.Address == address) is { } p ? NameOf(p) : "";
 
     private static T? Below<T>(DependencyObject at) where T : DependencyObject
     {
@@ -229,8 +226,7 @@ public partial class DevicesView : UserControl
         _line?.SetAutomatic(_settings.IsAutomatic);
     }
 
-    private void PressProgrammingButton(object sender, RoutedEventArgs e) { if (((FrameworkElement)sender).DataContext is DeviceRow r) _line?.PressProgrammingButton(r.Id); }
-    private void PressRequestedButton(object sender, RoutedEventArgs e) { if (_asked is { } id) _line?.PressProgrammingButton(id); }
+    private void PressProgrammingButton(object sender, RoutedEventArgs e) { if (((FrameworkElement)sender).DataContext is DeviceRow r) _line?.PressProgrammingButton(r.Place); }
 
     private void ClearTelegrams(object sender, RoutedEventArgs e) => _telegrams.Clear();
 
@@ -241,32 +237,39 @@ public partial class DevicesView : UserControl
     {
         if (sender is not HoldButton { DataContext: ButtonTile t } side) return;
         _pushed = t.Key;
-        _line?.Press(t.Key.Device, t.Key.Channel, (string)side.Tag == "Up");
+        _line?.Press(t.Key.Place, t.Key.Channel, (string)side.Tag == "Up");
     }
 
     private void LetSideGo(object? sender, EventArgs e)
     {
-        if (_pushed is { } key) _line?.Release(key.Device, key.Channel);
+        if (_pushed is { } key) _line?.Release(key.Place, key.Channel);
         _pushed = null;
     }
 
     private void SwitchValue(object sender, RoutedEventArgs e) { if (((FrameworkElement)sender).DataContext is ValueTile t) Send(t, t.Opposite); }
 
-    private void Send(ValueTile t, byte[]? value) { if (value != null && t.Object is { } o) _line?.Set(t.Key.Device, t.Key.Channel, o.Number, value); }
+    private void Send(ValueTile t, byte[]? value) { if (value != null && t.Object is { } o) _line?.Set(t.Key.Place, t.Key.Channel, o.Number, value); }
 
     // ------------------------------------------------------------ sliders
 
     /// <summary>With the keys a slider goes from step to step. What it says is sent when it stands.</summary>
     private readonly DispatcherTimer _moved = new() { Interval = TimeSpan.FromSeconds(0.3) };
     private ValueTile? _slider;
+    // The tile can go to another room while its slider is held.
+    private ValueTile? _dragged;
 
     private void BeginDrag(object sender, DragStartedEventArgs e)
     {
         SendMoved();
-        if (((FrameworkElement)sender).DataContext is ValueTile t) t.IsDragged = true;
+        _dragged = ((FrameworkElement)sender).DataContext as ValueTile;
+        if (_dragged != null) _dragged.IsDragged = true;
     }
 
-    private void EndDrag(object sender, DragCompletedEventArgs e) { if (((FrameworkElement)sender).DataContext is ValueTile t) SendMoved(t); }
+    private void EndDrag(object sender, DragCompletedEventArgs e)
+    {
+        if (_dragged != null) SendMoved(_dragged);
+        _dragged = null;
+    }
 
     private void Moved(ValueTile t)
     {

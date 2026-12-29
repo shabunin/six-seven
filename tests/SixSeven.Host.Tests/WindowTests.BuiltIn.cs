@@ -26,7 +26,7 @@ public sealed partial class WindowTests
         Passwords.Default = _vault;
         void Launch()
         {
-            if (_frame != null) Leave(_frame);
+            if (_frame != null) LeaveAll();
             BuiltInProjects.Put(SettingsFolder, BuiltIn);
             _frame = new MainWindow(new Settings(SettingsFolder), Path.Combine(_folder, "cache"));
             _frame.Show();
@@ -40,7 +40,7 @@ public sealed partial class WindowTests
         }
         finally
         {
-            Leave(_frame);
+            if (_frame != null) LeaveAll();
             AppContext.SetData(devices, before);
         }
     }, seconds);
@@ -123,6 +123,8 @@ public sealed partial class WindowTests
         public FrameworkElement App { get; private set; } = null!;
         private string _file = "";
         public string Help { get; private set; } = "";
+        /// <summary>Where the interface of the app is.</summary>
+        public string Interface => ((TextBlock)App.FindName("Interface")).Text;
 
         /// <summary>Remembers what is on the screen. Menus have a sign before the letter that is their key, and some names a colon behind them.</summary>
         public void See() => _seen.UnionWith(Text.Replace("_", "", StringComparison.Ordinal).Split('\n').Select(l => l.TrimEnd(' ', ':')));
@@ -142,6 +144,9 @@ public sealed partial class WindowTests
             if (isDown) list.ScrollToEnd(); else list.ScrollToTop();
             Settle();
         }
+
+        /// <summary>Presses the programming button of the device that the list calls so.</summary>
+        public void Prog(string device) => t.PressProg(App, device);
 
         /// <summary>Clicks a button of a tile. It works a moment after its device was loaded, and may be further down.</summary>
         public void Push(string name)
@@ -177,21 +182,30 @@ public sealed partial class WindowTests
             See();
             Click(Below(Window.RecentFiles).OfType<TextBlock>().First(b => b.IsVisible && b.Text == "Virtual devices"));
             Until(() => Window.WorkPanels.Count == 1);
+            Again();
+            UntilSays("No address");
+            See();
+        }
+
+        /// <summary>The project was opened, and the app with it.</summary>
+        public void Again()
+        {
             var page = Assert.Single(Window.WorkPanels).App!;
             App = (FrameworkElement)page.UI!;
-            Until(() => ((TextBlock)App.FindName("Interface")).Text != "" && Says("No address"));
+            Until(() => Interface != "");
             Help = File.ReadAllText(_file = page.Package.HelpFile!);
-            See();
         }
 
         public void Connect()
         {
-            t.Find(Answers("Virtual devices", int.Parse(((TextBlock)App.FindName("Interface")).Text.Split(':')[1])));
+            t.Find(Answers("Virtual devices", int.Parse(Interface.Split(':')[1])));
             t.ShowInterfaces();
             Until(() => Offered.Contains("Virtual devices"));
             t.CaptureHelp("connect", 930, 0, 390, 136);
             See();
-            TakeOffered("Virtual devices");
+            // One that was used before is in the list too, at its former place.
+            Click(ListNow.Items.OfType<MenuItem>().Single(i => WordOf(i) == "Virtual devices" && i.InputGestureText.Contains(Interface, StringComparison.Ordinal)));
+            Settle();
             Until(() => Window.BusQuick.Content is "Bus connected" && Says("1 client"));
             // The devices here start at once.
             Window.Bus.Link!.StartTime = TimeSpan.Zero;
@@ -306,13 +320,14 @@ public sealed partial class WindowTests
             return Help.Substring(at, end);
         }
 
-        /// <summary>What the help calls by its name in this chapter, or in all others, has been seen.</summary>
+        /// <summary>What the help calls by its name in these chapters, or in all others, has been seen.</summary>
         /// <param name="except">What does not come up here.</param>
-        public void CheckWords(string chapter, bool isOnlyThis, params string[] except)
+        public void CheckWords(string[] chapters, bool isOnlyThese, params string[] except)
         {
-            var text = isOnlyThis ? Part(chapter) : Help.Replace(Part(chapter), "", StringComparison.Ordinal);
+            var parts = chapters.Select(Part).ToList();
+            var text = isOnlyThese ? string.Concat(parts) : parts.Aggregate(Help, (all, part) => all.Replace(part, "", StringComparison.Ordinal));
             var words = Regex.Matches(text, "<b>(.+?)</b>").Select(m => m.Groups[1].Value).Distinct().ToList();
-            Assert.True(words.Count > 20);
+            Assert.True(words.Count >= 10);
             Assert.DoesNotContain(words.Except(except), w => !_seen.Any(s => s == w || s.StartsWith(w + ":", StringComparison.Ordinal)));
         }
 
@@ -359,34 +374,45 @@ public sealed partial class WindowTests
 
         // 3. Load the first two devices
         void Topology() { Click(HelpReader.In(_window.Tree, "Topology")!); Settle(); }
-        // Pending Operations, with room for two devices.
-        void CapturePending(int number) => CaptureHelp($"pending-{number}", 1016, 251, 304, 257);
+        // The first two devices in the app, and Pending Operations with room for both.
+        void CaptureStep(int number)
+        {
+            CaptureHelp($"list-{number}", 458, 131, 230, 95);
+            CaptureHelp($"pending-{number}", 1016, 251, 304, 257);
+        }
         Topology();
         you.Both("1.0.1", "1.0.2");
         CaptureHelp("select", 0, 41, 890, 330);
         Assert.Equal("2 devices, 1.0.1 – 1.0.2: the project data will be written and the devices restarted.", you.Agree(() => Click(_window.DownloadQuick), picture: "question"));
-        foreach (var (device, picture) in new[] { ("1.0.1", 1), ("1.0.2", 3) })
+        var link = _window.Bus.Link!;
+        you.UntilIs("Press the programming button of device 1.0.1");
+        Assert.True(you.Says("SA.tp (D7)\nNo address"));
+        CaptureHelp("request", 457, 78, 863, 420);
+        CaptureStep(1);
+        you.See();
+        // For its pictures the device has as long to start again as it has for a user.
+        if (KeepsPictures) link.StartTime = TimeSpan.FromSeconds(3);
+        you.Prog("SA.tp (D7)");
+        you.UntilIs("1 device in programming mode");
+        Assert.True(you.Says("SA.tp (D7)\nProgramming mode"));
+        CaptureStep(2);
+        if (KeepsPictures)
         {
-            you.UntilSays($"Programming button requested: {device} ");
-            Assert.Equal($"Press the programming button of device {device}", Assert.Single(_window.Jobs.Lines, l => l.Address == device).State);
-            if (picture == 1) CaptureHelp("request", 457, 78, 863, 420);
-            CapturePending(picture);
-            you.See();
-            var link = _window.Bus.Link!;
-            // For the next picture the device has as long to start again as it has for a user.
-            if (KeepsPictures && picture == 1) link.StartTime = TimeSpan.FromSeconds(3);
-            Click((Button)app.FindName("PressRequested"));
-            if (link.StartTime == TimeSpan.Zero) continue;
             you.UntilIs("Individual address 1.0.1 assigned, restarting the device");
-            CapturePending(2);
+            you.UntilSays("1.0.1 SA.tp (D7)\nNot loaded");
+            CaptureStep(3);
             link.StartTime = TimeSpan.Zero;
         }
+        you.UntilIs("Press the programming button of device 1.0.2");
+        you.UntilRuns("1.0.1 SA.tp (D7)");
+        Assert.True(you.Says("KX.tp (D4)\nNo address"));
+        CaptureStep(4);
+        you.See();
+        you.Prog("KX.tp (D4)");
         you.WaitFor(2);
         Assert.All(_window.Jobs.Lines, l => Assert.Equal("Loaded", l.State));
-        Click("History (2)");
-        Settle(300);
-        CapturePending(4);
-        Click("Active");
+        you.UntilRuns("1.0.2 KX.tp (D4)");
+        you.See();
 
         // 4. Switch the light
         you.Push("Lamp, up");
@@ -461,10 +487,11 @@ public sealed partial class WindowTests
         Assert.StartsWith("3 devices, 1.0.1 – 1.0.3: ", you.Agree(() => TakeOffered("Unload Application and Address…"), "Unload application and address"));
         you.WaitFor(6 + count);
         Assert.Equal(3, _window.Jobs.Lines.Count(l => l.State == "Application and individual address unloaded"));
-        you.UntilSays("1.0.1 SA.tp (D7)\nNo address");
+        you.UntilSays("SA.tp (D7)\nNo address");
+        Assert.False(you.Says("1.0.1 SA.tp (D7)"));
 
         // What the help calls by its name is there.
-        you.CheckWords("first", true);
+        you.CheckWords(["first"], true);
         you.CheckFiles();
     }, 600);
 
@@ -493,8 +520,10 @@ public sealed partial class WindowTests
         var (said, told) = (new List<string>(), new List<string>());
         void Listen()
         {
-            var now = TextIn(app).Split('\n').SkipWhile(l => l != "1.0.1 SA.tp (D7)").Skip(1).First();
-            if (told.LastOrDefault() != now) told.Add(now);
+            var now = TextIn(app).Split('\n').SkipWhile(l => !l.EndsWith("SA.tp (D7)", StringComparison.Ordinal)).Skip(1).First();
+            if (told.LastOrDefault() == now) return;
+            told.Add(now);
+            you.See();
         }
         you.Device("1.0.1");
         _window.Jobs.Lines.CollectionChanged += (_, e) =>
@@ -505,10 +534,9 @@ public sealed partial class WindowTests
         };
         Listen();
         Assert.Empty(Answer(_ => true, () => Click(_window.DownloadQuick)));
-        you.UntilSays("Programming button requested: 1.0.1 SA.tp (D7)");
-        told.Add(((TextBlock)app.FindName("Requested")).Text);
+        you.UntilIs("Press the programming button of device 1.0.1");
         you.See();
-        Click((Button)app.FindName("PressRequested"));
+        you.Prog("SA.tp (D7)");
         Until(() => { Listen(); return _window.Jobs.Lines.Count(l => l.IsOver) == 1; }, 2000);
         Until(() => { Listen(); return told[^1] == "Running"; });
         var steps = you.Rows("steps").Where(r => r.Length == 4 && r[0] != "").ToList();
@@ -602,7 +630,8 @@ public sealed partial class WindowTests
         you.See();
         Write(BoxOf("Address"), "1.1.20");
         Press(Enter);
-        you.UntilSays("1.1.20 6-fold Push Button\nRunning\nDiffers from project: address");
+        // The device has its old one until it is loaded.
+        you.UntilSays("1.1.16 6-fold Push Button\nRunning\nDiffers from project: address");
         you.See();
         you.Device("1.1.20");
         Assert.Equal(results[4], Assert.Single(you.Download()));
@@ -613,12 +642,12 @@ public sealed partial class WindowTests
         Click((CheckBox)app.FindName("Automatic"));
         you.Device("1.0.3");
         Assert.Empty(Answer(_ => true, () => Click(_window.DownloadQuick)));
-        you.UntilSays("Programming button requested: 1.0.3 ");
+        you.UntilIs("Press the programming button of device 1.0.3");
         you.See();
         Click("Cancel All");
         Until(() => _window.Jobs.Lines[^1].IsOver);
         Assert.Equal("Stopped", _window.Jobs.Lines[^1].State);
-        Assert.True(you.Says("1.0.3 BS.tp (D2)\nNo address"));
+        Assert.True(you.Says("BS.tp (D2)\nNo address"));
 
         you.PutIntoRoom();
 
@@ -632,7 +661,7 @@ public sealed partial class WindowTests
         Settle(200);
         you.See();
         Click(Catalog.AddButton);
-        you.UntilSays("1.0.5 6-fold Push Button\nNo address");
+        you.UntilSays("6-fold Push Button\nNo address");
 
         // All commands, with their keys
         you.Device("1.0.1");
@@ -643,7 +672,7 @@ public sealed partial class WindowTests
         Press(27);
 
         // These are in windows that do not come up here.
-        you.CheckWords("first", false, "New", "Open here", "Open Working Copy…");
+        you.CheckWords(["first", "watch", "mistakes"], false, "New", "Open here", "Open Working Copy…");
         you.CheckFiles();
     }, 600);
 

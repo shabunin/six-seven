@@ -139,7 +139,7 @@ public sealed partial class ProjectView
     private void Overwrite(IReadOnlyList<Device> devices)
     {
         var device = devices[0];
-        AskFor($"Overwrite an address with {device.IndividualAddressString}", "Overwrite", "Current individual address", "", "15.15.255 for a new device. The programming button is not needed.",
+        AskFor($"Overwrite an address with {device.IndividualAddressString}", "Overwrite", "Current individual address", "", "15.15.255 for a new device, if there is only one. The programming button is not needed.",
             t => Load(DeviceTask.Overwrite, [device], KnxAddress.TryIndividual(t, out var a) ? a : throw new ValueException($"{t} is not a valid individual address.")));
     }
 

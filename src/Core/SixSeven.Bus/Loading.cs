@@ -434,7 +434,7 @@ public sealed partial class Loader(BusDevice device, LoaderOptions options)
             await Task.Delay(pause, cancel);
             state = await State();
         }
-        if (state != wanted) throw new BusException($"{Who}: load state of {s.Name} is “{NameOf(state)}” instead of “{NameOf(wanted)}”.");
+        if (state != wanted) throw new BusException($"{Who}: load state of {s.Name} is “{NameOf(state)}” instead of “{NameOf(wanted)}”.") { IsLoadError = state == 3 };
 
         async Task<byte> State() => options.IsMemoryMapped ? (await device.Memory(States + s.Machine - 1, 1, null, cancel))[0] : (await device.Property(s.Machine, StateControl, 1, 1, null, cancel))[0];
     }

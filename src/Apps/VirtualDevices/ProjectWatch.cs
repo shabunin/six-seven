@@ -1,19 +1,26 @@
 using System.Windows.Threading;
 using Knx.Ets.Sdk.Project;
 using SixSeven.Host;
+using static VirtualDevices.ProjectDevices;
 
 namespace VirtualDevices;
 
-/// <summary>A device of the project, as it stands in the list of the window.</summary>
+/// <summary>What the project has for a device.</summary>
 /// <param name="Address">Empty for one that has none.</param>
-internal sealed record ProjectDevice(int Id, string Address, string Name, string Order)
+/// <param name="Name">What the project calls it. When nobody has named it, that is its product.</param>
+/// <param name="Product">What stands on the device itself.</param>
+internal sealed record ProjectDevice(int Id, string Address, string Name, string Product, string Order)
 {
     /// <summary>It is not known yet what it is.</summary>
     public bool IsWaiting { get; init; }
+    /// <summary>The name of its application program.</summary>
+    public string Program { get; init; } = "";
     /// <summary>Set for one that cannot be simulated: its mask, or nothing when it has no program.</summary>
     public string? Mask { get; init; }
     /// <summary>Why the project does not tell what it is.</summary>
     public string? Error { get; init; }
+    /// <summary>There can be such a device on the line.</summary>
+    public bool IsPossible => Mask == null && Error == null;
 }
 
 /// <summary>
@@ -31,7 +38,9 @@ internal sealed class ProjectWatch : IDisposable
     private readonly DispatcherTimer _timer;
     /// <summary>What the devices were like when they were read the last time.</summary>
     private readonly Dictionary<int, string> _stamps = [];
-    private readonly Dictionary<int, (string? Mask, string? Error)> _known = [];
+    private readonly Dictionary<int, (string? Mask, string? Error, string Program)> _known = [];
+    /// <summary>All that were ever in the project since it is followed.</summary>
+    private readonly HashSet<int> _seen = [];
     private readonly List<Device> _waiting = [];
     private int? _version;
     private bool _isReading, _isOver;
@@ -40,8 +49,10 @@ internal sealed class ProjectWatch : IDisposable
     public ProjectWatch(Project project, Simulation line, int port)
     {
         (_project, _line, _port) = (project, line, port);
+        // Not everything that changes is a step that can be undone.
         _timer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(0.5) };
         _timer.Tick += (_, _) => Look();
+        project.Workspace().File.History.Changed += LookSoon;
         project.OnOnlineOperationsEvent += Hear;
     }
 
@@ -70,17 +81,21 @@ internal sealed class ProjectWatch : IDisposable
     }
 
     // The program tells it on the thread of the project.
-    private void Hear(object? sender, EventArgs e) { if (e is OnlineOperationProgModeEventArgs { Device: { } d }) _line.Expect(d.Puid); }
+    private void Hear(object? sender, EventArgs e) { if (e is OnlineOperationProgModeEventArgs { Device: { } d }) _line.Expect(NumberOf(d)); }
+
+    /// <summary>Whoever has changed something can load it with the next click, and the names here are to be those that belong to it.</summary>
+    private void LookSoon() => _timer.Dispatcher.BeginInvoke(DispatcherPriority.Background, Look);
 
     /// <summary>Looks whether something has changed.</summary>
     private void Look()
     {
         var version = _project.Workspace().Version;
-        if (version == _version) return;
+        if (_isOver || version == _version) return;
+        var isFirst = _version == null;
         _version = version;
         Names = ProjectNames.Read(Installation);
         var all = Installation.AllDevices.Cast<Device>().ToList();
-        foreach (var id in _stamps.Keys.Except(all.Select(d => d.Puid)).ToList())
+        foreach (var id in _stamps.Keys.Except(all.Select(NumberOf)).ToList())
         {
             _stamps.Remove(id);
             _known.Remove(id);
@@ -88,9 +103,11 @@ internal sealed class ProjectWatch : IDisposable
         }
         foreach (var d in all)
         {
+            // When a project is closed without being saved, the numbers of its new devices are given again. Only of one that was loaded the project knows the serial number.
+            if (_seen.Add(NumberOf(d)) && !isFirst && d.SerialNumber == null) _line.Forget(NumberOf(d));
             var stamp = StampOf(d);
-            if (_stamps.GetValueOrDefault(d.Puid) == stamp) continue;
-            _stamps[d.Puid] = stamp;
+            if (_stamps.GetValueOrDefault(NumberOf(d)) == stamp) continue;
+            _stamps[NumberOf(d)] = stamp;
             if (!_waiting.Contains(d)) _waiting.Add(d);
         }
         Tell();
@@ -108,9 +125,10 @@ internal sealed class ProjectWatch : IDisposable
 
     private IReadOnlyList<ProjectDevice> List() => [.. Installation.AllDevices.Cast<Device>().OrderBy(d => d.IndividualAddress ?? int.MaxValue).Select(d =>
     {
-        var isKnown = _known.TryGetValue(d.Puid, out var known);
-        return new ProjectDevice(d.Puid, d.IndividualAddress is { } a ? SixSeven.Virtual.Address.Individual(a) : "", d.Name is { Length: > 0 } name ? name : d.Product?.Text ?? "", d.Product?.OrderNumber ?? "")
-            { IsWaiting = !isKnown, Mask = known.Mask, Error = known.Error };
+        var isKnown = _known.TryGetValue(NumberOf(d), out var known);
+        var (product, order) = (d.Product?.Text ?? "", d.Product?.OrderNumber ?? "");
+        return new ProjectDevice(NumberOf(d), d.IndividualAddress is { } a ? SixSeven.Virtual.Address.Individual(a) : "", d.Name is { Length: > 0 } name ? name : product, product != "" ? product : order, order)
+            { IsWaiting = !isKnown, Program = known.Program ?? "", Mask = known.Mask, Error = known.Error };
     })];
 
     private void Tell()
@@ -139,16 +157,17 @@ internal sealed class ProjectWatch : IDisposable
 
     private void Read(Device d)
     {
-        var before = _known.TryGetValue(d.Puid, out var known);
-        var now = (Mask: (string?)null, Error: (string?)null);
+        var before = _known.TryGetValue(NumberOf(d), out var known);
+        var now = (Mask: (string?)null, Error: (string?)null, Program: "");
         try
         {
             now.Mask = ProjectDevices.Hindrance(d);
-            if (_reader.Read(d) is { } info) _line.Put(d.Puid, info); else _line.Remove(d.Puid);
+            now.Program = d.Hardware2Program?.ApplicationProgram?.Name ?? "";
+            if (_reader.Read(d) is { } info) _line.Put(info); else _line.Remove(NumberOf(d));
         }
         // Product data can be broken in many ways, and all other devices are there still.
-        catch (Exception e) { now.Error = e.Message; _line.Remove(d.Puid); }
-        _known[d.Puid] = now;
+        catch (Exception e) { now.Error = e.Message; _line.Remove(NumberOf(d)); }
+        _known[NumberOf(d)] = now;
         if (!before || known != now) Tell();
     }
 
@@ -156,6 +175,7 @@ internal sealed class ProjectWatch : IDisposable
     {
         _isOver = true;
         _timer.Stop();
+        _project.Workspace().File.History.Changed -= LookSoon;
         _project.OnOnlineOperationsEvent -= Hear;
     }
 }

@@ -6,11 +6,13 @@ namespace SixSeven.Virtual;
 /// </summary>
 public sealed class DeviceInfo
 {
+    /// <summary>By this number the project knows it, whatever else of it is changed.</summary>
+    public int Id { get; init; }
     public string Name { get; init; } = "";
     /// <summary>The address that the project has for it. The device gets it when it is loaded.</summary>
     public ushort Address { get; init; }
-    /// <summary>The first two bytes are the manufacturer.</summary>
-    public byte[] Serial { get; init; } = new byte[6];
+    /// <summary>The serial number of the device that was loaded with it the last time, as far as the project knows. Else it is empty. A new device has another one, and nobody knows it yet.</summary>
+    public byte[] Serial { get; init; } = [];
     public string Order { get; init; } = "";
     /// <summary>Manufacturer, number and version of its program, as a device keeps them.</summary>
     public byte[] Program { get; init; } = new byte[5];
@@ -49,6 +51,8 @@ public sealed record PartInfo(byte[] Data, bool[]? Known = null);
 /// <summary>What a device keeps without power: its address, its keys, and what was loaded into it, with the names that the project had for that then.</summary>
 public sealed class DeviceState
 {
+    /// <summary>What the first packages of version 0.0.3 have kept, those of 28 December 2026, has none.</summary>
+    public byte[]? Serial { get; init; }
     public ushort Address { get; init; } = VirtualDevice.NoAddress;
     public uint[] Keys { get; init; } = [];
     /// <summary>The first one is number 1.</summary>
@@ -56,6 +60,9 @@ public sealed class DeviceState
     public ObjectInfo[] Objects { get; init; } = [];
     public ParameterInfo[] Parameters { get; init; } = [];
     public Dictionary<string, ChannelInfo> Channels { get; init; } = [];
+
+    /// <summary>Nobody has given it an address, or loaded anything into it.</summary>
+    public bool IsNew => Address == VirtualDevice.NoAddress && Parts.All(p => p.State == LoadState.Unloaded);
 }
 
 /// <summary>A part of the memory.</summary>

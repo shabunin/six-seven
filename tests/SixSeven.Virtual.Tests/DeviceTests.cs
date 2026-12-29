@@ -284,10 +284,56 @@ public sealed class DeviceTests
         Assert.Equal([null, 0, 10, 25, 50, 75, null, 75, 99, null, null], seen);
     }
 
+    /// <summary>What people see of a device does not go away in the middle of a download, and does not come back when somebody only asks it something.</summary>
+    [Fact]
+    public void It_tells_whether_a_download_goes_on()
+    {
+        var d = _bench.Load([new(1, "W", Percent, G1)]);
+        void Go(double seconds) => _bench.Clock.Go(seconds);
+        var seen = 0;
+        d.Changed += _ => seen++;
+        _bench.Connect();
+        _bench.Place(4);
+        Assert.False(d.IsBeingLoaded);
+        // It begins with taking out what there is.
+        _bench.Load(4, [4]);
+        Assert.Equal((true, 1), (d.IsBeingLoaded, seen));
+        _bench.Load(4, [1]);
+        // Whoever loads it may have to come back.
+        _bench.Say(Frame.Control(Transport.Disconnect));
+        Go(5);
+        Assert.True(d.IsBeingLoaded);
+        _bench.Connect();
+        Go(5);
+        Assert.Equal((true, 0), (d.IsBeingLoaded, d.Percent));
+        // Nobody has come back, and who only looks at it a while later loads nothing.
+        _bench.Say(Frame.Control(Transport.Disconnect));
+        seen = 0;
+        Go(6);
+        Assert.Equal((false, 1), (d.IsBeingLoaded, seen));
+        _bench.Connect();
+        Assert.Equal((false, null, LoadState.Loading), (d.IsBeingLoaded, d.Percent, d.State(4)));
+        // When all is taken out of it, nothing comes after that.
+        for (byte p = 1; p <= 4; p++) _bench.Load(p, [4]);
+        Assert.True(d.IsBeingLoaded);
+        _bench.Say(Frame.Control(Transport.Disconnect));
+        Assert.False(d.IsBeingLoaded);
+        // And when the program works, it is over too.
+        _bench.Load(d);
+        Assert.Equal((false, true), (d.IsBeingLoaded, d.IsRunning));
+        // One that is taken off the line in the middle of it says nothing any more.
+        _bench.Connect();
+        _bench.Load(4, [4]);
+        d.Remove();
+        seen = 0;
+        Go(10);
+        Assert.Equal(0, seen);
+    }
+
     [Fact]
     public void A_device_gets_its_address_by_its_button_or_by_its_serial_number()
     {
-        var d = new VirtualDevice(_bench.Line, new() { Serial = Hex("00FA 0000 0007") });
+        var d = new VirtualDevice(_bench.Line, new(), Hex("00FA 0000 0007"));
         Assert.Empty(_bench.SayToAll(Service.AddressRead));
         Assert.Empty(_bench.SayToAll(Service.AddressWrite, 0x11, 7));
         d.PressProgrammingButton();
@@ -330,7 +376,7 @@ public sealed class DeviceTests
     public void It_tells_what_it_was_expected_to_tell()
     {
         // A program looks at some properties before it lets itself be loaded. Whatever they are, this device is the right one.
-        _ = new VirtualDevice(_bench.Line, new() { Serial = Hex("00FA 0000 0007"), Expected = new Dictionary<(int, int), byte[]> { [(0, 78)] = Hex("0000 0000 0154"), [(0, 201)] = [7] } });
+        _ = new VirtualDevice(_bench.Line, new() { Expected = new Dictionary<(int, int), byte[]> { [(0, 78)] = Hex("0000 0000 0154"), [(0, 201)] = [7] } }, Hex("00FA 0000 0007"));
         _bench.SayToAll(Service.SerialWrite, Hex("00FA 0000 0007 1102 00000000"));
         _bench.Connect();
         Assert.Equal("00 4E 10 01 00 00 00 00 01 54", Hex(_bench.Ask(Service.PropertyRead, 0, [0, 78, 0x10, 1])));
@@ -364,7 +410,7 @@ public sealed class DeviceTests
         Assert.Equal("00 00 00", Hex(_bench.Ask(Service.Restart, 1, [what, 0])));
         Go(0.1);
         Assert.Equal((hasAddress, isLoaded), (d.Address != VirtualDevice.NoAddress, d.IsRunning));
-        if (!hasAddress) _bench.SayToAll(Service.SerialWrite, [.. d.Info.Serial, .. Two(Device), 0, 0, 0, 0]);
+        if (!hasAddress) _bench.SayToAll(Service.SerialWrite, [.. d.Serial, .. Two(Device), 0, 0, 0, 0]);
         _bench.Connect();
         Assert.Equal(hasParameters ? "AB" : isLoaded ? "00" : "", Hex([.. _bench.Ask(Service.MemoryRead, 1, Two(place))!.Skip(2)]));
     }

@@ -1,0 +1,148 @@
+namespace SixSeven.Virtual;
+
+/// <summary>
+/// Presses programming buttons when nobody wants to do it. Who gives a device its address asks every few seconds who is in programming
+/// mode, until a button is pressed. The question does not say which device is meant, but what was said before it often does.
+/// </summary>
+/// <remarks>All of it is done by the clock of the line.</remarks>
+public sealed class AutomaticButton
+{
+    // Who gives an address asks at once after it has looked for the device, and then again after three seconds each time.
+    private static readonly TimeSpan Soon = TimeSpan.FromSeconds(1), Early = TimeSpan.FromSeconds(2.5), Pause = TimeSpan.FromSeconds(4);
+    // So much is between the last question and the restart that follows the address, and somewhat more.
+    private static readonly TimeSpan Longest = TimeSpan.FromSeconds(10);
+
+    private readonly VirtualLine _line;
+    /// <summary>The device whose button it is. Null when nobody knows.</summary>
+    private VirtualDevice? _device;
+    /// <summary>Who has looked for which address just now. Nobody has it.</summary>
+    private readonly List<(TimeSpan At, ushort By, ushort For)> _sought = [];
+    /// <summary>Whether somebody waits for a button, whether a device has answered since the last question, and whether an address was given just now, so that the next question only looks whether it has arrived.</summary>
+    private bool _isAsked, _isAnswered, _isGiven;
+    /// <summary>Who waits, and when it has asked last. Null when it has only said which device it waits for, and has not asked yet.</summary>
+    private ushort? _asker;
+    private TimeSpan _asked;
+    /// <summary>The device whose light was switched on here, and not by a person.</summary>
+    private VirtualDevice? _lit;
+    private IDisposable? _forgets, _darkens;
+
+    public AutomaticButton(VirtualLine line)
+    {
+        _line = line;
+        line.Said += Hear;
+    }
+
+    /// <summary>When it is switched on while somebody waits for a button, it is pressed at once.</summary>
+    public bool IsOn
+    {
+        get;
+        set
+        {
+            field = value;
+            Press();
+        }
+    }
+
+    /// <summary>A program waits for the button of this device now, and has said so.</summary>
+    /// <param name="device">Null for one that is not here. It may be of a kind that cannot be.</param>
+    public void Expect(VirtualDevice? device)
+    {
+        // The question can be the first one of the two, for this comes from another thread.
+        if (!_isAsked) _asker = null;
+        (_device, _isAsked, _isAnswered, _isGiven) = (device, true, false, false);
+        _sought.Clear();
+        Wait();
+        if (device == null) Darken();
+        Press();
+    }
+
+    private void Hear(Frame f, bool isHeard)
+    {
+        switch (f)
+        {
+            // Who gives an address looks first whether somebody has it already.
+            case { Transport: Transport.Connect } when !isHeard:
+                _sought.RemoveAll(s => _line.Clock.Now - s.At > Soon);
+                _sought.Add((_line.Clock.Now, f.From, f.To));
+                _isGiven = false;
+                break;
+            case { Service: Service.AddressRead }:
+                if (_lit != null) DarkenLater();
+                if (_isGiven) { _isGiven = false; break; }
+                Ask(f.From);
+                Wait();
+                // The devices hear the question after this, so the first one gets its answer already.
+                Press();
+                break;
+            case { Service: Service.AddressResponse }:
+                // Whoever waits gives this one its address now, or has to give it up. But when two have answered, it goes on waiting.
+                _isAnswered = true;
+                _sought.Clear();
+                break;
+            case { Service: Service.SerialWrite }: Forget(); break;
+            case { Service: Service.AddressWrite }:
+                Forget();
+                _isGiven = true;
+                Wait();
+                break;
+        }
+    }
+
+    private void Ask(ushort by)
+    {
+        var now = _line.Clock.Now;
+        ushort[] sought = [.. _sought.Where(s => s.By == by && now - s.At <= Soon).Select(s => s.For).Distinct()];
+        // Who waits can look for an address meanwhile, and that means nothing. When a device has answered, when it asks sooner than it would,
+        // or when another one asks, it has given up, and this is about the next device.
+        if (!_isAsked || sought.Length > 0 && (_isAnswered || now - _asked < Early || _asker is { } last && last != by))
+        {
+            _asker = by;
+            // When there are several, it is not known which one is meant.
+            _device = sought.Length == 1 ? _line.Devices.FirstOrDefault(d => d.Info.Address == sought[0]) : null;
+            if (sought.Length > 0 && _device == null) Darken();
+        }
+        (_isAsked, _isAnswered, _asker, _asked) = (true, false, _asker ?? by, now);
+    }
+
+    private void Wait()
+    {
+        _forgets?.Dispose();
+        _forgets = _line.Clock.After(Pause, () => (_isAsked, _isGiven) = (false, false));
+    }
+
+    /// <summary>Whoever has waited goes on. What comes now is for the next device.</summary>
+    private void Forget()
+    {
+        (_isAsked, _isGiven) = (false, false);
+        _sought.Clear();
+    }
+
+    private void Press()
+    {
+        if (!IsOn || !_isAsked || _device == null) return;
+        // One that somebody has pressed before would take the address, too.
+        foreach (var d in _line.Devices.Where(d => d.IsProgramming && d != _device).ToList()) d.PressProgrammingButton();
+        if (_device.IsProgramming) return;
+        _device.PressProgrammingButton();
+        _lit = _device;
+        _lit.Changed += Follow;
+        DarkenLater();
+    }
+
+    /// <summary>The light goes off after a restart, or when a person presses the button. When it goes on again, a person has done that.</summary>
+    private void Follow(VirtualDevice d)
+    {
+        if (d.IsProgramming) return;
+        d.Changed -= Follow;
+        _lit = null;
+    }
+
+    private void Darken() { if (_lit is { } d && _line.Devices.Contains(d)) d.PressProgrammingButton(); }
+
+    /// <summary>Whoever has asked can give up. Then nobody else would switch the light off, and the next address would go to this device, too.</summary>
+    private void DarkenLater()
+    {
+        _darkens?.Dispose();
+        _darkens = _line.Clock.After(Longest, Darken);
+    }
+}

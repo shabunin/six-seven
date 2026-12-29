@@ -176,8 +176,8 @@ public sealed partial class WindowTests
         ShowInterfaces();
         Assert.Equal(["Office", "Workshop"], Offered.Take(2));
         TakeOffered("Workshop");
-        Until(() => _window.Bus.Info.IsOn);
-        Assert.Contains("Workshop as 1.1.250", Text);
+        Until(() => Text.Contains("Workshop as 1.1.250", StringComparison.Ordinal));
+        Assert.True(_window.Bus.Info.IsOn);
 
         // It gets another name, and stays the same one. The other one goes.
         InWindow<ConnectWindow>(() => { ShowInterfaces(); TakeOffered("Connection settings…"); }, w =>

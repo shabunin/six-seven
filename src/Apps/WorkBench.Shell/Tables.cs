@@ -36,6 +36,8 @@ public sealed record Column(string Header, string Property, double Width = 1, bo
     public string? Order { get; init; }
     /// <summary>What the column means, when its heading is only a few letters.</summary>
     public string? Tip { get; init; }
+    /// <summary>A text that there is always room for, when it is longer than the heading.</summary>
+    public string? Sample { get; init; }
 
     /// <summary>A narrow column with a sign in each row.</summary>
     internal static Column Sign(string header, string property, string tip, bool isExtra = false) => new(header, property, 0) { Look = ColumnLook.Sign, Tip = tip, IsExtra = isExtra };

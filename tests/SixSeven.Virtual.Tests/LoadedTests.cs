@@ -44,7 +44,7 @@ public abstract class WithProject : IDisposable
 
     protected XElement Element => _file.Data.Descendants(_file.Ns + "DeviceInstance").Single(d => (string?)d.Attribute("Address") == "2");
 
-    private protected Task<TunnelLink> Open() => TunnelLink.Open(new("127.0.0.1", _door.Port), Cancel);
+    private protected Task<TunnelLink> Open(bool isBusMonitor = false) => TunnelLink.Open(new("127.0.0.1", _door.Port) { IsBusMonitor = isBusMonitor }, Cancel);
 
     private protected async Task<string> Do(TunnelLink link, DeviceTask task)
     {
@@ -79,7 +79,7 @@ public abstract class WithProject : IDisposable
     /// <summary>Loads the program into the device. It has its address already, because looking for a pressed button takes some seconds.</summary>
     private protected async Task Load(TunnelLink link)
     {
-        await See(() => { _line.Say(new(0, 0, true, Frame.Pack(Service.SerialWrite, 0, [.. _device.Info.Serial, 0x11, 2, 0, 0, 0, 0])), new Somebody()); return true; });
+        await See(() => { _line.Say(new(0, 0, true, Frame.Pack(Service.SerialWrite, 0, [.. _device.Serial, 0x11, 2, 0, 0, 0, 0])), new Somebody()); return true; });
         await Do(link, DeviceTask.Program);
         Assert.True(await See(() => _device.IsRunning));
     }
@@ -138,7 +138,7 @@ public sealed class LoadedTests : WithProject
         var info = _device.Info;
         Assert.Equal(("Two channels", Two, "SW2", "00FA000110"), (info.Name, info.Address, info.Order, Convert.ToHexString(info.Program)));
         // The project knows no serial number of it, so it has one of its manufacturer that is always the same.
-        Assert.Equal("00FA00000005", Convert.ToHexString(info.Serial));
+        Assert.Equal((5, 0, "00FA00000005"), (info.Id, info.Serial.Length, Convert.ToHexString(_device.Serial)));
         Assert.Equal([(1, "Channel A Switch", new DataType(1, 1)), (2, "Channel B Switch too", new DataType(1, 1))], info.Objects.Select(o => (o.Number, o.Text, o.Type)));
         Assert.Equal([(0, 8), (8, 8)], info.Parameters.Select(p => (p.Bit, p.Size)));
         Assert.Equal("two", info.Parameters[0].Choices![2]);
@@ -193,6 +193,37 @@ public sealed class NewTests : WithProject
         Assert.True(await See(() => _device.IsRunning));
         Assert.Equal(DeviceMatch.Same, await Compare(link));
         Assert.Equal(Difference.None, await Differences());
+    }
+}
+
+public sealed class WatchedTests : WithProject
+{
+    [Fact]
+    public async Task A_bus_monitor_shows_every_telegram_of_a_download()
+    {
+        await using var link = await Open();
+        await using var monitor = await Open(isBusMonitor: true);
+        var (sent, seen) = (new List<Telegram>(), new List<BusmonFrame>());
+        link.Received += t => { lock (sent) sent.Add(t); };
+        monitor.Monitored += f => { lock (seen) seen.Add(f); };
+        await See(() => { _device.PressProgrammingButton(); return true; });
+        await Do(link, DeviceTask.All);
+        Assert.True(await See(() => _device.IsRunning));
+        // The last ones are on their way.
+        await Task.Delay(300, Cancel);
+        Assert.All(seen, f => Assert.False(f.HasError));
+        // Each telegram is there once and then its acknowledgement, or it is there four times.
+        var all = new List<string>();
+        for (var i = 0; i < seen.Count; i++)
+        {
+            var t = seen[i].Telegram!;
+            all.Add($"{t}");
+            if (seen[i + 1].Ack == BusmonAck.Ack) { i++; continue; }
+            Assert.All(seen[(i + 1)..(i + 4)], f => Assert.Equal((true, $"{t}"), (f.Telegram!.IsRepeated, $"{f.Telegram}")));
+            i += 3;
+        }
+        Assert.Equal(sent.Select(t => $"{t}"), all);
+        Assert.Contains(sent, t => t.Service == Bus.Service.MemoryWrite);
     }
 }
 

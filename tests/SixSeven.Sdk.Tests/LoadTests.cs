@@ -431,6 +431,100 @@ public sealed class LoadTests : IDisposable
         Assert.Equal((0x1102, "A---"), (next.Address, Flags));
     }
 
+    /// <summary>What the project has noted was loaded into the device before. The next one has nothing of it, so a part is not enough for it.</summary>
+    [Theory, InlineData(DeviceTask.Address, false), InlineData(DeviceTask.Overwrite, false), InlineData(DeviceTask.All, true)]
+    public async Task Nothing_counts_as_loaded_in_a_device_that_comes_in_the_place_of_another(DeviceTask task, bool isStopped)
+    {
+        await Do(DeviceTask.Program);
+        // The very same one keeps what it has when it gets its address once more.
+        Assert.Equal("Individual address 1.1.2 assigned", await Do(DeviceTask.Address, cancel: await Press()));
+        Assert.Equal("APpg", Flags);
+        _file.History.Quietly(() => Two.SetAttributeValue("LoadedImage", "old"));
+
+        var next = new VirtualDevice(0xFFFF) { IsProgramming = task != DeviceTask.Overwrite }.Empty(0, 0xFA, 9, 9, 9, 9);
+        lock (_bus) { _bus.Devices.Remove(_device); _bus.Devices.Add(next); }
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+        // It has its address, and starts again.
+        if (isStopped) _link.Received += t => { if (t.Service == Service.Restart) stop.Cancel(); };
+        var work = Do(task, 0xFFFF, stop.Token);
+        if (isStopped) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => work);
+        else Assert.Equal("Individual address 1.1.2 assigned", await work);
+        Assert.Equal((0x1102, "A---", null), (next.Address, Flags, (string?)Two.Attribute("LoadedImage")));
+        Assert.Equal("Loaded", await Do(DeviceTask.Partial));
+        Assert.Equal("APpg", Flags);
+    }
+
+    /// <summary>That is told for as long as it is so, for otherwise nobody would see it. And who has pressed one button sees at once that it was noticed.</summary>
+    [Fact]
+    public async Task Two_devices_in_programming_mode_wait_until_only_one_is()
+    {
+        var (one, two) = (new VirtualDevice(0xFFFF).Empty(0, 0xFA, 8, 8, 8, 8), new VirtualDevice(0xFFFF) { IsProgramming = true }.Empty(0, 0xFA, 9, 9, 9, 9));
+        lock (_bus) { _bus.Devices.Clear(); _bus.Devices.AddRange([one, two]); one.IsProgramming = true; }
+        const string Press = "Press the programming button of device 1.1.2", Both = "2 devices in programming mode, only one is allowed";
+        string[] Told() { lock (_told) return [.. _told]; }
+        var work = Do(DeviceTask.Address);
+        // This is the second time that it asks.
+        await Task.Delay(4500, Cancel);
+        Assert.Equal([Press, "1 device in programming mode", Both], Told());
+        lock (_bus) one.IsProgramming = false;
+        Assert.Equal("Individual address 1.1.2 assigned", await work);
+        Assert.Equal((0xFFFF, 0x1102), (one.Address, two.Address));
+        Assert.Equal([Press, "1 device in programming mode", Both, "Individual address 1.1.2 assigned, restarting the device"], Told());
+    }
+
+    /// <summary>New devices are all at the same address. Who talks to one of them talks to all of them, and all would get the address.</summary>
+    [Fact]
+    public async Task One_of_several_new_devices_gets_its_address_only_with_its_button()
+    {
+        VirtualDevice[] some = [new VirtualDevice(0xFFFF).Empty(0, 0xFA, 8, 8, 8, 8), new VirtualDevice(0xFFFF).Empty(0, 0xFA, 9, 9, 9, 9)];
+        _bus.Devices.Clear();
+        _bus.Devices.AddRange(some);
+        Assert.Equal("2 devices have the individual address 15.15.255, only one is allowed. Use the programming button instead.", (await Assert.ThrowsAsync<BusException>(() => Do(DeviceTask.Overwrite, 0xFFFF))).Message);
+        Assert.All(some, d => Assert.Equal((0xFFFF, false), (d.Address, d.IsProgramming)));
+        Assert.Equal("----", Flags);
+        _bus.Devices.Remove(some[1]);
+        Assert.Equal("Individual address 1.1.2 assigned", await Do(DeviceTask.Overwrite, 0xFFFF));
+        Assert.Equal((0x1102, false), (some[0].Address, some[0].IsProgramming));
+    }
+
+    /// <summary>Nobody has pressed its button. If its programming mode stayed on, it would take the next address that is given to a device.</summary>
+    /// <param name="isLate">The device has its address already, and has not said so yet.</param>
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task A_new_device_is_not_left_in_programming_mode_when_its_address_is_stopped(bool isLate)
+    {
+        var fresh = new VirtualDevice(0xFFFF).Empty(0, 0xFA, 8, 8, 8, 8);
+        lock (_bus) { _bus.Devices.Clear(); _bus.Devices.Add(fresh); }
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+        var work = new DeviceJob(_file, Two, DeviceTask.Overwrite, 0xFFFF).Run(new VirtualLink(_bus) { AnswerTime = TimeSpan.FromSeconds(0.5) }, new Telling(_told), stop.Token);
+        while (!(isLate ? fresh.Address != 0xFFFF : fresh.IsProgramming) && !work.IsCompleted) await Task.Delay(20, Cancel);
+        if (!isLate) await Task.Delay(1000, Cancel);
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => work);
+        Assert.Equal((isLate ? 0x1102 : 0xFFFF, false), (fresh.Address, fresh.IsProgramming));
+    }
+
+    /// <summary>Somebody may have pressed the button of another product, and a device that refuses a program does not say why.</summary>
+    [Fact]
+    public async Task A_device_that_refuses_its_program_may_be_another_product()
+    {
+        const string Hint = " The device may be a different product than in the project.";
+        async Task<string> Refused(DeviceTask task, VirtualDevice by, CancellationToken? cancel = null) =>
+            (await Assert.ThrowsAsync<BusException>(() => { by.IsBroken = true; return Do(task, cancel: cancel); })).Message;
+        Assert.Equal($"1.1.2: load state of the program is “error” instead of “unloaded”.{Hint}", await Refused(DeviceTask.Program, _device));
+        await Do(DeviceTask.Program);
+        // This one has shown already that it can do that.
+        Assert.DoesNotContain(Hint, await Refused(DeviceTask.Parameters, _device), StringComparison.Ordinal);
+        Assert.DoesNotContain(Hint, await Refused(DeviceTask.Unload, _device), StringComparison.Ordinal);
+
+        // The project was loaded, but into another device. This one comes in its place.
+        await Do(DeviceTask.Program);
+        Assert.Equal("APpg", Flags);
+        var next = new VirtualDevice(0xFFFF) { IsProgramming = true }.Empty(0, 0xFA, 9, 9, 9, 9);
+        lock (_bus) { _bus.Devices.Remove(_device); _bus.Devices.Add(next); }
+        Assert.EndsWith(Hint, await Refused(DeviceTask.All, next), StringComparison.Ordinal);
+        Assert.Equal(0x1102, next.Address);
+    }
+
     [Fact]
     public async Task A_device_can_be_unloaded()
     {

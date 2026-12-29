@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text.RegularExpressions;
 using Knx.Ets.Sdk;
 using Knx.Ets.Sdk.Project;
 using SixSeven.Core;
@@ -16,6 +17,9 @@ internal static class House
     public const int Button = 101, Dimmer = 102, Blind = 103, Sensor = 104, Old = 105, New = 106, Bare = 107;
     /// <summary>The numbers of its rooms.</summary>
     public const int Kitchen = 203, Living = 204, Cabinet = 205;
+
+    /// <summary>The same switch in another colour.</summary>
+    public const string Black = "M-00FA_H-1-1_P-SW3";
 
     private const string A = "M-00FA_A-0001-10-ABCD";
 
@@ -134,13 +138,18 @@ internal static class House
         </Hardware>
         """;
 
-    public static MemoryStream Zip()
+    /// <param name="isOld">As ETS 4 has it: nothing has a number of its own then.</param>
+    public static MemoryStream Zip(bool isOld = false)
     {
         var to = new MemoryStream();
         using (var from = new ZipArchive(Sample.Zip(body: Program, masks: """<MaskVersion Id="MV-0701" MaskVersion="1793" MgmtDescriptor01="0" Name="7.1" ManagementModel="BimM112" MediumTypeRefId="MT-0" />""")))
         using (var zip = new ZipArchive(to, ZipArchiveMode.Create, true))
         {
-            void Add(string name, string text) { using var w = new StreamWriter(zip.CreateEntry(name).Open()); w.Write(text); }
+            void Add(string name, string text)
+            {
+                using var w = new StreamWriter(zip.CreateEntry(name).Open());
+                w.Write(isOld ? Regex.Replace(text.Replace("project/23", "project/11", StringComparison.Ordinal), " (Puid|LastUsedPuid)=\"[0-9]+\"", "") : text);
+            }
             foreach (var e in from.Entries)
             {
                 using var r = new StreamReader(e.Open());
@@ -150,7 +159,7 @@ internal static class House
                     "0.xml" => Sample.File(Zero),
                     "project.xml" => text.Replace("LastUsedPuid=\"26\"", "LastUsedPuid=\"600\"", StringComparison.Ordinal).Replace("Name=\"Sample\"", "Name=\"House\"", StringComparison.Ordinal),
                     "knx_master.xml" => More.Aggregate(text, (t, m) => t.Replace(m.Old, m.New, StringComparison.Ordinal)),
-                    "Hardware.xml" => text.Insert(text.LastIndexOf("</Hardware>", StringComparison.Ordinal), OldHardware),
+                    "Hardware.xml" => text.Insert(text.LastIndexOf("</Hardware>", StringComparison.Ordinal), OldHardware).Insert(text.IndexOf("</Products>", StringComparison.Ordinal), $"""<Product Id="{Black}" Text="Switch 2-fold, black" OrderNumber="SW3" IsRailMounted="true" DefaultLanguage="en-US" />"""),
                     _ => text,
                 });
             }
@@ -160,7 +169,7 @@ internal static class House
         return to;
     }
 
-    public static Model Open() => new(KnxProject.Open(Zip())) { Language = new("en-US") };
+    public static Model Open(bool isOld = false) => new(KnxProject.Open(Zip(isOld))) { Language = new("en-US") };
 
     public static Device Find(Model m, int id) => m.Project.DefaultInstallation.AllDevices.Cast<Device>().Single(d => d.Puid == id);
 }

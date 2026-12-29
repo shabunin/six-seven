@@ -24,9 +24,10 @@ internal abstract class Seen : INotifyPropertyChanged
 }
 
 /// <summary>A device in the list, with its programming button and its light.</summary>
-internal sealed class DeviceRow(int id) : Seen
+/// <param name="place">Its place there, see <see cref="DevicePicture"/>.</param>
+internal sealed class DeviceRow(int place) : Seen
 {
-    public int Id => id;
+    public int Place => place;
     public string Title { get; set => Set(ref field, value); } = "";
     public string State { get; set => Set(ref field, value); } = "";
     /// <summary>In what it is otherwise than the project; empty when it is the same.</summary>
@@ -37,6 +38,9 @@ internal sealed class DeviceRow(int id) : Seen
     public bool IsProgramming { get; set => Set(ref field, value); }
     /// <summary>It is there, with a button that can be pressed.</summary>
     public bool IsHere { get; set => Set(ref field, value); }
+
+    /// <summary>What a screen reader says.</summary>
+    public override string ToString() => string.Join(", ", new[] { Title, State, Difference }.Where(t => t != ""));
 }
 
 /// <summary>Tiles that stand together: those of a room or of a device.</summary>
@@ -51,7 +55,8 @@ internal sealed class TileGroup(object key) : Seen
 }
 
 /// <summary>Which tile it is. One for a whole channel has no object.</summary>
-internal readonly record struct TileKey(int Device, string Channel, Look Look, int? Object = null);
+/// <param name="Place">Where its device stands in the list.</param>
+internal readonly record struct TileKey(int Place, string Channel, Look Look, int? Object = null);
 
 /// <summary>A lamp, a blind, a button or a value.</summary>
 internal abstract class Tile(TileKey key) : Seen
@@ -62,8 +67,8 @@ internal abstract class Tile(TileKey key) : Seen
     public string Caption { get; private set => Set(ref field, value); } = "";
     /// <summary>Which part of which device it is.</summary>
     public string Details { get; set => Set(ref field, value); } = "";
-    /// <summary>The device works. If it does not, this is what will be here after a download.</summary>
-    public bool IsLoaded { get; private set => Set(ref field, value); }
+    /// <summary>The device works. If it does not, it is loaded anew just now, and this is what it was before.</summary>
+    public bool IsRunning { get; private set => Set(ref field, value); }
     public bool IsSelected { get; set => Set(ref field, value); }
     /// <summary>It has heard a telegram just now.</summary>
     public bool IsHeard { get; set => Set(ref field, value); }
@@ -72,18 +77,17 @@ internal abstract class Tile(TileKey key) : Seen
     public ThingPicture? Thing { get; private set; }
 
     /// <returns>Whether it has heard something since the last time.</returns>
-    public bool Show(ThingPicture now, bool isLoaded)
+    public bool Show(ThingPicture now, bool isRunning)
     {
-        var isHeard = IsLoaded && isLoaded && Thing is { } before && now.Heard > before.Heard;
-        (Thing, IsLoaded, Caption) = (now, isLoaded, now.Text);
+        var isHeard = IsRunning && isRunning && Thing is { } before && now.Heard > before.Heard;
+        (Thing, IsRunning, Caption) = (now, isRunning, now.Text);
         Show(now);
-        if (!isLoaded) State = "Not loaded";
         return isHeard;
     }
 
     private protected abstract void Show(ThingPicture now);
 
-    private protected static string Percent(double share) => $"{100 * share:0} %";
+    private protected static string Percent(double share) => SixSeven.Virtual.Thing.Percent(share);
 
     public static Tile Of(TileKey key) => key.Look switch { Look.Lamp => new LampTile(key), Look.Blind => new BlindTile(key), Look.Button => new ButtonTile(key), _ => new ValueTile(key) };
 }

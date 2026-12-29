@@ -200,6 +200,8 @@ public sealed class DeviceJob
                     _ => "Parameters and group addresses loaded",
                 }) + (_refused.Count > 0 ? $", not accepted by the device: {string.Join(", ", _refused)}" : "");
             }
+            // Somebody may have pressed the button of another one, and a device does not say why it refuses something. A mark of the project tells nothing here: it may be of the device that was there before.
+            catch (BusException e) when (e.IsLoadError && plan.Kind == DownloadKind.Full) { throw new BusException($"{e.Message} The device may be a different product than in the project."); }
             catch (MovedException) when (_whole != null && plan != _whole) { }
             catch (MovedException) when (_noWhole != null) { throw new DownloadException($"A complete download is required, but not possible. {_noWhole.Message}"); }
             finally { _hasBegun |= loader.HasBegun; }
@@ -332,7 +334,7 @@ public sealed class DeviceJob
         _mayHaveAddress = true;
         var (isThere, key) = _security.IsSecure ? await link.GiveAddress(address, serial, KeysOf(serial), cancel) : (await link.GiveAddress(address, serial, cancel), null);
         // When there was nobody, nobody has got it.
-        if (!isThere) _mayHaveAddress = before;
+        if (isThere) _found = serial; else _mayHaveAddress = before;
         _key = key ?? _key;
         return isThere;
     }
@@ -433,13 +435,23 @@ public sealed class DeviceJob
         {
             if (!await GiveBySerial(link, to, serial, cancel)) throw new BusException($"No device with serial number {DeviceIdentity.Text(serial)} responds.");
         }
-        // Some answer that they are in programming mode, and take an address only a moment later.
-        else try { _mayHaveAddress = true; await System.Threading.Tasks.Task.Delay(250, cancel); await link.GivePressed(to, new(from, IsTaken: false), cancel); }
-        catch (BusException e) when (!e.IsNoBus)
+        else try
         {
-            // It is not left in programming mode.
-            await using var d = new BusDevice(link, from, patience: Patience.Short);
-            try { await d.Restart(CancellationToken.None); } catch (BusException) { }
+            // New devices all have the same address. Each of them has heard that it is to be in programming mode, and all of them would take this one.
+            if (from == BusNetwork.NoAddress && await link.Programming(cancel) is { Count: > 1 } all) throw new BusException($"{all.Count} devices have the individual address {KnxAddress.Individual(from)}, only one is allowed. Use the programming button instead.");
+            _mayHaveAddress = true;
+            // Some answer that they are in programming mode, and take an address only a moment later.
+            await System.Threading.Tasks.Task.Delay(250, cancel);
+            await link.GivePressed(to, new(from, IsTaken: false), cancel);
+        }
+        catch (Exception e) when (e is OperationCanceledException or BusException { IsNoBus: false })
+        {
+            // It is not left in programming mode, for nobody has pressed its button. It can have its new address by now.
+            foreach (var at in new[] { from, to }.Where(a => a != link.Address))
+            {
+                await using var d = new BusDevice(link, at, patience: Patience.Short);
+                try { await d.Restart(CancellationToken.None); } catch (BusException) { }
+            }
             throw;
         }
         if (to != BusNetwork.NoAddress) return;
@@ -460,6 +472,8 @@ public sealed class DeviceJob
         var (hasAddress, hasProgram) = (Now == Address, _plan == null || _file.ProgramOf(Device)?.Xml == _plan.Image.Program.Xml);
         if (_hasGivenAddress)
         {
+            // Another one is there now, and what the project has noted was loaded into the one before.
+            if (_serial != null && !_serial.AsSpan().SequenceEqual(_found)) TakeMarks(Device);
             Set("IndividualAddressLoaded", hasAddress);
             if (_found != null) Device.SetAttributeValue("SerialNumber", Convert.ToBase64String(_found));
         }
@@ -499,7 +513,13 @@ public sealed class DeviceJob
     public static void NoteReset(KnxProject file, XElement device) => file.History.Quietly(() =>
     {
         file.Marks.Note(device);
+        TakeMarks(device);
+    });
+
+    /// <summary>Nothing counts as loaded any more.</summary>
+    private static void TakeMarks(XElement device)
+    {
         foreach (var name in new[] { "IndividualAddressLoaded", "ApplicationProgramLoaded", "MediumConfigLoaded", "ParametersLoaded", "CommunicationPartLoaded", "LoadedImage", "CheckSums" })
             device.SetAttributeValue(name, null);
-    });
+    }
 }

@@ -50,10 +50,10 @@ public sealed class Terminal : IDisposable
     public void Close(Window w) => Do(w.Close);
 
     /// <summary>The screen as soon as it shows this; the terminal draws when it gets to it.</summary>
-    public string[] Until(Func<string[], bool> isThere, string what)
+    public string[] Until(Func<string[], bool> isThere, string what, int seconds = 5)
     {
         string[] rows = [];
-        for (var i = 0; i < 250; i++)
+        for (var i = 0; i < seconds * 50; i++)
         {
             rows = Screen.Text.Split('\n');
             if (isThere(rows)) return rows;

@@ -148,12 +148,27 @@ internal sealed class DeviceStore : IDisposable
     }
 
     /// <summary>Writes it down in the background, one device after the other.</summary>
-    public void Write(int id, string order, DeviceState state)
+    /// <param name="isMoved">It was made for another place, so a new one would not have the same serial number.</param>
+    public void Write(int id, string order, DeviceState state, bool isMoved = false)
     {
-        // A light that went on and off again is nothing new. Neither is another name for a device that nobody has loaded.
-        if (Find(id, order)?.State is { } last ? JsonSerializer.SerializeToUtf8Bytes(last, Form).AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(state, Form))
-            : state.Address == VirtualDevice.NoAddress && state.Parts.All(p => p.State == LoadState.Unloaded)) return;
+        if (Find(id, order)?.State is { } last)
+        {
+            // A light that went on and off again is nothing new.
+            if (JsonSerializer.SerializeToUtf8Bytes(last, Form).AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(state, Form))) return;
+        }
+        // Neither is another name for a device that nobody has loaded. Its number alone is not worth a file that cannot be read now, or what
+        // was loaded into another product in its place: that one can come back.
+        else if (state.IsNew && (!isMoved || _unread.Contains(id) || _known[id] != null)) return;
         Keep(id, new(order, state, DateTime.UtcNow), true);
+    }
+
+    /// <summary>Another device has the number now, and nothing of the one before is in it.</summary>
+    public void Forget(int id)
+    {
+        _known[id] = null;
+        _copy.Remove(id);
+        _unread.Remove(id);
+        if (_folder != null) InBackground(() => { foreach (var ending in new[] { Plain, Sealed }) File.Delete(Path.Combine(_folder, id + ending)); });
     }
 
     /// <param name="isNew">It was loaded just now. Otherwise a newer file that cannot be read stays, for the project may get its former password again.</param>

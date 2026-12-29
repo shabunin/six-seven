@@ -15,11 +15,17 @@ internal sealed class Simulation : IDisposable
     /// <summary>So many telegrams are kept until the window takes them.</summary>
     public const int MostTelegrams = 500;
 
-    private sealed class Entry(int id, VirtualDevice device)
+    /// <summary>A device, and where it stands in the list of the window. All places are numbers of devices in the project, each of them once.</summary>
+    private sealed class Entry(VirtualDevice device, int place)
     {
-        public int Id => id;
         public VirtualDevice Device => device;
+        /// <summary>It stays there when the device becomes another one of the project, or it would jump away under the hand that has pressed its button.</summary>
+        public int Place { get; set; } = place;
+        /// <summary>Which device of the project it was when it was written down the last time.</summary>
+        public int Written { get; set; } = device.Info.Id;
         public IReadOnlyList<Thing> Things { get; set; } = [];
+        /// <summary>Its things are there, see <see cref="DevicePicture"/>.</summary>
+        public bool IsSeen { get; set; }
         /// <summary>How many telegrams each of its things has heard.</summary>
         public int[] Heard { get; set; } = [];
         /// <summary>It is written down after this. Null when nothing is new since the last time.</summary>
@@ -30,7 +36,8 @@ internal sealed class Simulation : IDisposable
     private readonly DeviceStore _store;
     private readonly Action<News> _show;
     private readonly VirtualLine _line;
-    private readonly ButtonRequest _request;
+    private readonly AutomaticButton _button;
+    /// <summary>The devices by their places.</summary>
     private readonly Dictionary<int, Entry> _all = [];
     private IpInterface? _interface;
 
@@ -38,8 +45,7 @@ internal sealed class Simulation : IDisposable
     public Simulation(Clock clock, DeviceStore store, Action<News> show)
     {
         (_clock, _store, _show, _line) = (clock, store, show, new(clock));
-        _request = new(_line);
-        _request.Changed += Tell;
+        _button = new(_line);
         _line.Said += (f, isHeard) =>
         {
             if (!f.IsGroup || f.To == 0 || f.Service is not { } service) return;
@@ -68,30 +74,45 @@ internal sealed class Simulation : IDisposable
         Tell();
     });
 
+    private Entry? Find(int id) => _all.Values.FirstOrDefault(e => e.Device.Info.Id == id);
+
     /// <summary>The project tells something of a device. One that is new here gets what it had the last time.</summary>
-    public void Put(int id, DeviceInfo info) => _clock.Post(() =>
+    public void Put(DeviceInfo info) => _clock.Post(() => PutNow(info));
+
+    private void PutNow(DeviceInfo info)
     {
-        if (_all.TryGetValue(id, out var known))
+        if (Find(info.Id) is { } known)
         {
             if (known.Device.Info.Order == info.Order) { known.Device.Learn(info); return; }
             // Somebody has taken another product in its place.
             Take(known);
         }
-        var device = Make(id, info);
-        var made = _all[id] = new(id, device);
+        var state = _store.Read(info.Id, info.Order);
+        // The project knows a loaded one by its serial number. A new one that has got the same number by now has to take another one.
+        var other = state is { IsNew: false, Serial: { } its } ? _all.Values.FirstOrDefault(e => e.Device.Serial.SequenceEqual(its) && e.Device.Save().IsNew) : null;
+        if (other != null) Take(other);
+        var device = Make(info, state);
+        var made = _all[info.Id] = new(device, info.Id);
         device.Changed += _ =>
         {
-            made.Saving?.Dispose();
-            made.Saving = _clock.After(Rest, () => Save(made));
+            // Two have changed what they are, and what is written of them has to agree at any time.
+            if (made.Written != device.Info.Id) Save(made);
+            else
+            {
+                made.Saving?.Dispose();
+                made.Saving = _clock.After(Rest, () => Save(made));
+            }
             Differ(made);
         };
         Differ(made);
-    });
+        if (other != null) PutNow(other.Device.Info);
+    }
 
-    private VirtualDevice Make(int id, DeviceInfo info)
+    private VirtualDevice Make(DeviceInfo info, DeviceState? state)
     {
-        var device = new VirtualDevice(_line, info);
-        if (_store.Read(id, info.Order) is not { } state) return device;
+        // The first packages of version 0.0.3, of 28 December 2026, have taken the number that the project had noted, and did not write it down.
+        var device = new VirtualDevice(_line, info, state == null ? null : state.Serial ?? info.Serial);
+        if (state == null) return device;
         try { device.Restore(state); }
         // A project can come from anywhere, and with it what it says of its devices.
         catch (Exception e)
@@ -103,15 +124,24 @@ internal sealed class Simulation : IDisposable
         return device;
     }
 
+    /// <summary>A device was added to the project, and the number that it has can be one that another device had.</summary>
+    public void Forget(int id) => _clock.Post(() => { if (Find(id) == null) _store.Forget(id); });
+
     /// <summary>It is not in the project any more. When it comes back, it is what it was.</summary>
-    public void Remove(int id) => _clock.Post(() => { if (_all.TryGetValue(id, out var e)) Take(e); });
+    public void Remove(int id) => _clock.Post(() => { if (Find(id) is { } e) Take(e); });
 
     private void Take(Entry e)
     {
         if (e.Saving != null) Save(e);
         e.Device.Remove();
-        _all.Remove(e.Id);
+        _all.Remove(e.Place);
         _changed.Remove(e);
+        // Its number is no place any more. When another one stands there, that one goes where this one was.
+        if (_all.Remove(e.Device.Info.Id, out var other))
+        {
+            _all[other.Place = e.Place] = other;
+            Mark(other);
+        }
         Tell();
     }
 
@@ -132,15 +162,16 @@ internal sealed class Simulation : IDisposable
     /// <summary>The project is in its file with this password, or without one, see <see cref="DeviceStore.UsePassword"/>.</summary>
     public void UsePassword(string? password) => _clock.Post(() =>
     {
-        foreach (var id in _store.UsePassword(password))
+        var some = _store.UsePassword(password).Select(Find).OfType<Entry>().ToList();
+        // They had nothing, or something older. What they have in their files is not to be written over with that. All of them go before the
+        // first one comes back, for one of them can have the serial number of another one now.
+        foreach (var e in some)
         {
-            if (!_all.TryGetValue(id, out var e)) continue;
-            // It had nothing, or something older. What it has in its file is not to be written over with that.
             e.Saving?.Dispose();
             e.Saving = null;
             Take(e);
-            Put(id, e.Device.Info);
         }
+        foreach (var e in some) PutNow(e.Device.Info);
     });
 
     private void SaveNew() { foreach (var e in _all.Values.Where(e => e.Saving != null)) Save(e); }
@@ -158,26 +189,27 @@ internal sealed class Simulation : IDisposable
     {
         e.Saving?.Dispose();
         e.Saving = null;
-        _store.Write(e.Id, e.Device.Info.Order, e.Device.Save());
+        e.Written = e.Device.Info.Id;
+        _store.Write(e.Written, e.Device.Info.Order, e.Device.Save(), !e.Device.HasUsualNumber);
     }
 
     // ------------------------------------------------------------ what a person does
 
-    private void Do(int id, Action<VirtualDevice> work) => _clock.Post(() => { if (_all.TryGetValue(id, out var e)) work(e.Device); });
-    private void Do<T>(int id, string channel, Action<T> work) where T : Thing => Do(id, d => { if (d.Things.OfType<T>().FirstOrDefault(t => t.Channel.Id == channel) is { } thing) work(thing); });
+    private void Do(int place, Action<VirtualDevice> work) => _clock.Post(() => { if (_all.TryGetValue(place, out var e)) work(e.Device); });
+    private void Do<T>(int place, string channel, Action<T> work) where T : Thing => Do(place, d => { if (d.Things.OfType<T>().FirstOrDefault(t => t.Channel.Id == channel) is { } thing) work(thing); });
 
-    public void PressProgrammingButton(int id) => Do(id, d => d.PressProgrammingButton());
-    /// <summary>The program has said that this device is the next one to get an address.</summary>
-    public void Expect(int id) => Do(id, _request.Expect);
-    public void Press(int id, string channel, bool isUp) => Do<Button>(id, channel, b => b.Press(isUp));
-    public void Release(int id, string channel) => Do<Button>(id, channel, b => b.Release());
+    public void PressProgrammingButton(int place) => Do(place, d => d.PressProgrammingButton());
+    public void Press(int place, string channel, bool isUp) => Do<Button>(place, channel, b => b.Press(isUp));
+    public void Release(int place, string channel) => Do<Button>(place, channel, b => b.Release());
     /// <summary>Gives a group object a value, as a sensor would do it.</summary>
-    public void Set(int id, string channel, int number, byte[] value) =>
-        Do<Values>(id, channel, v => { if (v.Channel.Objects.FirstOrDefault(o => o.Number == number) is { } o) v.Set(o, value); });
+    public void Set(int place, string channel, int number, byte[] value) =>
+        Do<Values>(place, channel, v => { if (v.Channel.Objects.FirstOrDefault(o => o.Number == number) is { } o) v.Set(o, value); });
 
     public void SetPace(double pace) => _clock.Post(() => { _line.Pace = pace; Tell(); });
     /// <summary>Whether programming buttons are pressed without anybody, when somebody waits for one.</summary>
-    public void SetAutomatic(bool isOn) => _clock.Post(() => { _request.IsAutomatic = isOn; Tell(); });
+    public void SetAutomatic(bool isOn) => _clock.Post(() => { _button.IsOn = isOn; Tell(); });
+    /// <summary>The program has said that it waits for the programming button of this device of the project.</summary>
+    public void Expect(int id) => _clock.Post(() => _button.Expect(Find(id)?.Device));
 
     // ------------------------------------------------------------ pictures
 
@@ -188,7 +220,10 @@ internal sealed class Simulation : IDisposable
 
     private void Differ(Entry e)
     {
-        var things = e.Device.IsRunning ? e.Device.Things : e.Device.Planned;
+        var d = e.Device;
+        // What people see of a device does not go away while it is loaded anew.
+        e.IsSeen = d.IsRunning || e.IsSeen && d.IsBeingLoaded;
+        var things = d.IsRunning ? d.Things : e.IsSeen ? e.Things : d.Planned;
         if (things != e.Things)
         {
             var heard = new int[things.Count];
@@ -210,7 +245,7 @@ internal sealed class Simulation : IDisposable
     private void Mark(Entry e)
     {
         // What it had before it was loaded anew, or before it was deleted, does not count any more.
-        if (_all.GetValueOrDefault(e.Id) == e) { _changed.Add(e); Tell(); }
+        if (_all.GetValueOrDefault(e.Place) == e) { _changed.Add(e); Tell(); }
     }
 
     private void Tell()
@@ -223,7 +258,7 @@ internal sealed class Simulation : IDisposable
         {
             (_isDue, _isBusy, _isNew, _last) = (false, true, false, _clock.Now);
             var news = new News([.. _changed.Select(PictureOf)], [.. _telegrams],
-                new(_interface?.Port, _interface?.IsFound == true, _interface?.Clients ?? 0, _request.IsOn, _all.Values.FirstOrDefault(e => e.Device == _request.Device)?.Id, _request.IsAutomatic, _line.Pace));
+                new(_interface?.Port, _interface?.IsFound == true, _interface?.Clients ?? 0, _button.IsOn, _line.Pace));
             _changed.Clear();
             _telegrams.Clear();
             _show(news);
@@ -233,7 +268,8 @@ internal sealed class Simulation : IDisposable
     /// <summary>The window has shown what it got, and is ready for more.</summary>
     public void Next() => _clock.Post(() => { _isBusy = false; if (_isNew) Tell(); });
 
-    private static DevicePicture PictureOf(Entry e) => new(e.Id, e.Device.Address, e.Device.IsProgramming, e.Device.IsRunning, e.Device.Percent, e.Device.Differences, [.. e.Things.Select((t, i) => PictureOf(t, e.Heard[i]))]);
+    private static DevicePicture PictureOf(Entry e) => new(e.Place, e.Device.Info.Id, e.Device.Serial, e.Device.Address, e.Device.IsProgramming, e.Device.IsRunning,
+        Enumerable.Range(1, 4).Any(p => e.Device.State(p) == LoadState.Error), e.Device.Percent, e.Device.Differences, e.IsSeen, [.. e.Things.Select((t, i) => PictureOf(t, e.Heard[i]))]);
 
     private static ThingPicture PictureOf(Thing t, int heard)
     {

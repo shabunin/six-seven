@@ -26,9 +26,13 @@ internal sealed class Bench : IOnTheLine
     private readonly List<Frame> _heard = [];
     private int _number;
 
-    public Bench()
+    public Bench() : this(new HandClock()) { }
+    private Bench(HandClock clock) : this(clock, new(clock)) { }
+
+    /// <summary>Somebody on the line of others.</summary>
+    public Bench(HandClock clock, VirtualLine line)
     {
-        Line = new(Clock);
+        (Clock, Line) = (clock, line);
         Line.Add(this);
         Line.Said += (f, _) =>
         {
@@ -38,7 +42,7 @@ internal sealed class Bench : IOnTheLine
         Clock.Failed += e => throw new InvalidOperationException("Something that the clock has done went wrong.", e);
     }
 
-    public HandClock Clock { get; } = new();
+    public HandClock Clock { get; }
     public VirtualLine Line { get; }
     /// <summary>The group telegrams: when, where to, and what. A question has a mark for that, and an answer has another one.</summary>
     public List<string> Said { get; } = [];
@@ -106,9 +110,9 @@ internal sealed class Bench : IOnTheLine
         var words = Enumerable.Range(1, objects.Max(o => o.Number)).Select(n => objects.FirstOrDefault(o => o.Number == n)?.Word ?? 0).ToArray();
         return new()
         {
+            Id = (byte)address,
             Name = "Test",
             Address = address,
-            Serial = [0, 0xFA, 0, 0, 0, (byte)address],
             Program = [0, 0xFA, 0, 1, 0x10],
             Order = "T1",
             Objects = [.. objects.Select(o => new ObjectInfo(o.Number, o.Channel, o.Text, o.Type))],
@@ -132,10 +136,10 @@ internal sealed class Bench : IOnTheLine
         return d;
     }
 
-    /// <summary>Loads what the project has for a device, with telegrams as real ones get them.</summary>
+    /// <summary>Loads what the project has for a device, with telegrams as real ones get them. One without an address in the project keeps its own.</summary>
     public void Load(VirtualDevice d)
     {
-        var to = d.Info.Address;
+        var to = d.Info.Address == VirtualDevice.NoAddress ? d.Address : d.Info.Address;
         if (d.Address != to)
         {
             d.PressProgrammingButton();

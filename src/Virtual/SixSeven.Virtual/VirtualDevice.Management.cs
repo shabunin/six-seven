@@ -49,7 +49,8 @@ public sealed partial class VirtualDevice
             _left = [];
         }
 
-        public void Take(PartState s) => (State, Data, Program, Written) = (s.State, s.Data, s.Program, 0);
+        /// <summary>Who has kept that compares it with the next one, so it stays as it is.</summary>
+        public void Take(PartState s) => (State, Data, Program, Written) = (s.State, [.. s.Data], s.Program, 0);
         public bool Has(int at, int count) => at >= Place && at + count <= Place + Data.Length;
     }
 
@@ -67,6 +68,35 @@ public sealed partial class VirtualDevice
     // What was loaded since the program has begun, and how far that was when others were told of it.
     private readonly HashSet<Part> _loading = [];
     private int? _told;
+    private IDisposable? _givesUp;
+
+    /// <summary>
+    /// Whether a download goes on. It has stopped the program, and there will be another one. Whoever loads it can hang up in the middle,
+    /// and has some time to come back.
+    /// </summary>
+    public bool IsBeingLoaded { get; private set; }
+
+    private void EndLoading()
+    {
+        _givesUp?.Dispose();
+        IsBeingLoaded = false;
+        _loading.Clear();
+    }
+
+    /// <summary>Who has loaded it has hung up. There is no more to come when all was taken out of it, or when it has refused something.</summary>
+    private void WaitForLoader()
+    {
+        _givesUp?.Dispose();
+        if (!IsBeingLoaded) return;
+        if (_parts.All(p => p.State == LoadState.Unloaded) || _parts.Any(p => p.State == LoadState.Error)) GiveUp();
+        else _givesUp = Line.Clock.After(Idle, GiveUp);
+
+        void GiveUp()
+        {
+            EndLoading();
+            Changed?.Invoke(this);
+        }
+    }
 
     /// <summary>How far a download is, from 0 to 99. It is over when the program begins to work. Null while nobody loads anything.</summary>
     public int? Percent
@@ -101,18 +131,33 @@ public sealed partial class VirtualDevice
         {
             case Service.AddressRead when IsProgramming: Tell(Service.AddressResponse); break;
             case Service.AddressWrite when IsProgramming && d.Length == 2: Move(d[0] << 8 | d[1]); break;
-            case Service.SerialRead when d.SequenceEqual(Info.Serial): Tell(Service.SerialResponse, [.. d, 0, 0, 0, 0]); break;
-            case Service.SerialWrite when d.Length >= 8 && d.Take(6).SequenceEqual(Info.Serial): Move(d[6] << 8 | d[7]); break;
+            case Service.SerialRead when d.SequenceEqual(Serial): Tell(Service.SerialResponse, [.. d, 0, 0, 0, 0]); break;
+            case Service.SerialWrite when d.Length >= 8 && d.Take(6).SequenceEqual(Serial): Move(d[6] << 8 | d[7]); break;
             // Who is in programming mode? It is asked for the serial number of the device object.
-            case Service.SystemParameterRead when IsProgramming && d.SequenceEqual(SerialOfPressed): Tell(Service.SystemParameterResponse, [.. d, .. Info.Serial]); break;
+            case Service.SystemParameterRead when IsProgramming && d.SequenceEqual(SerialOfPressed): Tell(Service.SystemParameterResponse, [.. d, .. Serial]); break;
         }
     }
 
     private void Move(int address)
     {
         Leave();
-        Address = (ushort)address;
-        Changed?.Invoke(this);
+        (Address, _differences) = ((ushort)address, null);
+        if (!TakePlace()) Changed?.Invoke(this);
+    }
+
+    /// <summary>
+    /// Devices of one product are all alike, and who installs them takes any of them for any place. So the one that gets an address, or that is
+    /// loaded there, is the one that the project has there. The one that was to be that takes its part, unless it has the address too. When only
+    /// the project gets other addresses, nothing happens to the devices.
+    /// </summary>
+    /// <returns>Whether it is another one now.</returns>
+    private bool TakePlace()
+    {
+        if (Address == Info.Address || Address == NoAddress || Line.Devices.FirstOrDefault(d => d.Info.Address == Address && IsLike(d.Info) && d.Address != Address) is not { } other) return false;
+        var mine = Info;
+        Learn(other.Info);
+        other.Learn(mine);
+        return true;
     }
 
     // ------------------------------------------------------------ a connection
@@ -133,6 +178,7 @@ public sealed partial class VirtualDevice
         {
             case Transport.Connect when _peer == null || _peer == f.From:
                 Leave();
+                _givesUp?.Dispose();
                 _peer = f.From;
                 _level = LevelOf(Open);
                 Stay();
@@ -201,6 +247,7 @@ public sealed partial class VirtualDevice
         _answers.Clear();
         (_peer, _in, _out) = (null, 0, 0);
         TellPercent();
+        WaitForLoader();
     }
 
     // ------------------------------------------------------------ questions
@@ -282,8 +329,8 @@ public sealed partial class VirtualDevice
         // Its program knows best which device it is for. Such values are asked for in one piece.
         _ when Info.Expected.TryGetValue((o, id), out var expected) => (Generic(expected.Length), expected.Length, expected),
         (>= 0 and < 6, 1) => (UInt, 2, Two(o switch { 3 => 9, 4 => 3, 5 => 4, _ => o })),
-        (0, 11) => (Generic6, 6, Info.Serial),
-        (0, 12) => (UInt, 2, [Info.Serial[0], Info.Serial[1]]),
+        (0, 11) => (Generic6, 6, Serial),
+        (0, 12) => (UInt, 2, [Serial[0], Serial[1]]),
         (0, 14) => (Bits, 1, [_control]),
         (0, 15) => (Generic10, 10, [.. Info.Order.PadRight(10, '\0').Take(10).Select(c => (byte)c)]),
         (0, 25) => (Version, 2, [8, 0]),
@@ -353,7 +400,13 @@ public sealed partial class VirtualDevice
         var p = _parts[part];
         var wasRunning = IsRunning;
         // While something is loaded, the program does not work.
-        if (what[0] != 0) Stop();
+        if (what[0] != 0)
+        {
+            Stop();
+            IsBeingLoaded = true;
+        }
+        // It may have had this address already, or it got it before the project had it there.
+        if (what[0] == 1) TakePlace();
         switch (what[0])
         {
             case 0: break;
@@ -363,7 +416,7 @@ public sealed partial class VirtualDevice
                 (p.Written, _isNew) = (0, true);
                 break;
             case 2:
-                p.State = p.State is LoadState.Loading or LoadState.Loaded ? LoadState.Loaded : LoadState.Error;
+                p.State = p.State is LoadState.Loading or LoadState.Loaded && !IsForeign(p.Program) ? LoadState.Loaded : LoadState.Error;
                 // What nobody has written has been there already.
                 p.Written = p.Data.Length;
                 break;
@@ -374,6 +427,23 @@ public sealed partial class VirtualDevice
         }
         TellPercent(wasRunning && !IsRunning);
     }
+
+    /// <summary>
+    /// Whether a program was made for another product. A device cannot do anything with that. Which program is for which product stands in the
+    /// project, and one that is not there may be right. So may one that is not said to be any.
+    /// </summary>
+    private bool IsForeign(byte[] program)
+    {
+        if (program.All(b => b == 0)) return false;
+        var others = Line.Devices.Select(d => d.Info).Where(i => IsSameProgram(i.Program, program)).ToList();
+        return others.Count > 0 && !others.Exists(IsLike);
+    }
+
+    /// <summary>Whether it can do what a device of the project does: it is the same product, or another one with the same program, as in another colour.</summary>
+    private bool IsLike(DeviceInfo other) => IsSameProgram(other.Program, Info.Program) || Info.Order != "" && other.Order == Info.Order && other.Program.Take(2).SequenceEqual(Info.Program.Take(2));
+
+    /// <summary>The manufacturer and the number count. After them comes the version.</summary>
+    private static bool IsSameProgram(byte[] one, byte[] other) => one.Take(4).SequenceEqual(other.Take(4));
 
     private void Unload(Part p)
     {

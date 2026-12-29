@@ -40,9 +40,9 @@ internal sealed class ProjectNames
         void Read(BuildingPart part, IReadOnlyList<string> around)
         {
             var name = new[] { part.Name, part.Number }.FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? $"{part.Type}";
-            var room = new Room(part.Puid, name, around, part.Type == BuildingPartType.DistributionBoard);
+            var room = new Room(ProjectDevices.NumberOf(part), name, around, part.Type == BuildingPartType.DistributionBoard);
             rooms.Add(room);
-            foreach (var d in part.Devices) places[d.Puid] = room;
+            foreach (var d in part.Devices) places[ProjectDevices.NumberOf(d)] = room;
             foreach (var f in part.BuildingFunctions) functions.Add(new(f.Name ?? "", room, [.. f.GroupAddressRefs.Cast<GroupAddressRef>().Select(r => r.GroupAddress).OfType<GroupAddress>().Select(g => g.Address)]));
             foreach (var p in part.BuildingParts) Read(p, [.. around, name]);
         }

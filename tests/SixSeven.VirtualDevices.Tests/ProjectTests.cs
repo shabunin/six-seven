@@ -77,7 +77,7 @@ public sealed class ProjectTests : IDisposable
 
     private static ThingPicture Thing(Look look, string name, params ushort[][] objects) =>
         new("A", name, "Channel A", look, [.. objects.Select((a, i) => new ObjectPicture(i + 1, $"Object {i + 1}", new(1, 1), a, "CWT", [0], look == Look.Button, false))]);
-    private static DevicePicture Device(int id, params ThingPicture[] things) => new(id, 0x1101, false, true, null, Difference.None, things);
+    private static DevicePicture Device(int id, params ThingPicture[] things) => new(id, id, [0, 0xFA, 0, 0, 0, (byte)id], 0x1101, false, true, false, null, Difference.None, true, things);
 
     [Fact]
     public void A_lamp_is_where_a_room_has_a_function_for_it_and_else_where_its_button_is()
