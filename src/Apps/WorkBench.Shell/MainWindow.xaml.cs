@@ -542,8 +542,7 @@ public sealed partial class ProjectView : UserControl, IShellCallbacks
         if (e.OriginalSource == Pages) UpdatePageTabs();
         if (_model == null || e.OriginalSource != Pages) return;
         UpdateEngineering();
-        UpdateCheckButton();
-        UpdateToolbarActions();
+        UpdateActions();
         // A telegram that is chosen has its properties for as long as its page is seen.
         ApplyProperties(_inspected);
         Frame.RefreshHeader();

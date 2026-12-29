@@ -111,8 +111,7 @@ public sealed partial class ProjectView
         ShowPage();
         TellApps();
         TellOthers();
-        UpdateCheckButton();
-        UpdateToolbarActions();
+        UpdateActions();
         RefreshSidebarDrawers();
     }
 

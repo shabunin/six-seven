@@ -347,12 +347,21 @@ public sealed partial class ProjectView
         if (TablePage.Visibility == Visibility.Visible) ShowTab(TablePage);
     }
 
+    /// <summary>The buttons are for what is chosen now, wherever that is.</summary>
+    private void UpdateActions()
+    {
+        UpdateCheckButton();
+        UpdateToolbarActions();
+        UpdateSidebarLink();
+    }
+
     private void UpdateToolbarActions()
     {
         if (DeleteQuick == null) return;
         var c = Here;
         DeleteQuick.IsEnabled = _delete.Can(c);
-        AddQuick.IsEnabled = AddList.IsEnabled = _model != null && OnProject && Locked == null;
+        AddMenu.IsEnabled = CanAdd;
+        AddQuick.IsEnabled = AddList.IsEnabled = _model != null && CanAdd && Locked == null;
         // The button tells what it adds here.
         AddQuick.Content = AddQuick.IsEnabled && UsualAdd() is { } usual ? $"Add {usual.Things}" : "Add";
         DownloadQuick.IsEnabled = DownloadList.IsEnabled = c.Devices.Count > 0;

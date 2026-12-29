@@ -29,6 +29,8 @@ public partial class ProjectPane : UserControl
     internal Chosen Chosen => ParametersPage.IsSelected && SelectedDevice is { } device ? new([device])
         : List.SelectedItems.Count > 0 ? new([.. List.SelectedItems.OfType<Row>().Select(r => r.Of)])
         : Outline.SelectedItem is ProjectNode n ? new(n.Target is { } target ? [target] : [], n.Key, n.Text) { Listed = () => List.Items.OfType<DeviceRow>().Select(r => (Device)r.Of).Distinct() } : Chosen.Nothing;
+    /// <summary>Something else can be chosen now, or nothing.</summary>
+    internal Action? ChoiceChanged { get; init; }
     private int _version = -1;
     private bool _fitting;
     internal ProjectPane(TreeView tree, ProjectWorkspace workspace, Part part, string title, LiveDiagnostics live,
@@ -120,6 +122,7 @@ public partial class ProjectPane : UserControl
         ObjectsPage.Visibility = ParametersPage.Visibility = device ? Visibility.Visible : Visibility.Collapsed;
         ApplyFilter();
         if (ParametersPage.IsSelected) ShowParameters();
+        ChoiceChanged?.Invoke();
     }
 
     private void SectionChanged(object sender, SelectionChangedEventArgs e)
@@ -128,6 +131,7 @@ public partial class ProjectPane : UserControl
         TableSearch.Visibility = ParametersPage.IsSelected ? Visibility.Collapsed : Visibility.Visible;
         if (ParametersPage.IsSelected) ShowParameters();
         if (Current is { } current && IsVisible) _inspect(current);
+        ChoiceChanged?.Invoke();
     }
 
     private void ShowParameters()
@@ -179,6 +183,7 @@ public partial class ProjectPane : UserControl
     private void Selected(object sender, SelectionChangedEventArgs e)
     {
         if (List.SelectedItem is Row r && !_fitting && IsVisible) _inspect(r.Of);
+        ChoiceChanged?.Invoke();
     }
 
     private void Go(object sender, MouseButtonEventArgs e)

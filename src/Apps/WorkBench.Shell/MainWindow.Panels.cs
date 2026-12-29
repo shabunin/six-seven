@@ -89,6 +89,8 @@ public sealed partial class ProjectView
     /// for example, and still sees it.
     /// </summary>
     private bool OnProject => ProjectPanel.IsOpen && (_activePanel == null || LastTree == null && IsBeside(_activePanel) && Primary.IsVisible);
+    /// <summary>Something new can be added to what is chosen: in the panel of the project, or in one with a tree of its own.</summary>
+    private bool CanAdd => OnProject || _activePanel?.Project != null;
     /// <summary>The panel that is used, that of the project too.</summary>
     private WorkPanel? ActivePanel => _activePanel ?? (ProjectPanel.IsOpen ? ProjectPanel : null);
     private bool _restoring;
@@ -137,10 +139,8 @@ public sealed partial class ProjectView
     private void PanelActivated()
     {
         var panel = _activePanel;
-        AddMenu.IsEnabled = OnProject;
         ShowSite();
-        UpdateCheckButton();
-        UpdateToolbarActions();
+        UpdateActions();
         if (_model == null || _restoring) return;
         ActivateApp();
         UpdateBreadcrumbs();
@@ -215,7 +215,10 @@ public sealed partial class ProjectView
         }
         var part = kind switch { "Topology" => Part.Topology, "Buildings" => Part.Buildings, "Trades" => Part.Trades, _ => Part.GroupAddresses };
         var project = panel.Project = new ProjectPane(Tree, _model!, part, kind, LiveTool,
-            VisitFromPanel, target => { if (_activePanel == panel) InspectPanel(target); }, message => Word.Text = message, this);
+            VisitFromPanel, target => { if (_activePanel == panel) InspectPanel(target); }, message => Word.Text = message, this)
+        {
+            ChoiceChanged = () => { if (_activePanel == panel) UpdateActions(); },
+        };
         project.Options.Click += (_, _) => ShowPanelHeaderMenu(project.Options, panel);
         return project;
     }

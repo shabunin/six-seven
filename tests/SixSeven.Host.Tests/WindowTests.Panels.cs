@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Knx.Ets.Sdk.Project;
 
 namespace SixSeven.Host.Tests;
@@ -154,6 +155,116 @@ public sealed partial class WindowTests
         Settle();
         Assert.False(group.IsConnected);
         Assert.Equal("", ((GroupAddressRow)groups.List.Items[0]).Links);
+    });
+
+    /// <summary>What can be done with the buttons at the top now.</summary>
+    private string Buttons => string.Join(", ", new[] { _window.AddQuick, _window.DeleteQuick, _window.DownloadQuick, _window.CheckQuick }.Where(b => b.IsEnabled).Select(b => b.Content));
+    private static void ClickLine(Visual list, string text)
+    {
+        Click(Below(list).OfType<TextBlock>().First(b => b.IsVisible && b.Text.StartsWith(text, StringComparison.Ordinal)));
+        Settle();
+    }
+
+    [Theory, InlineData("Topology", "Topology", "1  ", "1.1  ", "1.1.2"), InlineData("Buildings", "Buildings", "House", "Kitchen", "1.1.1"), InlineData("Group Addresses", "Group addresses", "0  ", "0/0")]
+    public void Panels_with_a_tree_have_the_same_buttons_as_the_project(string kind, params string[] lines) => With(() =>
+    {
+        Open();
+        var pane = _window.OpenPanel(kind, Dock.Top).Project!;
+        foreach (var n in NodesOf(pane.Outline)) n.IsExpanded = true;
+        foreach (var line in lines.Append(lines[0]))
+        {
+            _window.FocusPanel(null);
+            Select(line);
+            var there = Buttons;
+            Assert.StartsWith("Add ", there);
+            // Something else is chosen there now.
+            Select(line == lines[0] ? lines[^1] : lines[0]);
+            ClickLine(pane.Outline, line);
+            Assert.Equal((line, there), (line, Buttons));
+            Assert.True(_window.AddMenu.IsEnabled);
+        }
+    });
+
+    [Fact]
+    public void Panels_with_a_tree_do_with_the_buttons_what_is_chosen_there() => With(() =>
+    {
+        var m = Open();
+        Select("1.1.1");
+        var pane = _window.OpenPanel("Topology", Dock.Top).Project!;
+        foreach (var n in NodesOf(pane.Outline)) n.IsExpanded = true;
+        ClickLine(pane.Outline, "1.1  ");
+        Click(_window.AddQuick);
+        Settle();
+        Assert.Contains("Add to 1.1 Living", Text);
+        ClickLine(pane.Outline, "1.1.2");
+        Click(_window.DeleteQuick);
+        Settle();
+        Assert.Equal(["1.1.1"], AddressesOfDevices);
+        ClickLine(pane.Outline, "Topology");
+        InWindow<FormWindow>(() => Click(_window.AddQuick), w => { Assert.Equal("Add areas", w.Title); w.Accept(); });
+        Settle();
+        Assert.Contains(NodesOf(pane.Outline), n => n.Target is Area { Address: 2 });
+    });
+
+    [Fact]
+    public void Panels_with_a_tree_tell_the_buttons_of_each_choice() => With(() =>
+    {
+        Open();
+        Select("1.1.1");
+        var pane = _window.OpenPanel("Topology", Dock.Top).Project!;
+        foreach (var n in NodesOf(pane.Outline)) n.IsExpanded = true;
+        Settle();
+        ClickLine(pane.Outline, "1.1.2");
+        Assert.Equal("Add Devices", _window.AddQuick.Content);
+        var clicks = 0;
+        void ClickRow()
+        {
+            // Two quick clicks at the same point would be a double click.
+            var row = Below(pane.List).OfType<DataGridRow>().First();
+            ClickAt(row.PointToScreen(new(60 + 20 * clicks++, row.ActualHeight / 2)));
+            Settle();
+        }
+        ClickRow();
+        Assert.Equal("Add Links", _window.AddQuick.Content);
+        // The row is chosen no more: once by the user, and once because it is not there.
+        Hold(ControlKey, ClickRow);
+        Assert.Equal("Add Devices", _window.AddQuick.Content);
+        ClickRow();
+        Assert.Equal("Add Links", _window.AddQuick.Content);
+        pane.Query.Text = "nothing has this name";
+        Settle();
+        Assert.Equal("Add Devices", _window.AddQuick.Content);
+        pane.Query.Text = "";
+        Settle();
+        ClickRow();
+        Assert.Equal("Add Links", _window.AddQuick.Content);
+        // The parameters are those of the device.
+        Click(pane.ParametersPage);
+        Settle();
+        Assert.Equal("Add Devices", _window.AddQuick.Content);
+    });
+
+    [Fact]
+    public void Panels_with_a_tree_give_their_objects_to_the_button_that_links() => With(() =>
+    {
+        Open();
+        Select("1.1.1");
+        Click(_window.SidebarGroupsBtn);
+        var pane = _window.OpenPanel("Topology", Dock.Top).Project!;
+        foreach (var n in NodesOf(pane.Outline)) n.IsExpanded = true;
+        Settle();
+        var o = ObjectsOf(2)[1];
+        Workbench.Unlink([o]);
+        Settle();
+        _window.SidebarGroups.List.SelectedItem = _window.SidebarGroups.List.Items.Cast<GroupLine>().Single(l => l.Text.StartsWith("0/0/1", StringComparison.Ordinal));
+        ClickLine(pane.Outline, "1.1.2");
+        Assert.False(_window.SidebarLinkBtn.IsEnabled);
+        Click(Below(pane.List).OfType<DataGridRow>().First(r => r.Item is Row row && row.Of == o));
+        Settle();
+        Assert.True(_window.SidebarLinkBtn.IsEnabled);
+        Click(_window.SidebarLinkBtn);
+        Settle();
+        Assert.Equal(["0/0/1"], LinksOf(o));
     });
 
     [Fact]
