@@ -244,7 +244,7 @@ public sealed partial class ProjectView
             same.Turn();
             Refresh();
         })) { Details = string.Join("\n", same.Lines.Take(15)) + (same.Count > 15 ? $"\nand {same.Count - 15} more" : "") };
-        var show = new NoticeAction("Show", () => { if (_model?.Find(one.Id) is { } there) GoTo(there); }) { Stays = true, Details = $"Go to {one.What[(one.What.IndexOf(" of ", StringComparison.Ordinal) + 4)..]}" };
+        var show = new NoticeAction("Show", () => { if (_model?.Find(one.Id) is { } there) VisitFromPanel(there); }) { Stays = true, Details = $"Go to {one.What[(one.What.IndexOf(" of ", StringComparison.Ordinal) + 4)..]}" };
         Tell(same.Text, NoticeKind.News, _model?.Find(one.Id) is DomObject and not Installation and not Knx.Ets.Sdk.Project.Project ? [show, turn] : [turn]);
     }
 
@@ -266,7 +266,7 @@ public sealed partial class ProjectView
             {
                 s.TakeBack([step]);
                 Refresh();
-                if (_model?.Find(first) is { } there) { RefreshNow(); GoTo(there); }
+                if (_model?.Find(first) is { } there) { RefreshNow(); VisitFromPanel(there); }
             })) { Details = $"Revert “{step.Description}” of {step.By}" }) { Topic = topic });
         }
     }
