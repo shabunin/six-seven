@@ -125,6 +125,10 @@ public sealed class ProjectWorkspace
     public void Remove(IEnumerable<XElement> nodes) => Model.Remove(nodes);
     public void Edit(string name, Action edit) => Model.Edit(name, edit);
     public T Edit<T>(string name, Func<T> edit) => Model.Edit(name, edit);
+
+    /// <summary>The programming button of this device is to be pressed now. Null when nobody waits for a button any more: the SDK has nothing that tells this.</summary>
+    public event Action<Device?>? ButtonWanted;
+    internal void Want(Device? device) => ButtonWanted?.Invoke(device);
 }
 
 /// <summary>Local project operations for trusted shells. These do not change the ETS SDK contracts.</summary>
@@ -145,8 +149,13 @@ public static class ShellProjectExtensions
     public static void Begin(this Device device) => device.Begin();
     /// <summary>Tells the apps that the programming button of this device is to be pressed. They hear of it whoever has begun the operation.</summary>
     /// <param name="connection">The name of the connection to the bus.</param>
-    public static void AskForButton(this Device device, OnlineOperationType type, string connection) =>
+    public static void AskForButton(this Device device, OnlineOperationType type, string connection)
+    {
+        device.Workspace().Want(device);
         device.Model.Project.Tell(device, new OnlineOperationProgModeEventArgs { Device = device, OperationType = type, BusConnectionInfo = connection });
+    }
+    /// <summary>The button of this device was pressed, or somebody has given up.</summary>
+    public static void WaitNoMore(this Device device) => device.Workspace().Want(null);
     public static XElement Container(this DomCollectionBase items) => items.Container();
     public static IEnumerable<T> Of<T>(this DomCollectionBase items) => items.OfType<T>();
     public static IReadOnlyDictionary<ushort, GroupAddress> GroupAddressesByNumber(this Installation installation) =>

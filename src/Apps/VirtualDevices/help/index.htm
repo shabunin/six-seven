@@ -675,7 +675,7 @@ svg.heads { position: absolute; width: 0; height: 0; }
 
 <h3 id="many">Several devices</h3>
 <p>Select them in the table with <kbd>Ctrl</kbd> or <kbd>Shift</kbd>, or select a line in the tree, and click <b>Download</b>. The program tells how many devices it is going to load, and asks once. Then it loads them one after the other. If one of them fails, it goes on with the next one.</p>
-<p>With <b>Automatic programming mode</b> the app presses each button for you, and never the wrong one. In a real house somebody has to go from device to device.</p>
+<p>With <b>Automatic programming mode</b> the app presses each button for you, because the program tells it which one it waits for. In a real house somebody has to go from device to device.</p>
 
 <h3 id="seen">Where you see what is loaded</h3>
 <ul>
@@ -735,7 +735,7 @@ svg.heads { position: absolute; width: 0; height: 0; }
 </table>
 
 <h2 id="mistakes">Mistakes and ways back</h2>
-<p>These mistakes happen in real houses too, and there somebody has to walk to the device once more. Here you can make each of them on purpose and see what it looks like. For the first two, make 1.0.1 and 1.0.2 new, as in <a href="#again">Begin again</a>. Turn off <b>Automatic programming mode</b>, because it never presses the wrong button.</p>
+<p>These mistakes happen in real houses too, and there somebody has to walk to the device once more. Here you can make each of them on purpose and see what it looks like. For the first two, make 1.0.1 and 1.0.2 new, as in <a href="#again">Begin again</a>. Turn off <b>Automatic programming mode</b>, because it presses the right button before you can press the wrong one.</p>
 
 <h3 id="wrong-button">The wrong button</h3>
 <p>The program waits for the button of 1.0.1, the switch actuator SA.tp (D7). You click <b>Prog</b> of the push button <b>KX.tp (D4)</b>.</p>
@@ -857,7 +857,7 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <tbody>
 <tr><th>1</th><td><strong>The interface</strong> with its address, and how many programs are connected.</td></tr>
 <tr><th>2</th><td><b>Rooms</b> and <b>Devices</b>: the same tiles, by room or by device. A project without rooms has only the devices.</td></tr>
-<tr><th>3</th><td><b>Automatic programming mode</b>: the app presses the programming button that a download is waiting for.</td></tr>
+<tr><th>3</th><td><b>Automatic programming mode</b>: the app presses the programming button that a download is waiting for, once for each download. When you turn the light off while the download still waits, it stays off.</td></tr>
 <tr><th>4</th><td><b>1×</b> and <b>10×</b>: lamps and blinds in real time, or ten times faster. Telegrams and presses keep their time.</td></tr>
 <tr><th>5</th><td><strong>The list of devices</strong> as they are on the line: the address, if a device has one, its name or its product, and what it says of itself. <b>Prog</b> is its programming button. The light beside it is red in programming mode. Point to a device to see its serial number.</td></tr>
 <tr><th>6</th><td><strong>The tiles</strong>: the lamps, blinds, buttons and values of the devices that are loaded. For the arrows, a click is a short press; hold them for a long one. The space bar works too. Click a tile to select it. <b>Not linked</b> below the last tile shows the channels without group addresses too, and hides them again.</td></tr>
@@ -892,6 +892,15 @@ svg.heads { position: absolute; width: 0; height: 0; }
 <li>Download in ETS. When it asks for the programming button, click <b>Prog</b> of the device here.</li>
 </ol>
 <p>ETS and this app need the same project, because a device has to know which product it is. ETS does not import a project that was saved here. That is also true for the one on the start page.</p>
+<p>In ETS some things are different from what this page tells:</p>
+<ul>
+<li><strong>The programming button.</strong> ETS asks for it at each <i>Download All</i>, also when the device has its address already. With <b>Automatic programming mode</b> the app presses it for you. ETS asks for it at <i>Unload Application and Address</i> too. There you click <b>Prog</b> yourself in any case, because ETS does not tell the app which device it waits for.</li>
+<li><strong>A new address.</strong> <b>Automatic programming mode</b> knows the devices by the addresses in the file that is open here. When you have changed an address in ETS, export the project again and open the new file before you download. Otherwise the app presses the button of another device, or none.</li>
+<li><strong>Two lights at once.</strong> ETS does not notice two new devices in programming mode, and both take the address. So look for red lights before you begin. With <b>Automatic programming mode</b> the app turns off the light that is not meant.</li>
+<li><strong>One program at a time.</strong> A device in programming mode answers all programs, and each takes it for its own. So do not let ETS and this program give addresses at the same time.</li>
+<li><strong>The wrong button.</strong> If the device is another product, ETS says “An internal device error occurred.” The device has the address then. In ETS, click <i>Unload Application and Address</i>, and here click <b>Prog</b> of the same wrong device. After that, download again with the right button.</li>
+<li><strong>A download that you have canceled.</strong> After that the partial download of ETS (<kbd>Ctrl</kbd>+<kbd>D</kbd>) sends nothing, although ETS says <i>Finished</i>. Use <i>Download All</i>.</li>
+</ul>
 
 <h2 id="limits">What is simulated</h2>
 <p>The devices answer each telegram of a download as real ones do. They keep in their memory what they get, and work with the addresses and links that are there. But the app has no program of a manufacturer in it. It looks at the types of the group objects that a channel has, and works out what it is. So products of all manufacturers work, but only as far as this:</p>

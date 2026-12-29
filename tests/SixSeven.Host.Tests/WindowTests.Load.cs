@@ -460,16 +460,21 @@ public sealed partial class WindowTests
     public void Apps_hear_whose_programming_button_is_wanted() => WithBus((bus, at) =>
     {
         bus.Devices[0].IsProgramming = false;
-        var events = new List<string>();
-        _window.Model!.Project.OnOnlineOperationsEvent += (sender, e) => { Assert.Same(sender, e.Device); events.Add($"{e.GetType().Name} {e.OperationType} {e.Device.IndividualAddressString} {(e.BusConnectionInfo.Length > 0 ? "on a connection" : "")}"); };
+        var (events, wanted) = (new List<string>(), new List<string>());
+        _window.Model!.ButtonWanted += d => wanted.Add(d?.IndividualAddressString ?? "none");
+        _window.Model.Project.OnOnlineOperationsEvent += (sender, e) => { Assert.Same(sender, e.Device); events.Add($"{e.GetType().Name} {e.OperationType} {e.Device.IndividualAddressString} {(e.BusConnectionInfo.Length > 0 ? "on a connection" : "")}"); };
         Select("1.1.2");
         Menu("Download", "Download _Individual Address");
         Until(() => events.Count > 0);
         Assert.Equal(["OnlineOperationProgModeEventArgs LoadDevice 1.1.2 on a connection"], events);
+        Assert.Equal(["1.1.2"], wanted);
         Assert.True(_window.Jobs.Lines[0].WaitsForButton);
         _window.Jobs.Stop!(_window.Jobs.Lines[0]);
         UntilOver(1);
         Assert.Single(events);
+        // The SDK does not tell its apps that nobody waits any more. Our own app needs that, or its button stays pressed.
+        Until(() => wanted.Count > 1);
+        Assert.Equal(["1.1.2", "none"], wanted);
     });
 
     /// <summary>Apps load devices as the user does, and hear how it goes on.</summary>

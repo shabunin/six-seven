@@ -528,7 +528,8 @@ public sealed class ViewTests : Desk, IDisposable
     public void A_programming_button_is_pressed_by_itself_only_when_somebody_wants_that() => With(() =>
     {
         // SixSeven has told its apps which button it waits for.
-        _view.Line!.Expect(House.Dimmer);
+        void Ask(int id) => House.Find(_model, id).AskForButton(default, "");
+        Ask(House.Dimmer);
         Go();
         Assert.False(Row(House.Dimmer).IsProgramming);
         Click("Automatic programming mode");
@@ -536,9 +537,16 @@ public sealed class ViewTests : Desk, IDisposable
         Assert.True(Settings.IsAutomatic);
         Assert.Equal("Programming mode", Row(House.Dimmer).State);
         // The next one is of a kind that is not simulated. No other one takes its address.
-        _view.Line!.Expect(House.Old);
+        Ask(House.Old);
         Go();
         Assert.DoesNotContain(Rows, r => r.IsProgramming);
+        // Somebody cancels the download.
+        Ask(House.Dimmer);
+        Go();
+        Assert.True(Row(House.Dimmer).IsProgramming);
+        House.Find(_model, House.Dimmer).WaitNoMore();
+        Go();
+        Assert.False(Row(House.Dimmer).IsProgramming);
     });
 
     // ------------------------------------------------------------ the project changes

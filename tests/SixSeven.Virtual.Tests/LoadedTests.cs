@@ -198,6 +198,21 @@ public sealed class NewTests : WithProject
         Assert.Equal(DeviceMatch.Same, await Compare(link));
         Assert.Equal(Difference.None, await Differences());
     }
+
+    /// <summary>The page with the devices in programming mode asks all the time, over the same connection. The device answers to both.</summary>
+    [Fact]
+    public async Task A_new_device_gets_its_address_also_while_somebody_watches_the_buttons()
+    {
+        await using var link = await Open();
+        await See(() => { _device.PressProgrammingButton(); return true; });
+        using var isOver = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+        var watching = Task.Run(async () => { while (true) await link.InProgrammingMode(6, isOver.Token); }, Cancel);
+        await Task.Delay(1000, Cancel);
+        await Do(link, DeviceTask.Address).WaitAsync(TimeSpan.FromMinutes(1), Cancel);
+        Assert.Equal((Two, false), await See(() => (_device.Address, _device.IsProgramming)));
+        await isOver.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => watching);
+    }
 }
 
 public sealed class WatchedTests : WithProject
@@ -257,19 +272,75 @@ public sealed class UnloadedTests : WithProject
     }
 }
 
+/// <summary>The programming buttons are pressed without anybody. The project has another device for the new address, and nobody waits for the button of that one.</summary>
 public sealed class OverwrittenTests : WithProject
 {
-    /// <summary>The programming buttons are pressed without anybody meanwhile. The project has another device for the new address, and nobody waits for the button of that one.</summary>
+    private const ushort Before = 0x1109;
+
+    private async Task<VirtualDevice> Old()
+    {
+        var old = await See(() => new VirtualDevice(_line, new() { Name = "Another product", Address = Before }, [0, 0xFA, 0, 0, 0, 9]));
+        await Move(old, Before);
+        await See(() => new AutomaticButton(_line) { IsOn = true });
+        return old;
+    }
+
+    /// <summary>SixSeven asks first who is in programming mode, and looks then whether the new address is free.</summary>
     [Fact]
     public async Task The_device_that_was_named_gets_the_address()
     {
-        const ushort before = 0x1109;
-        var old = await See(() => new VirtualDevice(_line, new() { Name = "Another product", Address = before }, [0, 0xFA, 0, 0, 0, 9]));
-        await Move(old, before);
-        await See(() => new AutomaticButton(_line) { IsOn = true });
+        var old = await Old();
         await using var link = await Open();
-        await new DeviceJob(_file, Element, DeviceTask.Overwrite, before).Run(link, new Progress<LoadProgress>(), Cancel);
+        await new DeviceJob(_file, Element, DeviceTask.Overwrite, Before).Run(link, new Progress<LoadProgress>(), Cancel);
         Assert.Equal((Two, false, VirtualDevice.NoAddress, false), await See(() => (old.Address, old.IsProgramming, _device.Address, _device.IsProgramming)));
+    }
+
+    /// <summary>ETS switches the light on first. Then it looks whether the new address is free, and asks at once.</summary>
+    [Fact]
+    public async Task The_device_whose_light_was_switched_on_gets_the_address()
+    {
+        var old = await Old();
+        await using var link = await Open();
+        await using (var d = new BusDevice(link, Before))
+        {
+            await d.Descriptor(Cancel);
+            await d.WriteProperty(0, 54, 1, 1, [1], Cancel);
+        }
+        var isTaken = link.IsTaken(Two, Cancel);
+        Assert.Equal([Before], await link.Programming(Cancel));
+        Assert.False(await isTaken);
+        await link.Send(Telegram.ToAll(Bus.Service.IndividualAddressWrite, [Two >> 8, Two & 0xFF]), Cancel);
+        Assert.Equal((Two, VirtualDevice.NoAddress), await See(() => (old.Address, _device.Address)));
+    }
+
+    /// <summary>Nobody has the new address yet, and the project has a new device for it. A page shows meanwhile who is in programming mode, and asks at any time.</summary>
+    [Theory, InlineData(100), InlineData(500), InlineData(900)]
+    public async Task The_device_that_was_named_gets_the_address_also_while_somebody_watches_the_buttons(int after)
+    {
+        var old = await Old();
+        await using var link = await Open();
+        using var isOver = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+        var job = new DeviceJob(_file, Element, DeviceTask.Overwrite, Before).Run(link, new Progress<LoadProgress>(), Cancel);
+        await Task.Delay(after, Cancel);
+        var watching = Task.Run(async () => { while (true) await link.InProgrammingMode(6, isOver.Token); }, Cancel);
+        await job;
+        await isOver.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => watching);
+        Assert.Equal((Two, false, VirtualDevice.NoAddress, false), await See(() => (old.Address, old.IsProgramming, _device.Address, _device.IsProgramming)));
+    }
+
+    /// <summary>A script looks whether a device is there, and then who is in programming mode. Nobody waits for the button of that device.</summary>
+    /// <param name="isThere">Somebody has the address already.</param>
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task Who_only_looks_for_a_device_does_not_want_its_button(bool isThere)
+    {
+        var old = await Old();
+        if (isThere) await Move(_device, Two);
+        await See(() => { old.PressProgrammingButton(); return true; });
+        await using var link = await Open();
+        Assert.Equal(isThere, await link.Ping(Two, Cancel) != null);
+        Assert.Equal([Before], await link.Programming(Cancel));
+        Assert.Equal((true, false), await See(() => (old.IsProgramming, _device.IsProgramming)));
     }
 }
 

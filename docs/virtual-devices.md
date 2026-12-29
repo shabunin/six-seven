@@ -42,7 +42,7 @@ The app is for learning, so it does not help more than a house does. The list sh
 - When two devices are in programming mode, the program gives the address to neither of them. It waits until one of them is out of it. If the second one comes when the program has found the first one already, both take the address.
 - Each device has a serial number of its own. It is in the tip that comes up when the mouse stands over the device. The project notes it when the device gets its address.
 
-Those who do not want to press the buttons turn on **Automatic programming mode**. Then the app presses the button that a download is waiting for, and never a wrong one.
+Those who do not want to press the buttons turn on **Automatic programming mode**. Then the app presses the button that a download is waiting for. Let only one program give addresses at a time then: a device in programming mode answers all of them, and each takes it for its own.
 
 ### What happens in a download
 
@@ -77,7 +77,15 @@ The app runs only in SixSeven: ETS starts only apps that have a licence of KNX A
 
 ETS and the app need the same project, because a device has to know which product it is. When something has changed in ETS, download it from there. The devices take it, and the app says in what they differ from the file that is open here. For the new names and rooms, export the project again and open the new file. The devices keep what is loaded, if the new file has the same password.
 
+**Automatic programming mode** knows the devices by the addresses in the file that is open here. When you have changed an address in ETS, open the new file before you download, or press the buttons yourself.
+
 It does not work the other way round: ETS does not import a project that was saved here. That is also true for the one that comes with the program.
+
+ETS does some things otherwise than SixSeven:
+
+- It asks for the programming button at each **Download All** and each **Unload Application and Address**, also when the device has its address. **Automatic programming mode** presses it for the downloads. For the unload somebody has to click **Prog**, because ETS does not tell the line which device it waits for.
+- It does not notice that two new devices are in programming mode, and both take the address. When the two have different addresses, the download fails. **Automatic programming mode** turns off the light that is not meant.
+- After a download that was canceled, a partial download sends nothing, and ETS says that it is finished. **Download All** or **Download Application** loads the device.
 
 ### The window
 
@@ -197,13 +205,22 @@ It is called what somebody has called the channel in the project, or else like t
 
 The behaviour comes from the standard, and from watching the bus while ETS has loaded devices. No other program was looked into.
 
-The question for devices in programming mode does not say which device is meant. A person knows it from the program, and **Automatic programming mode** has to find it out. ETS first tries the address that it is going to give, and nobody has it yet. So the line knows the device. When several addresses were tried, as in a line scan, nobody knows which one is meant, and nothing is pressed. SixSeven tells the app itself, in the window that loads. A light that was switched on this way goes off again when nobody has asked for 10 seconds.
+The question for devices in programming mode does not say which device is meant. A person knows it from the program, and **Automatic programming mode** has to find it out. SixSeven tells the app which device it waits for, and also when it waits no more. The app and the download can be in different windows of the program. With ETS the app goes by what was on the line just before the question:
+
+- Before a download ETS looks for the address that it is going to give. The device that the project has at this address is meant then. It does not matter whether nobody has the address yet, this device has it already, or a wrong one does.
+- With **Overwrite Individual Address** ETS turns on the light of a device over the line, and that one is meant. When it has turned on several lights, because several new devices are at the same address, it is the device that the project has at the new address.
+- When several addresses were tried, and only one of them is free, it is that one. When several are free, as in a line scan, nobody knows which one is meant, and nothing is pressed.
+- When ETS takes the address out of a device, it looks for nobody before it asks. So nothing is pressed then either.
+
+ETS asks again about every 3 seconds, and that is still for the same device. The next download of its queue begins with a new look for an address, but an unload with the address does not. So there is one thing that the app cannot tell apart: a download has failed because the address was in use, or somebody has canceled it, and the next in the queue takes the address out of another device. Then the light of the first device is still on, and this one answers. ETS ends the unload with an error. Do it once more.
+
+A button is pressed once for each time that a program waits. What a person does with it after that counts, and the app does not press it again. A light that the app has switched on goes off again when the program waits no more or hangs up, or when nobody has asked for 10 seconds.
 
 A device that is loaded becomes the device of the project that has this address, if it has the same application program. The one that was there before takes its part. So the project tells what the numbers of its group objects mean, wherever it was in the list before.
 
 ### The app
 
-`src/Apps/VirtualDevices` is packed into `apps/VirtualDevices.etsapp` beside the program, with the library in it. It uses the SDK as every app does, and [our elements](extended.md). Only to notice changes of a project it asks the program itself.
+`src/Apps/VirtualDevices` is packed into `apps/VirtualDevices.etsapp` beside the program, with the library in it. It uses the SDK as every app does, and [our elements](extended.md). It asks the program itself only for what the SDK does not have: to notice changes of a project, and to hear which programming button is wanted and when none is wanted any more.
 
 | | |
 |---|---|
@@ -230,7 +247,7 @@ There are two threads. The devices have the one of their clock, and the window h
 - Properties of the application, and functions of properties. Products that keep their parameters there cannot be loaded.
 - The time that telegrams need on a line. A telegram is over at once, so the line is never busy, and nothing collides or gets lost. In a bus monitor the bus load says nothing.
 - A way to put the project into all devices at once, without a download.
-- When somebody else loads devices with SixSeven, such as an agent in a [session](sessions.md) or another window, the app is not told which programming button is meant. Then **Automatic programming mode** presses nothing as a rule, and somebody has to click **Prog**.
+- When somebody else loads devices with SixSeven, such as an agent or another person in a [session](sessions.md), the app is not told which programming button is meant. Then **Automatic programming mode** presses nothing as a rule, and somebody has to click **Prog**. It is the same with **Unload Application and Address** of ETS.
 - A device that was added and loaded, but not saved with the project, is still known here by its number. The program gives this number again. The next new device with it is new only if the app is open when it is added.
 - Some channels have the text of their group objects for a name, because our SDK does not tell the names of the channels in modules.
 - Rooms in the project that comes with the program. Its devices are only shown by device.
@@ -249,4 +266,6 @@ It does some things otherwise than some devices:
 | `tests/SixSeven.VirtualDevices.Tests` | The app, with the project of a small house and with the one that comes with the program. The tables of the instructions are compared with that project |
 | `tests/SixSeven.Host.Tests`, `tests/SixSeven.Terminal.Tests` | The app within the program: in a window, where its devices are loaded from the menu, and in a terminal. Four tests do what the instructions tell, and look for every word that these have from the window: `The_first_steps_are_as_the_help_of_the_app_tells_them`, `Downloads_and_setup_are_as_the_help_of_the_app_tells_them`, `Mistakes_are_put_right_as_the_help_of_the_app_tells_it` and `A_download_is_watched_as_the_help_of_the_app_tells_it`. With a folder in the variable `SIXSEVEN_WORKBENCH_SHOTS` they write the pictures there, with twice as many dots as the window has |
 
-On 27 December 2026 the 17 devices of a project with the products of KNX Virtual were loaded into the app, once by SixSeven and once by ETS 6.3. ETS compared them after that and found no differences. Buttons, lamps, blinds and a staircase light worked, and the group monitor of ETS saw what they said. The day before, ETS 6.3 had also done Download Application, a partial download after a changed parameter, Device Info, Restart Device and both ways to unload with 15 of them. Later the devices got serial numbers of their own and began to refuse the program of another product. ETS was not tried again after that. But on 29 December 2026 a recording of 26 December was played to them again: downloads of ETS into four of them, and one Unload Application. After each of its 978 messages they answered as then.
+On 27 December 2026 the 17 devices of a project with the products of KNX Virtual were loaded into the app, once by SixSeven and once by ETS 6.3. ETS compared them after that and found no differences. Buttons, lamps, blinds and a staircase light worked, and the group monitor of ETS saw what they said.
+
+Later the devices got serial numbers of their own, began without an address, and refused the program of another product. On 29 December 2026 ETS 6.3 did all of it again with the released version 0.0.3: each kind of download and unload, comparisons, both monitors, the line scan and the diagnostics, and also wrong buttons, two lights and canceled downloads. The devices answered as they should. **Automatic programming mode** had two faults with ETS. It did not press the button of a device that has its address already, and with **Overwrite Individual Address** it pressed that of another device. Both are repaired. That was checked with the telegrams that were recorded on that day, and then in ETS once more: with new devices, with one and with two devices that had their addresses already, with **Overwrite Individual Address** for each of two devices, and with a download that was begun right after another one was canceled.
