@@ -4,7 +4,10 @@ namespace SixSeven.Virtual;
 /// Presses programming buttons when nobody wants to do it. Who gives a device its address asks every few seconds who is in programming
 /// mode, until a button is pressed. The question does not say which device is meant, but what was said before it often does.
 /// </summary>
-/// <remarks>All of it is done by the clock of the line.</remarks>
+/// <remarks>
+/// When ETS takes the address out of a device, it says nothing before it asks. So nothing is pressed then, and that is for a person to do.
+/// All of it is done by the clock of the line.
+/// </remarks>
 public sealed class AutomaticButton
 {
     // Who gives an address asks at once after it has looked for the device, and then again after three seconds each time.
@@ -84,6 +87,8 @@ public sealed class AutomaticButton
             // what kind of device it is, has come for something else.
             case { Transport: Transport.Disconnect } or { Transport: Transport.Numbered, Service: not Service.DescriptorRead }:
                 _sought.RemoveAll(s => s.IsThere && s.By == f.From && s.For == f.To);
+                // One that has its address gets no other one, and is loaded at once.
+                if (_isAsked && _isAnswered && f.Transport == Transport.Numbered && f.From == _asker && f.To == _device?.Address) Forget();
                 break;
             case { Service: Service.AddressRead }:
                 if (_lit != null) DarkenLater();

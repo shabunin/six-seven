@@ -34,6 +34,14 @@ public sealed class AutomaticButtonTests
         Assert.NotNull(_bench.Ask(Service.DescriptorRead, 0, [], address));
     }
     private void HangUp(ushort address) => _bench.Say(Frame.Control(Transport.Disconnect), address);
+    /// <summary>Reads the serial number of a device, as the first thing of a download.</summary>
+    private void Begin(ushort address)
+    {
+        LookAt(address);
+        Assert.NotNull(_bench.Ask(Service.PropertyRead, 0, [0, 11, 0x10, 1], address));
+    }
+    /// <summary>Another program says something to a device.</summary>
+    private void Say(ushort address, byte[] content) => _bench.Line.Say(new(Other, address, false, content), _bench);
     /// <summary>Gives a device the address that the project has for it, or another one.</summary>
     private void Move(VirtualDevice d, ushort? to = null) => _bench.SayToAll(Service.SerialWrite, [.. d.Serial, (byte)((to ?? d.Info.Address) >> 8), (byte)(to ?? d.Info.Address), 0, 0, 0, 0]);
 
@@ -48,8 +56,9 @@ public sealed class AutomaticButtonTests
         _two.Restart();
         // Whether it has worked is asked too, and that is no reason to press it again.
         Assert.Equal((0, ""), (Ask(), Lit));
-        // The next one in the same queue.
+        // The next one in the same queue. Nobody has that address, and the connection may be closed before the question.
         Look(0x1101);
+        HangUp(0x1101);
         Assert.Equal((1, "Device 1"), (Ask(), Lit));
     }
 
@@ -86,17 +95,88 @@ public sealed class AutomaticButtonTests
     {
         Move(_one);
         Move(_two);
+        // It hangs up with the one before, and somebody else hangs up with this one.
+        LookAt(0x1102);
         LookAt(0x1101);
+        HangUp(0x1102);
+        Say(0x1101, Frame.Control(Transport.Disconnect));
         Assert.Equal((1, "Device 1"), (Ask(), Lit));
         HangUp(0x1101);
         // It gets no other address, and is loaded at once. Then comes the next one of the queue.
         Go(3);
-        LookAt(0x1101);
-        _bench.Ask(Service.PropertyRead, 0, [0, 11, 0x10, 1], 0x1101);
+        Begin(0x1101);
         _one.Restart();
         HangUp(0x1101);
         LookAt(0x1102);
         Assert.Equal((1, "Device 2"), (Ask(), Lit));
+    }
+
+    /// <summary>Somebody can be at work with one device, and look for the address of another one.</summary>
+    [Fact]
+    public void Of_two_the_one_that_nobody_has_is_the_one()
+    {
+        Move(_one);
+        LookAt(0x1101);
+        Look(0x1102);
+        Assert.Equal((1, "Device 2"), (Ask(), Lit));
+    }
+
+    /// <summary>One that has its address gets no other one, so nothing but the download tells that nobody waits for its button any more.</summary>
+    /// <param name="watches">Who shows meanwhile which devices are in programming mode, and asks for that all the time.</param>
+    [Theory, InlineData(Other), InlineData(Bench.Me)]
+    public void One_that_has_its_address_is_pressed_only_once(ushort watches)
+    {
+        Move(_one);
+        Move(_two);
+        LookAt(0x1101);
+        Assert.Equal((1, "Device 1"), (Ask(), Lit));
+        HangUp(0x1101);
+        Go(1.5);
+        Assert.Equal((1, "Device 1"), (Ask(watches), Lit));
+        Go(1.5);
+        Begin(0x1101);
+        _one.Restart();
+        HangUp(0x1101);
+        Go(1.5);
+        Assert.Equal((0, ""), (Ask(watches), Lit));
+        Go(2);
+        LookAt(0x1102);
+        Assert.Equal((1, "Device 2"), (Ask(), Lit));
+    }
+
+    /// <summary>Only the one who waits can go on, and only with the device that has answered.</summary>
+    [Fact]
+    public void Somebody_waits_until_the_download_goes_on()
+    {
+        Move(_one);
+        Move(_two);
+        // A person presses one more button. So two answer, and the question comes again.
+        void GoesOnWaiting()
+        {
+            _two.PressProgrammingButton();
+            Go(3);
+            Assert.Equal((1, "Device 1"), (Ask(), Lit));
+        }
+        LookAt(0x1101);
+        Assert.Equal((1, "Device 1"), (Ask(), Lit));
+        HangUp(0x1101);
+        // Another program reads something of the same device.
+        Say(0x1101, Frame.Control(Transport.Connect));
+        Say(0x1101, Frame.Numbered(Frame.Pack(Service.PropertyRead, 0, 0, 11, 0x10, 1), 0));
+        Say(0x1101, Frame.Control(Transport.Disconnect));
+        GoesOnWaiting();
+        // The same one reads something of another device.
+        Begin(0x1102);
+        HangUp(0x1102);
+        GoesOnWaiting();
+        // It reads something of this one, but nobody has pressed the button yet.
+        Go(20);
+        _button.IsOn = false;
+        _button.Expect(_one);
+        Ask();
+        Begin(0x1101);
+        _button.IsOn = true;
+        Assert.Equal("Device 1", Lit);
     }
 
     /// <summary>Programs are connected with devices for many reasons, and most of them have nothing to do with a button.</summary>
@@ -111,8 +191,11 @@ public sealed class AutomaticButtonTests
         HangUp(0x1101);
         IsNotKnown();
         // It is loaded, and somebody watches meanwhile who is in programming mode.
+        Begin(0x1101);
+        IsNotKnown();
+        // It has got its address just now, and the question only looks whether that has worked.
+        _bench.SayToAll(Service.AddressWrite, 0x11, 1);
         LookAt(0x1101);
-        _bench.Ask(Service.PropertyRead, 0, [0, 11, 0x10, 1], 0x1101);
         IsNotKnown();
         LookAt(0x1101);
         Go(2);
@@ -128,11 +211,14 @@ public sealed class AutomaticButtonTests
     [Fact]
     public void One_whose_address_another_one_has_is_known_too()
     {
-        var wrong = new VirtualDevice(_bench.Line, new() { Name = "Another product", Address = 0x1103, Program = [0, 0xFA, 0, 2, 0x10] }, [0, 0xFA, 0, 0, 0, 3]);
+        var wrong = Another();
         Move(wrong, 0x1101);
         LookAt(0x1101);
         Assert.Equal((1, "Device 1", false), (Ask(), Lit, wrong.IsProgramming));
     }
+
+    /// <summary>A device of another product. When it gets an address, it does not become the one that the project has there.</summary>
+    private VirtualDevice Another() => new(_bench.Line, new() { Name = "Another product", Address = 0x1103, Program = [0, 0xFA, 0, 2, 0x10] }, [0, 0xFA, 0, 0, 0, 3]);
 
     [Fact]
     public void A_program_can_say_whose_button_it_waits_for()
@@ -324,6 +410,14 @@ public sealed class AutomaticButtonTests
         Look(0x1101);
         ComeAgain();
         Assert.Equal((0, ""), (Ask(), Lit));
+        // Another one has said what it waits for, and that was long ago. This one has not.
+        _button.Expect(_one);
+        Ask();
+        Go(20);
+        Look(0x1102);
+        Assert.Equal((1, "Device 2"), (Ask(), Lit));
+        ComeAgain();
+        Assert.Equal("", Lit);
     }
 
     /// <summary>Two programs wait at the same time. The one that stays has said itself what it waits for.</summary>
@@ -347,6 +441,9 @@ public sealed class AutomaticButtonTests
         Look(0x1102);
         _bench.Line.Remove(other);
         Assert.Equal((1, "Device 2"), (Ask(), Lit));
+        _bench.Line.Add(other);
+        _bench.Line.Remove(other);
+        Assert.Equal("Device 2", Lit);
     }
 
     private sealed class Somebody(ushort address) : IOnTheLine
