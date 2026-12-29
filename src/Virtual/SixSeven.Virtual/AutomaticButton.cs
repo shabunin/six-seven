@@ -15,8 +15,8 @@ public sealed class AutomaticButton
     private readonly VirtualLine _line;
     /// <summary>The device whose button it is. Null when nobody knows.</summary>
     private VirtualDevice? _device;
-    /// <summary>Who has looked for which address just now. Nobody has it.</summary>
-    private readonly List<(TimeSpan At, ushort By, ushort For)> _sought = [];
+    /// <summary>Who has looked for which address just now, and whether somebody has it. One that is there counts only while the two are connected.</summary>
+    private readonly List<(TimeSpan At, ushort By, ushort For, bool IsThere)> _sought = [];
     /// <summary>Whether somebody waits for a button, whether a device has answered since the last question, and whether an address was given just now, so that the next question only looks whether it has arrived.</summary>
     private bool _isAsked, _isAnswered, _isGiven;
     /// <summary>Who waits, and when it has asked last. Null when it has only said which device it waits for, and has not asked yet.</summary>
@@ -61,10 +61,15 @@ public sealed class AutomaticButton
         switch (f)
         {
             // Who gives an address looks first whether somebody has it already.
-            case { Transport: Transport.Connect } when !isHeard:
+            case { Transport: Transport.Connect }:
                 _sought.RemoveAll(s => _line.Clock.Now - s.At > Soon);
-                _sought.Add((_line.Clock.Now, f.From, f.To));
-                _isGiven = false;
+                _sought.Add((_line.Clock.Now, f.From, f.To, isHeard));
+                if (!isHeard) _isGiven = false;
+                break;
+            // ETS wants the button also of the one that has the address, and asks before it hangs up. Who has hung up, or does more than ask
+            // what kind of device it is, has come for something else.
+            case { Transport: Transport.Disconnect } or { Transport: Transport.Numbered, Service: not Service.DescriptorRead }:
+                _sought.RemoveAll(s => s.IsThere && s.By == f.From && s.For == f.To);
                 break;
             case { Service: Service.AddressRead }:
                 if (_lit != null) DarkenLater();
@@ -91,7 +96,9 @@ public sealed class AutomaticButton
     private void Ask(ushort by)
     {
         var now = _line.Clock.Now;
-        ushort[] sought = [.. _sought.Where(s => s.By == by && now - s.At <= Soon).Select(s => s.For).Distinct()];
+        ushort[] Sought(bool areThere) => [.. _sought.Where(s => s.By == by && s.IsThere == areThere && now - s.At <= Soon).Select(s => s.For).Distinct()];
+        // Of two, the one that nobody has is the one that is to be given.
+        var sought = Sought(false) is { Length: > 0 } some ? some : Sought(true);
         // Who waits can look for an address meanwhile, and that means nothing. When a device has answered, when it asks sooner than it would,
         // or when another one asks, it has given up, and this is about the next device.
         if (!_isAsked || sought.Length > 0 && (_isAnswered || now - _asked < Early || _asker is { } last && last != by))

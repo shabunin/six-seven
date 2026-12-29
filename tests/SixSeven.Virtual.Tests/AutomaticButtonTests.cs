@@ -27,6 +27,15 @@ public sealed class AutomaticButtonTests
     }
     /// <summary>Looks whether somebody has this address, as programs do before they give it away.</summary>
     private void Look(ushort address, ushort by = Bench.Me) => _bench.Line.Say(new(by, address, false, Frame.Control(Transport.Connect)), _bench);
+    /// <summary>The same, when somebody has it. It is asked what kind of device it is, and the connection stays open.</summary>
+    private void LookAt(ushort address)
+    {
+        _bench.Connect(address);
+        Assert.NotNull(_bench.Ask(Service.DescriptorRead, 0, [], address));
+    }
+    private void HangUp(ushort address) => _bench.Say(Frame.Control(Transport.Disconnect), address);
+    /// <summary>Gives a device the address that the project has for it, or another one.</summary>
+    private void Move(VirtualDevice d, ushort? to = null) => _bench.SayToAll(Service.SerialWrite, [.. d.Serial, (byte)((to ?? d.Info.Address) >> 8), (byte)(to ?? d.Info.Address), 0, 0, 0, 0]);
 
     [Fact]
     public void Who_was_looked_for_before_the_question_is_the_one()
@@ -69,11 +78,60 @@ public sealed class AutomaticButtonTests
         Go(6);
         Ask();
         Assert.Equal("", Lit);
-        // This one has its address already.
-        _bench.SayToAll(Service.SerialWrite, [.. _one.Serial, 0x11, 1, 0, 0, 0, 0]);
-        Look(0x1101);
-        Ask();
-        Assert.Equal("", Lit);
+    }
+
+    /// <summary>ETS wants the button also of a device that has its address already. It looks who is there, and asks before it hangs up.</summary>
+    [Fact]
+    public void One_that_has_its_address_is_known_while_somebody_is_connected_with_it()
+    {
+        Move(_one);
+        Move(_two);
+        LookAt(0x1101);
+        Assert.Equal((1, "Device 1"), (Ask(), Lit));
+        HangUp(0x1101);
+        // It gets no other address, and is loaded at once. Then comes the next one of the queue.
+        Go(3);
+        LookAt(0x1101);
+        _bench.Ask(Service.PropertyRead, 0, [0, 11, 0x10, 1], 0x1101);
+        _one.Restart();
+        HangUp(0x1101);
+        LookAt(0x1102);
+        Assert.Equal((1, "Device 2"), (Ask(), Lit));
+    }
+
+    /// <summary>Programs are connected with devices for many reasons, and most of them have nothing to do with a button.</summary>
+    [Fact]
+    public void One_that_has_its_address_is_not_known_by_anything_else()
+    {
+        void IsNotKnown() { Assert.Equal((0, ""), (Ask(), Lit)); Go(6); }
+        Move(_one);
+        Move(_two);
+        // SixSeven looks whether the one that it has loaded is back, and asks for the next one after that.
+        LookAt(0x1101);
+        HangUp(0x1101);
+        IsNotKnown();
+        // It is loaded, and somebody watches meanwhile who is in programming mode.
+        LookAt(0x1101);
+        _bench.Ask(Service.PropertyRead, 0, [0, 11, 0x10, 1], 0x1101);
+        IsNotKnown();
+        LookAt(0x1101);
+        Go(2);
+        IsNotKnown();
+        Look(0x1101, Other);
+        IsNotKnown();
+        LookAt(0x1101);
+        LookAt(0x1102);
+        IsNotKnown();
+    }
+
+    /// <summary>Whoever asks can only tell that the address is in use when the right one answers.</summary>
+    [Fact]
+    public void One_whose_address_another_one_has_is_known_too()
+    {
+        var wrong = new VirtualDevice(_bench.Line, new() { Name = "Another product", Address = 0x1103, Program = [0, 0xFA, 0, 2, 0x10] }, [0, 0xFA, 0, 0, 0, 3]);
+        Move(wrong, 0x1101);
+        LookAt(0x1101);
+        Assert.Equal((1, "Device 1", false), (Ask(), Lit, wrong.IsProgramming));
     }
 
     [Fact]
