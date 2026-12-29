@@ -40,7 +40,7 @@ public sealed partial class WindowTests
         }
         finally
         {
-            LeaveAll();
+            if (_frame != null) LeaveAll();
             AppContext.SetData(devices, before);
         }
     }, seconds);

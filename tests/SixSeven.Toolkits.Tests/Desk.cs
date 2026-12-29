@@ -69,8 +69,13 @@ public abstract class Desk
     /// <summary>What is on the screen when a test does not end. Mostly that is a window that nobody answers.</summary>
     private static string Seen()
     {
-        var seen = Ui.Value.InvokeAsync(() => $"Open: {string.Join(", ", Application.Current.Windows.Cast<Window>().Where(w => w.IsVisible).Select(w => $"{w.GetType().Name} \"{w.Title}\""))}\n{Text}", DispatcherPriority.Send);
-        return seen.Wait(TimeSpan.FromSeconds(5)) == DispatcherOperationStatus.Completed ? seen.Result : "The thread of the windows does not answer.";
+        try
+        {
+            var seen = Ui.Value.InvokeAsync(() => $"Open: {string.Join(", ", Application.Current.Windows.Cast<Window>().Where(w => w.IsVisible).Select(w => $"{w.GetType().Name} \"{w.Title}\""))}\n{Text}", DispatcherPriority.Send);
+            return seen.Wait(TimeSpan.FromSeconds(5)) == DispatcherOperationStatus.Completed ? seen.Result : "The thread of the windows does not answer.";
+        }
+        // It must not take the place of the failure that it belongs to.
+        catch (Exception e) { return $"What is open cannot be told: {e.Message}"; }
     }
 
     /// <summary>The same with the numbers and dates of one country, wherever the computer is.</summary>

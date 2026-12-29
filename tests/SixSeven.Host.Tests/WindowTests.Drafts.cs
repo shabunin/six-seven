@@ -320,12 +320,11 @@ public sealed partial class WindowTests
             DeviceOf(its, 0).Name = "Blind drive";
             Ready(there);
             // One can also find that out while one looks at it.
-            InWindows<DialogWindow>(() => Answer("Review Changes…"), w =>
+            InWindow<FormWindow>(() => InWindow<MergeWindow>(() => Answer("Review Changes…"), w =>
             {
-                var merge = Assert.IsType<MergeWindow>(w);
                 CaptureDemo(w, "proposal");
-                Click(merge.RejectButton);
-            }, w =>
+                Click(w.RejectButton);
+            }), w =>
             {
                 Assert.Equal("Reject Proposal", w.Title);
                 Assert.Contains($"The changes of the proposal “{Blinds}” of {Claude} will be deleted. The project is not changed.", Text);
