@@ -163,6 +163,7 @@ public sealed partial class ProjectView
         try
         {
             _currentNav = key;
+            if (ProjectPanel.IsOpen) ActivatePanel(null);
             SelectNode(n => Equals(n.Key, key));
         }
         finally

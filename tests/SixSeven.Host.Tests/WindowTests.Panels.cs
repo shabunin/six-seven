@@ -206,6 +206,150 @@ public sealed partial class WindowTests
         Assert.Contains(NodesOf(pane.Outline), n => n.Target is Area { Address: 2 });
     });
 
+    /// <summary>One panel has a window of its own, and one stays in the main window. In that one 1.1.1 was chosen, and then 1.1.2 in the other one.</summary>
+    /// <param name="isProject">It is the panel of the project that has the window of its own.</param>
+    /// <param name="work">Gets the panel in its own window and the tree in the main window.</param>
+    private void WithOneAlone(bool isProject, Action<ProjectView.WorkPanel, TreeView> work) => With(() =>
+    {
+        Open();
+        _frame.Height = 1000;
+        Select("1.1  ");
+        Select("1.1.1");
+        Click(_window.MenuButton);
+        var panel = _window.OpenPanel("Topology", Dock.Top);
+        var pane = panel.Project!.Outline;
+        foreach (var n in NodesOf(pane)) n.IsExpanded = true;
+        var alone = isProject ? _window.ProjectPanel : panel;
+        _window.FloatOrDock(alone);
+        Settle();
+        (alone.Floating!.Left, alone.Floating.Top) = (_frame.Left + _frame.ActualWidth, _frame.Top);
+        Settle();
+        var (there, here) = isProject ? (_window.Tree, pane) : (pane, _window.Tree);
+        ClickLine(here, "1.1.1");
+        ClickLine(there, "1.1.2");
+        work(alone, here);
+    });
+
+    /// <summary>The devices that a review is for.</summary>
+    private static string[] AddressesIn(DeviceReview w) => [.. Below(w).OfType<TextBlock>().Where(t => t.Text.StartsWith("1.1.", StringComparison.Ordinal)).Select(t => t.Text[..5]).Distinct()];
+
+    /// <summary>A click in the main window gives the keyboard back to where it was there. But what is clicked on is for the device that was chosen last.</summary>
+    [Theory, InlineData("button", false), InlineData("button", true), InlineData("menu", false), InlineData("menu", true), InlineData("quick", false), InlineData("dialog", false), InlineData("dialog", true), InlineData("field", false), InlineData("undo", false)]
+    public void Panels_in_a_window_of_their_own_keep_what_the_main_window_is_for(string way, bool isProject) => WithOneAlone(isProject, (alone, here) =>
+    {
+        switch (way)
+        {
+            case "menu": Menu("Edit", "_Delete"); break;
+            case "quick":
+                Click(_window.Quick);
+                Settle();
+                Type("delete");
+                Assert.Equal("Delete", ChosenOf(QuickNow));
+                Press(Enter);
+                break;
+            case "dialog":
+                InWindow<DeviceReview>(() => { Click(_window.DownloadList); Settle(300); TakeOffered("Check Devices…"); }, w =>
+                {
+                    Assert.Equal(["1.1.2"], AddressesIn(w));
+                    Press(EscapeKey);
+                });
+                break;
+            case "field":
+                Click(Below(_window.PropertiesBody).OfType<TextBox>().First(t => t.IsVisible && t.Text == "Two channels"));
+                Press(A, true);
+                Type("kitchen");
+                Press(Enter);
+                Assert.Equal(["", "kitchen"], _window.Model!.Project.DefaultInstallation.AllDevices.Of<Device>().OrderBy(d => d.Address).Select(d => d.Name));
+                break;
+            case "undo":
+                OpenAndCloseAList();
+                Assert.True(here.IsKeyboardFocusWithin);
+                Press('Z', true);
+                break;
+        }
+        Settle();
+        if (way is not ("menu" or "quick")) Click(_window.DeleteQuick);
+        Settle();
+        Assert.Equal(["1.1.1"], AddressesOfDevices);
+        // It is still the one in its own window that is used. The path at the top tells it.
+        if (isProject) Assert.Contains(" › ", _window.Breadcrumb.Text); else Assert.Equal("Topology", _window.Breadcrumb.Text);
+    });
+
+    [Theory, InlineData("line"), InlineData("title"), InlineData("window"), InlineData("window with the mouse in it"), InlineData("key"), InlineData("smaller"), InlineData("back"), InlineData("group")]
+    public void Panels_in_a_window_of_their_own_are_left_by_going_to_the_main_window(string way) => WithOneAlone(false, (alone, here) =>
+    {
+        Assert.Equal("Topology", _window.Breadcrumb.Text);
+        switch (way)
+        {
+            case "line": ClickLine(here, "1.1.1"); break;
+            case "title": ClickAt(Place(_window.StateRoom)); break;
+            case "window":
+                // As with the keys that go from one window to the next, wherever the mouse is.
+                Point(_frame, Place(_window.WorkplaceBar));
+                Press(ControlKey);
+                _frame.Activate();
+                break;
+            case "window with the mouse in it":
+                Point(_frame, Place(here));
+                _frame.Activate();
+                break;
+            case "key":
+                OpenAndCloseAList();
+                Assert.Equal(("Topology", true), (_window.Breadcrumb.Text, here.IsKeyboardFocusWithin));
+                Press(Delete);
+                break;
+            case "smaller":
+                alone.Floating!.WindowState = WindowState.Minimized;
+                Point(_frame, Place(_window.WorkplaceBar));
+                _frame.Activate();
+                break;
+            case "back": Click(_window.BackButton); break;
+            case "group":
+                Click(_window.SidebarGroupsBtn);
+                Settle();
+                Click(HeadOfLine("0/0/1"), 2);
+                break;
+        }
+        Settle();
+        if (way == "back") { Assert.EndsWith("1.1  Living", _window.Breadcrumb.Text); return; }
+        if (way == "group") { Assert.Contains("0/0/1", _window.Breadcrumb.Text); Assert.Equal([Group("0/0/1")], _window.Selection); return; }
+        if (way != "key")
+        {
+            Assert.Contains("1.1.1", _window.Breadcrumb.Text);
+            Click(_window.DeleteQuick);
+            Settle();
+        }
+        Assert.Equal(["1.1.2"], AddressesOfDevices);
+    });
+    /// <summary>The keyboard is where it was in the main window then.</summary>
+    private void OpenAndCloseAList()
+    {
+        Click(_window.DownloadList);
+        Settle(300);
+        Press(EscapeKey);
+        Settle();
+    }
+    private UIElement HeadOfLine(string group) => Below(SideLine(group)).OfType<TextBlock>().First(t => t.IsVisible && t.Text.Length > 0);
+
+    [Fact]
+    public void Panels_with_a_search_in_a_window_of_its_own_keep_the_check_for_what_was_found() => With(() =>
+    {
+        Open();
+        _frame.Height = 1000;
+        ClickLine(_window.Tree, "Topology");
+        Select("1.1.1");
+        var panel = _window.ShowTool("Project Search");
+        var search = panel.Search!;
+        search.Find("two channels", SearchView.Everything);
+        _window.FloatOrDock(panel);
+        Settle();
+        (panel.Floating!.Left, panel.Floating.Top) = (_frame.Left + _frame.ActualWidth, _frame.Top);
+        Settle();
+        ClickLine(_window.Tree, "1.1.1");
+        ClickLine(search.Results, "1.1.2");
+        InWindow<DeviceReview>(() => Click(_window.CheckQuick), w => Assert.Equal(["1.1.2"], AddressesIn(w)));
+    });
+
     [Fact]
     public void Panels_with_a_tree_tell_the_buttons_of_each_choice() => With(() =>
     {

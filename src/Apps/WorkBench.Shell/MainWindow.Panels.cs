@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Knx.Ets.Sdk;
@@ -111,7 +112,7 @@ public sealed partial class ProjectView
     private void BeginPanels()
     {
         Primary.PreviewMouseDown += (_, _) => ActivatePanel(null);
-        Primary.GotKeyboardFocus += (_, _) => ActivatePanel(null);
+        Primary.GotKeyboardFocus += (_, e) => TakeKeys(null, Primary, e);
         // In a window of its own it still finds its parts by their names.
         NameScope.SetNameScope(Primary, NameScope.GetNameScope(this));
         ProjectControls.Children.Add(HeadButton(Icons.Detach, () => FloatOrDock(ProjectPanel), "Float or dock (Ctrl+Shift+Enter)"));
@@ -123,7 +124,7 @@ public sealed partial class ProjectView
         Dragging.Attach(Table, this, () => _model, Say);
         Dragging.Attach(Tree, this, () => _model, Say, () => Nodes);
         Dragging.Attach(SidebarGroups.List, this, () => _model, Say);
-        SidebarGroups.Visited = o => GoTo(o);
+        SidebarGroups.Visited = VisitFromPanel;
         SidebarGroups.Changed = UpdateSidebarLink;
     }
 
@@ -134,6 +135,27 @@ public sealed partial class ProjectView
         _activePanel = panel;
         if (panel == null || panel.Project != null) _lastTree = panel;
         PanelActivated();
+    }
+
+    /// <summary>
+    /// The keyboard has come into a panel, and mostly the user has gone there. But a click beside the panels, a menu and a dialog only give it
+    /// back to where it was in that window. What is chosen in a panel with a window of its own is still meant then: the path at the top and the
+    /// properties are for that one, and so is a button that is pressed there.
+    /// </summary>
+    private void TakeKeys(WorkPanel? panel, UIElement body, KeyboardFocusChangedEventArgs e)
+    {
+        var isBack = e.OldFocus is MenuItem or MenuBase || Around<QuickMenu>(e.OldFocus) != null || ComponentDispatcher.IsThreadModal
+            || InputManager.Current.MostRecentInputDevice is not KeyboardDevice && !body.IsMouseOver && Window.GetWindow(body) is { IsMouseOver: true };
+        if (isBack && ActivePanel is { Floating.WindowState: not WindowState.Minimized } used && (used == ProjectPanel || used.Project != null || used.Search != null)) return;
+        ActivatePanel(panel);
+    }
+
+    /// <summary>A key is for the panel that has the keyboard. One that saves or takes a change back, for example, is for none.</summary>
+    private void TakeKey(KeyEventArgs e)
+    {
+        if (e.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift
+            || Keyboard.Modifiers.HasFlag(ModifierKeys.Control) && e.Key is Key.S or Key.Z or Key.Y or Key.N or Key.O or Key.P) return;
+        if (AllPanels.FirstOrDefault(p => p.Body.IsKeyboardFocusWithin) is { } panel) ActivatePanel(panel == ProjectPanel ? null : panel);
     }
 
     private void PanelActivated()
@@ -292,7 +314,7 @@ public sealed partial class ProjectView
         }
         body.Children.Add(content);
         body.PreviewMouseDown += (_, _) => ActivatePanel(panel);
-        body.GotKeyboardFocus += (_, _) => ActivatePanel(panel);
+        body.GotKeyboardFocus += (_, e) => TakeKeys(panel, body, e);
         _panels.Add(panel);
         return panel;
     }

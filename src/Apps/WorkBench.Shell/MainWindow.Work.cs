@@ -479,6 +479,7 @@ public sealed partial class ProjectView
 
     internal void Shortcut(object sender, KeyEventArgs e)
     {
+        TakeKey(e);
         // Del on an address means that address, and not all of them.
         if (Keyboard.FocusedElement is LinkChip chip && chip.Take(e)) return;
         if (PanelKey(e)) return;
